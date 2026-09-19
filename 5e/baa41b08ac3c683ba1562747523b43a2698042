@@ -1,0 +1,66 @@
+README.md
+  h_86bb4e0e04237b 28-34
+docs/governance-assessment.md
+  h_86bb4e0e04237b 1-71
+packages/core/src/domain/agent/AgentBuilder.ts
+  h_86bb4e0e04237b 63-65,206-217,294-295,362-363
+packages/core/src/domain/agent/AgentLoop.ts
+  h_86bb4e0e04237b 19,262-269,311-312,372-375,416-431
+packages/core/src/domain/agent/entities.ts
+  h_86bb4e0e04237b 165-168
+packages/core/src/domain/governance/audit.ts
+  h_86bb4e0e04237b 1-85
+packages/core/src/domain/governance/entities.ts
+  h_86bb4e0e04237b 1-111
+packages/core/src/domain/governance/governance.test.ts
+  h_86bb4e0e04237b 1-151
+packages/core/src/domain/governance/index.ts
+  h_86bb4e0e04237b 1-17
+packages/core/src/domain/governance/quota.ts
+  h_86bb4e0e04237b 1-31
+packages/core/src/domain/model/entities.ts
+  h_86bb4e0e04237b 75-80,103
+packages/core/src/domain/model/providers/AnthropicProvider.ts
+  h_86bb4e0e04237b 84-85,117-124,160-162
+packages/core/src/domain/model/providers/DeepSeekProvider.ts
+  h_86bb4e0e04237b 34-35,78-79,110-115,177-179
+packages/core/src/domain/model/providers/OpenAIProvider.ts
+  h_86bb4e0e04237b 38-39,85-86,117-122,182-184
+packages/core/src/domain/model/providers/usage-events.test.ts
+  h_86bb4e0e04237b 1-85
+packages/core/src/domain/settings/entities.ts
+  h_86bb4e0e04237b 32-33
+packages/core/src/index.ts
+  h_86bb4e0e04237b 45-50
+packages/core/src/infrastructure/SQLiteAgentAuditStore.ts
+  h_86bb4e0e04237b 1-105
+packages/core/src/infrastructure/SQLiteDatabase.ts
+  h_86bb4e0e04237b 290-320
+packages/core/src/infrastructure/SQLiteSettingsStore.ts
+  h_86bb4e0e04237b 87,105
+packages/core/src/infrastructure/SQLiteUsageLedger.ts
+  h_86bb4e0e04237b 1-104
+packages/desktop/main/agent-host.ts
+  h_86bb4e0e04237b 49-52,59,143,150,163-184,243
+packages/desktop/main/sub-agent-dispatcher.ts
+  h_86bb4e0e04237b 16-19,32-38,58,202-207
+packages/server/app/api/agent-host.ts
+  h_86bb4e0e04237b 35-39,142-144,188,204-205,216,224-242,584-591,605
+packages/server/app/api/governance/audit/route.ts
+  h_86bb4e0e04237b 1-68
+packages/server/app/api/governance/summary/route.ts
+  h_86bb4e0e04237b 1-43
+packages/server/lib/shared-settings.ts
+  h_86bb4e0e04237b 51-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5ebaa41b08ac3c683ba1562747523b43a2698042",
+  "prompts": {},
+  "humans": {
+    "h_86bb4e0e04237b": {
+      "author": "caoqu <qu.cao@ly.com>"
+    }
+  }
+}
