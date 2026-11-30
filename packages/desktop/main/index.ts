@@ -44,7 +44,7 @@ import { fileContextMenuActions, resolveArtifactTarget } from "./file-context-me
 import { installImageContextMenu } from "./image-context-menu.js";
 import { createDesktopPreviewResponse, DesktopFileWorkspaceService } from "./file-workspace-service.js";
 import { ArtifactBrowserPreview } from "./artifact-browser-preview.js";
-import { artifactApplicationPicker, artifactOpenChoices, launchArtifactApplication } from "./artifact-open-with.js";
+import { artifactApplicationPicker, artifactOpenChoices, launchArtifactApplication, openArtifactInDefaultApp } from "./artifact-open-with.js";
 import { supportsArtifactBrowserPreview } from "../shared/artifact-preview-types.js";
 import { AIHubManager, type HubPaneRect } from "./ai-hub/manager.js";
 import { registerTaskPanePageIpc } from "./task-pane-pages.js";
@@ -1064,6 +1064,7 @@ ipcMain.handle("file:show-context-menu", async (event, path: unknown, options?: 
 });
 ipcMain.handle("file:artifact-action", async (event, path: unknown, action: unknown) => {
   trustedServiceSender(event);
+  if (action === "open-default") return openArtifactInDefaultApp(path, file => shell.openPath(file));
   if (action !== "reveal" && action !== "open-with") throw new Error("无效的交付物操作");
   const target = await resolveArtifactTarget(path);
   if (action === "reveal") {
@@ -1271,6 +1272,7 @@ function registerAiHubWakeShortcut(): void {
 }
 
 app.whenReady().then(async () => {
+  if (process.platform === "win32") Menu.setApplicationMenu(null);
   await sharedService.initialize();
   notificationSubscription.start();
   desktopLiveProxy.start();

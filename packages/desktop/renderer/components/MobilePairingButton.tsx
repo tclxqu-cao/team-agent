@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LoaderCircle, RefreshCw, Smartphone, X } from "lucide-react";
 import type { MobilePairingInvitation } from "../../main/mobile-pairing";
@@ -7,9 +7,10 @@ import { PairingRoutePicker, TunnelConnectionControl } from "./TunnelConnectionC
 
 export default function MobilePairingButton() {
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   return <>
     <button type="button" className="ui-icon-button desktop-app-action" title="手机扫码连接" aria-label="手机扫码连接" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Smartphone size={17} aria-hidden="true" /></button>
-    {open && createPortal(<MobilePairingDialog onClose={() => setOpen(false)} />, document.body)}
+    {open && createPortal(<MobilePairingDialog onClose={close} />, document.body)}
   </>;
 }
 

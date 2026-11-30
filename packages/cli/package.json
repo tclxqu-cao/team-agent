@@ -19,7 +19,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node install/write-relay-default.mjs",
     "test": "vitest run --root ../.. packages/cli/src",
-    "prepack": "npm run build"
+    "prepack": "npm run build -- --release"
   },
   "dependencies": {
     "qrcode-terminal": "^0.12.0",

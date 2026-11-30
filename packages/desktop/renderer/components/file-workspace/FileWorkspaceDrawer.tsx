@@ -7,7 +7,7 @@ import type { FileTreeRevealRequest } from "../../../../shared/src/file-workspac
 export type FileWorkspaceDrawerTab = "files" | "history";
 
 interface Props {
-  open: boolean;
+  treeOpen: boolean;
   tab: FileWorkspaceDrawerTab;
   gateway: FileWorkspaceGateway;
   cwd: string | null;
@@ -16,10 +16,11 @@ interface Props {
   onTabChange: (tab: FileWorkspaceDrawerTab) => void;
   onSelectPath: (path: string | null) => void;
   onClose: () => void;
+  onToggleTree: () => void;
 }
 
 export default function FileWorkspaceDrawer({
-  open,
+  treeOpen,
   tab,
   gateway,
   cwd,
@@ -28,14 +29,15 @@ export default function FileWorkspaceDrawer({
   onTabChange,
   onSelectPath,
   onClose,
+  onToggleTree,
 }: Props) {
-  if (!open) return null;
+  if (!treeOpen && !selectedPath) return null;
   return (
     <section
-      className={`desktop-file-workspace${selectedPath ? " has-preview" : ""}`}
+      className={`desktop-file-workspace${treeOpen ? " has-drawer" : ""}${selectedPath ? " has-preview" : ""}`}
       aria-label="我的文件"
     >
-      <aside className="desktop-file-drawer">
+      {treeOpen && <aside className="desktop-file-drawer">
         <header className="desktop-file-drawer-header">
           <div className="desktop-file-drawer-tabs" role="tablist" aria-label="文件工作区视图">
             <button
@@ -58,7 +60,7 @@ export default function FileWorkspaceDrawer({
           </button>
         </header>
         {tab === "files" ? (
-          cwd ? (
+          cwd || revealRequest ? (
             <FileTree
               gateway={gateway}
               ready
@@ -78,10 +80,16 @@ export default function FileWorkspaceDrawer({
           </div>
         )}
         <footer className="desktop-file-drawer-footer"><span />实时同步</footer>
-      </aside>
+      </aside>}
       {selectedPath && (
         <div className="desktop-file-preview">
-          <FilePreview path={selectedPath} gateway={gateway} onClose={() => onSelectPath(null)} />
+          <FilePreview
+            path={selectedPath}
+            gateway={gateway}
+            onClose={() => onSelectPath(null)}
+            treeOpen={treeOpen && tab === "files"}
+            onToggleTree={onToggleTree}
+          />
         </div>
       )}
     </section>

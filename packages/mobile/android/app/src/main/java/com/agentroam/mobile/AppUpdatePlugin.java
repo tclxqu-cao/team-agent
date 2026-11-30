@@ -8,7 +8,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
-import android.os.SystemClock;
 import android.provider.Settings;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
@@ -20,14 +19,10 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URL;
-import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
@@ -37,7 +32,6 @@ public class AppUpdatePlugin extends Plugin {
     private static final String RELEASES = "https://github.com/tclxqu-cao/team-agent/releases/download/";
     private static final Pattern VERSION = Pattern.compile("(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-preview\\.(?:0|[1-9][0-9]*))?");
     private static final Pattern SHA256 = Pattern.compile("[a-f0-9]{64}");
-    private static final long MAX_BYTES = 512L * 1024 * 1024;
     private final AtomicBoolean installing = new AtomicBoolean();
 
     @PluginMethod
@@ -90,7 +84,12 @@ public class AppUpdatePlugin extends Plugin {
                 File directory = apk.getParentFile();
                 if (!directory.mkdirs() && !directory.isDirectory()) throw new IOException("无法创建更新目录");
                 String fileName = "AgentRoam-" + version + "-android.apk";
-                download(new URL(RELEASES + "android-v" + version + "/" + fileName), apk, sha256);
+                URL url = new URL(RELEASES + "android-v" + version + "/" + fileName);
+                File partial = new File(directory, fileName + "." + sha256 + ".part");
+                publish("downloading", 0, null);
+                ResumableApkDownload.download(partial, sha256, offset -> openDownload(url, offset),
+                    progress -> publish("downloading", progress, null));
+                if (!partial.renameTo(apk)) throw new IOException("无法保存已校验的 APK");
                 verifyUpgrade(apk, version);
                 Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
                 Intent installer = new Intent(Intent.ACTION_INSTALL_PACKAGE)
@@ -104,38 +103,7 @@ public class AppUpdatePlugin extends Plugin {
         }, "agentroam-app-update").start();
     }
 
-    private void download(URL url, File apk, String expectedDigest) throws Exception {
-        HttpsURLConnection connection = openDownload(url);
-        try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(apk)) {
-            long size = connection.getContentLengthLong();
-            if (size > MAX_BYTES) throw new IOException("APK 大小异常");
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] buffer = new byte[64 * 1024];
-            long downloaded = 0;
-            long deadline = SystemClock.elapsedRealtime() + 15 * 60_000L;
-            int progress = 0;
-            publish("downloading", progress, null);
-            for (int length; (length = input.read(buffer)) != -1;) {
-                downloaded += length;
-                if (downloaded > MAX_BYTES || (size >= 0 && downloaded > size)) throw new IOException("APK 大小异常");
-                if (SystemClock.elapsedRealtime() > deadline) throw new IOException("APK 下载超时");
-                digest.update(buffer, 0, length);
-                output.write(buffer, 0, length);
-                int next = size > 0 ? (int) Math.min(99, downloaded * 100 / size) : 0;
-                if (next > progress) {
-                    progress = next;
-                    publish("downloading", progress, null);
-                }
-            }
-            StringBuilder actual = new StringBuilder(64);
-            for (byte value : digest.digest()) actual.append(String.format(Locale.ROOT, "%02x", value & 0xff));
-            if (!expectedDigest.contentEquals(actual)) throw new IOException("APK 校验失败");
-        } finally {
-            connection.disconnect();
-        }
-    }
-
-    private HttpsURLConnection openDownload(URL url) throws IOException {
+    private HttpsURLConnection openDownload(URL url, long offset) throws IOException {
         for (int redirect = 0; redirect < 5; redirect++) {
             String host = url.getHost();
             if (!"https".equals(url.getProtocol()) || !("github.com".equals(host) || host.endsWith(".githubusercontent.com"))) {
@@ -145,11 +113,19 @@ public class AppUpdatePlugin extends Plugin {
             connection.setConnectTimeout(15_000);
             connection.setReadTimeout(30_000);
             connection.setInstanceFollowRedirects(false);
-            int status = connection.getResponseCode();
-            if (status == 200) return connection;
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            if (offset > 0) connection.setRequestProperty("Range", "bytes=" + offset + "-");
+            int status;
+            try {
+                status = connection.getResponseCode();
+            } catch (IOException error) {
+                connection.disconnect();
+                throw error;
+            }
+            if (status < 300 || status >= 400) return connection;
             String location = connection.getHeaderField("Location");
             connection.disconnect();
-            if (status < 300 || status >= 400 || location == null) throw new IOException("APK 下载失败 (HTTP " + status + ")");
+            if (location == null) throw new IOException("APK 下载失败 (HTTP " + status + ")");
             url = new URL(url, location);
         }
         throw new IOException("APK 下载重定向过多");

@@ -335,7 +335,7 @@ export interface AgentApi {
   openFileDialog(): Promise<string | null>;
   showDirectoryContextMenu?(path: string): Promise<{ shown: true }>;
   showFileContextMenu?(path: string, options?: { label?: string; line?: number }): Promise<{ shown: true }>;
-  artifactFileAction?(path: string, action: "reveal" | "open-with"): Promise<void>;
+  artifactFileAction?(path: string, action: "reveal" | "open-with" | "open-default"): Promise<void>;
   fileWorkspaceRequest<T = unknown>(method: FileWorkspaceMethod, params?: Record<string, unknown>): Promise<T>;
   onFileWorkspaceEvent(callback: (event: FileWorkspaceEventMessage) => void): () => void;
   readFile(path: string): Promise<string>;

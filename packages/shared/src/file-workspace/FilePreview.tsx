@@ -10,9 +10,10 @@
 // Auto-refreshes when the gateway reports the open file changed on disk.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Download, Eye, LoaderCircle, Pencil, RefreshCw, RotateCcw, Save, Share2, X } from "lucide-react";
+import { Check, Download, Eye, Folder, FolderOpen, LoaderCircle, Pencil, RefreshCw, RotateCcw, Save, Share2, X } from "lucide-react";
 import type { FileWorkspaceGateway } from "../../../core/src/application/file-workspace/FileWorkspaceGateway";
 import { parseUnifiedDiff, type FileDiffRow } from "./fileDiff";
+import { normalizeFileTreePath } from "./fileTreeReveal";
 import HighlightedCode from "./HighlightedCode";
 import { isWebMediaUrl } from "../../../core/src/domain/web-console/WebArtifactBridge";
 
@@ -215,9 +216,11 @@ interface Props {
   path: string | null;
   gateway: FileWorkspaceGateway;
   onClose: () => void;
+  treeOpen?: boolean;
+  onToggleTree?: () => void;
 }
 
-export default function FilePreview({ path, gateway, onClose }: Props) {
+export default function FilePreview({ path, gateway, onClose, treeOpen = false, onToggleTree }: Props) {
   const rpc = gateway.request;
   const [textChunks, setTextChunks] = useState<string[]>([]);
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
@@ -427,23 +430,23 @@ export default function FilePreview({ path, gateway, onClose }: Props) {
 
   // live refresh while previewing
   useEffect(() => {
+    if (!path || isWebMediaUrl(path)) return;
+    const target = normalizeFileTreePath(path);
     let refreshTimer: number | null = null;
-    const handler = (e: Event) => {
-      const changed = (e as CustomEvent).detail as string;
-      if (!changed || changed !== path) return;
+    const unsubscribe = gateway.subscribe("fs:event", ({ events }) => {
+      if (!events?.some(({ path: changed }) => normalizeFileTreePath(changed) === target)) return;
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(() => {
         if (kind === "text" && editingRef.current) {
           setExternalChange(true);
-        } else if (path) startPreview(path, kind);
+        } else startPreview(path, kind);
       }, 350);
-    };
-    window.addEventListener("file-changed", handler);
+    });
     return () => {
-      window.removeEventListener("file-changed", handler);
+      unsubscribe();
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
     };
-  }, [path, kind, startPreview]);
+  }, [gateway, path, kind, startPreview]);
 
   useEffect(() => {
     editingRef.current = editing;
@@ -669,6 +672,7 @@ export default function FilePreview({ path, gateway, onClose }: Props) {
   const tooBig = (meta?.size ?? 0) > MAX_TEXT;
   const hasDiff = !tooBig && (diffStatus === "changed" || diffStatus === "untracked");
   const canEdit = kind === "text" && editable && phase !== "initial-loading" && !editLoading && !err;
+  const treeActionLabel = treeOpen ? "收起文件树" : "在文件树中定位";
 
   return (
     <div style={{
@@ -695,6 +699,11 @@ export default function FilePreview({ path, gateway, onClose }: Props) {
         </span>
         {meta && (
           <span style={{ fontSize: 10.5, color: "var(--ui-history-meta, #666)", flexShrink: 0 }}>{fmtSize(meta.size)}</span>
+        )}
+        {onToggleTree && !remoteMedia && (
+          <button type="button" onClick={onToggleTree} style={HEADER_BUTTON_STYLES} aria-expanded={treeOpen} aria-label={treeActionLabel} title={treeActionLabel}>
+            {treeOpen ? <FolderOpen size={15} strokeWidth={1.8} aria-hidden="true" /> : <Folder size={15} strokeWidth={1.8} aria-hidden="true" />}
+          </button>
         )}
         {editing ? (
           <>

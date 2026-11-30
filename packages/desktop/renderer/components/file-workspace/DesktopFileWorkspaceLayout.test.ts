@@ -9,7 +9,8 @@ describe("Electron file workspace layout", () => {
   it("enables the dock grid only when the Electron gateway exists", () => {
     expect(appSource).toContain('fileWorkspaceGateway ? " file-workspace-capable" : ""');
     expect(appSource).toContain('fileDrawerOpen && fileWorkspaceGateway ? " file-workspace-open" : ""');
-    expect(appSource).toContain('fileDrawerOpen && fileWorkspaceGateway && filePreviewPath ? " file-workspace-preview-open" : ""');
+    expect(appSource).toContain('fileWorkspaceGateway && filePreviewPath ? " file-workspace-preview-open" : ""');
+    expect(appSource).toContain("fileWorkspaceGateway && (fileDrawerOpen || filePreviewPath)");
     expect(desktopStyles).toContain(".app-main.file-workspace-capable {");
     expect(desktopStyles).toContain("grid-template-columns: minmax(0, 1fr);");
     expect(desktopStyles).toContain(".app-main.file-workspace-capable.file-workspace-open {");

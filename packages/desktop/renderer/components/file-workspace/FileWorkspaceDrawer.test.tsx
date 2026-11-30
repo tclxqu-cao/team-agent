@@ -10,7 +10,7 @@ const gateway: FileWorkspaceGateway = {
 };
 
 const baseProps = {
-  open: true,
+  treeOpen: true,
   tab: "files" as const,
   gateway,
   cwd: "/work/project",
@@ -19,11 +19,33 @@ const baseProps = {
   onTabChange: () => {},
   onSelectPath: () => {},
   onClose: () => {},
+  onToggleTree: () => {},
 };
 
 describe("FileWorkspaceDrawer", () => {
   it("does not render while closed", () => {
-    expect(renderToStaticMarkup(createElement(FileWorkspaceDrawer, { ...baseProps, open: false }))).toBe("");
+    expect(renderToStaticMarkup(createElement(FileWorkspaceDrawer, { ...baseProps, treeOpen: false }))).toBe("");
+  });
+
+  it("renders a standalone preview with a collapsed folder button", () => {
+    const html = renderToStaticMarkup(createElement(FileWorkspaceDrawer, {
+      ...baseProps, treeOpen: false, selectedPath: "/work/project/specs/design.md",
+    }));
+    expect(html).toContain('class="desktop-file-workspace has-preview"');
+    expect(html).toContain('aria-expanded="false" aria-label="在文件树中定位"');
+    expect(html).toContain("design.md");
+    expect(html).not.toContain("desktop-file-drawer");
+  });
+
+  it("renders the tree and preview together when the folder is opened", () => {
+    const path = "/work/project/specs/design.md";
+    const html = renderToStaticMarkup(createElement(FileWorkspaceDrawer, {
+      ...baseProps, cwd: null, selectedPath: path, revealRequest: { path, requestId: 1 },
+    }));
+    expect(html).toContain('class="desktop-file-workspace has-drawer has-preview"');
+    expect(html).toContain('aria-expanded="true" aria-label="收起文件树"');
+    expect(html).toContain("等待终端目录…");
+    expect(html).not.toContain("请先选择一个项目目录");
   });
 
   it("renders file and history tabs without duplicating the workspace path in the header", () => {

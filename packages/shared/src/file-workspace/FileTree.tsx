@@ -258,9 +258,6 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
     return onEvent("fs:event", (msg: FileWorkspaceEventMessage) => {
       for (const ev of msg.events ?? []) {
         const changed = normalizeFileTreePath(ev.path);
-        if (selectedPath && changed === normalizeFileTreePath(selectedPath)) {
-          window.dispatchEvent(new CustomEvent("file-changed", { detail: selectedPath }));
-        }
         const parent = parentDirectory(changed);
         const st = dirsRef.current.get(parent);
         if (st?.expanded && st.children && !st.loading) {
@@ -268,7 +265,7 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
         }
       }
     });
-  }, [onEvent, selectedPath, fetchDir]);
+  }, [onEvent, fetchDir]);
 
   const join = (dir: string, name: string) => (dir.endsWith("/") ? dir + name : `${dir}/${name}`);
   const selectedFile = selectedPath && normalizeFileTreePath(selectedPath);

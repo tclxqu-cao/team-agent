@@ -2,10 +2,20 @@ import { execFile, spawn } from "node:child_process";
 import { extname, posix, win32 } from "node:path";
 import { promisify } from "node:util";
 import type { OpenDialogOptions } from "electron";
+import { supportsArtifactDefaultAppOpen } from "../shared/artifact-preview-types.js";
+import { resolveFileForReveal } from "./file-context-menu.js";
 
 const run = promisify(execFile);
 
 export type ArtifactOpenChoice = "default" | "browser" | "application";
+
+export async function openArtifactInDefaultApp(value: unknown, openPath: (path: string) => Promise<string>): Promise<void> {
+  if (typeof value !== "string" || !supportsArtifactDefaultAppOpen(value)) throw new Error("该文件类型不支持直接打开");
+  const file = await resolveFileForReveal(value);
+  if (!supportsArtifactDefaultAppOpen(file)) throw new Error("该文件类型不支持直接打开");
+  const error = await openPath(file);
+  if (error) throw new Error(error);
+}
 
 export function artifactOpenChoices(preview: boolean): { label: string; choice: ArtifactOpenChoice }[] {
   return [

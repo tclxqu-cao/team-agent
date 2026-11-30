@@ -99,6 +99,7 @@ import { getDesktopDirectoryContextMenuPath } from "./lib/sidebar-directory-cont
 import { isBrowserRuntime, isWebShell, useNarrowViewport } from "./web/webLayout";
 import { useWebTaskSplitEnabled } from "./web/webTaskSplit";
 import { createElectronFileWorkspaceGateway } from "./lib/electron-file-workspace-gateway";
+import { supportsArtifactDefaultAppOpen } from "../shared/artifact-preview-types";
 import { postWebArtifactOpen, resolveWebArtifactPath } from "../../shared/src/browser/artifact-links";
 import { isWebMediaUrl } from "../../core/src/domain/web-console/WebArtifactBridge";
 import {
@@ -560,31 +561,23 @@ export default function App() {
   const [fileDrawerTab, setFileDrawerTab] = useState<FileWorkspaceDrawerTab>("files");
   const [filePreviewPath, setFilePreviewPath] = useState<string | null>(null);
   const [fileRevealRequest, setFileRevealRequest] = useState<FileTreeRevealRequest | null>(null);
+  const fileRevealRequestId = useRef(0);
   const fileWorkspaceGateway = useMemo(() => (
     !webShell && typeof window.agentApi?.fileWorkspaceRequest === "function"
       ? createElectronFileWorkspaceGateway(window.agentApi)
       : null
   ), [webShell]);
-  const openArtifact = useCallback(async (path: string) => {
-    if (webShell) {
-      postWebArtifactOpen(path);
-      return;
-    }
-    if (!fileWorkspaceGateway) return;
-    if (path.startsWith("~/")) {
-      const { home } = await fileWorkspaceGateway.request<{ home: string }>("hello");
-      const resolved = resolveWebArtifactPath(path, null, home);
-      if (!resolved) return;
-      path = resolved;
-    }
+  const closeFileDrawer = () => {
+    setFileDrawerOpen(false);
+    setFileRevealRequest(null);
+  };
+  const openFileDrawer = () => {
     setFileDrawerTab("files");
     setFileDrawerOpen(true);
-    setFilePreviewPath(path);
-    setFileRevealRequest((current) => isWebMediaUrl(path) ? null : ({
-      path,
-      requestId: (current?.requestId ?? 0) + 1,
-    }));
-  }, [fileWorkspaceGateway, webShell]);
+    if (filePreviewPath && !isWebMediaUrl(filePreviewPath)) {
+      setFileRevealRequest({ path: filePreviewPath, requestId: ++fileRevealRequestId.current });
+    }
+  };
   useEffect(() => {
     setFilePreviewPath(null);
     setFileRevealRequest(null);
@@ -1170,7 +1163,7 @@ export default function App() {
     return () => { delete document.body.dataset.agentroamChatNavigation; navigationRequest.current?.abort(); window.removeEventListener(SESSION_DASHBOARD_NAVIGATE, local); window.removeEventListener("message", remote); };
   }, []);
 
-  // ── Toast notifications for sub-session events ──────────────────────────
+  // ── Toast notifications ─────────────────────────────────────────────────
   interface Toast {
     id: string;
     type: 'info' | 'success' | 'error';
@@ -1187,6 +1180,35 @@ export default function App() {
     setToasts((prev) => [...prev, { ...t, id }]);
     setTimeout(() => dismissToast(id), 12000);
   }, [dismissToast]);
+
+  const openArtifact = useCallback(async (path: string) => {
+    if (webShell) {
+      postWebArtifactOpen(path);
+      return;
+    }
+    if (!fileWorkspaceGateway) return;
+    if (supportsArtifactDefaultAppOpen(path) && window.agentApi?.artifactFileAction) {
+      try {
+        await window.agentApi.artifactFileAction(path, "open-default");
+      } catch {
+        addToast({
+          type: "error",
+          title: "无法打开 XMind 文件",
+          body: "请确认文件仍在原位置，且系统已关联可打开 .xmind 的应用。",
+        });
+      }
+      return;
+    }
+    if (path.startsWith("~/")) {
+      const { home } = await fileWorkspaceGateway.request<{ home: string }>("hello");
+      const resolved = resolveWebArtifactPath(path, null, home);
+      if (!resolved) return;
+      path = resolved;
+    }
+    setFileDrawerOpen(false);
+    setFilePreviewPath(path);
+    setFileRevealRequest(null);
+  }, [addToast, fileWorkspaceGateway, webShell]);
 
   async function loadProjects(
     agentType: AgentType = activeAgentRef.current,
@@ -2527,7 +2549,7 @@ export default function App() {
           || pendingSessionNavigation ? null : selectedSessionId
       } />
 
-      <main className={`app-main${fileWorkspaceGateway ? " file-workspace-capable" : ""}${fileDrawerOpen && fileWorkspaceGateway ? " file-workspace-open" : ""}${fileDrawerOpen && fileWorkspaceGateway && filePreviewPath ? " file-workspace-preview-open" : ""}`} style={{
+      <main className={`app-main${fileWorkspaceGateway ? " file-workspace-capable" : ""}${fileDrawerOpen && fileWorkspaceGateway ? " file-workspace-open" : ""}${fileWorkspaceGateway && filePreviewPath ? " file-workspace-preview-open" : ""}`} style={{
         flex: 1,
         minWidth: 0,
         marginLeft: sidebarHidden ? 56 : 0,
@@ -2609,10 +2631,7 @@ export default function App() {
             desktopLiveOpen={showDesktopLive}
             fileDrawerOpen={fileDrawerOpen}
             onOpenArtifact={openArtifact}
-            onToggleFiles={fileWorkspaceGateway ? () => {
-              setFileDrawerOpen((open) => !open);
-              setFileDrawerTab("files");
-            } : undefined}
+            onToggleFiles={fileWorkspaceGateway ? (fileDrawerOpen ? closeFileDrawer : openFileDrawer) : undefined}
             onOpenDesktopLive={!webShell && window.agentApi?.desktopLiveGetStatus ? () => setShowDesktopLive(true) : undefined}
             onHideToBackground={() => void hideToBackground()}
             onOpenHub={window.agentApi?.hubGetConfig ? () => { setCalendarOpen(false); setHubOpen(true); } : undefined}
@@ -2722,9 +2741,9 @@ export default function App() {
           <Suspense fallback={<SessionLoading label="正在打开 AI Hub" />}><AIHubView conversationId={selectedSessionId} onExit={() => setHubOpen(false)} /></Suspense>
         )}
 
-        {fileWorkspaceGateway && fileDrawerOpen && (
+        {fileWorkspaceGateway && (fileDrawerOpen || filePreviewPath) && (
           <Suspense fallback={<SessionLoading label="正在打开文件" />}><FileWorkspaceDrawer
-            open={fileDrawerOpen}
+            treeOpen={fileDrawerOpen}
             tab={fileDrawerTab}
             gateway={fileWorkspaceGateway}
             cwd={selectedWorkspacePath}
@@ -2732,7 +2751,8 @@ export default function App() {
             revealRequest={fileRevealRequest}
             onTabChange={setFileDrawerTab}
             onSelectPath={setFilePreviewPath}
-            onClose={() => setFileDrawerOpen(false)}
+            onClose={closeFileDrawer}
+            onToggleTree={fileDrawerOpen && fileDrawerTab === "files" ? closeFileDrawer : openFileDrawer}
           /></Suspense>
         )}
 
