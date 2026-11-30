@@ -1,0 +1,188 @@
+packages/shared/src/file-workspace/FilePreview.tsx
+  s_9b6bdbf80038a7::t_6e1345c6c2b109 13,16,219-220,223,433-434,436-437,442,444,446,449,675,703-706
+  s_9b6bdbf80038a7::t_9cce142abf61f0 707
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.test.ts
+  s_c864c58a06e63f::t_8fd32720734534 3501-3504,3506-3507
+  s_c864c58a06e63f::t_4057363b6432aa 3451-3500,3505,3508-3512
+packages/mobile/android/app/src/main/java/com/agentroam/mobile/AppUpdatePlugin.java
+  s_c864c58a06e63f::t_a0b5f4839dd3fc 87-92,106,116-125,128
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.ts
+  s_c864c58a06e63f::t_419ae129080819 703,891,908-943,970-974,2799,2840,2844-2845,2848-2852,2857-2877,2952-2953,2995,3005-3007,3083-3085
+  s_c3b28b1dfd73f6::t_387cc5b2eb245d 147,154-157,225,282,571-575,658,664,666-669,672-674,3086
+packages/desktop/renderer/styles/global.css
+  s_8f27d3737d70ca::t_701d14ec75e8ee 4015,4023-4024,4029-4035,4037,4051,4075-4094,4097-4099,4102-4104,4107-4114,4117-4125,4128-4139,4143,4146,4152,4157,4159-4172,4182-4183,4237-4239,4242-4244,4248-4249,4254-4267,4270-4271,4275-4279,4285,4293
+  s_8f27d3737d70ca::t_93636e8ea4d433 4017-4018,4041,4043-4048,4054-4055,4057-4060,4062-4071,4173-4174,4228-4229,4232-4234,4290-4291
+  s_9b6bdbf80038a7::t_7123882cf2188d 4710,4712,4718-4719,4731-4732,4760-4765,4767-4772
+packages/desktop/renderer/components/EmptySessionWelcome.test.tsx
+  s_8f27d3737d70ca::t_427a8dc0797d2f 27,29-30,106-107
+  s_8f27d3737d70ca::t_504c6a7e37fa9a 28,31,105,108-112
+packages/shared/src/file-workspace/FileTree.tsx
+  s_9b6bdbf80038a7::t_6e1345c6c2b109 268
+packages/mobile/android/app/src/main/java/com/agentroam/mobile/ResumableApkDownload.java
+  s_c864c58a06e63f::t_4a0c5969c195c5 57
+  s_c864c58a06e63f::t_c75c81f6e46d28 1-56,58-128
+packages/desktop/renderer/components/file-workspace/FileWorkspaceDrawer.tsx
+  s_9b6bdbf80038a7::t_dfebed162ce7f2 10,19,23,32,34,37,40,63,83,86-92
+packages/desktop/main/preload.ts
+  s_f26c55d8cf5215::t_55c3e7124ab27f 195
+packages/desktop/renderer/components/file-workspace/DesktopFileWorkspaceLayout.test.ts
+  s_9b6bdbf80038a7::t_86a5dab668472f 12-13
+deploy/https-relay/relay.mjs
+  s_c864c58a06e63f::t_82ece86e8ce3e9 1-2,11,15,21-28,31,115-130,152-153,158-164,166-181,183,195,244-246
+packages/cli/src/tunnel/self-hosted-provider.ts
+  s_c864c58a06e63f::t_9817d7192a2b00 1,11,98,104,107-120,122,128
+  s_c864c58a06e63f::t_3cf46abd156287 105-106
+packages/desktop/main/update-service.ts
+  s_c864c58a06e63f::t_5a37210e31b928 3,119-123,142,190
+  s_c864c58a06e63f::t_506d4836f0aff0 2,9-14,77,83-94,97,106-107,118,124-141,143-152,154-189,191-193
+  s_c864c58a06e63f::t_4a0c5969c195c5 103-105,153
+  s_c864c58a06e63f::t_474817b6fcce0d 194
+packages/desktop/main/artifact-open-with.test.ts
+  s_f26c55d8cf5215::t_81c9f210372d72 1-5,31-54
+  s_4dd3bff5b942a5::t_2856e4989d97cd 55-56
+packages/desktop/renderer/App.tsx
+  s_9b6bdbf80038a7::t_acc2273ed8bd0a 574,2634,2755
+  s_9b6bdbf80038a7::t_647f5a271656dd 570-573,577,579-580,2552,2744,2754
+  s_9b6bdbf80038a7::t_dfebed162ce7f2 2746
+  s_f26c55d8cf5215::t_55c3e7124ab27f 102,1166,1184-1211
+  s_9b6bdbf80038a7::t_6e1345c6c2b109 564,578
+  s_f26c55d8cf5215::t_c1ff4072449092 1212
+packages/desktop/main/index.ts
+  s_f26c55d8cf5215::t_55c3e7124ab27f 47,1067
+  s_c3b28b1dfd73f6::t_3a1059ea7f7542 1275
+packages/desktop/renderer/components/file-workspace/FileWorkspaceDrawer.test.tsx
+  s_9b6bdbf80038a7::t_86a5dab668472f 13,22,27-46
+  s_9b6bdbf80038a7::t_b7be6d0657b368 47-48
+package.json
+  s_c3b28b1dfd73f6::t_98aa44e7e48361 40
+  s_c3b28b1dfd73f6::t_e6572819fe5264 41-42
+packages/desktop/main/artifact-open-with.ts
+  s_f26c55d8cf5215::t_55c3e7124ab27f 5-6,12-18
+  s_f26c55d8cf5215::t_bb6bcd391efeba 19
+packages/voice-service/scripts/install-model.sh
+  s_c3b28b1dfd73f6::t_98aa44e7e48361 1-100
+packages/voice-service/README.md
+  s_c3b28b1dfd73f6::t_98aa44e7e48361 12-13,16-20
+  s_8f27d3737d70ca::t_d2fb15434da62c 9,26-27,29
+packages/desktop/renderer/components/EmptySessionWelcome.tsx
+  s_8f27d3737d70ca::t_8d441a47eb4729 7,58-67,74-77,83
+  s_8f27d3737d70ca::t_64ac5730bfcb36 3,6,8,24-37,57,71-73,78-82,84-89
+scripts/pack-package.mjs
+  s_c864c58a06e63f::t_3cf46abd156287 14-16
+packages/mobile/android/app/src/test/java/com/agentroam/mobile/ResumableApkDownloadTest.java
+  s_c864c58a06e63f::t_5a37210e31b928 1-22,24-68,79-101
+  s_c864c58a06e63f::t_d6680d8e692c8a 23
+  s_c864c58a06e63f::t_4a0c5969c195c5 69-78
+packages/shared/src/contracts/agent-api.d.ts
+  s_f26c55d8cf5215::t_55c3e7124ab27f 338
+packages/cli/src/tunnel/self-hosted-relay.integration.test.ts
+  s_c864c58a06e63f::t_b94f2ffc41801d 118,122,142-147
+  s_c864c58a06e63f::t_9f35a465270b6f 1,14-18,96-117,119-121,123-141,148-150,152
+packages/desktop/renderer/components/UpdateNotice.css
+  s_c3b28b1dfd73f6::t_b10478cc4b9a7f 32,43-44,46-47,81,83
+  s_c3b28b1dfd73f6::t_1cb6f00cbf35d1 21-22
+packages/voice-service/scripts/verify-models.mjs
+  s_c3b28b1dfd73f6::t_98aa44e7e48361 1-31
+packages/cli/package.json
+  s_c864c58a06e63f::t_3cf46abd156287 22
+packages/desktop/main/update-service.test.ts
+  s_c864c58a06e63f::t_6fb340bcb2719c 15,19-20,27,31,83-95,131-171,173
+  s_c864c58a06e63f::t_aff03ca9ba3a6a 2,4,96-130
+  s_c864c58a06e63f::t_b5c3893e859c3e 172,174
+packages/desktop/renderer/styles/new-session-window.css
+  s_8f27d3737d70ca::t_41897b57d011d9 47-69
+packages/desktop/asr-poc/download-model.sh
+  s_c3b28b1dfd73f6::t_98aa44e7e48361 5
+packages/voice-service/scripts/download-kws-model.sh
+  s_c3b28b1dfd73f6::t_98aa44e7e48361 4-5
+packages/native-runtime/src/agent-runtime/codex-rollout-activity.ts
+  s_c864c58a06e63f::t_b9bae828a2ca8b 53-55,61,77-78,344,353-364,382-384,390,416-420,433-450,452,454-455,457-469,471-472,529-535
+packages/voice-service/scripts/model-checksums/kws.sha256
+  s_c3b28b1dfd73f6::t_98aa44e7e48361 1-4
+packages/desktop/main/lite-index.ts
+  s_c3b28b1dfd73f6::t_3a1059ea7f7542 85-89
+packages/desktop/renderer/components/MobilePairingButton.tsx
+  s_ce57dfbfaed380::t_0d06c411b8caaf 1,10,13
+scripts/stage-desktop-runtime.mjs
+  s_c864c58a06e63f::t_3cf46abd156287 1,18-19
+scripts/audit-cli-tarball.mjs
+  s_c864c58a06e63f::t_3cf46abd156287 84,92-95
+  s_c864c58a06e63f::t_4d3dc24efab743 96-97
+packages/webapp/src/mobile/presentation/unpaired-home.css
+  s_8f27d3737d70ca::t_9afdbdea961dce 22
+  s_c3b28b1dfd73f6::t_1cb6f00cbf35d1 1-12,23
+packages/desktop/shared/artifact-preview-types.ts
+  s_f26c55d8cf5215::t_55c3e7124ab27f 5-9
+packages/desktop/renderer/components/ChatView.tsx
+  s_c3b28b1dfd73f6::t_b2238ffc7fd389 5316
+packages/cli/install/write-relay-default.mjs
+  s_c864c58a06e63f::t_3cf46abd156287 4-5
+deploy/https-relay/README.md
+  s_c864c58a06e63f::t_cb6d5cd4fa2c0f 8,16,18
+packages/voice-service/scripts/model-checksums/asr.sha256
+  s_c3b28b1dfd73f6::t_98aa44e7e48361 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1df81d1f406b60cad8c8637b01a6e266cda940c8",
+  "prompts": {},
+  "sessions": {
+    "s_4dd3bff5b942a5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f7de-114a-7943-a1b8-4808cd30696d",
+        "model": "codex/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_8f27d3737d70ca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21c28-53d6-7572-b267-a4345e920238",
+        "model": "codex/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_9b6bdbf80038a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22af7-d757-7531-a424-fd629421fdd7",
+        "model": "codex/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c3b28b1dfd73f6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21bbb-c46b-7851-af90-965c46e13fa3",
+        "model": "codex/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c864c58a06e63f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21bbc-a068-7e91-9cec-3de1afcb8cfa",
+        "model": "codex/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_ce57dfbfaed380": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21cae-7e7d-7e82-8c3d-73b096c05e4c",
+        "model": "codex/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_f26c55d8cf5215": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c39-acc7-74d1-8226-b8e8e233ce6c",
+        "model": "codex/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
