@@ -1,0 +1,219 @@
+packages/core/src/domain/file-workspace/index.ts
+  s_c62d3af70ac6c4::t_e0bee459156c3a 2
+packages/core/src/domain/file-workspace/markdown-preview-theme.ts
+  s_c62d3af70ac6c4::t_ca6092b12b6970 1-28
+packages/core/src/domain/web-console/SessionDashboardBridge.ts
+  s_c62d3af70ac6c4::t_f213e6e35c86c9 14,25,44
+packages/desktop/main/file-workspace-service.test.ts
+  s_c62d3af70ac6c4::t_d0f7246786dbea 1,24-58,143-150,152-157,172-191
+packages/desktop/main/file-workspace-service.ts
+  s_c62d3af70ac6c4::t_70e67119b8031d 1,5-6,10-11,21,28-29,75,98,103,112-125,169,171-189,201,204-210,218-235,521
+packages/desktop/main/index.ts
+  s_c62d3af70ac6c4::t_de275769e32a44 8,48,249,253,322-330,350,401,454-478,1058-1061
+packages/desktop/main/message-link-browser.test.ts
+  s_c62d3af70ac6c4::t_eb1cd43f9b3299 1-48
+packages/desktop/main/message-link-browser.ts
+  s_c62d3af70ac6c4::t_45f1887047f894 1-119
+packages/desktop/main/preload.ts
+  s_c62d3af70ac6c4::t_bea7023ce04d5e 44,200-201,307
+packages/desktop/main/shared-service.test.ts
+  s_c62d3af70ac6c4::t_c87244d10fdabf 37,82-93
+packages/desktop/main/shared-service.ts
+  s_c62d3af70ac6c4::t_8b33c923fdac30 19,25,27,29-30,32,55,262,264,297-298
+packages/desktop/renderer/App.tsx
+  s_c62d3af70ac6c4::t_1bec63bb0c9c20 64-65,72,119-120,426-428,452-453,460,465,478,751,764,859,864,877-879,900-901,906-907,918,1073-1085,1152,1162,1180-1190,1498,1648-1652,1655-1658,1660,1672,1675,1693,1719,1722,1772,1777,1869-1883,1915-1916,1918,1921,1924-1926,1937-1942,1951,1968,2014-2015,2047-2049,2098,2145,2379,2384,2392,2403,2570,2572,2576-2577,2631-2632,2641,2665-2666,2733,2773,2778-2785
+packages/desktop/renderer/components/AgentWorkspaceHeader.test.tsx
+  s_c62d3af70ac6c4::t_f8c501de05045f 23-24,29-33
+packages/desktop/renderer/components/AgentWorkspaceHeader.tsx
+  s_c62d3af70ac6c4::t_09094d41869c63 10,25-26
+packages/desktop/renderer/components/AllSessionsSidebar.tsx
+  s_c62d3af70ac6c4::t_8c18bd70a5ba4c 4,166
+packages/desktop/renderer/components/AppActionNotice.tsx
+  s_c62d3af70ac6c4::t_a5577abce8a6f2 1,3,6,9-10,12-13,15-22,24,28-30
+packages/desktop/renderer/components/BrowserLivePanel.tsx
+  s_c62d3af70ac6c4::t_b9923e1c49a2f3 16,49,228
+packages/desktop/renderer/components/ChatHeaderActions.test.ts
+  s_c62d3af70ac6c4::t_eb3b68943e7530 25-26
+packages/desktop/renderer/components/ChatHeaderActions.test.tsx
+  s_c62d3af70ac6c4::t_cbe16284f46253 24-27,33-34,36-40,46,50,66,96
+packages/desktop/renderer/components/ChatHeaderActions.tsx
+  s_c62d3af70ac6c4::t_c4397723f13ff3 3,8-10,48-50,56,67-68,72-74,97-104,110-216,232-251
+packages/desktop/renderer/components/ChatView.tsx
+  s_c62d3af70ac6c4::t_aa4906dda605f7 15,19-20,133,443,505,509-510,544-547,626,630-631,658-661,781-783,785-789,1011,1077,1906,4714-4717,4748-4783,4795,4798-4799,4804,4816-4817,4819,4828-4831,4833-4834,4836,4838-4840,5268,5280,5287,5620,5622,6266,6425-6429
+packages/desktop/renderer/components/DesktopAppActions.test.tsx
+  s_c62d3af70ac6c4::t_339be8b49f4521 21-23,30
+packages/desktop/renderer/components/DesktopAppActions.tsx
+  s_c62d3af70ac6c4::t_853fdd9f6e09a4 5,8,19
+packages/desktop/renderer/components/DesktopHeaderActions.tsx
+  s_c62d3af70ac6c4::t_55741b7cbb096e 1-63
+packages/desktop/renderer/components/DesktopSessionGitHead.tsx
+  s_c62d3af70ac6c4::t_2c46b327523752 1-38
+packages/desktop/renderer/components/DesktopSessionPreviewBridge.tsx
+  s_c62d3af70ac6c4::t_09c3b179ed9f3d 1-45
+packages/desktop/renderer/components/HeaderActionMenu.tsx
+  s_c62d3af70ac6c4::t_643c0eab499830 1,5,8,12-15,23-27,29,31,37,50,55,64,67-71,76
+packages/desktop/renderer/components/MessageLink.tsx
+  s_c62d3af70ac6c4::t_4c001e36c42da7 5,10-16
+packages/desktop/renderer/components/MobilePairingButton.tsx
+  s_c62d3af70ac6c4::t_c47fd30773add0 8,12-15
+packages/desktop/renderer/components/PersonalAgentAvatar.tsx
+  s_c62d3af70ac6c4::t_afd3ff9ec255a6 1-8
+packages/desktop/renderer/components/PersonalAgentPanel.tsx
+  s_c62d3af70ac6c4::t_4a33919620159e 1-274
+packages/desktop/renderer/components/PersonalAgentWorkspace.tsx
+  s_c62d3af70ac6c4::t_e2a8f344181ad5 1-165
+packages/desktop/renderer/components/QueryNavigationRail.test.tsx
+  s_c62d3af70ac6c4::t_dd31a975dbac3f 5,13-23
+packages/desktop/renderer/components/QueryNavigationRail.tsx
+  s_c62d3af70ac6c4::t_309541efcc9e30 1,48-62,65,73,78-79,82,85-123,126-130,136-140,168,187,191,194,204,211,216
+packages/desktop/renderer/components/SessionDesktopProjection.tsx
+  s_c62d3af70ac6c4::t_9e546010641331 1,5,31-32,88,153
+packages/desktop/renderer/components/SessionTaskPanel.tsx
+  s_c62d3af70ac6c4::t_14305ce1c9e72d 27,33
+packages/desktop/renderer/components/SettingsPanel.tsx
+  s_c62d3af70ac6c4::t_7b8631bedec9b0 5,52,382
+packages/desktop/renderer/components/SettingsPanelStyle.test.ts
+  s_c62d3af70ac6c4::t_26fa68b87096da 23
+packages/desktop/renderer/components/UpdateNotice.tsx
+  s_c62d3af70ac6c4::t_a943a56f218cd3 16-19,22,24-25,28,34
+packages/desktop/renderer/components/collaboration/DesktopWorkspaceTabs.tsx
+  s_c62d3af70ac6c4::t_0c46b3077b4b4d 4,10,16,19
+packages/desktop/renderer/components/desktop-task-split/DesktopTaskWorkspace.tsx
+  s_c62d3af70ac6c4::t_dbbf7066204ed7 387,408,424-425,429,438-439
+packages/desktop/renderer/components/desktop-task-split/TaskPaneConversation.tsx
+  s_c62d3af70ac6c4::t_4cfab454b5c03e 73,78,98
+packages/desktop/renderer/components/desktop-task-split/TaskPaneTerminal.tsx
+  s_c62d3af70ac6c4::t_5e10df6cf3cb59 4,6,18,24
+packages/desktop/renderer/lib/agent-workspace-cache.ts
+  s_c62d3af70ac6c4::t_a1320e1486b3b3 8,91-92
+packages/desktop/renderer/lib/dashboard-session-navigation.test.ts
+  s_c62d3af70ac6c4::t_31a7771888c121 5,19-28
+packages/desktop/renderer/lib/dashboard-session-navigation.ts
+  s_c62d3af70ac6c4::t_1096b5be595145 2,12-13,58-62
+packages/desktop/renderer/lib/desktop-gateway-socket.ts
+  s_c62d3af70ac6c4::t_45ec131e67308f 1-38
+packages/desktop/renderer/lib/shared-service.test.ts
+  s_c62d3af70ac6c4::t_510c4a2691390e 34,40,46-47,57,59,61,65,68
+packages/desktop/renderer/lib/shared-service.ts
+  s_c62d3af70ac6c4::t_9465dabadfa370 6,29,105,118
+packages/desktop/renderer/stores/desktopHeaderStore.ts
+  s_c62d3af70ac6c4::t_ef38fcaaf21815 1-36
+packages/desktop/renderer/stores/settingsStore.ts
+  s_c62d3af70ac6c4::t_379e45c0c2df1d 72
+packages/desktop/renderer/styles/desktop-chat-header.css
+  s_c62d3af70ac6c4::t_f483608004e50f 1-107
+packages/desktop/renderer/styles/global.css
+  s_c62d3af70ac6c4::t_0ad09c3f2426a0 1573-1577,2392,2396-2398,3881-3905,4725,4765
+packages/desktop/renderer/styles/personal-agent.css
+  s_c62d3af70ac6c4::t_4c6ed4e2eb860f 1-272
+packages/desktop/renderer/styles/sidebar-navigation.css
+  s_c62d3af70ac6c4::t_35078cf89075e8 62,66,72-74
+packages/desktop/renderer/web/webLayout.ts
+  s_c62d3af70ac6c4::t_017d85c95e9ae8 25,27,30,36-37
+packages/native-runtime/src/agent-runtime/codex-question-history.test.ts
+  s_c62d3af70ac6c4::t_bc45c0871fb211 117-141
+packages/native-runtime/src/agent-runtime/codex-questions.ts
+  s_c62d3af70ac6c4::t_63f3b89dcfbe86 44
+packages/native-runtime/src/agent-runtime/codex-rollout-activity.ts
+  s_c62d3af70ac6c4::t_82ac27601d8813 200-206,544-548,552-554
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.test.ts
+  s_c62d3af70ac6c4::t_08799a5a0ba7f9 1059-1082,2976,3009-3017,3023-3025,3042-3068,3887,3892,3897-3898
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.ts
+  s_c62d3af70ac6c4::t_f394cf30fcb708 51,667-668,875,881-901,2018-2022,2855-2858,2861,2863,2865-2866,2868-2869,3008-3011,3014,3024,3030,3161-3163
+packages/server/app/api/agent-host.test.ts
+  s_c62d3af70ac6c4::t_2cfedffc617040 1-2,540-557
+packages/server/app/api/agent-host.ts
+  s_c62d3af70ac6c4::t_e9787e7d3df76c 8-11,50-51,53,291-292,632,670-687,756,774,779-786,788-798
+packages/server/app/api/agent/run/route.ts
+  s_c62d3af70ac6c4::t_bda0a1cda25a45 15-16,45-46
+packages/server/app/api/agent/stream/route.ts
+  s_c62d3af70ac6c4::t_ed3f856aa7ed8d 7-8,18
+packages/server/app/api/flow/v1/runs/route.ts
+  s_c62d3af70ac6c4::t_e9fea0ea408d8b 13-14,20
+packages/server/app/api/personal-agent/route.ts
+  s_c62d3af70ac6c4::t_0ce7bb9fae9bbf 1-51
+packages/server/app/api/projects/project-http.ts
+  s_c62d3af70ac6c4::t_b35f9b4a2a5923 15,18-19
+packages/server/app/api/sessions/[id]/route.ts
+  s_c62d3af70ac6c4::t_6e77404d8f4951 22-23,29,121-123,136,205
+packages/server/app/api/workspace-changes/head/route.ts
+  s_c62d3af70ac6c4::t_1353f938e77d6c 1-23
+packages/server/app/web/FilePreview.test.ts
+  s_c62d3af70ac6c4::t_936231ce6ae1f8 123-125,206,217-218
+packages/server/app/web/console-tabs.test.ts
+  s_c62d3af70ac6c4::t_45932c53ec4cba 2,23-29
+packages/server/app/web/console-tabs.ts
+  s_c62d3af70ac6c4::t_bdb2f8b6f37fa3 4,20,69-73
+packages/server/app/web/page.tsx
+  s_c62d3af70ac6c4::t_6d11408885f3aa 54,113,123-124,126,132,159-163,240,284-285,289-290,332-334,336,359,364-369,376,391,412,414-420,455,458,474-480,631-637,790,815-816,863-864
+packages/server/lib/file-preview-service.mjs
+  s_c62d3af70ac6c4::t_79883737530d9c 233-236
+packages/server/lib/file-preview-service.test.ts
+  s_c62d3af70ac6c4::t_203cc5ea51b8d8 235
+packages/server/lib/file-preview-stream.test.ts
+  s_c62d3af70ac6c4::t_b58d44e3a937c7 111,130,167-183
+packages/server/lib/markdown-preview.mjs
+  s_c62d3af70ac6c4::t_6164c96aecef15 2,31,40-41,43,46-47,50-51,53,55,57-58,61
+packages/server/lib/markdown-preview.test.ts
+  s_c62d3af70ac6c4::t_709faee1165827 59-71
+packages/server/lib/personal-agent-access.ts
+  s_c62d3af70ac6c4::t_f0e2c1f3c68dec 1-8
+packages/server/lib/personal-agent-store.ts
+  s_c62d3af70ac6c4::t_a77023e6daab81 1-203
+packages/server/lib/personal-agent-tools.ts
+  s_c62d3af70ac6c4::t_6d1afa31ae83dc 1-126
+packages/server/lib/personal-agent.test.ts
+  s_c62d3af70ac6c4::t_1c49258897c6bf 1-244
+packages/server/lib/personal-agent.ts
+  s_c62d3af70ac6c4::t_bb03cbbfa658de 1-229
+packages/server/lib/session-catalog.test.ts
+  s_c62d3af70ac6c4::t_eca82dbc24a70a 24-26
+packages/server/lib/session-catalog.ts
+  s_c62d3af70ac6c4::t_bdbae59b1df517 7,93,119
+packages/server/lib/todo/scheduled-todo-runner.ts
+  s_c62d3af70ac6c4::t_f1d1dde4ddd724 8,29-39,41,45,49-64,73
+packages/server/lib/web-project-service.test.ts
+  s_c62d3af70ac6c4::t_45d26d990c7b9d 1,3-4,53-101
+packages/server/lib/web-project-service.ts
+  s_c62d3af70ac6c4::t_37ffead6617e96 33,95
+packages/server/lib/workspace-changes.test.ts
+  s_c62d3af70ac6c4::t_f1e801c047979c 6-7,17-18,21-23,26-43
+packages/server/lib/workspace-changes.ts
+  s_c62d3af70ac6c4::t_725961e5b3ada8 1-3,5,7,10,18-42
+packages/server/ws-server.mjs
+  s_c62d3af70ac6c4::t_a793e0a02e2fc5 26-27,100-103,392-400,949,953,984-985,989-990,995
+packages/shared/src/browser/browser-image-normalization.ts
+  s_c62d3af70ac6c4::t_38e7496de5b8c6 75-92
+packages/shared/src/console/ResponsiveToolbar.tsx
+  s_c62d3af70ac6c4::t_5edf2f25d64a0c 22,28,92-93,101,105,123
+packages/shared/src/contracts/agent-api.d.ts
+  s_c62d3af70ac6c4::t_4f9451c0ecfe4c 257-258,283,305-310,348
+packages/shared/src/contracts/personal-agent.ts
+  s_c62d3af70ac6c4::t_b779b50e96f5a4 1-59
+packages/shared/src/domain/ports/agent-port.ts
+  s_c62d3af70ac6c4::t_831d2009a53764 23
+packages/shared/src/file-workspace/FilePreview.tsx
+  s_c62d3af70ac6c4::t_01cd77cd0ce98b 12,19,248,256,276-296,700-708,711,884,889
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_c62d3af70ac6c4::t_4002fd3740e91d 3,23,63-64,102,144-165,209-236
+packages/webapp/src/infrastructure/http/agent-http-gateway.test.ts
+  s_c62d3af70ac6c4::t_1f5cd0f919b4b2 38-55
+packages/webapp/src/main.tsx
+  s_c62d3af70ac6c4::t_26892a0dc9224c 219-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eea5a91de9ca165f3a266283873d7fc7ff220fdb",
+  "prompts": {},
+  "sessions": {
+    "s_c62d3af70ac6c4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e9-4fcc-7b91-9e1f-30d7e0e353d4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
