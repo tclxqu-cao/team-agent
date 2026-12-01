@@ -1,6 +1,6 @@
 import type { CreateParallelSessionsInput, ParallelSessionGroup, SessionForkPoint, SessionMessageRunOptions } from "@agent/core";
 import type { CollaborationCommand } from "@agent/core/domain/collaboration/types";
-import type { CatalogSession } from "@agent/core/domain/supervision/types";
+import type { CatalogSession, MonitoredSession } from "@agent/core/domain/supervision/types";
 import { isAgentType } from "../../../../core/src/domain/agent/agent-type";
 import { normalizeOutgoingComposerImages } from "../../browser/browser-image-normalization";
 import { publishedTempImagePath } from "../../browser/artifact-links";
@@ -20,6 +20,7 @@ import type {
   RuntimeBackgroundJobOutput,
   RuntimeBackgroundJobStopResult,
   UnifiedSessionSummary,
+  WorkspaceGitHead,
 } from "../../domain/ports/agent-port";
 import type { DictationPort } from "../../domain/ports/dictation-port";
 import { ApiError, HttpClient, RequestTimeoutError, listOf } from "./http-client";
@@ -59,6 +60,8 @@ const CODEX_COMMENTARY_FRAME_MS = 50;
 const ORDINARY_RUN_RECOVERY_INTERVAL_MS = 1_000;
 const NATIVE_RUN_RECOVERY_INTERVAL_MS = 2_000;
 const NATIVE_TEXT_RUN_TIMEOUT_MS = 8_000;
+const GIT_HEAD_CACHE_TTL_MS = 2_000;
+const MAX_GIT_HEAD_CACHE_SIZE = 64;
 
 function isTransportFailure(error: unknown): boolean {
   return error instanceof RequestTimeoutError || error instanceof Error
@@ -96,6 +99,7 @@ export class AgentHttpGateway {
   readonly sessionHistoryObservationMode: "sse" | "polling";
   private readonly updates: ReturnType<typeof createHttpUpdateApi>;
   private readonly streams = new Map<string, EventSource>();
+  private readonly gitHeads = new Map<string, { result: Promise<WorkspaceGitHead>; expiresAt: number }>();
   private readonly nativeStreamCursors = new Map<string, NativeStreamCursor>();
   private readonly nativeFinalAnswerSnapshots = new Map<string, NativeFinalAnswerSnapshot>();
   private readonly pendingRuns = new Map<string, () => void>();
@@ -135,6 +139,28 @@ export class AgentHttpGateway {
 
   onDictationError(callback: (message: string) => void): Unsubscribe {
     return this.dictation?.onDictationError(callback) ?? (() => undefined);
+  }
+
+  getWorkspaceGitHead(path: string, refresh = false): Promise<WorkspaceGitHead> {
+    const cached = this.gitHeads.get(path);
+    if (cached && (cached.expiresAt === Infinity || !refresh && cached.expiresAt > Date.now())) return cached.result;
+    const query = new URLSearchParams({ path });
+    const entry = {
+      expiresAt: Infinity,
+      result: this.http.get<WorkspaceGitHead>(`/api/workspace-changes/head?${query}`, { timeoutMs: 5_000 })
+        .then(result => {
+          entry.expiresAt = Date.now() + GIT_HEAD_CACHE_TTL_MS;
+          return result;
+        }, error => {
+          if (this.gitHeads.get(path) === entry) this.gitHeads.delete(path);
+          throw error;
+        }),
+    };
+    this.gitHeads.delete(path);
+    this.gitHeads.set(path, entry);
+    const oldest = this.gitHeads.keys().next().value;
+    if (this.gitHeads.size > MAX_GIT_HEAD_CACHE_SIZE && oldest !== undefined) this.gitHeads.delete(oldest);
+    return entry.result;
   }
 
   async fileWorkspaceRequest<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -178,6 +204,34 @@ export class AgentHttpGateway {
 
   async collaboration(command: CollaborationCommand, options?: { signal?: AbortSignal }): Promise<unknown> {
     return this.http.post("/api/collaboration", command, options);
+  }
+
+  listPersonalAgents(options?: { signal?: AbortSignal }) {
+    return this.http.get<import("../../contracts/personal-agent").PersonalAgentDirectory>("/api/personal-agent?view=directory", options);
+  }
+
+  openPersonalAgent(botId?: string, sessionId?: string) {
+    return this.http.post<MonitoredSession>("/api/personal-agent", { action: "open", botId, sessionId });
+  }
+
+  newPersonalAgentConversation(botId: string, title: string) {
+    return this.http.post<MonitoredSession>("/api/personal-agent", { action: "new-conversation", botId, title });
+  }
+
+  getPersonalAgent({ botId, sessionId, signal }: { botId?: string; sessionId?: string; signal?: AbortSignal } = {}) {
+    const query = new URLSearchParams();
+    if (botId) query.set("botId", botId);
+    if (sessionId) query.set("sessionId", sessionId);
+    const path = query.size ? `/api/personal-agent?${query}` : "/api/personal-agent";
+    return this.http.get<import("../../contracts/personal-agent").PersonalAgentOverview>(path, { signal });
+  }
+
+  createPersonalAgent(profile: import("../../contracts/personal-agent").PersonalAgentProfile) {
+    return this.http.post<{ bot: import("../../contracts/personal-agent").PersonalAgentBot }>("/api/personal-agent", { action: "create-bot", profile });
+  }
+
+  configurePersonalAgent(profile: import("../../contracts/personal-agent").PersonalAgentProfile, previous: typeof profile, botId?: string) {
+    return this.http.post<{ profile: typeof profile }>("/api/personal-agent", { action: "configure", profile, previous, botId });
   }
 
   async calendarOverview(input: { from: string; to: string }): Promise<import("@agent/core").CalendarOverview> {

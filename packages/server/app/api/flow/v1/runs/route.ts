@@ -10,11 +10,14 @@ import {
 } from "../../../../../lib/flow-protocol";
 import { sharedSettings } from "../../../../../lib/shared-settings";
 import { toolExecutionPolicies } from "../../../../../lib/tool-execution-policies";
+import { isPersonalAgentSessionId } from "../../../../../../shared/src/contracts/personal-agent";
+import { personalAgentAccessDenied } from "../../../../../lib/personal-agent-access";
 
 export async function POST(request: Request) {
   try {
     assertFlowAuthorized(request);
     const body = parseFlowRunRequest(await request.json());
+    if (isPersonalAgentSessionId(body.sessionId)) return personalAgentAccessDenied();
     await validateFlowRunRequest(body);
     const catalog = businessCatalog();
     const useCase = new StartAgentRunUseCase(agentHost.getSessionStore(), {

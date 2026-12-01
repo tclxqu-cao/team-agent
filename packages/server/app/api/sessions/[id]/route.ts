@@ -19,11 +19,14 @@ import { RuntimeSessionError } from "@agent/native-runtime";
 import { rebuildMessagesFromEvents } from "../../../../lib/session-history-source";
 import { loadEngineThreadHistory } from "../../../../lib/engine-switch/history";
 import { getSessionImageStore } from "../../../../lib/session-images";
+import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
+import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
 
 export async function GET(
   request: Request,
   { params }: { params: { id: string } },
 ) {
+  if (isPersonalAgentSessionId(params.id) && !hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
   const url = new URL(request.url);
   const before = url.searchParams.get("before");
   const after = url.searchParams.get("after");
@@ -115,7 +118,9 @@ export async function GET(
           permissionMode: normalizeToolPermissionMode(session.metadata.permissionMode),
           ...(activeRun ? { activeRun } : {}),
         };
-    return NextResponse.json(await getSessionImageStore().project({ ...hydrated, messageQueueVersion: 1, goalState: readSessionGoalState(session.metadata) }));
+    return NextResponse.json(await getSessionImageStore().project({ ...hydrated, messageQueueVersion: 1, goalState: readSessionGoalState(session.metadata),
+      ...(isPersonalAgentSessionId(params.id) ? { canDelete: false } : {}),
+    }));
   } catch (error) {
     if (error instanceof StaleSessionAnchorError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
@@ -128,6 +133,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: { id: string } },
 ) {
+  if (isPersonalAgentSessionId(params.id) && !hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
   const body = await request.json() as { permissionMode?: unknown; nativePermissionPreset?: unknown; nativeMode?: unknown };
   if (body.nativeMode !== undefined) {
     if (!isNativeSessionId(params.id) || body.permissionMode !== undefined || body.nativePermissionPreset !== undefined
@@ -196,6 +202,7 @@ export async function DELETE(
   _request: Request,
   { params }: { params: { id: string } },
 ) {
+  if (isPersonalAgentSessionId(params.id)) return NextResponse.json({ error: "此会话由 Bot 管理" }, { status: 409 });
   if (isNativeSessionId(params.id)) {
     try {
       await getNativeRuntimeService().delete(params.id);

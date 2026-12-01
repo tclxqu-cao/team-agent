@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { AgentApi } from "../../../shared/src/contracts/agent-api";
 import { getCachedDashboardSession, resolveDashboardSession, initialSessionNavigation } from "./dashboard-session-navigation";
 import { loadProgressiveSessionHistoryPage } from "./session-history";
+import { reconcileWorkspacePage } from "./agent-workspace-cache";
 
 it("opens the requested engine without restoring a different saved session", () => {
   expect(initialSessionNavigation("?session=runtime%3Acodex%3Arequested", "zcode")).toEqual({ agentType: "codex", explicit: true });
@@ -13,6 +14,16 @@ it("opens the requested engine without restoring a different saved session", () 
 it("retains the saved partition for ordinary entry and rejects unknown requested engines", () => {
   expect(initialSessionNavigation("", "zcode")).toEqual({ agentType: "zcode", explicit: false });
   expect(initialSessionNavigation("?agent=unknown", "codex")).toEqual({ agentType: "codex", explicit: false });
+});
+
+it("keeps the personal chat selected when the ordinary workspace list refreshes", async () => {
+  const personal = { id: "personal-agent", cwd: "", title: "我的 Agent", agentType: "customer-agent" as const };
+  const methods = { getSession: vi.fn(async () => ({ ...personal })), listAgentWorkspaces: vi.fn() };
+  const { snapshot, session } = await resolveDashboardSession(methods as unknown as AgentApi, personal, new AbortController().signal);
+  const page = { data: [], nextCursor: null, watermark: null };
+  expect(session.projectId).toBe(personal.id);
+  expect(reconcileWorkspacePage(snapshot.workspaces, page, true, session.projectId)).toEqual(snapshot.workspaces);
+  expect(methods.listAgentWorkspaces).not.toHaveBeenCalled();
 });
 
 it("uses the existing workspace catalog IDs when opening an original or hidden member session", async () => {

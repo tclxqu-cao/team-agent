@@ -20,7 +20,7 @@ describe("SettingsPanel profile presentation", () => {
   });
 
   it("uses the shared app action notice after saving a model profile", () => {
-    expect(component).toContain('<AppActionNotice message={actionNotice?.message ?? null}');
+    expect(component).toContain('<AppActionNotice notice={actionNotice} onDismiss={setActionNotice}');
     expect(component).toContain('message: "模型配置保存成功", type: "success"');
     expect(notice).toContain('className={`app-action-notice is-${type}`}');
   });

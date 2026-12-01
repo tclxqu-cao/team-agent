@@ -69,7 +69,7 @@ function resolveActive(profiles: ModelProfile[], id: string): ModelProfile | nul
   return profiles.find((p) => p.id === id) ?? null;
 }
 
-function profileIsConfigured(profile: Pick<ModelProfile, "provider" | "modelId" | "apiKey">): boolean {
+export function profileIsConfigured(profile: Pick<ModelProfile, "provider" | "modelId" | "apiKey">): boolean {
   return profile.provider === "aihub"
     ? Boolean(profile.modelId)
     : Boolean(profile.apiKey && profile.modelId);

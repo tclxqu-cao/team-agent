@@ -5,6 +5,10 @@ import { sharedSettings, type SharedSettings } from "../../lib/shared-settings";
 import { configureSharedRun, effectiveCapabilityPolicy, type SharedRunOptions } from "../../lib/shared-run-config";
 import { businessCatalog } from "../../lib/business-catalog";
 import { registerCustomerComputerSkill, registerCustomerComputerTool } from "../../lib/computer-use";
+import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
+import { personalAgentBotForSession, readPersonalAgentProfile } from "../../lib/personal-agent-store";
+import { isPersonalAgentSessionId } from "../../../shared/src/contracts/personal-agent";
+import { personalAgentInstructions, personalAgentTools } from "../../lib/personal-agent-tools";
 import { SubAgentDispatcher } from "@agent/native-runtime";
 import {
   AgentBuilder,
@@ -43,7 +47,10 @@ import {
   type RunTerminalEvent,
 } from "@agent/core";
 import { homedir } from "node:os";
+import { mkdir } from "node:fs/promises";
+import { delimiter, join } from "node:path";
 import { getAgentWorkingDirectory, getServerBaseDir } from "../../lib/server-data-dir";
+import { projectPickerDirectory } from "../../lib/project-picker-directory.mjs";
 import { serverLogger } from "../../lib/global-logger";
 import { resolvedSessionQuestions, sessionQuestionMessage } from "../../lib/session-history-source";
 
@@ -281,7 +288,8 @@ class AgentHost {
       throw new ProjectWorkingDirectoryError("该项目没有宿主机目录", "PROJECT_PATH_REQUIRED", 400);
     }
     try {
-      const policy = HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, homedir());
+      const configuredRoots = (process.env.AGENT_WEB_ROOTS?.trim() || homedir()).split(delimiter);
+      const policy = new HostPathPolicy([...configuredRoots, projectPickerDirectory(getServerBaseDir())]);
       return policy.assertDirectory(project.description);
     } catch (error) {
       throw new ProjectWorkingDirectoryError(
@@ -621,6 +629,7 @@ class AgentHost {
     const goalSource = options.source === "goal";
     let session = await this.sessionStore.get(sessionId);
     if (!session) throw new Error(`Session not found: ${sessionId}`);
+    const personalBotId = isPersonalAgentSessionId(sessionId) ? personalAgentBotForSession(sessionId) : null;
     const staleMarker = readRunMarker(session.metadata);
     if (staleMarker && staleMarker.runId !== runId) {
       const terminal = session.events.slice(staleMarker.eventStart).find((event) =>
@@ -658,7 +667,24 @@ class AgentHost {
       metadata: { ...session.metadata, supervisionStoppedAt: undefined, [ACTIVE_RUN_METADATA_KEY]: marker },
     });
     this.manuallyStopped.delete(sessionId);
-    const runWorkingDirectory = await this.resolveProjectWorkingDirectory(session.projectId, false, settings.workingDirectory || this.workingDirectory);
+    const personal = personalBotId ? readPersonalAgentProfile(personalBotId) : null;
+    const personalTools = personal ? personalAgentTools(runId, sessionId) : [];
+    const computerEnabled = !personal || personal.skills.includes(COMPUTER_USE_SKILL_NAME);
+    const allowedPersonalTools = personal ? [
+      "ask_user", "skill_load", "skill_discover", ...personalTools.map(tool => tool.name), ...(computerEnabled ? ["computer"] : []),
+    ] : [];
+    if (personal) options = {
+      profileId: personal.modelProfileId,
+      agentIds: [],
+      enabledTools: allowedPersonalTools,
+      enabledSkills: personal.skills,
+      enabledMCPServers: [],
+      memoryEnabled: false,
+      instructions: personalAgentInstructions(personal),
+    };
+    const runWorkingDirectory = personalBotId ? join(this.baseDir, ".agent-data", "personal-agent", personalBotId)
+      : await this.resolveProjectWorkingDirectory(session.projectId, false, settings.workingDirectory || this.workingDirectory);
+    if (personal) await mkdir(runWorkingDirectory, { recursive: true });
     // Replace the replay window for this run, but keep SSE ids monotonic so a
     // subscriber opened before admission does not reject the new run as stale.
     this.recentEvents.set(sessionId, []);
@@ -727,7 +753,7 @@ class AgentHost {
     );
     const owner = this.activeRuns.get(sessionId);
     if (owner) owner.abortChildren = () => dispatcher.abortAll();
-    const selectedIds = options.agentIds?.length ? options.agentIds : settings.activeAgentIds.slice(0, 1);
+    const selectedIds = personal ? [] : options.agentIds?.length ? options.agentIds : settings.activeAgentIds.slice(0, 1);
     const agentIds: Array<string | undefined> = selectedIds.length ? selectedIds : [undefined];
     let firstResult: RunResult | undefined;
     let delegatedUsage = !!options.dynamicTeam || agentIds.length > 1;
@@ -745,25 +771,31 @@ class AgentHost {
       let agent: IAgentLoop;
       let resources: Awaited<ReturnType<typeof configureSharedRun>> | undefined;
       try {
-        const runBuilder = (this.runBuilderOverride ?? new AgentBuilder())
+        const runBuilder = ((personal ? null : this.runBuilderOverride) ?? new AgentBuilder())
           .withDiagnosticObserver((sid, observation) => this.harness.observe(sid, observation))
           .withSessionStore(this.sessionStore)
           .withToolPermissionGate(this.toolPermissionGate);
         resources = await configureSharedRun(runBuilder, settings, { ...options, agentIds: agentIds[index] ? [agentIds[index]!] : [] });
-        agent = await runBuilder
-          .withWorkingDirectory(runWorkingDirectory)
-          .withRemoteToolStore(this.remoteToolStore, runProjectId)
-          .withTool(new AskUserTool(async (request: AskUserRequest) => {
-            return this.createQuestion(request, sessionId);
-          }))
-          .build();
+        runBuilder.withWorkingDirectory(runWorkingDirectory)
+          .withTool(new AskUserTool(async (request: AskUserRequest) => this.createQuestion(request, sessionId)));
+        if (personal) {
+          for (const tool of personalTools) runBuilder.withTool(tool);
+        } else {
+          runBuilder.withRemoteToolStore(this.remoteToolStore, runProjectId);
+        }
+        agent = await runBuilder.build();
         await resources.applySkills();
-        registerCustomerComputerSkill(runBuilder);
-        this.registerCustomerTools(runBuilder, sessionId, emitChild, dispatcher);
-        await registerCustomerComputerTool(runBuilder, { run: { sessionId, runId, title: session.title } });
-        // 目标模式工具只挂 owner run：子代理会话没有空闲钩子，挂了也无法续跑。
-        for (const tool of this.threadGoalToolsProvider?.(sessionId) ?? []) {
-          runBuilder.getToolRegistry().register(tool);
+        if (computerEnabled) registerCustomerComputerSkill(runBuilder);
+        if (!personal) this.registerCustomerTools(runBuilder, sessionId, emitChild, dispatcher);
+        if (computerEnabled) await registerCustomerComputerTool(runBuilder, { run: { sessionId, runId, title: session.title } });
+        if (personal) {
+          const registry = runBuilder.getToolRegistry();
+          for (const tool of registry.getAll()) {
+            if (!allowedPersonalTools.includes(tool.name)) registry.unregister(tool.name);
+          }
+        } else {
+          // 目标模式工具只挂 owner run：子代理会话没有空闲钩子，挂了也无法续跑。
+          for (const tool of this.threadGoalToolsProvider?.(sessionId) ?? []) runBuilder.getToolRegistry().register(tool);
         }
       } catch (err) {
         await resources?.close();

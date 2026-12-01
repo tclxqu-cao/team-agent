@@ -22,7 +22,8 @@ describe("ChatHeaderActions", () => {
     vi.mocked(isWebShell).mockReturnValue(false);
   });
 
-  it("renders global actions in the required order", () => {
+  it("keeps the original order of the Web toolbar actions", () => {
+    vi.mocked(isWebShell).mockReturnValue(true);
     const html = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
 
     expect(html.indexOf('aria-label="隐藏后台"')).toBeLessThan(

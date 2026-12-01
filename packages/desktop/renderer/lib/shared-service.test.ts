@@ -31,16 +31,20 @@ describe("desktop SSE transport", () => {
 
   it("keeps the file workspace adapter on the trusted desktop device bridge", async () => {
     const request = vi.fn(async () => ({ entries: [] }));
+    const getWorkspaceGitHead = vi.fn(async () => ({ branch: "feature/preview" }));
     const unsubscribe = vi.fn();
     const subscribe = vi.fn(() => unsubscribe);
     const service = {} as SharedServiceApi;
     const device = {
       fileWorkspaceRequest: request,
+      getWorkspaceGitHead,
       onFileWorkspaceEvent: subscribe,
     } as unknown as AgentApi;
 
     const agentApi = createSharedAgentApi(service, device);
     await agentApi.fileWorkspaceRequest("fs:list", { path: "/workspace" });
+    await expect(agentApi.getWorkspaceGitHead!("/workspace", true)).resolves.toEqual({ branch: "feature/preview" });
+    expect(getWorkspaceGitHead).toHaveBeenCalledWith("/workspace", true);
     const listener = vi.fn();
     const stop = agentApi.onFileWorkspaceEvent(listener);
 
@@ -50,15 +54,18 @@ describe("desktop SSE transport", () => {
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
-  it("routes openExternal to the desktop device bridge, not the http gateway", async () => {
+  it("routes external browser and message link menu actions to the desktop device bridge", async () => {
     const openExternal = vi.fn(async () => ({ ok: true }));
+    const showLinkContextMenu = vi.fn(async () => {});
     const service = {} as SharedServiceApi;
-    const device = { openExternal } as unknown as AgentApi;
+    const device = { openExternal, showLinkContextMenu } as unknown as AgentApi;
 
     const agentApi = createSharedAgentApi(service, device);
     await agentApi.openExternal!("https://example.com/document");
+    await agentApi.showLinkContextMenu!("https://example.com/document");
 
     expect(openExternal).toHaveBeenCalledWith("https://example.com/document");
+    expect(showLinkContextMenu).toHaveBeenCalledWith("https://example.com/document");
   });
 
   it("keeps split-pane website operations on the local native view bridge", async () => {

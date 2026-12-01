@@ -1,0 +1,51 @@
+import { checkSharedWrite } from "../../../lib/shared-write-request";
+import { createPersonalAgentBot, personalAgentDirectory, personalAgentOverview, savePersonalAgentProfile } from "../../../lib/personal-agent";
+import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../lib/personal-agent-access";
+import { openPersonalAgentSession, personalAgentBotForSession, personalAgentProfileSchema } from "../../../lib/personal-agent-store";
+import { z } from "zod";
+
+export const dynamic = "force-dynamic";
+const id = z.string().min(1).max(200);
+const operation = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("open"), botId: id.optional(), sessionId: id.optional() }),
+  z.object({ action: z.literal("new-conversation"), botId: id, title: z.string().trim().min(1).max(120) }),
+  z.object({ action: z.literal("create-bot"), profile: personalAgentProfileSchema }),
+  z.object({ action: z.literal("configure"), botId: id.optional(), profile: personalAgentProfileSchema, previous: personalAgentProfileSchema }),
+]);
+
+export async function GET(request: Request) {
+  if (!hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
+  const query = new URL(request.url).searchParams;
+  try {
+    if (query.get("view") === "directory") return Response.json(await personalAgentDirectory());
+    const sessionId = id.optional().parse(query.get("sessionId") ?? undefined);
+    const botId = id.optional().parse(query.get("botId") ?? undefined) ?? (sessionId ? personalAgentBotForSession(sessionId) : undefined);
+    return Response.json(await personalAgentOverview(botId, sessionId));
+  } catch (error) {
+    return Response.json({ error: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "Bot 查询参数格式有误" }, { status: 400 });
+  }
+}
+
+export async function POST(request: Request) {
+  if (!hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
+  const rejected = checkSharedWrite(request);
+  if (rejected) return rejected;
+  const parsed = operation.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: "Bot 操作参数格式有误" }, { status: 400 });
+  const body = parsed.data;
+  try {
+    if (body.action === "create-bot") return Response.json({ bot: await createPersonalAgentBot(body.profile) }, { status: 201 });
+    if (body.action === "open" || body.action === "new-conversation") {
+      const session = body.action === "open"
+        ? await openPersonalAgentSession(body.botId, body.sessionId)
+        : await openPersonalAgentSession(body.botId, undefined, body.title);
+      return Response.json({ id: session.id, title: session.title, agentType: "customer-agent", cwd: "", projectId: session.projectId });
+    }
+    if (!await savePersonalAgentProfile(body.profile, body.previous, body.botId)) {
+      return Response.json({ error: "Bot 设置或记忆已在其他会话更新，请重新加载。" }, { status: 409 });
+    }
+    return Response.json({ profile: body.profile });
+  } catch (error) {
+    return Response.json({ error: error instanceof Error ? error.message : "Bot 操作失败" }, { status: 400 });
+  }
+}

@@ -1,4 +1,5 @@
 import type { MonitoredSession } from "../../../core/src/domain/supervision/types";
+import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId } from "../../../shared/src/contracts/personal-agent";
 import type { AgentApi, AgentType, UnifiedSessionSummary } from "../../../shared/src/contracts/agent-api";
 import { isAgentType } from "../../../core/src/domain/agent/agent-type";
 import type { AgentRailSessions } from "./agent-rail-sessions";
@@ -8,7 +9,8 @@ import { LATEST_SESSION_HISTORY_PAGE_SIZE, type SessionHistoryDetail, type Sessi
 export function initialSessionNavigation(search: string, fallback: AgentType) {
   const query = new URLSearchParams(search);
   const sessionId = query.get("session");
-  const sessionAgent = sessionId?.startsWith("runtime:") ? sessionId.split(":")[1] : undefined;
+  const sessionAgent = isPersonalAgentSessionId(sessionId) ? "customer-agent"
+    : sessionId?.startsWith("runtime:") ? sessionId.split(":")[1] : undefined;
   const requestedAgent = sessionAgent ?? query.get("agent");
   return {
     agentType: isAgentType(requestedAgent) ? requestedAgent : fallback,
@@ -53,6 +55,11 @@ export async function resolveDashboardSession(api: AgentApi, target: MonitoredSe
   const findWorkspace = () => snapshot.workspaces.find(workspace => workspace.workspaceId === projectId)
     ?? snapshot.workspaces.find(workspace => workspace.roots.includes(detail.cwd || target.cwd));
   let workspace = findWorkspace();
+  if (isPersonalAgentSessionId(target.id)) {
+    workspace = { agentType: "customer-agent", workspaceId: PERSONAL_AGENT_SESSION_ID, roots: [], name: "我的 Bot", order: snapshot.workspaces.length, source: "derived", canCreateSession: false };
+    snapshot.workspaces = snapshot.workspaces.filter(item => item.workspaceId !== PERSONAL_AGENT_SESSION_ID);
+    snapshot.workspaces.push(workspace);
+  }
   let cursor: string | null = null;
   const cursors = new Set<string>();
   while (!workspace) {

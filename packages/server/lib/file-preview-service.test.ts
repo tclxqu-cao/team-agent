@@ -232,7 +232,7 @@ describe("file preview gateway authorization contract", () => {
       wsServerSource.indexOf("const server = createServer"),
     );
 
-    expect(issuance).toContain("assertAllowed(msg.path, conn.principal.userId)");
+    expect(issuance).toContain("assertAllowed(input, conn.principal.userId)");
     expect(serving).toContain("assertAllowed(ticket.path, ticket.userId)");
     const serverCallback = wsServerSource.slice(wsServerSource.indexOf("const server = createServer"));
     expect(serverCallback.indexOf("serveTicketedFilePreview(req, res)")).toBeLessThan(

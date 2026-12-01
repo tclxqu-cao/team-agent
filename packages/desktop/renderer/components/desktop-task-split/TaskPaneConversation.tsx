@@ -3,7 +3,6 @@ import type { AgentType, AgentWorkspace } from "../../../../shared/src/contracts
 import { readAgentWorkspaceCache } from "../../lib/agent-workspace-cache";
 import type { ChatViewProps } from "../ChatView";
 import HostProjectPicker from "../HostProjectPicker";
-import { isWebShell } from "../../web/webLayout";
 import { resolveTaskDraftWorkspace, type TaskPaneDraft } from "./session-state";
 
 interface Props {
@@ -71,16 +70,12 @@ export default function TaskPaneConversation({ draft, onDraftChange, children }:
       change.current({ ...current, projectId: workspace.workspaceId, cwd: workspace.roots[0] ?? path, workspaceSource: workspace.source });
     } catch { if (isCurrent()) setError("无法选择目录，请重试"); }
   };
-  const pickFolder = async () => {
+  const pickFolder = () => {
     const current = latest.current;
     if (!current) return;
     const request = ++folderRequest.current;
     setError(null);
-    if (isWebShell()) { setHostPicker({ draft: current, request }); return; }
-    try {
-      const path = await window.agentApi.openFileDialog();
-      if (path) await importFolder(path, current, request);
-    } catch { if (folderRequest.current === request) setError("无法选择目录，请重试"); }
+    setHostPicker({ draft: current, request });
   };
   const workspaces = options.agent === agent ? options.data : [];
   const selected = draft?.projectId && !workspaces.some(item => item.workspaceId === draft.projectId)
@@ -100,7 +95,7 @@ export default function TaskPaneConversation({ draft, onDraftChange, children }:
         const workspace = workspaces.find(item => item.workspaceId === id && item.canCreateSession !== false);
         if (workspace) change.current({ ...draft, projectId: id, cwd: workspace.roots[0] ?? "", workspaceSource: workspace.source });
       },
-      onPickWorkspaceFolder: () => { void pickFolder(); },
+      onPickWorkspaceFolder: pickFolder,
     }) : children}
     {hostPicker && <HostProjectPicker open initialPath={hostPicker.draft.cwd || undefined}
       onCancel={() => { folderRequest.current++; setHostPicker(null); }}

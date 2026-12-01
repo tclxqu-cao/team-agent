@@ -51,7 +51,7 @@ import { readSessionDashboardIntent, SESSION_DASHBOARD_NAVIGATE, type SessionDas
 import FlowStudioLoading from "./FlowStudioLoading";
 import CollaborationPane from "./CollaborationPane";
 import DeferredTabContent from "./DeferredTabContent";
-import { COLLABORATION_DASHBOARD_TAB, withCollaborationDashboard, SESSION_DASHBOARD_TAB, withSessionDashboard, REMOTE_DESKTOP_TAB, withRemoteDesktopTab, CALENDAR_TAB, withCalendarTab, parseWorkspaceSnapshot, restoreWorkspaceTabs, type ConsoleTab } from "./console-tabs";
+import { COLLABORATION_DASHBOARD_TAB, withCollaborationDashboard, SESSION_DASHBOARD_TAB, withSessionDashboard, REMOTE_DESKTOP_TAB, withRemoteDesktopTab, CALENDAR_TAB, withCalendarTab, BOTS_TAB, withBotsTab, parseWorkspaceSnapshot, restoreWorkspaceTabs, type ConsoleTab } from "./console-tabs";
 import { readRemoteDesktopFullscreen, REMOTE_DESKTOP_CLOSE_TYPE, REMOTE_DESKTOP_VISIBILITY_TYPE, REMOTE_DESKTOP_CONTENT_READY_TYPE } from "../../../core/src/domain/web-console/RemoteDesktopTabBridge";
 import { resolveWebArtifactPath } from "../../../shared/src/browser/artifact-links";
 
@@ -110,6 +110,7 @@ function AuthenticatedConsole({
   }, []);
   const updateComputerPage = useCallback((page: ComputerPage | null) => setSelectedPage(page?.openMode === "current" ? page : null), []);
   const webappFrameRef = useRef<HTMLIFrameElement>(null);
+  const botsFrameRef = useRef<HTMLIFrameElement>(null);
   const remoteDesktopFrameRef = useRef<HTMLIFrameElement>(null);
   const collaborationDashboardFrame = useRef<HTMLIFrameElement | null>(null);
   const sessionDashboardFrame = useRef<HTMLIFrameElement | null>(null);
@@ -119,14 +120,16 @@ function AuthenticatedConsole({
   const collaborationFrames = useRef(new Map<string, HTMLIFrameElement>());
   const [remoteDesktopReadyEpoch, setRemoteDesktopReadyEpoch] = useState(0);
   const [remoteDesktopFullscreen, setRemoteDesktopFullscreen] = useState(false);
-  const [sessionDesktopFullscreen, setSessionDesktopFullscreen] = useState(false);
+  const [sessionDesktopFullscreenTab, setSessionDesktopFullscreenTab] = useState<string | null>(null);
+  const [botsFrameReadyEpoch, setBotsFrameReadyEpoch] = useState(0);
   const [remoteDesktopContentReady, setRemoteDesktopContentReady] = useState(false);
+  const desktopPreviewSource = useRef<Window | null>(null);
   const browserFrameAck = useRef<(channelId: number, sequence: number) => void>(() => {});
   const forwardBrowserBinary = useCallback((frame: Uint8Array) => {
     const packet = readLiveFramePacket(frame);
     if (!packet || packet.type !== LIVE_FRAME_PACKET_TYPE.watcherFrame) return;
     browserFrameAck.current(packet.channelId, packet.sequence);
-    for (const ref of [webappFrameRef, remoteDesktopFrameRef]) {
+    for (const ref of [webappFrameRef, botsFrameRef, remoteDesktopFrameRef]) {
       if (!ref.current?.contentWindow) continue;
       const payload = packet.payload.slice().buffer;
       ref.current.contentWindow.postMessage({
@@ -153,6 +156,11 @@ function AuthenticatedConsole({
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(WEBAPP_TAB.id);
+  const openBotsTab = useCallback(() => {
+    setSelectedPage(null);
+    setTabs(withBotsTab);
+    setActiveTerminalId(BOTS_TAB.id);
+  }, []);
   const addTerminal = useCallback(() => {
     if (tabs.length >= 8) return;
     const addedId = `t-web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -229,7 +237,7 @@ function AuthenticatedConsole({
   const draggedTab = useRef<string | null>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
   const postSkinToWebapp = useCallback((skin: WebThemeId) => {
-    const frames = [webappFrameRef.current, remoteDesktopFrameRef.current, collaborationDashboardFrame.current, sessionDashboardFrame.current, ...collaborationFrames.current.values()];
+    const frames = [webappFrameRef.current, botsFrameRef.current, remoteDesktopFrameRef.current, collaborationDashboardFrame.current, sessionDashboardFrame.current, ...collaborationFrames.current.values()];
     for (const frame of frames) frame?.contentWindow?.postMessage(
       { type: WEBAPP_SKIN_MESSAGE_TYPE, skin },
       window.location.origin,
@@ -273,11 +281,13 @@ function AuthenticatedConsole({
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const dashboardSource = collaborationDashboardFrame.current?.contentWindow ?? null;
-      const trustedSource = [webappFrameRef.current?.contentWindow, dashboardSource, sessionDashboardFrame.current?.contentWindow, ...[...collaborationFrames.current.values()].map(frame => frame.contentWindow)].find(source => source && source === event.source) ?? null;
+      const botsSource = botsFrameRef.current?.contentWindow;
+      const trustedSource = [webappFrameRef.current?.contentWindow, botsSource, dashboardSource, sessionDashboardFrame.current?.contentWindow, ...[...collaborationFrames.current.values()].map(frame => frame.contentWindow)].find(source => source && source === event.source) ?? null;
       const navigation = readSessionDashboardIntent(event, window.location.origin, trustedSource);
       if (navigation) {
         setSelectedPage(null);
-        if (navigation.kind === "dashboard") { setTabs(withSessionDashboard); setActiveTerminalId(SESSION_DASHBOARD_TAB.id); }
+        if (navigation.kind === "bots") openBotsTab();
+        else if (navigation.kind === "dashboard") { setTabs(withSessionDashboard); setActiveTerminalId(SESSION_DASHBOARD_TAB.id); }
         else if (navigation.kind === "groups") { setTabs(withCollaborationDashboard); setActiveTerminalId(COLLABORATION_DASHBOARD_TAB.id); }
         else if (navigation.kind === "group") {
           const id = `collaboration-${navigation.groupId}`;
@@ -319,9 +329,11 @@ function AuthenticatedConsole({
         setRemoteDesktopFullscreen(fullscreen);
         return;
       }
-      const sessionFullscreen = readRemoteDesktopFullscreen(event, window.location.origin, webappFrameRef.current?.contentWindow ?? null);
+      const sessionSource = botsSource && event.source === botsSource ? botsSource : webappFrameRef.current?.contentWindow ?? null;
+      const sessionTabId = sessionSource === botsSource ? BOTS_TAB.id : WEBAPP_TAB.id;
+      const sessionFullscreen = readRemoteDesktopFullscreen(event, window.location.origin, sessionSource);
       if (sessionFullscreen !== null) {
-        setSessionDesktopFullscreen(sessionFullscreen);
+        setSessionDesktopFullscreenTab(current => sessionFullscreen ? sessionTabId : current === sessionTabId ? null : current);
         return;
       }
       if (readWebappReadyMessage(event, window.location.origin, remoteSource)) {
@@ -344,9 +356,15 @@ function AuthenticatedConsole({
         setActiveTerminalId(WEBAPP_TAB.id);
         return;
       }
-      if (readWebShellOpenBrowserLive(event, window.location.origin, webappFrameRef.current?.contentWindow ?? null)) {
+      if (readWebShellOpenBrowserLive(event, window.location.origin, sessionSource)) {
         setTabs(withRemoteDesktopTab);
         setActiveTerminalId(REMOTE_DESKTOP_TAB.id);
+        return;
+      }
+      if (botsSource && readWebappReadyMessage(event, window.location.origin, botsSource)) {
+        setSessionDesktopFullscreenTab(current => current === BOTS_TAB.id ? null : current);
+        setBotsFrameReadyEpoch(current => current + 1);
+        postAppearanceToWebapp();
         return;
       }
       const readyMessage = readWebappReadyMessage(
@@ -355,7 +373,7 @@ function AuthenticatedConsole({
         webappFrameRef.current?.contentWindow ?? null,
       );
       if (readyMessage) {
-        setSessionDesktopFullscreen(false);
+        setSessionDesktopFullscreenTab(current => current === WEBAPP_TAB.id ? null : current);
         mainFrameReady.current = true;
         setWebappReady(true);
         postAppearanceToWebapp();
@@ -370,7 +388,7 @@ function AuthenticatedConsole({
       const artifactRequest = readWebArtifactOpenRequest(
         event,
         window.location.origin,
-        collaborationSource ?? webappFrameRef.current?.contentWindow ?? null,
+        collaborationSource ?? (botsSource === event.source ? botsSource : webappFrameRef.current?.contentWindow) ?? null,
       );
       if (artifactRequest) {
         const showArtifact = (path: string) => {
@@ -391,10 +409,15 @@ function AuthenticatedConsole({
         } else showArtifact(artifactRequest.path);
         return;
       }
-      const browserSource = event.source === remoteSource && remoteSource
-        ? remoteSource : webappFrameRef.current?.contentWindow ?? null;
+      const browserSource = event.source === remoteSource && remoteSource ? remoteSource : sessionSource;
       const browserRequest = readWebBrowserRequest(event, window.location.origin, browserSource);
-      if (browserRequest) {
+      if (browserRequest && browserSource) {
+        if (browserRequest.method === "browser:desktop-unwatch" && desktopPreviewSource.current !== browserSource) {
+          browserSource.postMessage({ type: WEBAPP_BROWSER_RESPONSE_TYPE, id: browserRequest.id, ok: true }, window.location.origin);
+          return;
+        }
+        if (browserRequest.method === "browser:desktop-watch") desktopPreviewSource.current = browserSource;
+        if (browserRequest.method === "browser:desktop-unwatch") desktopPreviewSource.current = null;
         void rpc(browserRequest.method, {
           ...browserRequest.payload,
           ...(browserRequest.method === "browser:watch" || browserRequest.method === "browser:desktop-watch" ? { frameAck: true } : {}),
@@ -429,10 +452,10 @@ function AuthenticatedConsole({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [addTerminal, onWorkspaceReady, rpc, postAppearanceToWebapp]);
+  }, [addTerminal, onWorkspaceReady, rpc, postAppearanceToWebapp, openBotsTab]);
   useEffect(() => {
     const forward = (event: Record<string, unknown>) => {
-      for (const ref of [webappFrameRef, remoteDesktopFrameRef]) ref.current?.contentWindow?.postMessage({
+      for (const ref of [webappFrameRef, botsFrameRef, remoteDesktopFrameRef]) ref.current?.contentWindow?.postMessage({
         type: WEBAPP_BROWSER_EVENT_TYPE,
         event,
       }, window.location.origin);
@@ -448,6 +471,13 @@ function AuthenticatedConsole({
       event: { type: "browser:connection", connected: state.connected, epoch },
     }, window.location.origin);
   }, [state.connected, epoch, webappReady]);
+  useEffect(() => {
+    if (!botsFrameReadyEpoch) return;
+    botsFrameRef.current?.contentWindow?.postMessage({
+      type: WEBAPP_BROWSER_EVENT_TYPE,
+      event: { type: "browser:connection", connected: state.connected, epoch },
+    }, window.location.origin);
+  }, [state.connected, epoch, botsFrameReadyEpoch]);
   useEffect(() => {
     if (!remoteDesktopReadyEpoch) return;
     remoteDesktopFrameRef.current?.contentWindow?.postMessage({
@@ -597,6 +627,13 @@ function AuthenticatedConsole({
       setRemoteDesktopReadyEpoch(0);
       setRemoteDesktopContentReady(false);
       void rpc("browser:unwatch").catch(() => {});
+    }
+    if (closingKind === "bots") {
+      setSessionDesktopFullscreenTab(current => current === id ? null : current);
+      if (desktopPreviewSource.current === botsFrameRef.current?.contentWindow) {
+        desktopPreviewSource.current = null;
+        void rpc("browser:desktop-unwatch").catch(() => {});
+      }
     }
     // Utility tabs have no terminal process behind them.
     if (!closingKind && !window.confirm("关闭页签会终止该终端进程，确认关闭？")) return;
@@ -750,7 +787,7 @@ function AuthenticatedConsole({
 
   const desktopFullscreen = !selectedPage && (
     (remoteDesktopFullscreen && activeTerminalId === REMOTE_DESKTOP_TAB.id)
-    || (sessionDesktopFullscreen && activeTerminalId === WEBAPP_TAB.id)
+    || (sessionDesktopFullscreenTab !== null && activeTerminalId === sessionDesktopFullscreenTab)
   );
   return (
     <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}`} style={rootStyle}>
@@ -775,6 +812,8 @@ function AuthenticatedConsole({
           <UpdateCheckButton iconOnly={!nativeConsole()} />
           <ResponsiveToolbar
             sortingDisabled={!computerConfiguration.loaded || computerConfiguration.saving}
+            overflowActions={[{ id: "bots", content: <button type="button" className="file-drawer-toggle" aria-label="我的 Bot" title="我的 Bot"
+              onClick={openBotsTab}><Bot size={17} aria-hidden="true" /></button> }]}
             onReorder={(source, target) => {
               const tools = computerConfiguration.settings.visibleTools;
               return computerConfiguration.setVisibleTools(moveToolbarAction(tools, source as typeof tools[number], target as typeof tools[number]));
@@ -821,6 +860,8 @@ function AuthenticatedConsole({
               <DeferredTabContent active={tab.kind === "webapp" || !tab.kind || tab.id === activeTerminalId}>
               {tab.kind === "webapp" ? (
                 <iframe ref={webappFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/")} title={tab.title} onLoad={postAppearanceToWebapp} />
+              ) : tab.kind === "bots" ? (
+                <iframe ref={botsFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/?view=bots")} title={tab.title} onLoad={postAppearanceToWebapp} />
               ) : tab.kind === "session-dashboard" ? (
                 <CollaborationPane view="sessions" title="会话 Dashboard" onFrame={frame => { sessionDashboardFrame.current = frame; }} onLoad={postAppearanceToWebapp}/>
               ) : tab.kind === "collaboration-dashboard" ? (

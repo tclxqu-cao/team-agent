@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLLABORATION_DASHBOARD_TAB, withCollaborationDashboard, SESSION_DASHBOARD_TAB, withSessionDashboard, REMOTE_DESKTOP_TAB, withRemoteDesktopTab } from "./console-tabs";
+import { BOTS_TAB, withBotsTab, COLLABORATION_DASHBOARD_TAB, withCollaborationDashboard, SESSION_DASHBOARD_TAB, withSessionDashboard, REMOTE_DESKTOP_TAB, withRemoteDesktopTab } from "./console-tabs";
 import { parseWorkspaceSnapshot, restoreWorkspaceTabs } from "./console-tabs";
 
 it("retains separate Dashboard and group-list tabs without replacing existing conversations", () => {
@@ -20,6 +20,13 @@ it("drops retired messaging tabs and restores the assistant when it was selected
 
 describe("workspace refresh recovery", () => {
   const chat = { id: "webapp-agent", title: "Assistant", kind: "webapp" as const };
+  it("opens and restores a single Bot workspace alongside the assistant", () => {
+    const tabs = withBotsTab([chat]);
+    expect(withBotsTab(tabs)).toBe(tabs);
+    const saved = parseWorkspaceSnapshot(JSON.stringify({ tabs, activeTerminalId: BOTS_TAB.id }));
+    expect(saved?.activeTerminalId).toBe(BOTS_TAB.id);
+    expect(restoreWorkspaceTabs(saved, [], [chat])).toEqual([chat, BOTS_TAB]);
+  });
   it("restores tab order and selection without rerunning a command", () => {
     const saved = parseWorkspaceSnapshot(JSON.stringify({ tabs: [chat, REMOTE_DESKTOP_TAB, { id: "t-1", title: "shell", initialCommand: "dangerous-command" }], activeTerminalId: "remote-desktop" }));
     expect(saved?.activeTerminalId).toBe("remote-desktop");

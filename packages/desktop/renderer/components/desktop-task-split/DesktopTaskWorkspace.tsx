@@ -384,7 +384,7 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
       data-task-pane={id} data-task-session={session?.id ?? ""} data-pane-content={pane.surface ?? (pane.webUrl ? "web" : session || draft ? "task" : "empty")} aria-label={label}
       onPointerDownCapture={() => focusPane(id)} onFocusCapture={() => focusPane(id)}>
       {pane.surface || pane.webUrl ? <div className="task-pane-feature">
-        <header className="chat-top-bar task-pane-feature-header"><strong>{label}</strong>{paneControls}</header>
+        <header className={`chat-top-bar task-pane-feature-header${webShell ? "" : " chat-top-bar--desktop"}`}><strong>{label}</strong>{paneControls}</header>
         {pane.surface ? <TaskPaneSurface kind={pane.surface} paneId={id} focused={state?.activePaneId === id}
           cwd={props.workspacePath ?? undefined} active={!maximized || maximized === id}
           onOpenSession={target => { void replacePane(id, target); }}
@@ -405,7 +405,7 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
         workspacePath: session?.cwd ?? draft!.cwd, workspaceSource: undefined,
         initialSessionHistory: taskPaneHistorySeed(pane, props.initialSessionHistory),
         onToggleSidebar: undefined, onReplaceTask: () => setPicker(id), paneControls,
-        headerAppActions: undefined, onOpenTaskSplit: undefined,
+        onOpenBots: undefined, onOpenCalendar: undefined, onOpenTaskSplit: undefined,
         onSelectAgent: undefined, onSelectWorkspace: undefined, onPickWorkspaceFolder: undefined,
         voiceCommand: state?.activePaneId === id ? props.voiceCommand : null,
         focusComposerNonce: draft ? 1 : undefined,
@@ -421,12 +421,12 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
   };
 
   return <>
-    {!open ? cloneElement(children, { onOpenTaskSplit: () => { void initialize(); }, onReplaceTask: () => setPicker("single") }) : <div className="desktop-task-workspace">
-      <header className="task-workspace-toolbar">
+    {!open ? cloneElement(children, { onOpenTaskSplit: () => { void initialize(); }, onReplaceTask: () => setPicker("single") }) : <div className={`desktop-task-workspace${webShell ? "" : " desktop-task-workspace--native"}`}>
+      <header className={`task-workspace-toolbar${webShell ? "" : " task-workspace-toolbar--desktop"}`}>
         {props.onToggleSidebar && <button className="ui-icon-button" type="button" onClick={props.onToggleSidebar} aria-label="切换任务侧栏"><PanelLeftOpen size={17} /></button>}
         <span className="task-workspace-label"><Columns2 size={16} />任务分屏{state ? <small>{state.panes.length}</small> : null}</span>
         <div className="task-workspace-tools">
-          {onOpenCalendar && <button type="button" onClick={() => openSurface("calendar", onOpenCalendar)} title="日历与待办" aria-label="打开日历与待办"><CalendarDays size={16} aria-hidden="true" /><span>日历 / 待办</span></button>}
+          {webShell && onOpenCalendar && <button type="button" onClick={() => openSurface("calendar", onOpenCalendar)} title="日历与待办" aria-label="打开日历与待办"><CalendarDays size={16} aria-hidden="true" /><span>日历 / 待办</span></button>}
           <button type="button" onClick={() => setPicker("add")} disabled={loading || !state} title="添加任务" aria-label="添加分屏任务"><Plus size={16} /><span>添加任务</span></button>
           <button type="button" onClick={() => { setMaximized(null); setState(value => value ? addTaskWorkspaceColumn(value, crypto.randomUUID()) : value); }} disabled={loading || !state} title="在最右侧新增一列，保留现有布局比例" aria-label="新增一列"><Columns2 size={16} /><span>新增一列</span></button>
           <button type="button" onClick={() => { setMaximized(null); setState(value => value ? fourColumnTaskWorkspace(value, () => crypto.randomUUID()) : value); }} disabled={loading || !state} title="四列布局，空位会保留给新任务" aria-label="四列布局" aria-pressed={state?.layoutMode === "four-columns"}><Columns4 size={16} /><span>四列</span></button>
@@ -435,7 +435,8 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
           <button type="button" onClick={exit} title="退出任务分屏" aria-label="退出任务分屏"><LogOut size={16} aria-hidden="true" /><span>退出分屏</span></button>
         </div>
         {props.onOpenSettings && props.onHideToBackground && props.onToggleAppearance && <ChatHeaderActions
-          appActions={props.headerAppActions} appearanceOpen={Boolean(props.appearanceOpen)} settingsOpen={Boolean(props.settingsOpen)}
+          onOpenBots={props.onOpenBots} onOpenCalendar={!webShell && onOpenCalendar ? () => openSurface("calendar", onOpenCalendar) : undefined}
+          appearanceOpen={Boolean(props.appearanceOpen)} settingsOpen={Boolean(props.settingsOpen)}
           showSettings={!webShell || activePaneAgent === "customer-agent"}
           onHideToBackground={props.onHideToBackground} onToggleAppearance={props.onToggleAppearance} onOpenSettings={props.onOpenSettings}
           onOpenSessionDashboard={embeddedWebShell ? undefined : () => openSurface("dashboard", props.onOpenSessionDashboard)}

@@ -1,14 +1,13 @@
 import { useContext, useEffect, useState } from "react";
 import { WebAppHeaderActionsContext } from "./browser-live-header-context";
-import { Check, Columns2, FolderOpen, LayoutDashboard, LayoutGrid, LoaderCircle, Monitor, Unplug, UsersRound } from "lucide-react";
-import { navigationLayoutSwitchTitle, nextNavigationLayout } from "../../../core/src/domain/web-console/navigation-layout";
-import { useUIStore } from "../stores/uiStore";
+import { Bot, Check, Columns2, FolderOpen, LayoutGrid, LoaderCircle, Monitor, Unplug, UsersRound } from "lucide-react";
 import { isDesktopLiveSetupPending } from "../lib/desktop-live-setup";
 import { isWebShell } from "../web/webLayout";
 import type { DesktopLiveStatus } from "../../../shared/src/contracts/agent-api";
 import MobilePairingButton from "./MobilePairingButton";
-import HeaderActionMenu from "./HeaderActionMenu";
-import { UpdateCheckButton } from "./UpdateNotice";
+import DesktopAppActions from "./DesktopAppActions";
+import DesktopHeaderActions, { type DesktopHeaderAction } from "./DesktopHeaderActions";
+import { UpdateCheckButton, useUpdateCheck } from "./UpdateNotice";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 
 /**
@@ -46,13 +45,15 @@ function useDesktopLiveSetupPending(active: boolean): boolean {
 }
 
 interface ChatHeaderActionsProps {
-  appActions?: React.ReactNode;
+  sessionActions?: DesktopHeaderAction[];
+  onOpenBots?: () => void;
+  onOpenCalendar?: () => void;
   appearanceOpen: boolean;
   settingsOpen: boolean;
   showSettings?: boolean;
   hideToBackgroundTitle?: string;
   codexReleaseState?: "idle" | "releasing" | "released";
-  onHideToBackground: () => void;
+  onHideToBackground?: () => void;
   onReleaseCodex?: () => void;
   mobileEngineSwitcher?: React.ReactNode;
   onOpenHub?: () => void;
@@ -63,12 +64,14 @@ interface ChatHeaderActionsProps {
   desktopLiveOpen?: boolean;
   filesOpen?: boolean;
   onToggleFiles?: () => void;
-  onToggleAppearance: (anchor: DOMRect) => void;
-  onOpenSettings: () => void;
+  onToggleAppearance?: (anchor: DOMRect) => void;
+  onOpenSettings?: () => void;
 }
 
 export default function ChatHeaderActions({
-  appActions,
+  sessionActions = [],
+  onOpenBots,
+  onOpenCalendar,
   appearanceOpen,
   settingsOpen,
   showSettings = true,
@@ -90,82 +93,127 @@ export default function ChatHeaderActions({
 }: ChatHeaderActionsProps) {
   const desktopLivePending = useDesktopLiveSetupPending(Boolean(onOpenDesktopLive));
   const webAppActions = useContext(WebAppHeaderActionsContext);
-  const navigationLayout = useUIStore((state) => state.navigationLayout);
   const webShell = isWebShell();
-  const usesActionMenu = navigationLayout !== "classic" && !webShell;
+  const update = useUpdateCheck();
+  const label = (text: string) => !webShell && <span className="desktop-header-action-label">{text}</span>;
+  const bots = onOpenBots && <button type="button" className="ui-icon-button" title="我的 Bot" aria-label="我的 Bot" onClick={onOpenBots}>
+    <Bot size={17} aria-hidden="true" />{label("我的 Bot")}
+  </button>;
+  const calendar = onOpenCalendar && <DesktopAppActions onOpenCalendar={onOpenCalendar} labelled />;
+  const phone = typeof window !== "undefined" && typeof window.sharedServiceApi?.mobilePairing === "function"
+    && <MobilePairingButton labelled={!webShell} />;
   const releaseTitle = codexReleaseState === "releasing"
     ? "正在停止 AgentRoam 使用此会话"
     : codexReleaseState === "released"
       ? "已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用"
       : "停止在 AgentRoam 中使用（Codex Desktop 最长约 30 分钟后可用）";
-  const actions = (
-    <div className="chat-header-actions" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-      {appActions}
-      {webAppActions}
-      {typeof window !== "undefined" && window.sharedServiceApi?.mobilePairing && <MobilePairingButton />}
-      {onOpenSessionDashboard && <button type="button" onClick={onOpenSessionDashboard} title="进行中的 Agent 会话" aria-label="打开进行中的 Agent 会话" className="ui-icon-button chat-header-action"><RunningSessionsIcon size={17} aria-hidden="true"/></button>}
-      {onOpenTaskSplit && <button type="button" onClick={onOpenTaskSplit} title="任务分屏" aria-label="打开任务分屏" className="ui-icon-button chat-header-action"><Columns2 size={17} aria-hidden="true" /></button>}
-      {onOpenCollaborationDashboard && <button
-        type="button"
-        onClick={onOpenCollaborationDashboard}
-        title="群聊列表"
-        aria-label="打开群聊列表"
-        className="ui-icon-button chat-header-action chat-header-action--collaboration"
-      >
-        <UsersRound size={17} aria-hidden="true" />
-      </button>}
-      {onOpenDesktopLive && (
-        <button
-          type="button"
-          onClick={onOpenDesktopLive}
-          title={desktopLivePending ? "桌面直播与远程控制（待授权）" : "桌面直播与远程控制"}
-          aria-label="桌面直播与远程控制"
-          aria-expanded={desktopLiveOpen}
-          className={`ui-icon-button chat-header-action ${desktopLiveOpen ? "is-active" : ""}`}
-          style={{ position: "relative" }}
-        >
-          <Monitor size={15} aria-hidden="true" />
-          {desktopLivePending && <span
-            data-desktop-live-pending=""
-            aria-hidden="true"
-            style={{
-              position: "absolute",
-              top: 5,
-              right: 5,
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: "var(--warning, #f59e0b)",
-              border: "1px solid var(--bg-surface, #fff)",
-            }}
-          />}
-        </button>
-      )}
-      {onOpenHub && (
-        <button
-          type="button"
-          onClick={onOpenHub}
-          title="AI Hub · 多模型网页对比"
-          aria-label="打开 AI Hub"
-          className="ui-icon-button chat-header-action chat-header-action--ai-hub"
-        >
-          <LayoutGrid size={15} aria-hidden="true" />
-        </button>
-      )}
-      {onToggleFiles && (
-        <button
-          type="button"
-          onClick={onToggleFiles}
-          title="我的文件"
-          aria-label="我的文件"
-          aria-expanded={filesOpen}
-          className={`ui-icon-button chat-header-action chat-header-action--files ${filesOpen ? "is-active" : ""}`}
-        >
-          <FolderOpen size={15} aria-hidden="true" />
-        </button>
-      )}
-      {mobileEngineSwitcher && <div className="chat-header-engine-switcher">{mobileEngineSwitcher}</div>}
-      {webShell && onReleaseCodex && (
+  const running = onOpenSessionDashboard && <button type="button" onClick={onOpenSessionDashboard} title="进行中的 Agent 会话" aria-label="打开进行中的 Agent 会话" className="ui-icon-button chat-header-action"><RunningSessionsIcon size={17} aria-hidden="true" />{label("进行中的会话")}</button>;
+  const split = onOpenTaskSplit && <button type="button" onClick={onOpenTaskSplit} title="任务分屏" aria-label="打开任务分屏" className="ui-icon-button chat-header-action"><Columns2 size={17} aria-hidden="true" />{label("任务分屏")}</button>;
+  const groups = onOpenCollaborationDashboard && <button
+    type="button"
+    onClick={onOpenCollaborationDashboard}
+    title="群聊列表"
+    aria-label="打开群聊列表"
+    className="ui-icon-button chat-header-action chat-header-action--collaboration"
+  >
+    <UsersRound size={17} aria-hidden="true" />{label("群聊")}
+  </button>;
+  const live = onOpenDesktopLive && (
+    <button
+      type="button"
+      onClick={onOpenDesktopLive}
+      title={desktopLivePending ? "桌面直播与远程控制（待授权）" : "桌面直播与远程控制"}
+      aria-label="桌面直播与远程控制"
+      aria-expanded={desktopLiveOpen}
+      className={`ui-icon-button chat-header-action ${desktopLiveOpen ? "is-active" : ""}`}
+      style={{ position: "relative" }}
+    >
+      <Monitor size={15} aria-hidden="true" />{label("桌面直播")}
+      {desktopLivePending && <span
+        data-desktop-live-pending=""
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          top: 5,
+          right: 5,
+          width: 7,
+          height: 7,
+          borderRadius: "50%",
+          background: "var(--warning, #f59e0b)",
+          border: "1px solid var(--bg-surface, #fff)",
+        }}
+      />}
+    </button>
+  );
+  const hub = onOpenHub && (
+    <button
+      type="button"
+      onClick={onOpenHub}
+      title="AI Hub · 多模型网页对比"
+      aria-label="打开 AI Hub"
+      className="ui-icon-button chat-header-action chat-header-action--ai-hub"
+    >
+      <LayoutGrid size={15} aria-hidden="true" />{label("AI Hub")}
+    </button>
+  );
+  const files = onToggleFiles && (
+    <button
+      type="button"
+      onClick={onToggleFiles}
+      title="我的文件"
+      aria-label="我的文件"
+      aria-expanded={filesOpen}
+      className={`ui-icon-button chat-header-action chat-header-action--files ${filesOpen ? "is-active" : ""}`}
+    >
+      <FolderOpen size={15} aria-hidden="true" />{label("文件")}
+    </button>
+  );
+  const background = onHideToBackground && <button
+    type="button"
+    onClick={onHideToBackground}
+    title={hideToBackgroundTitle}
+    aria-label="隐藏后台"
+    className="ui-icon-button chat-header-action chat-header-action--background"
+  >
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="14" rx="2" />
+      <path d="m9 11 3 3 3-3M12 7v7M8 21h8" />
+    </svg>{label("隐藏到后台")}
+  </button>;
+  const appearance = onToggleAppearance && <button
+    type="button"
+    onClick={(event) => onToggleAppearance(event.currentTarget.getBoundingClientRect())}
+    title="皮肤与布局"
+    aria-label="皮肤与布局"
+    aria-expanded={appearanceOpen}
+    className={`ui-icon-button chat-header-action chat-header-action--appearance ${appearanceOpen ? "is-active" : ""}`}
+  >
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+      <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+      <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+      <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+      <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
+    </svg>{label("皮肤与布局")}
+  </button>;
+  const settings = showSettings && onOpenSettings && <button
+    type="button"
+    onClick={onOpenSettings}
+    title="设置"
+    aria-label="设置"
+    aria-expanded={settingsOpen}
+    className={`ui-icon-button chat-header-action chat-header-action--settings ${settingsOpen ? "is-active" : ""}`}
+  >
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>{label("设置")}
+  </button>;
+
+  const engine = mobileEngineSwitcher && <div className="chat-header-engine-switcher">{mobileEngineSwitcher}</div>;
+  if (webShell) return <div className="chat-header-actions" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+    {bots}{webAppActions}{phone}{running}{split}{groups}{live}{hub}{files}{engine}
+      {onReleaseCodex && (
         <button
           type="button"
           onClick={onReleaseCodex}
@@ -181,52 +229,24 @@ export default function ChatHeaderActions({
               : <Unplug size={15} aria-hidden="true" />}
         </button>
       )}
-      {!usesActionMenu && <button
-        type="button"
-        onClick={onHideToBackground}
-        title={hideToBackgroundTitle}
-        aria-label="隐藏后台"
-        className="ui-icon-button chat-header-action chat-header-action--background"
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="14" rx="2" />
-          <path d="m9 11 3 3 3-3M12 7v7M8 21h8" />
-        </svg>
-      </button>}
-      {!usesActionMenu && !webShell && <UpdateCheckButton iconOnly className="ui-icon-button chat-header-action" />}
-      <button
-        type="button"
-        onClick={(event) => onToggleAppearance(event.currentTarget.getBoundingClientRect())}
-        title="皮肤与布局"
-        aria-label="皮肤与布局"
-        aria-expanded={appearanceOpen}
-        className={`ui-icon-button chat-header-action chat-header-action--appearance ${appearanceOpen ? "is-active" : ""}`}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
-          <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
-          <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
-          <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
-          <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
-        </svg>
-      </button>
-      {showSettings && <button
-        type="button"
-        onClick={onOpenSettings}
-        title="设置"
-        aria-label="设置"
-        aria-expanded={settingsOpen}
-        className={`ui-icon-button chat-header-action chat-header-action--settings ${settingsOpen ? "is-active" : ""}`}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      </button>}
-    </div>
-  );
-  return usesActionMenu ? <>
-    <UpdateCheckButton iconOnly className="ui-icon-button chat-header-action" />
-    <HeaderActionMenu>{actions}</HeaderActionMenu>
-  </> : actions;
+    {background}{appearance}{settings}
+  </div>;
+
+  const actions: DesktopHeaderAction[] = [
+    ...sessionActions,
+    { id: "files", label: "文件", group: "workspace", control: files },
+    { id: "running", label: "进行中的会话", group: "workspace", control: running },
+    { id: "split", label: "任务分屏", group: "workspace", control: split },
+    { id: "groups", label: "群聊", group: "workspace", control: groups },
+    { id: "hub", label: "AI Hub", group: "workspace", control: hub },
+    { id: "bots", label: "我的 Bot", group: "apps", control: bots },
+    { id: "calendar", label: "日历", group: "apps", control: calendar },
+    { id: "phone", label: "手机连接", group: "apps", control: phone },
+    { id: "desktop-live", label: "桌面直播", group: "apps", control: live },
+    { id: "appearance", label: "皮肤与布局", group: "settings", control: appearance },
+    { id: "update", label: "检查更新", group: "settings", control: update && <UpdateCheckButton className="ui-icon-button chat-header-action" labelled /> },
+    { id: "settings", label: "设置", group: "settings", control: settings },
+    { id: "background", label: "隐藏到后台", group: "settings", control: background },
+  ];
+  return <DesktopHeaderActions actions={actions} engine={engine} />;
 }

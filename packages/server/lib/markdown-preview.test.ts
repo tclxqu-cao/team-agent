@@ -56,4 +56,17 @@ describe("Markdown preview document", () => {
     expect(rendered).not.toContain("<script>");
     expect(rendered).not.toContain("<div onclick=");
   });
+
+  it("ignores theme values that are not plain colors", () => {
+    const theme = new URLSearchParams({
+      "md-bg": "#ffffff; color: red",
+      "md-text": "#111827",
+      "md-accent": "#4f6ef7",
+      "md-scheme": "light",
+    });
+    const rendered = renderMarkdownPreviewDocument("# Example", { theme });
+
+    expect(rendered).not.toContain("--md-preview-bg:");
+    expect(rendered).not.toContain("color: red");
+  });
 });

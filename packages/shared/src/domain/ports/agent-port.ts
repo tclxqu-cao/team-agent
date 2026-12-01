@@ -20,6 +20,7 @@ export type {
   RuntimeBackgroundJobOutput,
   RuntimeBackgroundJobStopResult,
   UnifiedSessionSummary,
+  WorkspaceGitHead,
 } from "../../contracts/agent-api";
 
 /** Synthetic project id the web shell files every session under. */

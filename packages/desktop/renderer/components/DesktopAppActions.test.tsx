@@ -18,16 +18,15 @@ describe("DesktopAppActions", () => {
     expect(html.match(/<button\b/g)).toHaveLength(1);
   });
 
-  it("exposes the shared calendar in both desktop navigation layouts", () => {
-    expect(app.match(/onOpenCalendar=\{openCalendar\}/g)).toHaveLength(3);
+  it("uses the same calendar surface from the conversation and split toolbars", () => {
+    expect(app).toContain("<DesktopTaskWorkspace");
+    expect(app).toContain("onOpenCalendar={openCalendar}");
     expect(app).toContain("<CalendarView loadOverview={loadCalendarOverview}");
     expect(app).toContain("display: hubOpen || calendarOpen");
     expect(app).toContain("useEffect(() => { setCalendarOpen(false); }, [selectedSessionId, selectedProjectId])");
   });
 
   it("keeps the application toolbar out of the shared web shell", () => {
-    expect(app).toContain('{!webShell && navigationLayout === "classic" && (');
-    expect(app).toContain('headerAppActions={!webShell && navigationLayout !== "classic"');
-    expect(app).toContain("<DesktopAppActions");
+    expect(app).toContain('onOpenCalendar={!webShell ? openCalendar : undefined}');
   });
 });

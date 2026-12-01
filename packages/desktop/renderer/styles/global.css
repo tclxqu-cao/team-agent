@@ -1570,6 +1570,11 @@ select:focus {
   color: var(--accent);
 }
 
+.app-action-notice-close {
+  flex: none;
+  margin: -4px -6px -4px 0;
+}
+
 @media (max-width: 420px) {
   .sidebar-search-field kbd {
     display: none;
@@ -2384,9 +2389,12 @@ input:focus, select:focus, textarea:focus {
   gap: 0 !important;
 }
 
-.chat-view--unified-history .chat-message-avatar {
+.chat-view--unified-history .chat-message-avatar:not(.chat-message-avatar--custom) {
   display: none !important;
 }
+
+.chat-view--unified-history .chat-message-avatar--custom { margin-inline-end: var(--chat-row-gap); }
+.chat-header-assistant-avatar { flex: none; margin-inline-end: 8px; }
 
 .chat-view--unified-history .chat-message-activity {
   width: 100%;
@@ -3870,6 +3878,31 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg-surface) 70%, transparent);
 }
 
+body:not([data-web-shell="1"]) .query-navigation-rail__track {
+  opacity: 1;
+}
+
+body:not([data-web-shell="1"]) .query-navigation-rail__tick {
+  width: 7px;
+  height: 2px;
+  flex-basis: 2px;
+  border-radius: 2px;
+  background: var(--text-secondary);
+  opacity: 1;
+}
+
+body:not([data-web-shell="1"]) .query-navigation-rail__tick.is-active {
+  width: 10px;
+  background: var(--accent);
+}
+
+body:not([data-web-shell="1"]) .query-navigation-rail__marker {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  transform: translateY(-50%);
+}
+
 .query-navigation-rail__loading {
   position: absolute;
   top: 50%;
@@ -4689,6 +4722,7 @@ input:focus, select:focus, textarea:focus {
 /* Shared file-workspace presentation. Web injects its own --ui-* tokens; the
    Electron drawer maps them onto the active desktop skin. */
 .desktop-file-workspace {
+  --ui-color-scheme: light;
   --ui-tree-bg: var(--bg-surface);
   --ui-term-col-bg: var(--bg-deepest);
   --ui-tabbar-border: var(--border-subtle);
@@ -4728,6 +4762,7 @@ input:focus, select:focus, textarea:focus {
 .desktop-file-drawer-footer span { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
 .desktop-file-workspace-empty { display: flex; min-height: 140px; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 24px; color: var(--text-muted); font-size: 11px; line-height: 1.5; text-align: center; }
 .desktop-file-workspace-empty strong { color: var(--text-secondary); font-size: 12px; }
+:is([data-skin="scifi"], [data-skin="noir"], [data-skin="graphite"]) .desktop-file-workspace { --ui-color-scheme: dark; }
 .desktop-file-preview { min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-deepest); }
 .desktop-file-workspace.has-drawer.has-preview > .desktop-file-preview { border-left: 1px solid var(--border-subtle); }
 .tree-scroll { min-height: 0; overflow: auto; padding-bottom: 8px; color: var(--text-secondary); font-size: 11px; }

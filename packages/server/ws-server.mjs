@@ -23,7 +23,8 @@ import { webAppCacheControl } from "./lib/web-app-cache.mjs";
 //   AGENT_DATA_DIR    stable base directory for .agent-data/agent.db
 //   AGENT_LOG_DIR     daily NDJSON log directory (default: <AGENT_DATA_DIR>/.agent-data/logs)
 //   AGENT_WEB_ALLOWED_ORIGINS comma-separated extra browser origins
-//   AGENT_WEB_ROOTS   ":"-separated dirs the file APIs may touch (default: $HOME)
+//   AGENT_FILE_ROOTS  path-delimited roots for the file workspace (default: filesystem root)
+//   AGENT_WEB_ROOTS   path-delimited roots for existing session workspaces (default: home)
 
 import { ViewerFrameFlow } from "./lib/browser-live/viewer-frame-flow.mjs";
 import { relayViewerVideoSignal } from "./lib/browser-live/viewer-video-flow.mjs";
@@ -96,8 +97,10 @@ const anonymousWebStore = new SQLiteAnonymousWebStore(serverBaseDir);
 const consoleStore = new SQLiteWebConsoleStore(serverBaseDir);
 const projectStore = new SQLiteProjectStore(serverBaseDir);
 consoleStore.markStaleTerminalsExited(new Date().toISOString());
-const hostPathPolicy = HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, os.homedir());
-const roots = hostPathPolicy.roots;
+const filePathPolicy = HostPathPolicy.fromEnvironment(process.env.AGENT_FILE_ROOTS, path.parse(os.homedir()).root);
+const roots = filePathPolicy.roots;
+const projectPathPolicy = new HostPathPolicy([projectPickerDirectory(dir)]);
+const sessionWorkspacePathPolicy = HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, os.homedir());
 const previewTickets = createPreviewTicketRegistry();
 const liveViewRegistry = new LiveViewRegistry();
 const desktopControl = sharedDesktopControl();
@@ -386,12 +389,15 @@ function captureShellHistory(session, data) {
 
 // ── filesystem service ───────────────────────────────────────────────────────
 function assertAllowed(absPath, userId) {
-  // Static configured roots + current directories of active PTY sessions.
-  // The user can already access these paths through the terminal; this keeps
-  // the file manager aligned with terminal navigation without opening `/`
-  // globally when the terminal still lives under $HOME.
-  const activeCwds = [...terminals.values()].filter((s) => s.userId === userId).map((s) => s.cwd).filter(Boolean);
-  return new HostPathPolicy([...roots, ...activeCwds]).assertAllowed(absPath);
+  try {
+    return filePathPolicy.assertAllowed(absPath);
+  } catch (error) {
+    if (error?.code !== "PATH_OUTSIDE_ROOT") throw error;
+    // An existing terminal is an additional workspace on the owner's host.
+    const activeCwds = [...terminals.values()].filter((s) => s.userId === userId).map((s) => s.cwd).filter(Boolean);
+    if (activeCwds.length === 0) throw error;
+    return new HostPathPolicy(activeCwds).assertAllowed(absPath);
+  }
 }
 
 async function fsList(dirPath, userId) {
@@ -940,11 +946,11 @@ const requestHandlers = {
   }),
 
   "project:create": async (msg) => {
-    const canonical = hostPathPolicy.assertDirectory(String(msg.path ?? ""));
+    const canonical = projectPathPolicy.assertDirectory(String(msg.path ?? ""));
     const projects = await projectStore.list();
     for (const existing of projects) {
       try {
-        if (hostPathPolicy.assertDirectory(existing.description) === canonical) {
+        if (projectPathPolicy.assertDirectory(existing.description) === canonical) {
           return { project: toWebProject(existing), existing: true };
         }
       } catch {}
@@ -975,18 +981,18 @@ const requestHandlers = {
   },
 
   "project:roots": async () => ({
-    roots: hostPathPolicy.roots,
-    initialPath: hostPathPolicy.assertDirectory(projectPickerDirectory(dir)),
+    roots: projectPathPolicy.roots,
+    initialPath: projectPathPolicy.roots[0],
   }),
 
   "project:directories": async (msg) => ({
-    path: hostPathPolicy.assertDirectory(String(msg.path ?? "")),
-    entries: hostPathPolicy.listDirectories(String(msg.path ?? "")),
+    path: projectPathPolicy.assertDirectory(String(msg.path ?? "")),
+    entries: projectPathPolicy.listDirectories(String(msg.path ?? "")),
   }),
 
   "project:check": async (msg) => {
     try {
-      return { valid: true, path: hostPathPolicy.assertDirectory(String(msg.path ?? "")) };
+      return { valid: true, path: sessionWorkspacePathPolicy.assertDirectory(String(msg.path ?? "")) };
     } catch (error) {
       return { valid: false, error: error.message, code: error.code };
     }

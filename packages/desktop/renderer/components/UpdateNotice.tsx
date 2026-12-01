@@ -13,19 +13,25 @@ const UpdateCheckContext = createContext<{ checking: boolean; disabled: boolean;
 
 export type UpdateNoticeApi = Pick<AgentApi, "getUpdateStatus" | "checkForUpdate" | "installUpdate" | "onUpdateStatus">;
 
+export function useUpdateCheck() {
+  return useContext(UpdateCheckContext);
+}
+
 export function UpdateCheckButton({
   iconOnly = false,
+  labelled = false,
   className = iconOnly ? "file-drawer-toggle" : "",
-}: { iconOnly?: boolean; className?: string }) {
-  const update = useContext(UpdateCheckContext);
+}: { iconOnly?: boolean; labelled?: boolean; className?: string }) {
+  const update = useUpdateCheck();
   if (!update) return null;
   const label = update.checking ? "正在检查更新" : update.available ? "有可用更新，检查更新" : "检查更新";
+  const text = update.available && !update.checking ? "有新版本" : label;
   const Icon = update.checking ? LoaderCircle : Download;
   return <button type="button" className={`update-check-button ${className}`.trim()}
     data-pairing-action data-update-available={update.available || undefined}
     title={label} aria-label={label} aria-busy={update.checking} disabled={update.disabled} onClick={update.check}>
     <Icon size={16} aria-hidden="true" />
-    {!iconOnly && (update.available && !update.checking ? "有新版本" : label)}
+    {!iconOnly && (labelled ? <span className="desktop-header-action-label">{text}</span> : text)}
   </button>;
 }
 

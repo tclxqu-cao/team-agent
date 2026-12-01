@@ -22,16 +22,17 @@ export function isBrowserRuntime(): boolean {
 }
 
 /** Track a narrow (phone-width) viewport. */
-export function useNarrowViewport(breakpoint = 900): boolean {
+export function useNarrowViewport(breakpoint = 900, enabled = true): boolean {
   const [narrow, setNarrow] = useState(
-    () => typeof window !== "undefined" && window.innerWidth < breakpoint,
+    () => enabled && typeof window !== "undefined" && window.innerWidth < breakpoint,
   );
   useEffect(() => {
+    if (!enabled) return;
     const query = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
     const onChange = (event: MediaQueryListEvent) => setNarrow(event.matches);
     setNarrow(query.matches);
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
-  }, [breakpoint]);
-  return narrow;
+  }, [breakpoint, enabled]);
+  return enabled && narrow;
 }

@@ -13,7 +13,7 @@ import { BrowserRemoteVideoNegotiation } from './remote-video-negotiation.js';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ExternalLink, Hand, Keyboard, LoaderCircle, Lock, LockOpen, Mic, MicOff, MonitorUp, Maximize, Minimize, MousePointer2, PhoneOff, Power, RotateCcw, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react";
-import type { BrowserLiveSession } from "../../../shared/src/contracts/agent-api";
+import type { BrowserLiveApi, BrowserLiveSession } from "../../../shared/src/contracts/agent-api";
 
 import { BrowserLiveTouch } from "./browser-live-touch";
 import { trackBrowserLiveViewport } from "./browser-live-viewport";
@@ -46,7 +46,7 @@ interface BrowserLivePanelProps {
   active?: boolean;
   showPlayoutExperiment?: boolean;
   agentSessionId?: string | null;
-  sessionDesktop?: { expanded: boolean; status: string; onExpand: () => void };
+  sessionDesktop?: { api?: BrowserLiveApi; expanded: boolean; status: string; onExpand: () => void };
   onClose: () => void;
   onFullscreenChange?: (fullscreen: boolean) => void;
 }
@@ -225,7 +225,7 @@ export function touchScrollDelta(
 
 export default function BrowserLivePanel({ open, active = true, embedded = false, showPlayoutExperiment = false, agentSessionId, sessionDesktop, onClose, onFullscreenChange }: BrowserLivePanelProps) {
   const headerControl = useContext(BrowserLiveHeaderContext);
-  const api = typeof window === "undefined" ? undefined : window.browserLiveApi;
+  const api = sessionDesktop?.api ?? (typeof window === "undefined" ? undefined : window.browserLiveApi);
   const projection = sessionDesktop !== undefined;
   const projectionExpanded = sessionDesktop?.expanded === true;
   const viewingProjection = projection && open && active;

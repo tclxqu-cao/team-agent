@@ -1,11 +1,14 @@
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileOptions } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { watch as watchFs, type FSWatcher } from "node:fs";
 import { lstat, open, readFile, readdir, stat } from "node:fs/promises";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { Marked } from "marked";
 import {
   HostPathPolicy,
+  isPathInsideRoot,
+  markdownPreviewThemeCss,
   type FileWorkspaceDiffStatus,
   type FileWorkspaceEntry,
   type FileWorkspaceEvent,
@@ -15,12 +18,15 @@ import {
   type FileWorkspaceTextInspection,
   type FileWorkspaceTextStatus,
 } from "@agent/core";
+import type { WorkspaceGitHead } from "../../shared/src/contracts/agent-api";
 import { supportsArtifactBrowserPreview } from "../shared/artifact-preview-types.js";
 
 const MAX_READ_CHUNK_BYTES = 1024 * 1024;
 const MAX_EDITABLE_TEXT_BYTES = 8 * 1024 * 1024;
 const DEFAULT_TICKET_TTL_MS = 10 * 60 * 1000;
 const MAX_TICKETS = 256;
+const MAX_CACHED_GIT_HEADS = 64;
+const GIT_HEAD_TTL_MS = 2_000;
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   ".aac": "audio/aac",
@@ -66,7 +72,7 @@ interface PreviewTicketState {
 }
 
 export interface DesktopFileWorkspaceServiceOptions {
-  roots: string[];
+  roots?: string[];
   home?: string;
   emit: (event: FileWorkspaceEvent) => void;
   now?: () => number;
@@ -89,18 +95,32 @@ function mimeFor(path: string): string {
   return MIME_BY_EXTENSION[extname(path).toLowerCase()] ?? "application/octet-stream";
 }
 
-function execGit(args: string[], cwd: string): Promise<{ stdout: string; code: number }> {
+function execGit(args: string[], cwd: string, options?: Pick<ExecFileOptions, "env" | "timeout" | "maxBuffer">): Promise<{ stdout: string; code: number }> {
   return new Promise((resolveResult) => {
     execFile(
       "git",
       ["-c", "core.quotepath=false", ...args],
-      { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+      { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, ...options },
       (error, stdout) => resolveResult({
         stdout: stdout ?? "",
         code: typeof error?.code === "number" ? error.code : error ? 2 : 0,
       }),
     );
   });
+}
+
+async function readGitHead(cwd: string, root: string): Promise<WorkspaceGitHead> {
+  // Resolve HEAD in the selected worktree, even when the app inherits a Git environment.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  const parent = dirname(root);
+  if (parent !== root) env.GIT_CEILING_DIRECTORIES = parent;
+  const options = { env, timeout: 2_000, maxBuffer: 64 * 1024 };
+  const ref = await execGit(["symbolic-ref", "--quiet", "HEAD"], cwd, options);
+  const name = ref.stdout.trim();
+  if (ref.code === 0 && name.startsWith("refs/heads/")) return { branch: name.slice("refs/heads/".length) };
+  if (ref.code !== 1) return null;
+  const commit = await execGit(["rev-parse", "--short", "HEAD"], cwd, options);
+  return commit.code === 0 && commit.stdout.trim() ? { detachedCommit: commit.stdout.trim() } : null;
 }
 
 async function gitRoot(filePath: string): Promise<string | null> {
@@ -146,9 +166,27 @@ const markdown = new Marked({
   },
 });
 
-export function renderDesktopMarkdown(source: string, title: string): string {
+export function renderDesktopMarkdown(source: string, title: string, theme?: URLSearchParams): string {
   const body = markdown.parse(source, { async: false });
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>:root{color-scheme:light dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;background:Canvas;color:CanvasText;line-height:1.65;overflow-wrap:anywhere}main{width:min(100% - 32px,860px);margin:0 auto;padding:28px 0 52px}h1,h2,h3,h4,h5,h6{margin:1.45em 0 .55em;line-height:1.25}h1{margin-top:0;padding-bottom:.35em;border-bottom:1px solid color-mix(in srgb,CanvasText 18%,transparent)}h2{padding-bottom:.3em;border-bottom:1px solid color-mix(in srgb,CanvasText 13%,transparent)}p,ul,ol,blockquote,table,pre{margin:0 0 1em}ul,ol{padding-left:1.7em}blockquote{margin-left:0;padding:.15em 1em;border-left:4px solid #7aa2f7}img,video{display:block;max-width:100%;height:auto;margin:1em auto}pre{max-width:100%;overflow:auto;padding:14px 16px;border:1px solid color-mix(in srgb,CanvasText 12%,transparent);border-radius:6px;background:color-mix(in srgb,CanvasText 7%,Canvas)}code{font-family:"SFMono-Regular",Consolas,monospace;font-size:.9em}table{display:block;width:max-content;max-width:100%;overflow-x:auto;border-spacing:0;border-collapse:collapse}th,td{padding:7px 12px;border:1px solid color-mix(in srgb,CanvasText 16%,transparent);text-align:left}</style></head><body><main>${body}</main></body></html>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>
+    ${markdownPreviewThemeCss(theme)}
+    :root { color-scheme: var(--md-preview-scheme, light dark); accent-color: var(--md-preview-accent, auto); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--md-preview-bg, Canvas); color: var(--md-preview-text, CanvasText); line-height: 1.65; overflow-wrap: anywhere; }
+    main { width: min(100% - 32px, 860px); margin: 0 auto; padding: 28px 0 52px; }
+    h1, h2, h3, h4, h5, h6 { margin: 1.45em 0 .55em; line-height: 1.25; }
+    h1 { margin-top: 0; padding-bottom: .35em; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+    h2 { padding-bottom: .3em; border-bottom: 1px solid color-mix(in srgb, currentColor 13%, transparent); }
+    p, ul, ol, blockquote, table, pre { margin: 0 0 1em; }
+    ul, ol { padding-left: 1.7em; }
+    blockquote { margin-left: 0; padding: .15em 1em; border-left: 4px solid var(--md-preview-accent, #7aa2f7); }
+    a { color: var(--md-preview-accent, LinkText); }
+    img, video { display: block; max-width: 100%; height: auto; margin: 1em auto; }
+    pre { max-width: 100%; overflow: auto; padding: 14px 16px; border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 6px; background: color-mix(in srgb, currentColor 7%, var(--md-preview-bg, Canvas)); }
+    code { font-family: "SFMono-Regular", Consolas, monospace; font-size: .9em; }
+    table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-spacing: 0; border-collapse: collapse; }
+    th, td { padding: 7px 12px; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); text-align: left; }
+  </style></head><body><main>${body}</main></body></html>`;
 }
 
 export class DesktopFileWorkspaceService {
@@ -160,15 +198,39 @@ export class DesktopFileWorkspaceService {
   private readonly ticketTtlMs: number;
   private readonly tickets = new Map<string, PreviewTicketState>();
   private readonly watchers = new Map<string, FSWatcher>();
+  private readonly gitHeads = new Map<string, { value: Promise<WorkspaceGitHead>; expiresAt: number }>();
 
   constructor(options: DesktopFileWorkspaceServiceOptions) {
-    this.policy = new HostPathPolicy(options.roots);
-    this.home = this.policy.assertDirectory(options.home ?? this.policy.roots[0]);
+    this.policy = options.roots
+      ? new HostPathPolicy(options.roots)
+      : HostPathPolicy.fromEnvironment(process.env.AGENT_FILE_ROOTS, parse(homedir()).root);
+    const home = options.home ?? this.policy.roots[0];
+    this.home = this.policy.roots.some(root => isPathInsideRoot(root, home))
+      ? this.policy.assertDirectory(home)
+      : this.policy.roots[0];
     this.emit = options.emit;
     this.now = options.now ?? (() => Date.now());
     // Chromium lowercases the preview URL's hostname before the protocol handler sees it.
     this.token = options.token ?? (() => randomBytes(24).toString("hex"));
     this.ticketTtlMs = options.ticketTtlMs ?? DEFAULT_TICKET_TTL_MS;
+  }
+
+  getGitHead(path: string, refresh = false): Promise<WorkspaceGitHead> {
+    const cwd = this.policy.assertDirectory(path);
+    const cached = this.gitHeads.get(cwd);
+    if (cached && (cached.expiresAt === Infinity || !refresh && cached.expiresAt > this.now())) return cached.value;
+
+    const root = this.policy.roots.reduce((outermost, candidate) =>
+      candidate.length < outermost.length && isPathInsideRoot(candidate, cwd) ? candidate : outermost, cwd);
+    const entry = {
+      expiresAt: Infinity,
+      value: readGitHead(cwd, root).finally(() => { entry.expiresAt = this.now() + GIT_HEAD_TTL_MS; }),
+    };
+    this.gitHeads.delete(cwd);
+    this.gitHeads.set(cwd, entry);
+    const oldest = this.gitHeads.keys().next().value;
+    if (this.gitHeads.size > MAX_CACHED_GIT_HEADS && oldest !== undefined) this.gitHeads.delete(oldest);
+    return entry.value;
   }
 
   async request(method: FileWorkspaceMethod, params: Record<string, unknown> = {}): Promise<unknown> {
@@ -456,7 +518,7 @@ export async function createDesktopPreviewResponse(
   const info = await stat(ticket.path);
   if (ticket.markdown) {
     if (info.size > MAX_EDITABLE_TEXT_BYTES) return new Response("Markdown file is too large", { status: 413 });
-    const document = renderDesktopMarkdown(await readFile(ticket.path, "utf8"), basename(ticket.path));
+    const document = renderDesktopMarkdown(await readFile(ticket.path, "utf8"), basename(ticket.path), url.searchParams);
     return new Response(request.method === "HEAD" ? null : document, {
       headers: {
         "cache-control": "private, no-store",

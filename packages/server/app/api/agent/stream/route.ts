@@ -4,6 +4,8 @@ import {
   isNativeSessionId,
 } from "../../../../lib/native-runtime-service";
 import { ensurePushHook } from "../../../../lib/push-hook";
+import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
+import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
 
 export async function GET(request: Request) {
   ensurePushHook();
@@ -13,6 +15,7 @@ export async function GET(request: Request) {
   if (!sessionId) {
     return new Response("sessionId is required", { status: 400 });
   }
+  if (isPersonalAgentSessionId(sessionId) && !hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
 
   if (isNativeSessionId(sessionId)) {
     return nativeStream(request, sessionId);

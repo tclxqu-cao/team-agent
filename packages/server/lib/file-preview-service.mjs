@@ -230,7 +230,10 @@ export async function serveMarkdownPreview(request, response, filePath, extraHea
   const source = oversized
     ? "# 无法渲染此 Markdown\n\n文件超过 8 MiB，请退出眼睛预览后使用渐进式源码视图阅读。"
     : await fsp.readFile(canonicalPath, "utf8");
-  const document = renderMarkdownPreviewDocument(source, { title: path.basename(canonicalPath) });
+  const document = renderMarkdownPreviewDocument(source, {
+    title: path.basename(canonicalPath),
+    theme: new URL(request.url || "/", "http://localhost").searchParams,
+  });
   const length = Buffer.byteLength(document);
   response.writeHead(oversized ? 413 : 200, {
     "cache-control": "private, no-store",

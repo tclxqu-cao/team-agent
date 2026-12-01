@@ -6,7 +6,6 @@ const state = vi.hoisted(() => ({ navigationLayout: "classic", webShell: false }
 vi.mock("../stores/uiStore", () => ({ useUIStore: (selector: (value: typeof state) => unknown) => selector(state) }));
 vi.mock("../web/webLayout", () => ({ isWebShell: () => state.webShell }));
 import ChatHeaderActions from "./ChatHeaderActions";
-import DesktopAppActions from "./DesktopAppActions";
 import UpdateNotice, { type UpdateNoticeApi } from "./UpdateNotice";
 
 const noop = () => {};
@@ -22,33 +21,33 @@ const render = (showSettings: boolean) => renderToStaticMarkup(createElement(Upd
   onHideToBackground: noop, onToggleAppearance: noop, onOpenSettings: noop,
   onToggleFiles: noop, onOpenHub: noop, onOpenDesktopLive: noop,
   onOpenCollaborationDashboard: noop, onOpenSessionDashboard: noop, onReleaseCodex: noop,
+  sessionActions: [
+    { id: "changes", label: "变更与计划", group: "workspace", control: createElement("button", { "aria-label": "显示变更与计划" }) },
+    { id: "replace-task", label: "更换任务", group: "workspace", control: createElement("button", { "aria-label": "更换任务" }) },
+  ],
 })));
 
 describe("chat header action layout", () => {
   beforeEach(() => { state.navigationLayout = "classic"; state.webShell = false; });
 
-  it("keeps the classic desktop toolbar with the download action and without Codex release", () => {
-    state.navigationLayout = "classic";
+  it.each(["classic", "agent-rail", "all-sessions"])("uses the same one-level desktop menu and default pins in %s", navigationLayout => {
+    state.navigationLayout = navigationLayout;
     const html = render(true);
-    expect(html).toContain('class="chat-header-actions"');
-    expect(html).not.toContain("header-action-menu-trigger");
+    expect(Array.from(html.matchAll(/class="desktop-header-pin" data-header-action="([^"]+)"/g), match => match[1]))
+      .toEqual(["changes", "files"]);
+    expect(html).not.toContain('class="desktop-header-menu__item" data-header-action="changes"');
+    expect(html).not.toContain('class="desktop-header-menu__item" data-header-action="files"');
+    expect(html).toContain('class="desktop-header-menu__item" data-header-action="replace-task"');
     expect(html).toContain('aria-label="设置"');
     expect(html).toMatch(/aria-label="检查更新"[^>]*><svg[^>]*class="[^"]*lucide-download/);
     expect(html).toContain('aria-label="隐藏后台"');
     expect(html).not.toContain("chat-header-action--codex-release");
-  });
-
-  it.each(["agent-rail", "all-sessions"])("omits Codex release and hide to background from the %s disclosure", navigationLayout => {
-    state.navigationLayout = navigationLayout;
-    const html = render(true);
     expect(html).toContain("header-action-menu-trigger");
-    expect(html).toContain('aria-label="检查更新"');
-    expect(html.indexOf('aria-label="检查更新"')).toBeLessThan(html.indexOf("header-action-menu-trigger"));
+    expect(html.indexOf('aria-label="检查更新"')).toBeGreaterThan(html.indexOf("header-action-menu-trigger"));
     for (const label of ["我的文件", "打开 AI Hub", "桌面直播与远程控制", "打开群聊列表", "打开进行中的 Agent 会话", "皮肤与布局", "设置"]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
-    expect(html).not.toContain("chat-header-action--codex-release");
-    expect(html).not.toContain('aria-label="隐藏后台"');
+    expect(html).toContain(">自定义顶栏<");
     expect(html).toContain("lucide-folder-open");
     expect(html).not.toContain("消息接入");
     expect(html).not.toContain("lucide-inbox");
@@ -64,6 +63,7 @@ describe("chat header action layout", () => {
     expect(html).not.toContain("header-action-menu-trigger");
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain('aria-label="检查更新"');
+    expect(html).not.toContain('aria-label="更换任务"');
     for (const label of ["我的文件", "打开 AI Hub", "停止在 AgentRoam 中使用（Codex Desktop 最长约 30 分钟后可用）", "设置"]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
@@ -93,7 +93,7 @@ describe("chat header action layout", () => {
     const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
       appearanceOpen: false, settingsOpen: false,
       onHideToBackground: noop, onToggleAppearance: noop, onOpenSettings: noop,
-      appActions: createElement(DesktopAppActions, { onOpenCalendar: noop }),
+      onOpenCalendar: noop,
     }));
     expect(html.match(/header-action-menu-trigger/g)).toHaveLength(1);
     expect(html).toContain('aria-label="打开日历"');

@@ -34,7 +34,7 @@ describe("desktop shared service", () => {
     expect(status.connected).toBe(true); expect(JSON.stringify(status)).not.toContain('"token"');
     expect(JSON.parse((await client.json("/api/settings", "GET")).body)).toEqual({ name: "one" });
   });
-  it("authenticates a loopback terminal and forwards only terminal messages", async () => {
+  it("authenticates separate loopback sockets for terminal input and read-only desktop preview", async () => {
     const { client, start } = await fixture();
     let desktopToken: string | undefined;
     const { server } = await start("terminal", (req, res) => {
@@ -79,6 +79,18 @@ describe("desktop shared service", () => {
     ]));
     client.stop("split");
     await vi.waitFor(() => expect(websocket.clients.size).toBe(0));
+
+    received.length = 0;
+    const previewFrames: TerminalSocketFrame[] = [];
+    await client.openTerminal("bot-preview", frame => previewFrames.push(frame), "desktop-preview");
+    await vi.waitFor(() => expect(previewFrames[0]).toEqual({ type: "open" }));
+    const observe = '{"type":"browser:desktop-watch","sessionId":"cli-desktop:primary"}';
+    client.sendTerminal("bot-preview", startRequest);
+    client.sendTerminal("bot-preview", input);
+    client.sendTerminal("bot-preview", '{"type":"browser:input"}');
+    client.sendTerminal("bot-preview", '{"type":"browser:takeover"}');
+    client.sendTerminal("bot-preview", observe);
+    await vi.waitFor(() => expect(received).toEqual([{ binary: false, bytes: [...Buffer.from(observe)] }]));
   });
   it("does not switch data sources after disconnect, but reconnects to the same data directory", async () => {
     const { client, start } = await fixture(); const first = await start("one"); await client.status();

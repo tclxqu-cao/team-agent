@@ -254,6 +254,8 @@ export interface UnifiedSessionSummary {
   migratedFrom?: string;
 }
 
+export type WorkspaceGitHead = { branch: string } | { detachedCommit: string } | null;
+
 export interface RuntimeHealth {
   capabilities?: import("@agent/core").RuntimeCapabilities;
   agentType: AgentType;
@@ -278,6 +280,7 @@ export interface AgentApi {
   openVideoWindow?(options: OpenVideoWindowOptions): Promise<void>;
   // Open a link in the system browser
   openExternal(url: string): Promise<{ ok: boolean }>;
+  showLinkContextMenu?(url: string): Promise<void>;
   notifyTaskCompletion?(
     notification: import("@agent/core").TaskCompletionNotification,
     preferences: import("@agent/core").TaskNotificationPreferences,
@@ -299,6 +302,12 @@ export interface AgentApi {
   listAgentModels(agentType: AgentType): Promise<{ agentType: AgentType; models: RuntimeModelInfo[]; supported?: boolean }>;
   syncSessionViews?(request: import("@agent/core").SessionViewSyncRequest): Promise<import("@agent/core").SessionViewPage>;
   collaboration(command: CollaborationCommand, options?: { signal?: AbortSignal }): Promise<unknown>;
+  listPersonalAgents(options?: { signal?: AbortSignal }): Promise<import("./personal-agent").PersonalAgentDirectory>;
+  openPersonalAgent(botId?: string, sessionId?: string): Promise<import("@agent/core/domain/supervision/types").MonitoredSession>;
+  newPersonalAgentConversation(botId: string, title: string): Promise<import("@agent/core/domain/supervision/types").MonitoredSession>;
+  getPersonalAgent(options?: { botId?: string; sessionId?: string; signal?: AbortSignal }): Promise<import("./personal-agent").PersonalAgentOverview>;
+  createPersonalAgent(profile: import("./personal-agent").PersonalAgentProfile): Promise<{ bot: import("./personal-agent").PersonalAgentBot }>;
+  configurePersonalAgent(profile: import("./personal-agent").PersonalAgentProfile, previous: import("./personal-agent").PersonalAgentProfile, botId?: string): Promise<{ profile: import("./personal-agent").PersonalAgentProfile }>;
   calendarOverview?(input: { from: string; to: string }): Promise<import("@agent/core").CalendarOverview>;
   todoList?(query?: import("@agent/core").TodoListQuery): Promise<{ items: import("@agent/core").TodoDetail[]; cursor?: string }>;
   todoGet?(id: string): Promise<import("@agent/core").TodoDetail>;
@@ -336,6 +345,7 @@ export interface AgentApi {
   showDirectoryContextMenu?(path: string): Promise<{ shown: true }>;
   showFileContextMenu?(path: string, options?: { label?: string; line?: number }): Promise<{ shown: true }>;
   artifactFileAction?(path: string, action: "reveal" | "open-with" | "open-default"): Promise<void>;
+  getWorkspaceGitHead?(path: string, refresh?: boolean): Promise<WorkspaceGitHead>;
   fileWorkspaceRequest<T = unknown>(method: FileWorkspaceMethod, params?: Record<string, unknown>): Promise<T>;
   onFileWorkspaceEvent(callback: (event: FileWorkspaceEventMessage) => void): () => void;
   readFile(path: string): Promise<string>;

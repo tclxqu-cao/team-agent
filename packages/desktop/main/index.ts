@@ -5,7 +5,7 @@ import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, ipcMain, dialog, Menu, nativeImage, net, session, shell, desktopCapturer, systemPreferences, screen, globalShortcut, clipboard, powerMonitor, protocol, Notification } = require("electron") as typeof import("electron");
 import { spawn, type ChildProcess } from "node:child_process";
-import { basename, delimiter, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readFile, writeFile } from "node:fs/promises";
@@ -45,6 +45,7 @@ import { installImageContextMenu } from "./image-context-menu.js";
 import { createDesktopPreviewResponse, DesktopFileWorkspaceService } from "./file-workspace-service.js";
 import { ArtifactBrowserPreview } from "./artifact-browser-preview.js";
 import { artifactApplicationPicker, artifactOpenChoices, launchArtifactApplication, openArtifactInDefaultApp } from "./artifact-open-with.js";
+import { httpLink, installMessageLinkPopups, listInstalledBrowsers } from "./message-link-browser.js";
 import { supportsArtifactBrowserPreview } from "../shared/artifact-preview-types.js";
 import { AIHubManager, type HubPaneRect } from "./ai-hub/manager.js";
 import { registerTaskPanePageIpc } from "./task-pane-pages.js";
@@ -199,7 +200,6 @@ const meshStatusProxy = new MeshStatusProxy({
   },
 });
 const fileWorkspaceService = new DesktopFileWorkspaceService({
-  roots: (process.env.AGENT_WEB_ROOTS?.trim() || homedir()).split(delimiter),
   home: homedir(),
   emit: (event) => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) {
@@ -246,11 +246,11 @@ ipcMain.handle("service:stream", (event, id: string, path: string, lastEventId: 
   });
 });
 ipcMain.handle("service:stream-stop", (event, id: string) => rendererWindows.stopStream(event, id));
-ipcMain.handle("service:terminal-open", (event, id: string) => {
+ipcMain.handle("service:terminal-open", (event, id: string, mode?: unknown) => {
   const internalId = rendererWindows.streamId(event, id);
   return sharedService.openTerminal(internalId, frame => {
     if (!event.sender.isDestroyed()) event.sender.send("service:terminal-frame", { ...frame, id });
-  });
+  }, mode === "desktop-preview" ? mode : "terminal");
 });
 ipcMain.handle("service:terminal-send", (event, id: string, data: unknown) => {
   sharedService.sendTerminal(rendererWindows.streamId(event, id), data);
@@ -319,6 +319,15 @@ function invalidateVoiceProvider(provider: VoiceProvider): void {
   activeVoiceProvider = null;
 }
 
+function setupRendererLinkPopups(window: import("electron").BrowserWindow): void {
+  const browserSession = session.fromPartition("persist:message-link-browser");
+  browserSession.setPermissionCheckHandler(() => false);
+  browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  installMessageLinkPopups(window, BrowserWindow, browserSession);
+  window.webContents.on("will-navigate", event => event.preventDefault());
+  window.webContents.on("will-redirect", event => event.preventDefault());
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -338,6 +347,7 @@ function createWindow(): void {
   const window = mainWindow;
   rendererWindows.register(window);
   installImageContextMenu(window, Menu.buildFromTemplate);
+  setupRendererLinkPopups(window);
   // 渲染进程崩溃与消失严格落盘(按天错误日志)。
   window.webContents.on("render-process-gone", (_event, details) => {
     globalLogger.error("renderer process gone", undefined, {
@@ -388,9 +398,7 @@ ipcMain.handle("window:new-session", async (event, options: unknown) => {
   rendererWindows.register(window);
   installImageContextMenu(window, Menu.buildFromTemplate);
   // This renderer owns IPC capabilities; links must never replace it with a remote page.
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", event => event.preventDefault());
-  window.webContents.on("will-redirect", event => event.preventDefault());
+  setupRendererLinkPopups(window);
   window.once("ready-to-show", () => { if (!window.isDestroyed()) { window.show(); window.focus(); } });
   try {
     if (useRendererDevServer) await window.loadURL(`${rendererDevUrl}?${new URLSearchParams(query)}`);
@@ -441,6 +449,31 @@ ipcMain.handle("shell:open-external", (_event, raw: unknown) => {
   } catch {
     return { ok: false };
   }
+});
+
+ipcMain.handle("link:show-context-menu", async (event, raw: unknown) => {
+  trustedServiceSender(event);
+  const url = httpLink(raw);
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  if (!url || !owner) throw new Error("网页链接无效");
+  const browsers = await listInstalledBrowsers(url).catch(() => []);
+  if (owner.isDestroyed()) return;
+
+  const open = (application?: string) => {
+    const pending = application ? launchArtifactApplication(application, url) : shell.openExternal(url);
+    void pending.catch(() => {
+      if (!owner.isDestroyed()) dialog.showErrorBox("无法打开浏览器", "请检查浏览器是否仍然可用。");
+    });
+  };
+  const browserItems = browsers.length
+    ? browsers.map(browser => ({ label: browser.name, click: () => open(browser.path) }))
+    : [{ label: "在系统默认浏览器中打开", click: () => open() }];
+  const menu = Menu.buildFromTemplate([
+    ...browserItems,
+    { type: "separator" },
+    { label: "复制地址", click: () => clipboard.writeText(typeof raw === "string" ? raw : url) },
+  ]);
+  menu.popup({ window: owner });
 });
 
 function trustedUpdateSender(event: import("electron").IpcMainInvokeEvent): void {
@@ -1021,6 +1054,10 @@ ipcMain.handle("file:dialog:open", async (event) => {
 ipcMain.handle("file-workspace:request", (event, method, params) => {
   trustedServiceSender(event);
   return fileWorkspaceService.request(method, params);
+});
+ipcMain.handle("file-workspace:git-head", (event, path: string, refresh?: boolean) => {
+  trustedServiceSender(event);
+  return fileWorkspaceService.getGitHead(path, refresh === true);
 });
 ipcMain.handle("window:open-video", (event, options: unknown) => {
   trustedServiceSender(event);

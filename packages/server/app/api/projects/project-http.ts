@@ -12,10 +12,12 @@ import {
 } from "../../../lib/web-project-service";
 
 // HTTP adapter composition: bind application ports to host infrastructure.
+const pickerDirectory = projectPickerDirectory(getServerBaseDir());
 export const webProjectService = new WebProjectService(
   new SQLiteProjectStore(getServerBaseDir()),
+  new HostPathPolicy([pickerDirectory]),
+  pickerDirectory,
   HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, homedir()),
-  projectPickerDirectory(getServerBaseDir()),
 );
 
 export function projectErrorResponse(error: unknown): { status: number; body: { error: string; code: string } } {

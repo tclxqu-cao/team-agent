@@ -35,6 +35,24 @@ function emit(source: ObservableEventSource, event: Record<string, unknown>): vo
 }
 
 describe("AgentHttpGateway", () => {
+  it("loads a worktree branch once for concurrent headers and supports explicit refresh", async () => {
+    let branch = "feature/web";
+    const transport = vi.fn(async (_url: RequestInfo | URL) => new Response(JSON.stringify({ branch })));
+    const gateway = new AgentHttpGateway(new HttpClient(transport), {} as never);
+    const path = "/workspace with spaces/工作树";
+    const pending = gateway.getWorkspaceGitHead(path);
+    expect(gateway.getWorkspaceGitHead(path)).toBe(pending);
+    await expect(pending).resolves.toEqual({ branch: "feature/web" });
+    expect(transport).toHaveBeenCalledOnce();
+    const url = new URL(String(transport.mock.calls[0][0]), "http://localhost");
+    expect(url.pathname).toBe("/api/workspace-changes/head");
+    expect(url.searchParams.get("path")).toBe(path);
+    branch = "feature/next";
+    await expect(gateway.getWorkspaceGitHead(path)).resolves.toEqual({ branch: "feature/web" });
+    await expect(gateway.getWorkspaceGitHead(path, true)).resolves.toEqual({ branch: "feature/next" });
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+
   it("releases a session request when navigation is cancelled", async () => {
     const selected = new AbortController();
     let signal: AbortSignal | undefined;

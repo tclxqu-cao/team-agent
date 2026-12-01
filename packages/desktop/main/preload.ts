@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld("desktopDeviceApi", {
   },
   // 用系统浏览器打开链接
   openExternal: (url: string) => ipcRenderer.invoke("shell:open-external", url),
+  showLinkContextMenu: (url: string): Promise<void> => ipcRenderer.invoke("link:show-context-menu", url),
   notifyTaskCompletion: (notification: unknown, preferences: unknown) =>
     ipcRenderer.invoke("task-notification:show", notification, preferences),
 
@@ -196,6 +197,8 @@ contextBridge.exposeInMainWorld("desktopDeviceApi", {
     ipcRenderer.invoke("file:artifact-action", path, action),
   fileWorkspaceRequest: (method: string, params?: Record<string, unknown>) =>
     ipcRenderer.invoke("file-workspace:request", method, params),
+  getWorkspaceGitHead: (path: string, refresh?: boolean) =>
+    ipcRenderer.invoke("file-workspace:git-head", path, refresh),
   onFileWorkspaceEvent: (callback: (event: unknown) => void): (() => void) => {
     const handler = (_event: unknown, payload: unknown) => callback(payload);
     ipcRenderer.on("file-workspace:event", handler);
@@ -301,7 +304,7 @@ contextBridge.exposeInMainWorld("sharedServiceApi", {
   stream: (id: string, path: string, lastEventId: string) => ipcRenderer.invoke("service:stream", id, path, lastEventId),
   stop: (id: string) => ipcRenderer.invoke("service:stream-stop", id),
   terminalSocket: {
-    open: (id: string) => ipcRenderer.invoke("service:terminal-open", id),
+    open: (id: string, mode?: "terminal" | "desktop-preview") => ipcRenderer.invoke("service:terminal-open", id, mode),
     send: (id: string, data: string | Uint8Array) => ipcRenderer.invoke("service:terminal-send", id, data),
     close: (id: string) => ipcRenderer.invoke("service:terminal-stop", id),
     onFrame: (callback: (frame: unknown) => void) => {

@@ -12,10 +12,12 @@ import {
   type SessionToolResultRef,
 } from "@agent/core";
 import { createTaskCompletionNotification } from "../../../core/src/application/notification/task-completion";
-import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Play, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
+import { ArrowDownToLine, AlarmClock, Check, CircleAlert, ClipboardList, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Play, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
 import AgentBrandIcon from "./AgentBrandIcon";
 import SessionLoading from "./SessionLoading";
 import SessionTaskPanel, { SessionTaskPanelToggle } from "./SessionTaskPanel";
+import DesktopHeaderActions, { type DesktopHeaderAction } from "./DesktopHeaderActions";
+import DesktopSessionGitHead from "./DesktopSessionGitHead";
 import SessionGoalQueue from "./SessionGoalQueue";
 import SessionTurnResults from "./SessionTurnResults";
 import { collectTurnChanges, sessionTurnResults } from "../lib/session-turn-results";
@@ -128,7 +130,7 @@ import { useCodexComposerCatalog } from "../lib/use-codex-composer-catalog";
 import { useComposerPrediction } from "../lib/use-composer-prediction";
 import { useComposerPopoverPosition } from "../lib/use-composer-popover-position";
 import { applyCopilotLiveMessage } from "../lib/copilot-live-message";
-import { isWebShell } from "../web/webLayout";
+import { isWebShell, useNarrowViewport } from "../web/webLayout";
 import { OPEN_BROWSER_LIVE_EVENT } from "../web/shellEvents";
 import { WEB_SHELL_OPEN_BROWSER_LIVE_TYPE } from "../../../core/src/domain/web-console/WebShellLiveBridge";
 import {
@@ -438,7 +440,7 @@ export function renderAssistantText(text: string, onOpenArtifact?: (path: string
   )}</>;
 }
 
-import { useSettingsStore } from "../stores/settingsStore";
+import { profileIsConfigured, useSettingsStore } from "../stores/settingsStore";
 import { ExecutionActivityBlock } from "./ExecutionTrace";
 import { latestExecutionSummary } from "../lib/execution-activity-blocks";
 import AskUserCard from "./AskUserCard";
@@ -500,9 +502,12 @@ export interface ChatViewProps {
   agentStore?: AgentStore;
   desktopTaskPane?: boolean;
   desktopTaskOwnsSession?: (sessionId: string) => boolean;
+  sessionDesktopEnabled?: boolean;
   onOpenTaskSplit?: () => void;
   onReplaceTask?: () => void;
   paneControls?: React.ReactNode;
+  chatHeaderLeading?: React.ReactNode;
+  assistantAvatar?: React.ReactNode;
   activeAgentType?: AgentType;
   selectedProjectId?: string | null;
   selectedSessionId?: string | null;
@@ -536,7 +541,10 @@ export interface ChatViewProps {
   settingsOpen?: boolean;
   onHideToBackground?: () => void;
   onOpenHub?: () => void;
-  headerAppActions?: React.ReactNode;
+  onOpenBots?: () => void;
+  onOpenCalendar?: () => void;
+  onOpenPersonalAgentJobs?: () => void;
+  personalAgentModel?: { profileId?: string; onOpenSettings: () => void };
   onOpenDesktopLive?: () => void;
   desktopLiveOpen?: boolean;
   fileDrawerOpen?: boolean;
@@ -615,9 +623,12 @@ export default function ChatView({
   agentStore = useGlobalAgentStore,
   desktopTaskPane = false,
   desktopTaskOwnsSession,
+  sessionDesktopEnabled = true,
   onOpenTaskSplit,
   onReplaceTask,
   paneControls,
+  chatHeaderLeading,
+  assistantAvatar,
   activeAgentType = "customer-agent",
   selectedProjectId = null,
   selectedSessionId = null,
@@ -644,7 +655,10 @@ export default function ChatView({
   settingsOpen = false,
   onHideToBackground,
   onOpenHub,
-  headerAppActions,
+  onOpenBots,
+  onOpenCalendar,
+  onOpenPersonalAgentJobs,
+  personalAgentModel,
   onOpenDesktopLive,
   desktopLiveOpen = false,
   fileDrawerOpen = false,
@@ -764,10 +778,15 @@ export default function ChatView({
     [sessionPlans, viewSessionId, visibleMessages],
   );
   const preferredProfileId = desktopTaskPane && viewSessionId ? modelProfileBySession[viewSessionId] : undefined;
-  const activeProfileId = preferredProfileId && profiles.some(profile => profile.id === preferredProfileId) ? preferredProfileId : sharedProfileId;
+  const activeProfileId = personalAgentModel
+    ? personalAgentModel.profileId ?? sharedProfileId
+    : preferredProfileId && profiles.some(profile => profile.id === preferredProfileId) ? preferredProfileId : sharedProfileId;
   const selectedProfile = profiles.find(profile => profile.id === activeProfileId);
-  const isConfigured = desktopTaskPane && selectedProfile
-    ? Boolean(selectedProfile.modelId && (selectedProfile.provider === "aihub" || selectedProfile.apiKey)) : sharedConfigured;
+  const isConfigured = personalAgentModel?.profileId
+    ? Boolean(selectedProfile && profileIsConfigured(selectedProfile))
+    : desktopTaskPane && selectedProfile ? profileIsConfigured(selectedProfile) : sharedConfigured;
+  const personalModelLabel = selectedProfile?.name || selectedProfile?.modelId
+    || (personalAgentModel?.profileId ? "模型配置已移除" : sharedConfigured ? "跟随全局模型" : "未配置模型");
   const switchActiveProfile = async (profileId: string) => {
     if (desktopTaskPane && viewSessionId) setSessionModelProfile(viewSessionId, profileId);
     else await switchSharedProfile(profileId);
@@ -989,7 +1008,7 @@ export default function ChatView({
   }));
 
   const composerRunOptions = (attachments?: NativeRunOptions["attachments"]): NativeRunOptions | undefined => {
-    if (!isNativeRuntime) return activeProfileId ? { profileId: activeProfileId } : undefined;
+    if (!isNativeRuntime) return !personalAgentModel && activeProfileId ? { profileId: activeProfileId } : undefined;
     return {
       ...(supportsNativeModelSelection && nativeModelCatalogReady && effectiveNativePref.model?.id ? { model: effectiveNativePref.model } : {}),
       ...(supportsNativeModelSelection && activeNativeEffort ? { reasoningEffort: activeNativeEffort } : {}),
@@ -1055,7 +1074,7 @@ export default function ChatView({
   const canInsertQueuedGoal = !!viewSessionId && canCompose && sessionSummary?.occupancy !== "owned-externally";
   const canSteerQueuedGoals = canInsertQueuedGoal && canSteerQueuedMessages && shouldQueueMessage;
   const desktopToolRunId = isRunning && viewSessionId ? desktopToolRuns.get(viewSessionId) : undefined;
-  const sessionDesktop = useSessionDesktopProjection(desktopTaskPane ? null : viewSessionId,
+  const sessionDesktop = useSessionDesktopProjection(desktopTaskPane || !pageActive || !sessionDesktopEnabled ? null : viewSessionId,
     observedRunId && observedRunId !== desktopToolRunId ? undefined : desktopToolRunId);
   const renderedMessages = useMemo<SessionExecutionMessage[]>(
     () => groupSessionExecutionMessages(ungroupedMessages, isRunning),
@@ -1884,7 +1903,7 @@ export default function ChatView({
       }
       if (prepared.images.length > 0) {
         setPendingImages((previous) => [...previous, ...prepared.images]);
-        if (!isNativeRuntime) autoSwitchVisionProfile();
+        if (!isNativeRuntime && !personalAgentModel) autoSwitchVisionProfile();
       }
       const failed = [...prepared.unsupportedImages, ...prepared.failedImages];
       if (failed.length > 0) {
@@ -4692,6 +4711,10 @@ export default function ChatView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceCommand?.nonce]);
 
+  const desktopHeader = !isWebShell();
+  const browserHeader = !desktopHeader && document.body.dataset.nativeApp !== "1";
+  const narrowBrowserHeader = useNarrowViewport(undefined, browserHeader);
+  const showWorkspaceTitle = desktopHeader || browserHeader && !narrowBrowserHeader;
   const renderQuestionCard = (message: ChatMessage) => (
     <AskUserCard
       key={`${viewSessionId}:${message.askUser!.questionId}`}
@@ -4722,6 +4745,42 @@ export default function ChatView({
     />
   );
 
+  const receiptsAction = onOpenPersonalAgentJobs && <button type="button"
+    className="ui-icon-button chat-header-action personal-agent-receipts-action" title="任务回执"
+    aria-label="任务回执" aria-haspopup="dialog" onClick={onOpenPersonalAgentJobs}>
+    <ClipboardList size={16} aria-hidden="true" />
+    {desktopHeader && <span className="desktop-header-action-label">任务回执</span>}
+  </button>;
+  const goalAction = hasGoalDetails && <button type="button" className="ui-icon-button" title="会话目标"
+    aria-label="查看会话目标" aria-controls={goalDetailsId} aria-expanded={showGoalDetails}
+    style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+    onClick={() => setShowGoalDetails(open => !open)}>
+    <Target size={16} aria-hidden="true" />
+    {desktopHeader && <span className="desktop-header-action-label">会话目标</span>}
+  </button>;
+  const sessionDesktopAction = sessionDesktop.available && <button type="button"
+    className={`ui-icon-button session-desktop-header-button${sessionDesktop.runId ? " is-active" : ""}`}
+    aria-label="查看会话桌面" aria-expanded={sessionDesktop.showPreview} title={sessionDesktop.status} onClick={sessionDesktop.open}>
+    <Monitor size={16} aria-hidden="true" />
+    {desktopHeader ? <span className="desktop-header-action-label">会话桌面</span> : "桌面"}
+  </button>;
+  const changesAction = hasTaskPanel && <SessionTaskPanelToggle labelled={desktopHeader}
+    visible={taskPanel.preferences.visible} panelId={taskPanelId}
+    onToggle={() => taskPanel.update({ visible: !taskPanel.preferences.visible })} />;
+  const replaceAction = onReplaceTask && <button type="button" className="ui-icon-button task-pane-replace"
+    onClick={onReplaceTask} title="更换任务" aria-label="更换任务"
+    style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+    <MessagesSquare size={17} aria-hidden="true" />
+    {desktopHeader && <span className="desktop-header-action-label">更换任务</span>}
+  </button>;
+  const sessionHeaderActions: DesktopHeaderAction[] = [
+    { id: "changes", label: "变更与计划", group: "workspace", control: changesAction },
+    { id: "replace-task", label: "更换任务", group: "workspace", control: replaceAction },
+    { id: "receipts", label: "任务回执", group: "workspace", control: receiptsAction },
+    { id: "goal", label: "会话目标", group: "workspace", control: goalAction },
+    { id: "session-desktop", label: "会话桌面", group: "workspace", control: sessionDesktopAction },
+  ];
+
   return (
     <AgentStoreProvider store={agentStore}>
     <MessageMediaWorkspace.Provider value={sessionSummary?.cwd ?? workspacePath ?? null}>
@@ -4733,15 +4792,16 @@ export default function ChatView({
       margin: "0 auto",
     }}>
       {/* ── Top bar: title + settings ── */}
-      <div className="chat-top-bar" style={{
+      <div className={`chat-top-bar${desktopHeader ? " chat-top-bar--desktop" : ""}`} style={{
         display: "flex",
         alignItems: "center",
-        padding: "var(--chat-header-padding)",
-        height: "var(--chat-header-height)",
+        padding: desktopHeader ? undefined : "var(--chat-header-padding)",
+        height: desktopHeader ? undefined : "var(--chat-header-height)",
         flexShrink: 0,
         borderBottom: "1px solid var(--border-subtle)",
         WebkitAppRegion: "drag",
       } as React.CSSProperties}>
+        {chatHeaderLeading}
         {onToggleSidebar && <button
           type="button"
           className="ui-icon-button sidebar-visibility-toggle"
@@ -4753,9 +4813,10 @@ export default function ChatView({
         >
           {sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
         </button>}
-        <span style={{
+        {assistantAvatar && <span className="chat-header-assistant-avatar">{assistantAvatar}</span>}
+        <span className={showWorkspaceTitle ? "desktop-chat-title" : undefined} style={{
           flex: 1,
-          minWidth: 0,
+          minWidth: desktopHeader && !desktopTaskPane ? "min(120px, 20%)" : 0,
           fontSize: 14,
           fontWeight: 500,
           color: sessionTitle ? "var(--text-primary)" : "var(--text-muted)",
@@ -4764,29 +4825,19 @@ export default function ChatView({
           textOverflow: "ellipsis",
           letterSpacing: "-0.01em",
         }}>
-          {sessionTitle || "会话"}
+          {showWorkspaceTitle ? <>
+            <span className="desktop-chat-title__session" title={sessionTitle}>{sessionTitle || "会话"}</span>
+            {turnWorkspace && !sessionNavigationPending && <DesktopSessionGitHead key={turnWorkspace} path={turnWorkspace} running={isRunning} />}
+          </> : sessionTitle || "会话"}
         </span>
-        {hasGoalDetails && <button type="button" className="ui-icon-button" title="会话目标"
-          aria-label="查看会话目标" aria-controls={goalDetailsId} aria-expanded={showGoalDetails}
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-          onClick={() => setShowGoalDetails(open => !open)}>
-          <Target size={16} aria-hidden="true" />
-        </button>}
-        {sessionDesktop.available && <button type="button" className={`ui-icon-button session-desktop-header-button${sessionDesktop.runId ? " is-active" : ""}`}
-          aria-label="查看会话桌面" aria-expanded={sessionDesktop.showPreview} title={sessionDesktop.status} onClick={sessionDesktop.open}>
-          <Monitor size={16} aria-hidden="true" />桌面
-        </button>}
-        {hasTaskPanel && <SessionTaskPanelToggle visible={taskPanel.preferences.visible} panelId={taskPanelId}
-          onToggle={() => taskPanel.update({ visible: !taskPanel.preferences.visible })} />}
-        {onReplaceTask && <button
-          type="button" className="ui-icon-button task-pane-replace"
-          onClick={onReplaceTask} title="更换任务" aria-label="更换任务"
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-        ><MessagesSquare size={17} aria-hidden="true" /></button>}
+        {!desktopHeader && <>{receiptsAction}{goalAction}{sessionDesktopAction}{changesAction}{replaceAction}</>}
+        {desktopHeader && desktopTaskPane && <DesktopHeaderActions actions={sessionHeaderActions} />}
         {paneControls}
-        {!desktopTaskPane && onOpenSettings && onHideToBackground && onToggleAppearance && (
+        {!desktopTaskPane && (desktopHeader || (onOpenSettings && onHideToBackground && onToggleAppearance)) && (
           <ChatHeaderActions
-            appActions={headerAppActions}
+            sessionActions={desktopHeader ? sessionHeaderActions : undefined}
+            onOpenBots={onOpenBots}
+            onOpenCalendar={onOpenCalendar}
             appearanceOpen={appearanceOpen}
             settingsOpen={settingsOpen}
             showSettings={composerAgentType === "customer-agent"}
@@ -5214,7 +5265,7 @@ export default function ChatView({
                 {userAvatarLabel}
               </div>
             ) : (
-              <div className="chat-message-avatar" style={{
+              <div className={`chat-message-avatar${assistantAvatar ? " chat-message-avatar--custom" : ""}`} style={{
                 width: "var(--chat-avatar-size)",
                 height: "var(--chat-avatar-size)",
                 borderRadius: "50%",
@@ -5226,15 +5277,14 @@ export default function ChatView({
                 color: "var(--text-muted)",
                 border: "1px solid var(--border-subtle)",
               }}>
-                {/* Robot icon */}
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                {assistantAvatar ?? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="3" y="11" width="18" height="10" rx="2"/>
                   <path d="M12 11V7"/>
                   <circle cx="12" cy="5" r="2"/>
                   <circle cx="8" cy="16" r="1" fill="currentColor" stroke="none"/>
                   <circle cx="16" cy="16" r="1" fill="currentColor" stroke="none"/>
                   <path d="M8 20h8"/>
-                </svg>
+                </svg>}
               </div>
             )}
 
@@ -5567,7 +5617,9 @@ export default function ChatView({
         {sessionDesktop.available && <SessionDesktopProjection desktop={sessionDesktop} scrollRef={messagesScrollRef} />}
 
         <QueryNavigationRail
+          key={`query-navigation:${viewSessionId ?? "new-session"}`}
           entries={queryIndex?.entries ?? []}
+          scrollContainerRef={messagesScrollRef}
           activeMessageId={activeQueryMessageId}
           loadingMessageId={loadingQueryMessageId}
           onActivate={(entry) => { void activateQuery(entry); }}
@@ -6211,7 +6263,7 @@ export default function ChatView({
             onKeyDown={handleComposerKeyDown}
             aria-label="消息"
             aria-keyshortcuts={prediction.text ? "Tab" : undefined}
-            placeholder={prediction.text ? "" : isParallelComposer ? "输入消息，选择接收的 Agent" : codexReleaseState === "released" ? "已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用" : isCompatibilityReadOnly ? (compatibilityStatus === "incompatible" ? "Codex 版本不兼容" : "正在验证会话兼容性") : isReadOnly ? "原客户端使用中，当前只读" : canGuideExternalSession(sessionSummary) ? "补充要求会交给桌面端原会话" : runtimeReady ? (goalMode ? "输入要持续推进的目标" : shouldQueueMessage ? "输入下一条排队消息" : isNewSessionComposer ? "描述你想做的事，第一条消息会创建会话" : "提出后续修改要求") : "请先在设置中配置 API Key"}
+            placeholder={prediction.text ? "" : isParallelComposer ? "输入消息，选择接收的 Agent" : codexReleaseState === "released" ? "已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用" : isCompatibilityReadOnly ? (compatibilityStatus === "incompatible" ? "Codex 版本不兼容" : "正在验证会话兼容性") : isReadOnly ? "原客户端使用中，当前只读" : canGuideExternalSession(sessionSummary) ? "补充要求会交给桌面端原会话" : runtimeReady ? (goalMode ? "输入要持续推进的目标" : shouldQueueMessage ? "输入下一条排队消息" : isNewSessionComposer ? "描述你想做的事，第一条消息会创建会话" : "提出后续修改要求") : personalAgentModel?.profileId ? "请在 Bot 设置中重新选择模型" : "请先在设置中配置 API Key"}
             disabled={!canSubmitComposer}
           />
           {prediction.text && (
@@ -6370,6 +6422,11 @@ export default function ChatView({
                       />
                     )}
                   </>
+                ) : personalAgentModel ? (
+                  <button type="button" className="web-native-model-picker-trigger" aria-haspopup="dialog"
+                    aria-label={`设置 Bot 对话模型：${personalModelLabel}`} title={personalModelLabel} onClick={personalAgentModel.onOpenSettings}>
+                    <span className="composer-model-trigger-label">{personalModelLabel}</span>
+                  </button>
                 ) : (
                   <ComposerModelPicker
                     ref={modelPickerRef}

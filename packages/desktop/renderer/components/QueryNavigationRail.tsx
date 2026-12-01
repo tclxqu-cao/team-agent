@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { SessionQueryIndexEntry } from "../../../shared/src/contracts/agent-api";
 
@@ -45,8 +45,24 @@ export function queryKeyboardIndex(
   return null;
 }
 
+export function queryAtReadingLine(
+  anchors: readonly HTMLElement[],
+  viewportCenter: number,
+): HTMLElement | undefined {
+  // Anchors are in transcript order. Use the preceding question throughout a long answer.
+  let start = 0;
+  let end = anchors.length;
+  while (start < end) {
+    const middle = (start + end) >>> 1;
+    if (anchors[middle].getBoundingClientRect().top <= viewportCenter) start = middle + 1;
+    else end = middle;
+  }
+  return anchors[Math.max(0, start - 1)];
+}
+
 interface QueryNavigationRailProps {
   entries: SessionQueryIndexEntry[];
+  scrollContainerRef?: RefObject<HTMLElement>;
   activeMessageId?: string | null;
   loadingMessageId?: string | null;
   onActivate(entry: SessionQueryIndexEntry): void;
@@ -54,27 +70,74 @@ interface QueryNavigationRailProps {
 
 export function QueryNavigationRail({
   entries,
+  scrollContainerRef,
   activeMessageId,
   loadingMessageId,
   onActivate,
 }: QueryNavigationRailProps) {
-  const matchedActiveIndex = entries.findIndex((entry) => entry.messageId === activeMessageId);
-  const activeIndex = matchedActiveIndex >= 0 ? matchedActiveIndex : Math.max(0, entries.length - 1);
-  const [selectedIndex, setSelectedIndex] = useState(activeIndex);
+  const [visibleMessageId, setVisibleMessageId] = useState<string | null>(null);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const draggingRef = useRef(false);
+  const entryPositions = useMemo(() => new Map(entries.map((entry, index) => [entry.messageId, index])), [entries]);
   const ticks = useMemo(() => queryTickIndices(entries.length), [entries.length]);
 
-  useEffect(() => setSelectedIndex(activeIndex), [activeIndex]);
+  useEffect(() => {
+    const container = scrollContainerRef?.current;
+    if (!container || entryPositions.size < 2) return;
+
+    let anchors: HTMLElement[] = [];
+    let needsReindex = true;
+    let frame: number | null = null;
+    const update = () => {
+      frame = null;
+      if (needsReindex) {
+        anchors = Array.from(container.querySelectorAll<HTMLElement>("[data-message-id]"))
+          .filter(element => entryPositions.has(element.dataset.messageId ?? ""));
+        needsReindex = false;
+      }
+      if (!container.clientHeight) return;
+      if (anchors.length === 0) {
+        setVisibleMessageId(null);
+        return;
+      }
+      const atBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 2;
+      const anchor = atBottom ? anchors.at(-1) : queryAtReadingLine(
+        anchors, container.getBoundingClientRect().top + container.clientTop + container.clientHeight / 2,
+      );
+      setVisibleMessageId(anchor?.dataset.messageId ?? null);
+    };
+    const schedule = () => { if (frame === null) frame = requestAnimationFrame(update); };
+    const observer = new MutationObserver(() => { needsReindex = true; schedule(); });
+    observer.observe(container, { childList: true });
+    const resize = new ResizeObserver(schedule);
+    resize.observe(container);
+    container.addEventListener("scroll", schedule, { passive: true });
+    schedule();
+    return () => {
+      observer.disconnect();
+      resize.disconnect();
+      container.removeEventListener("scroll", schedule);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, [entryPositions, scrollContainerRef]);
 
   if (entries.length < 2) return null;
-  const safeIndex = Math.min(selectedIndex, entries.length - 1);
+  const activeIndex = entryPositions.get(loadingMessageId ?? "")
+    ?? entryPositions.get(visibleMessageId ?? "")
+    ?? entryPositions.get(activeMessageId ?? "")
+    ?? entries.length - 1;
+  const safeIndex = Math.min(previewIndex ?? activeIndex, entries.length - 1);
   const selected = entries[safeIndex];
   const isLoading = loadingMessageId === selected.messageId;
 
   const selectPointer = (clientY: number, element: HTMLDivElement) => {
     const rect = element.getBoundingClientRect();
-    setSelectedIndex(queryIndexFromPointer(clientY, rect.top, rect.height, entries.length));
+    setPreviewIndex(queryIndexFromPointer(clientY, rect.top, rect.height, entries.length));
+  };
+  const closePreview = () => {
+    setOpen(false);
+    setPreviewIndex(null);
   };
 
   return (
@@ -102,7 +165,7 @@ export function QueryNavigationRail({
         selectPointer(event.clientY, event.currentTarget);
       }}
       onPointerLeave={() => {
-        if (!draggingRef.current) setOpen(false);
+        if (!draggingRef.current) closePreview();
       }}
       onPointerDown={(event) => {
         draggingRef.current = true;
@@ -121,14 +184,14 @@ export function QueryNavigationRail({
         draggingRef.current = false;
         event.currentTarget.releasePointerCapture(event.pointerId);
         onActivate(entries[nextIndex]);
-        if (event.pointerType === "touch") setOpen(false);
+        if (event.pointerType === "touch") closePreview();
       }}
       onPointerCancel={() => {
         draggingRef.current = false;
-        setOpen(false);
+        closePreview();
       }}
       onFocus={() => setOpen(true)}
-      onBlur={() => setOpen(false)}
+      onBlur={closePreview}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();
@@ -138,19 +201,19 @@ export function QueryNavigationRail({
         const next = queryKeyboardIndex(safeIndex, event.key, entries.length);
         if (next === null) return;
         event.preventDefault();
-        setSelectedIndex(next);
+        setPreviewIndex(next);
       }}
     >
       <div className="query-navigation-rail__track" aria-hidden="true">
         {ticks.map((entryIndex) => (
           <span
             key={entryIndex}
-            className={`query-navigation-rail__tick${entryIndex === safeIndex ? " is-selected" : ""}${entries[entryIndex].messageId === activeMessageId ? " is-active" : ""}`}
+            className={`query-navigation-rail__tick${entryIndex === safeIndex ? " is-selected" : ""}${entryIndex === activeIndex ? " is-active" : ""}`}
           />
         ))}
         <span
           className="query-navigation-rail__marker"
-          style={{ top: `${safeIndex / Math.max(1, entries.length - 1) * 100}%` }}
+          style={{ top: `${activeIndex / (entries.length - 1) * 100}%` }}
         />
       </div>
       {isLoading && (

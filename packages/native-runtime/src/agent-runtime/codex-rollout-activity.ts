@@ -197,6 +197,13 @@ function agentMessageText(item: Record<string, unknown>): string {
     : typeof item.text === "string" ? item.text : "";
 }
 
+export function codexAsyncNoticeText(item: Record<string, unknown>): string {
+  if (item.delivery !== "async" || asString(item.type).toLowerCase() !== "agentmessage"
+    || (Array.isArray(item.questions) && item.questions.length > 0)) return "";
+  const text = asString(item.text) || agentMessageText(item);
+  return text.trim() ? text : "";
+}
+
 export class CodexRolloutCommentaryReader {
   private readonly cache = new Map<string, CommentaryCacheEntry>();
 
@@ -534,13 +541,17 @@ export class CodexRolloutUserMessageReader {
         return;
       }
       const isCompaction = itemType === "contextcompaction";
-      const isAsyncQuestion = itemType === "agentmessage" && item.delivery === "async" && Array.isArray(item.questions);
-      if (itemId && (isCompaction || isAsyncQuestion)) {
-        if (isCompaction && entry.timelineItems.has(itemId)) return;
+      const isAsyncQuestion = itemType === "agentmessage" && item.delivery === "async"
+        && Array.isArray(item.questions) && item.questions.length > 0;
+      const notice = codexAsyncNoticeText(item);
+      if (itemId && (isCompaction || isAsyncQuestion || notice)) {
+        if ((isCompaction || notice) && entry.timelineItems.has(itemId)) return;
         entry.timelineItems.set(itemId, {
           turnId,
           afterUserItemId: entry.turns.get(turnId)?.at(-1)?.itemId,
-          item: isCompaction ? { type: "contextCompaction", id: itemId } : { ...item, type: "agentMessage", id: itemId },
+          item: isCompaction
+            ? { type: "contextCompaction", id: itemId }
+            : { ...item, type: "agentMessage", id: itemId, ...(notice ? { text: notice } : {}) },
         });
         return;
       }

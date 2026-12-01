@@ -1,14 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
 
-export default function HeaderActionMenu({ children }: { children: ReactNode }) {
+export default function HeaderActionMenu({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
   const [open, setOpen] = useState(false);
   const [portal, setPortal] = useState<HTMLElement | null>(null);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
+  const [position, setPosition] = useState<{ top: number; left: number; maxHeight?: number }>({ top: 0, left: 0 });
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  const close = useCallback(() => {
+    setOpen(false);
+    onClose?.();
+  }, [onClose]);
 
   useEffect(() => { setPortal(document.body); }, []);
   useLayoutEffect(() => {
@@ -16,16 +20,21 @@ export default function HeaderActionMenu({ children }: { children: ReactNode }) 
     const reposition = () => {
       const anchor = trigger.current?.getBoundingClientRect();
       if (!anchor) return;
-      const width = panel.current?.offsetWidth ?? 248;
-      const height = panel.current?.offsetHeight ?? 0;
+      const width = panel.current?.offsetWidth ?? 344;
+      const height = panel.current?.scrollHeight ?? 0;
+      const below = Math.max(0, window.innerHeight - anchor.bottom - 14);
+      const above = Math.max(0, anchor.top - 14);
+      const opensBelow = height <= below || below >= above;
       setPosition({
-        top: Math.max(8, Math.min(anchor.bottom + 8, window.innerHeight - height - 8)),
+        top: opensBelow ? anchor.bottom + 6 : anchor.top - Math.min(height, above) - 6,
         left: Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8)),
+        maxHeight: opensBelow ? below : above,
       });
     };
     reposition();
     const observer = new ResizeObserver(reposition);
     if (panel.current) observer.observe(panel.current);
+    if (trigger.current?.parentElement) observer.observe(trigger.current.parentElement);
     window.addEventListener("resize", reposition);
     window.addEventListener("scroll", reposition, true);
     return () => {
@@ -38,12 +47,12 @@ export default function HeaderActionMenu({ children }: { children: ReactNode }) 
     if (!open) return;
     const dismiss = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!trigger.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);
+      if (!trigger.current?.contains(target) && !panel.current?.contains(target)) close();
     };
     const keydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      setOpen(false);
+      close();
       trigger.current?.focus();
     };
     document.addEventListener("pointerdown", dismiss);
@@ -52,15 +61,19 @@ export default function HeaderActionMenu({ children }: { children: ReactNode }) 
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("keydown", keydown);
     };
-  }, [open]);
+  }, [open, close]);
 
   // Keep controls mounted: pairing and other actions own portalled dialogs.
-  const content = <div ref={panel} id={panelId} className="header-action-menu-panel" role="dialog" aria-label="更多功能" hidden={!open} style={{ position: "fixed", ...position }}>
+  const content = <div ref={panel} id={panelId} className="header-action-menu-panel" role="dialog" aria-label="更多功能" hidden={!open} style={{ position: "fixed", ...position }}
+    onClick={event => {
+      if (event.target instanceof Element && event.currentTarget.contains(event.target)
+        && event.target.closest(".desktop-header-menu__item button")) close();
+    }}>
     {children}
   </div>;
   return <>
     <button ref={trigger} type="button" className="ui-icon-button header-action-menu-trigger" title="更多功能" aria-label="更多功能" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId}
-      onClick={() => setOpen(value => !value)}
+      onClick={() => { if (open) close(); else setOpen(true); }}
       onKeyDown={event => {
         if (event.key !== "ArrowDown") return;
         event.preventDefault();

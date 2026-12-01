@@ -108,7 +108,7 @@ describe("servePreviewFile", () => {
 });
 
 describe("serveMarkdownPreview", () => {
-  async function fetchMarkdown(method = "GET", content = "# Rendered") {
+  async function fetchMarkdown(method = "GET", content = "# Rendered", url = "/") {
     const directory = mkdtempSync(join(tmpdir(), "markdown-preview-stream-"));
     directories.push(directory);
     const file = join(directory, "README.md");
@@ -127,7 +127,7 @@ describe("serveMarkdownPreview", () => {
     try {
       return await new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }>((resolve, reject) => {
         const responseHeaders: Record<string, string | string[] | undefined> = {};
-        const req = request({ hostname: "127.0.0.1", port: address.port, method }, (res) => {
+        const req = request({ hostname: "127.0.0.1", port: address.port, method, path: url }, (res) => {
           Object.assign(responseHeaders, res.headers);
           let body = "";
           res.setEncoding("utf8");
@@ -162,6 +162,23 @@ describe("serveMarkdownPreview", () => {
     expect(head.status).toBe(200);
     expect(head.body).toBe("");
     expect(head.headers["content-length"]).toBe(get.headers["content-length"]);
+  });
+
+  it("uses the supplied palette inside a sandboxed Markdown document", async () => {
+    const theme = new URLSearchParams({
+      "md-bg": "#202630",
+      "md-text": "#e4ebf4",
+      "md-accent": "color(srgb 0.64 0.73 0.82)",
+      "md-scheme": "dark",
+    });
+    const result = await fetchMarkdown("GET", "# Rendered", `/README.md?${theme}`);
+
+    expect(result.status).toBe(200);
+    expect(result.headers["content-security-policy"]).toContain("sandbox");
+    expect(result.body).toContain("--md-preview-bg: #202630;");
+    expect(result.body).toContain("--md-preview-text: #e4ebf4;");
+    expect(result.body).toContain("--md-preview-accent: color(srgb 0.64 0.73 0.82);");
+    expect(result.body).toContain("--md-preview-scheme: dark;");
   });
 
   it("returns an isolated capacity message for oversized Markdown", async () => {

@@ -12,6 +12,8 @@ import { ensurePushHook } from "../../../../lib/push-hook";
 import { businessCatalog } from "../../../../lib/business-catalog";
 import { sharedSettings } from "../../../../lib/shared-settings";
 import { toolExecutionPolicies } from "../../../../lib/tool-execution-policies";
+import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
+import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
 
 export async function POST(request: Request) {
   try {
@@ -39,6 +41,8 @@ export async function POST(request: Request) {
       codexMode?: unknown;
       attachments?: unknown;
     };
+
+    if (isPersonalAgentSessionId(body.sessionId) && !hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
 
     if (!body.input) {
       return NextResponse.json({ error: "input is required" }, { status: 400 });

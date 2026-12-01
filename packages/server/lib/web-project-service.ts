@@ -30,6 +30,7 @@ export class WebProjectService {
     private readonly store: IProjectStore,
     private readonly paths: WebProjectPathPort,
     private readonly installationDirectory: string = paths.roots[0],
+    private readonly workspacePaths: Pick<WebProjectPathPort, "assertDirectory"> = paths,
   ) {}
 
   list(): Promise<Project[]> {
@@ -91,7 +92,7 @@ export class WebProjectService {
 
   check(path: string): boolean {
     try {
-      this.paths.assertDirectory(path);
+      this.workspacePaths.assertDirectory(path);
       return true;
     } catch {
       return false;

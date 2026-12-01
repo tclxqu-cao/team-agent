@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   QueryNavigationRail,
+  queryAtReadingLine,
   queryIndexFromPointer,
   queryKeyboardIndex,
   queryRailHeight,
@@ -9,6 +10,17 @@ import {
 } from "./QueryNavigationRail";
 
 describe("QueryNavigationRail helpers", () => {
+  it("tracks the preceding user message when scrolling through a long reply", () => {
+    const anchor = (top: number) => ({ getBoundingClientRect: () => ({ top }) }) as HTMLElement;
+    const anchors = [anchor(-500), anchor(120), anchor(980)];
+    expect(queryAtReadingLine(anchors, -700)).toBe(anchors[0]);
+    expect(queryAtReadingLine(anchors, 119)).toBe(anchors[0]);
+    expect(queryAtReadingLine(anchors, 120)).toBe(anchors[1]);
+    expect(queryAtReadingLine(anchors, 860)).toBe(anchors[1]);
+    expect(queryAtReadingLine(anchors, 1_200)).toBe(anchors[2]);
+    expect(queryAtReadingLine([], 200)).toBeUndefined();
+  });
+
   it("maps the full pointer range to every query ordinal", () => {
     expect(queryIndexFromPointer(100, 100, 200, 101)).toBe(0);
     expect(queryIndexFromPointer(200, 100, 200, 101)).toBe(50);

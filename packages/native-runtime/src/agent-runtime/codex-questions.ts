@@ -41,6 +41,7 @@ export function codexQuestionHistory(turns: readonly Turn[], threadId?: string):
             },
           }];
         });
+        if (messages.length === 0) continue;
         cards.set(item.id, messages);
         seen.push(...messages);
       } else if (item.type === "userMessage" && Array.isArray(item.content)) {

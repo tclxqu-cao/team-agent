@@ -1,44 +1,9 @@
 import { useState } from "react";
 import TerminalPane from "../../../../shared/src/console/TerminalPane";
 import { resolveWebTheme } from "../../../../shared/src/console/themes";
-import { useGateway, type GatewaySocket } from "../../../../shared/src/console/useGateway";
+import { useGateway } from "../../../../shared/src/console/useGateway";
 import { useUIStore } from "../../stores/uiStore";
-import type { SharedServiceApi } from "../../lib/shared-service";
-
-type DesktopTerminalTransport = NonNullable<SharedServiceApi["terminalSocket"]>;
-
-function desktopTerminalSocket(transport: DesktopTerminalTransport): GatewaySocket {
-  const id = crypto.randomUUID();
-  let readyState: number = WebSocket.CONNECTING;
-  const finish = (code: number) => {
-    if (readyState === WebSocket.CLOSED) return;
-    readyState = WebSocket.CLOSED;
-    unsubscribe();
-    void transport.close(id).catch(() => {});
-    socket.onclose?.(new CloseEvent("close", { code }));
-  };
-  const socket: GatewaySocket = {
-    get readyState() { return readyState; },
-    binaryType: "arraybuffer",
-    onopen: null, onmessage: null, onclose: null, onerror: null,
-    send: data => { if (readyState === WebSocket.OPEN) void transport.send(id, data).catch(() => {}); },
-    close: () => finish(1000),
-  };
-  const unsubscribe = transport.onFrame(frame => {
-    if (frame.id !== id) return;
-    if (frame.type === "open") {
-      readyState = WebSocket.OPEN;
-      socket.onopen?.(new Event("open"));
-    } else if (frame.type === "close") {
-      finish(frame.code);
-    } else if (readyState === WebSocket.OPEN) {
-      const data = typeof frame.data === "string" ? frame.data : new Uint8Array(frame.data).buffer;
-      socket.onmessage?.(new MessageEvent("message", { data }));
-    }
-  });
-  void transport.open(id).catch(() => finish(4001));
-  return socket;
-}
+import { openDesktopGatewaySocket, type DesktopGatewayTransport } from "../../lib/desktop-gateway-socket";
 
 async function webTerminalNonce(): Promise<string> {
   const response = await fetch("/api/web-console/bootstrap", { credentials: "same-origin", cache: "no-store" });
@@ -50,13 +15,13 @@ async function webTerminalNonce(): Promise<string> {
 
 interface PaneProps { paneId: string; active: boolean; focused: boolean }
 
-function ConnectedTerminal({ paneId, active, focused, transport }: PaneProps & { transport?: DesktopTerminalTransport }) {
+function ConnectedTerminal({ paneId, active, focused, transport }: PaneProps & { transport?: DesktopGatewayTransport }) {
   const skin = useUIStore(state => state.skin);
   const [keyOrder, setKeyOrder] = useState<string[]>([]);
   const [keybarHidden, setKeybarHidden] = useState(true);
   const [authError, setAuthError] = useState(false);
   const gateway = useGateway(() => {}, webTerminalNonce, () => setAuthError(true),
-    transport ? () => desktopTerminalSocket(transport) : undefined);
+    transport ? () => openDesktopGatewaySocket(transport) : undefined);
 
   return <div className="task-pane-terminal">
     <TerminalPane terminalId={`t-split-${paneId}`} title="分屏终端" visible={active} autoFocus={focused}

@@ -1,0 +1,107 @@
+.chat-top-bar--desktop {
+  --chat-header-height: 48px;
+  min-height: var(--chat-header-height);
+  padding: var(--chat-header-padding);
+  padding-block: 4px;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 4px;
+}
+
+.desktop-chat-title {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.desktop-chat-title__session,
+.desktop-chat-title__git-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-chat-title__session { font-weight: 600; }
+.desktop-chat-title__workspace {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 4px;
+  min-width: 13px;
+  max-width: 45%;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  -webkit-app-region: no-drag;
+}
+.desktop-chat-title__workspace svg { flex: none; }
+
+.desktop-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  margin-inline-start: auto;
+  flex: 0 1 auto;
+  -webkit-app-region: no-drag;
+}
+
+.desktop-header-pin { flex: none; }
+.desktop-header-actions :is(.desktop-header-pin button, .header-action-menu-trigger) {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+}
+.desktop-header-pin button:not(.is-active, [aria-pressed="true"], [data-update-available]) { color: var(--text-secondary); }
+.desktop-header-pin button[aria-pressed="true"] { color: var(--accent); background: var(--control-active); }
+.desktop-header-pin .desktop-header-action-label { display: none; }
+.desktop-header-pin .desktop-app-actions { display: contents; }
+
+.desktop-header-menu__group + .desktop-header-menu__group { margin-top: 10px; }
+.desktop-header-menu__group[data-header-group="settings"] { padding-top: 7px; border-top: 1px solid var(--border-subtle); }
+.desktop-header-menu__heading { padding: 3px 8px; font-size: 12px; color: var(--text-secondary); }
+.desktop-header-menu__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; }
+.desktop-header-menu__item { min-width: 0; }
+.desktop-header-menu__item .desktop-app-actions { display: contents; }
+.desktop-header-menu__item button {
+  width: 100%;
+  min-height: 34px;
+  height: auto;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.desktop-header-menu__item button svg { flex: none; color: var(--text-secondary); }
+.desktop-header-menu__item button[data-update-available] svg { color: currentColor; }
+.desktop-header-menu__item .desktop-header-action-label { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.desktop-header-menu__preferences label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 33px;
+  padding: 4px 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.desktop-header-menu__preferences input { flex: none; accent-color: var(--accent); }
+.desktop-header-menu__customize { width: 100%; margin-top: 7px; justify-content: flex-start; min-height: 32px; padding: 6px 8px; }
+
+.task-workspace-toolbar--desktop { flex-wrap: wrap; }
+.task-workspace-toolbar--desktop .task-workspace-tools { min-width: 0; flex-wrap: wrap; }
+.task-pane .chat-top-bar.chat-top-bar--desktop { height: auto !important; }
+@container task-pane (max-width: 220px) {
+  .task-pane .chat-top-bar--desktop { gap: 2px; }
+  .task-pane .chat-top-bar--desktop :is(.desktop-chat-title, .task-pane-feature-header > strong) { flex: 1 1 100% !important; }
+  .task-pane .chat-top-bar--desktop .task-pane-controls { margin-inline-start: auto; }
+}
+@container task-pane (max-width: 116px) {
+  .task-pane .chat-top-bar.chat-top-bar--desktop { padding-inline: 4px !important; }
+  .desktop-task-workspace--native .task-pane .task-pane-controls { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+  .desktop-task-workspace--native .task-pane .task-pane-empty-controls { inset-inline: 4px; }
+  .desktop-task-workspace--native .task-pane :is(.chat-top-bar, .task-pane-controls) .ui-icon-button { width: 24px; height: 28px; }
+}

@@ -216,6 +216,8 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
       ? import("./presentation/RemoteDesktopPage")
       : view === "calendar"
       ? import("./presentation/CalendarPage")
+      : view === "bots"
+      ? import("../../desktop/renderer/components/PersonalAgentWorkspace")
       : view === "todo"
       ? import("./presentation/TodoPage")
       : import("@desktop/renderer/App");

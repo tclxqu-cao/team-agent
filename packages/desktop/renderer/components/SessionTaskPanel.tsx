@@ -24,12 +24,13 @@ interface SessionTaskPanelProps {
 
 const DIRECTION_KEYS: Record<string, [number, number]> = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] };
 
-export function SessionTaskPanelToggle({ visible, panelId, onToggle }: { visible: boolean; panelId: string; onToggle: () => void }) {
+export function SessionTaskPanelToggle({ visible, panelId, onToggle, labelled = false }: { visible: boolean; panelId: string; onToggle: () => void; labelled?: boolean }) {
   const label = visible ? "隐藏变更与计划" : "显示变更与计划";
   return <button type="button" className="ui-icon-button chat-task-panel-toggle" onClick={onToggle}
     title={label} aria-label={label} aria-pressed={visible} aria-controls={panelId}
     style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
     <ListChecks size={16} aria-hidden="true" />
+    {labelled && <span className="desktop-header-action-label">变更与计划</span>}
   </button>;
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSettingsStore } from "../stores/settingsStore";
 import type { ModelProfile } from "../../../shared/src/contracts/agent-api.d.ts";
 import { parseMaxIterationsDraft } from "../lib/settings-validation";
-import AppActionNotice, { type AppActionNoticeType } from "./AppActionNotice";
+import AppActionNotice, { type AppActionNoticeValue } from "./AppActionNotice";
 import ToolPolicyManager from "./ToolPolicyManager";
 
 const PROVIDERS = [
@@ -49,7 +49,7 @@ export default function SettingsPanel() {
 
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeType, setNoticeType] = useState<"success" | "error">("success");
-  const [actionNotice, setActionNotice] = useState<{ message: string; type: AppActionNoticeType } | null>(null);
+  const [actionNotice, setActionNotice] = useState<AppActionNoticeValue | null>(null);
   const [maxIterationsDraft, setMaxIterationsDraft] = useState(String(maxIterations));
   const [contextTokensDraft, setContextTokensDraft] = useState(String(Math.round((contextWindow ?? 100) * 1000)));
   useEffect(() => { setMaxIterationsDraft(String(maxIterations)); }, [maxIterations]);
@@ -61,11 +61,6 @@ export default function SettingsPanel() {
   const [draft, setDraft] = useState<Omit<ModelProfile, "id">>(emptyProfile());
 
   useEffect(() => { loadFromSystem(); }, []);
-  useEffect(() => {
-    if (!actionNotice) return;
-    const timer = window.setTimeout(() => setActionNotice(null), actionNotice.type === "error" ? 4000 : 2500);
-    return () => window.clearTimeout(timer);
-  }, [actionNotice]);
 
   const startNew = () => {
     setIsNew(true);
@@ -384,7 +379,7 @@ export default function SettingsPanel() {
           {notice}
         </div>
       )}
-      <AppActionNotice message={actionNotice?.message ?? null} type={actionNotice?.type ?? "success"} />
+      <AppActionNotice notice={actionNotice} onDismiss={setActionNotice} />
     </div>
   );
 }

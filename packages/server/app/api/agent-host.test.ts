@@ -1,4 +1,5 @@
-import { realpathSync, rmSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { AgentBuilder, getDatabase, type AgentEvent, type IAgentLoop, type IModelProvider, type Message, type StreamEvent, type StreamOptions } from "@agent/core";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
@@ -533,6 +534,24 @@ describe("agentHost singleton", () => {
     } finally {
       if (previousRoots === undefined) delete process.env.AGENT_WEB_ROOTS;
       else process.env.AGENT_WEB_ROOTS = previousRoots;
+    }
+  });
+
+  it("can use a registered project in a custom installation outside the configured runtime roots", async () => {
+    const installation = join(isolatedAgentData.directory, "custom-installation");
+    const directory = join(installation, "project");
+    mkdirSync(directory, { recursive: true });
+    vi.stubEnv("AGENTROAM_DATA_DIR", installation);
+    vi.stubEnv("AGENT_WEB_ROOTS", process.cwd());
+    try {
+      const id = "agent-host-installation-project";
+      const now = new Date().toISOString();
+      await agentHost.getProjectStore().create({
+        id, name: "Installation project", description: directory, created: now, updated: now,
+      });
+      await expect(agentHost.resolveProjectWorkingDirectory(id, true)).resolves.toBe(realpathSync(directory));
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

@@ -1,0 +1,59 @@
+export const PERSONAL_AGENT_SESSION_ID = "personal-agent";
+export const PERSONAL_AGENT_SESSION_PREFIX = "personal-agent:";
+export const PERSONAL_AGENT_AVATAR_EDGE = 128;
+export const PERSONAL_AGENT_AVATAR_MAX_LENGTH = 96 * 1024;
+export const PERSONAL_AGENT_AVATAR_PREFIX = "data:image/png;base64,";
+
+export function isPersonalAgentSessionId(id: unknown): id is typeof PERSONAL_AGENT_SESSION_ID | `${typeof PERSONAL_AGENT_SESSION_PREFIX}${string}` {
+  return typeof id === "string" && (id === PERSONAL_AGENT_SESSION_ID || id.startsWith(PERSONAL_AGENT_SESSION_PREFIX));
+}
+
+export interface PersonalAgentProfile {
+  name: string;
+  avatarDataUrl?: string;
+  modelProfileId?: string;
+  instructions: string;
+  memory: string;
+  projectIds: string[];
+  skills: string[];
+}
+
+export interface PersonalAgentJob {
+  id: string;
+  projectId: string;
+  task: string;
+  sessionId?: string;
+  status: "pending" | "queued" | "running" | "waiting_for_human" | "completed" | "failed" | "cancelled" | "needs_review";
+  result?: string;
+}
+
+export interface PersonalAgentBot {
+  id: string;
+  name: string;
+  avatarDataUrl?: string;
+  modelProfileId?: string;
+  mainSessionId: string;
+  projectIds: string[];
+}
+
+export interface PersonalAgentConversation {
+  id: string;
+  title: string;
+  main: boolean;
+}
+
+export interface PersonalAgentSettingsOptions {
+  projects: { id: string; name: string; path: string }[];
+  skills: string[];
+}
+
+export interface PersonalAgentDirectory extends PersonalAgentSettingsOptions {
+  bots: PersonalAgentBot[];
+}
+
+export interface PersonalAgentOverview extends PersonalAgentSettingsOptions {
+  bot: PersonalAgentBot;
+  profile: PersonalAgentProfile;
+  conversations: PersonalAgentConversation[];
+  jobs: PersonalAgentJob[];
+}

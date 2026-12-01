@@ -16,14 +16,19 @@ describe("single Agent workspace header", () => {
   it.each(AGENT_TYPES)("renders one identity for %s without duplicating application actions", value => {
     const html = renderToStaticMarkup(createElement(AgentWorkspaceHeader, {
       value, health: [{ agentType: value, label: AGENT_LABELS[value], available: true }],
-      onClose: () => {},
     }));
     expect(html).toContain(`data-agent-icon="${value}"`);
     expect(html).toContain(AGENT_LABELS[value]);
     expect(html).not.toContain("header-action-menu-trigger");
-    expect(html).toContain('aria-label="收起会话列表"');
+    expect(html).toContain('aria-label="切换侧栏布局"');
+    expect(html).not.toContain('aria-label="收起会话列表"');
     expect(html).toContain("is-ready");
     expect(html).not.toContain("通用任务");
+  });
+
+  it("keeps the close button for a host that supplies a close handler", () => {
+    const html = renderToStaticMarkup(createElement(AgentWorkspaceHeader, { value: "codex", health: [], onClose: () => {} }));
+    expect(html).toContain('aria-label="收起会话列表"');
   });
 
   it("distinguishes checking from an unavailable native runtime", () => {

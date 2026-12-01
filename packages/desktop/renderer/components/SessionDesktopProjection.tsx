@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Monitor } from "lucide-react";
 import type { DesktopActivity } from "../../../core/src/domain/live-view/desktop-control.js";
 import { REMOTE_DESKTOP_FULLSCREEN_TYPE } from "../../../core/src/domain/web-console/RemoteDesktopTabBridge.js";
+import { DesktopSessionPreviewContext } from "./DesktopSessionPreviewBridge";
 import "./session-desktop-projection.css";
 
 const BrowserLivePanel = lazy(() => import("./BrowserLivePanel"));
@@ -27,7 +28,8 @@ export function sessionDesktopStatus(activity: DesktopActivity | null, sessionId
 }
 
 export function useSessionDesktopProjection(sessionId: string | null, observedToolRunId?: string) {
-  const api = sessionId && typeof window !== "undefined" ? window.browserLiveApi : undefined;
+  const desktopApi = useContext(DesktopSessionPreviewContext);
+  const api = sessionId && typeof window !== "undefined" ? desktopApi ?? window.browserLiveApi : undefined;
   const [activity, setActivity] = useState<DesktopActivity | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
   const [viewer, setViewer] = useState<{ sessionId: string; mode: "preview" | "fullscreen" } | null>(null);
@@ -83,6 +85,7 @@ export function useSessionDesktopProjection(sessionId: string | null, observedTo
   }, [runId, showPreview]);
 
   return {
+    api,
     available,
     runId,
     status: disconnecting ? "正在重新连接桌面" : status,
@@ -147,7 +150,7 @@ export default function SessionDesktopProjection({ desktop, scrollRef }: {
         <BrowserLivePanel
           open
           active={pageVisible && (desktop.expanded || inView)}
-          sessionDesktop={{ expanded: desktop.expanded, status: desktop.status, onExpand: desktop.expand }}
+          sessionDesktop={{ api: desktop.api, expanded: desktop.expanded, status: desktop.status, onExpand: desktop.expand }}
           onClose={desktop.open}
         />
       </Suspense>

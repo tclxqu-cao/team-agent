@@ -48,6 +48,7 @@ import {
   CodexRolloutActivityReader,
   CodexRolloutCommentaryReader,
   CodexRolloutUserMessageReader,
+  codexAsyncNoticeText,
   readCodexRolloutFinalizingAnswer,
   type CodexRolloutActivity,
   type CodexRolloutCommentarySnapshot,
@@ -663,6 +664,8 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
           skeleton.push(...questionHistory.get(item.id)!.map(() => ({ turnId: turn.id, role: "assistant" as const })));
         } else if (codexPlanText(item)) {
           skeleton.push({ turnId: turn.id, role: "assistant" });
+        } else if (codexAsyncNoticeText(item)) {
+          skeleton.push({ turnId: turn.id, role: "assistant" });
         } else if (isCodexCoreAgentMessage(item, turn.status, legacyFinalAgentMessage)
           && typeof item.text === "string" && item.text.trim()) {
           skeleton.push({ turnId: turn.id, role: "assistant" });
@@ -869,17 +872,33 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     };
   }
 
-  /** thread/turns/list answers newest-first; history needs rollout order. */
+  /** History pages and the query index need the complete turn list in rollout order. */
   private async loadSummaryTurns(
     nativeSessionId: string,
     knownRolloutPath?: string | null,
     readHandoffs = this.goalHandoffs(nativeSessionId),
   ): Promise<CodexTurn[]> {
-    const response = await this.client.request<{ data?: CodexTurn[] }>("thread/turns/list", {
-      threadId: nativeSessionId,
-      itemsView: "summary",
-    });
-    const turns = (response.data ?? []).slice().reverse();
+    const turns: CodexTurn[] = [];
+    const seenCursors = new Set<string>();
+    let cursor: string | undefined;
+    while (true) {
+      const page: { data?: CodexTurn[]; nextCursor?: string | null } = await this.client.request("thread/turns/list", {
+        threadId: nativeSessionId,
+        itemsView: "summary",
+        limit: 100,
+        sortDirection: "desc",
+        ...(cursor ? { cursor } : {}),
+      });
+      turns.push(...(page.data ?? []));
+      const nextCursor = page.nextCursor;
+      if (!nextCursor) break;
+      if (seenCursors.has(nextCursor)) {
+        throw new RuntimeSessionError("Codex history returned a repeated turn cursor", "NATIVE_PROTOCOL_ERROR");
+      }
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
+    }
+    turns.reverse();
     let rolloutPath = knownRolloutPath;
     if (rolloutPath === undefined) {
       const detail = await this.client.request<{ thread: CodexThread }>("thread/read", {
@@ -1996,6 +2015,11 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       if (message.method === "item/completed") {
         if (this.asyncInputItems.has(`${itemKey}:completed`)) return;
         this.asyncInputItems.add(`${itemKey}:completed`);
+        const notice = codexAsyncNoticeText(notificationItem);
+        if (notice) {
+          queue.push({ type: "text_chunk", text: notice, itemId: notificationItem.id, turnId: eventTurnId });
+          return;
+        }
         const questions = Array.isArray(notificationItem.questions) ? notificationItem.questions : [];
         questions.forEach((value, index) => {
           const question = asRecord(value);
@@ -2828,21 +2852,21 @@ function codexSummaryTurnsToMessages(
         messages.push(...questionHistory.get(item.id)!);
       } else if (planText) {
         messages.push({ role: "assistant", content: planText });
-      } else if (
-        isCodexCoreAgentMessage(item, turn.status, legacyFinalAgentMessage)
-        && typeof item.text === "string"
-        && item.text.trim()
-      ) {
+      } else {
+        const notice = codexAsyncNoticeText(item);
+        const text = notice || (isCodexCoreAgentMessage(item, turn.status, legacyFinalAgentMessage) ? item.text : "");
+        if (typeof text !== "string" || !text.trim()) continue;
         const presentation = {
           ...codexAgentMessagePresentation(item, turn.id),
-          ...(turn.status === "completed" ? { forkPoint: { turnId: turn.id } } : {}),
+          ...(turn.status === "completed" && !notice ? { forkPoint: { turnId: turn.id } } : {}),
         };
-        answer = {
+        const message: Message = {
           role: "assistant",
-          content: item.text,
-          ...(presentation ? { presentation } : {}),
+          content: text,
+          presentation,
         };
-        messages.push(answer);
+        messages.push(message);
+        if (!notice) answer = message;
       }
     }
     if (turn.generatedImagePaths?.length) {
@@ -2981,10 +3005,13 @@ export async function codexTurnsToMessages(
         messages.push(...questionHistory.get(item.id)!);
       } else if (planText) {
         messages.push({ role: "assistant", content: planText });
-      } else if (item.type === "agentMessage" && typeof item.text === "string" && item.text.trim()) {
+      } else if (item.type === "agentMessage") {
+        const notice = codexAsyncNoticeText(item);
+        const text = notice || item.text;
+        if (typeof text !== "string" || !text.trim()) continue;
         // Older runtimes can omit the structured questions. Keep their fallback
         // text out of an in-progress final answer.
-        if (item.delivery === "async" && turn.status === "inProgress") continue;
+        if (item.delivery === "async" && !notice && turn.status === "inProgress") continue;
         const nativePresentation = codexAgentMessagePresentation(item, turn.id);
         const presentation = nativePresentation?.agentMessagePhase === "commentary" && options.toolResultMode
           ? {
@@ -2994,13 +3021,13 @@ export async function codexTurnsToMessages(
           : nativePresentation;
         const message: Message = {
           role: "assistant",
-          content: item.text,
+          content: text,
           ...(codexTraceHistoryId(turn.id, "agent", item.id) ? {
             historyId: codexTraceHistoryId(turn.id, "agent", item.id),
           } : {}),
           presentation: {
             ...presentation,
-            ...(turn.status === "completed" && item.phase !== "commentary" ? { forkPoint: { turnId: turn.id } } : {}),
+            ...(turn.status === "completed" && item.phase !== "commentary" && item.delivery !== "async" ? { forkPoint: { turnId: turn.id } } : {}),
           },
         };
         messages.push(message);
@@ -3131,7 +3158,9 @@ function codexAgentMessagePresentation(
   item: CodexItem,
   turnId: string,
 ): Message["presentation"] | undefined {
-  const phase = item.delivery === "async" ? "commentary" : codexAgentMessagePhase(item.phase);
+  const phase = item.delivery === "async"
+    ? codexAsyncNoticeText(item) ? undefined : "commentary"
+    : codexAgentMessagePhase(item.phase);
   const nativeMessageId = phase !== "commentary" ? codexTraceHistoryId(turnId, "agent", item.id) : undefined;
   if (!phase && !nativeMessageId) return undefined;
   return {

@@ -3,7 +3,7 @@ import { HttpClient } from "../../../shared/src/infrastructure/http/http-client"
 import { LocalSettingsRepository } from "../../../shared/src/infrastructure/local/local-settings-repository";
 import type { AgentApi } from "../../../shared/src/contracts/agent-api";
 import type { MobilePairingInvitation } from "../../main/mobile-pairing";
-import type { TerminalSocketFrame } from "../../main/shared-service";
+import type { ServiceSocketMode, TerminalSocketFrame } from "../../main/shared-service";
 import type { PairingRoute, TunnelStatus } from "../../../shared/src/contracts/tunnel-status";
 
 export interface SharedServiceStatus {
@@ -26,7 +26,7 @@ export interface SharedServiceApi {
   stop(id: string): Promise<void>;
   onFrame(listener: (frame: { id: string; type: string; data?: string }) => void): () => void;
   terminalSocket?: {
-    open(id: string): Promise<void>;
+    open(id: string, mode?: ServiceSocketMode): Promise<void>;
     send(id: string, data: string | Uint8Array): Promise<void>;
     close(id: string): Promise<void>;
     onFrame(listener: (frame: TerminalSocketFrame & { id: string }) => void): () => void;
@@ -102,6 +102,7 @@ export function createSharedAgentApi(api: SharedServiceApi, device: AgentApi): A
     "artifactFileAction",
     "notificationRead",
     "fileWorkspaceRequest",
+    "getWorkspaceGitHead",
     "onFileWorkspaceEvent",
     "readFile",
     "writeFile",
@@ -114,6 +115,7 @@ export function createSharedAgentApi(api: SharedServiceApi, device: AgentApi): A
     "setNotificationVisible",
     "onNotificationOpen",
     "openExternal",
+    "showLinkContextMenu",
     "getUpdateStatus",
     "checkForUpdate",
     "installUpdate",

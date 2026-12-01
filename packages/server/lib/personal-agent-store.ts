@@ -1,0 +1,203 @@
+import { randomUUID } from "node:crypto";
+import { getDatabase, SQLiteSessionStore } from "@agent/core";
+import { z } from "zod";
+import { withPendingAutoTitle } from "../../core/src/domain/session/SessionTitle";
+import {
+  isPersonalAgentSessionId,
+  PERSONAL_AGENT_AVATAR_EDGE,
+  PERSONAL_AGENT_AVATAR_MAX_LENGTH,
+  PERSONAL_AGENT_AVATAR_PREFIX,
+  PERSONAL_AGENT_SESSION_ID,
+  PERSONAL_AGENT_SESSION_PREFIX,
+  type PersonalAgentBot,
+  type PersonalAgentConversation,
+  type PersonalAgentProfile,
+} from "../../shared/src/contracts/personal-agent";
+import { getServerBaseDir } from "./server-data-dir";
+
+const pngHeader = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+const pngEnd = Buffer.from("0000000049454e44ae426082", "hex");
+
+function isPersonalAgentAvatar(value: string): boolean {
+  if (value.length > PERSONAL_AGENT_AVATAR_MAX_LENGTH || !value.startsWith(PERSONAL_AGENT_AVATAR_PREFIX)) return false;
+  const encoded = value.slice(PERSONAL_AGENT_AVATAR_PREFIX.length);
+  const image = Buffer.from(encoded, "base64");
+  if (image.length < 45 || image.toString("base64") !== encoded) return false;
+  if (!image.subarray(0, pngHeader.length).equals(pngHeader) || !image.subarray(-pngEnd.length).equals(pngEnd)) return false;
+  const width = image.readUInt32BE(16);
+  return width > 0 && width <= PERSONAL_AGENT_AVATAR_EDGE && image.readUInt32BE(20) === width;
+}
+
+export const personalAgentProfileSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  avatarDataUrl: z.string().refine(isPersonalAgentAvatar).optional(),
+  modelProfileId: z.string().min(1).optional(),
+  instructions: z.string().trim().max(4000),
+  memory: z.string().trim().max(8000),
+  projectIds: z.array(z.string().min(1).max(300)).max(100).transform(ids => [...new Set(ids)]),
+  skills: z.array(z.string().min(1).max(300)).max(100).transform(names => [...new Set(names)]),
+}).strict();
+
+const initialized = new WeakSet<object>();
+const defaultProfile: PersonalAgentProfile = {
+  name: "我的 Agent", instructions: "", memory: "", projectIds: [], skills: [],
+};
+
+type BotRow = { id: string; main_session_id: string; payload: string };
+
+export function personalAgentDatabase() {
+  const db = getDatabase(getServerBaseDir()).db;
+  if (initialized.has(db)) return db;
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS personal_agent_bots (
+        id TEXT PRIMARY KEY NOT NULL, main_session_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS personal_agent_memories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT NOT NULL REFERENCES personal_agent_bots(id),
+        note TEXT NOT NULL, source_session_id TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS personal_agent_memories_bot ON personal_agent_memories(bot_id, id);
+      CREATE TABLE IF NOT EXISTS personal_agent_jobs (
+        id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, updated_at INTEGER NOT NULL,
+        bot_id TEXT NOT NULL DEFAULT 'personal-agent', source_session_id TEXT NOT NULL DEFAULT 'personal-agent'
+      );
+      CREATE TABLE IF NOT EXISTS personal_agent_watches (todo_id TEXT PRIMARY KEY NOT NULL, session_id TEXT NOT NULL);
+    `);
+    const columns = new Set((db.prepare("PRAGMA table_info(personal_agent_jobs)").all() as { name: string }[]).map(row => row.name));
+    if (!columns.has("bot_id")) db.exec("ALTER TABLE personal_agent_jobs ADD COLUMN bot_id TEXT NOT NULL DEFAULT 'personal-agent'");
+    if (!columns.has("source_session_id")) db.exec("ALTER TABLE personal_agent_jobs ADD COLUMN source_session_id TEXT NOT NULL DEFAULT 'personal-agent'");
+    db.exec("CREATE INDEX IF NOT EXISTS personal_agent_jobs_bot ON personal_agent_jobs(bot_id, source_session_id, updated_at DESC)");
+    if (!db.prepare("SELECT 1 FROM personal_agent_bots WHERE id = ?").get(PERSONAL_AGENT_SESSION_ID)) {
+      const hasLegacy = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'personal_agent_profile'").get();
+      const legacy = hasLegacy ? db.prepare("SELECT payload FROM personal_agent_profile WHERE id = 1").get() as { payload: string } | undefined : undefined;
+      const profile = legacy ? personalAgentProfileSchema.parse(JSON.parse(legacy.payload)) : defaultProfile;
+      db.prepare("INSERT INTO personal_agent_bots (id, main_session_id, payload, created_at) VALUES (?, ?, ?, ?)")
+        .run(PERSONAL_AGENT_SESSION_ID, PERSONAL_AGENT_SESSION_ID, profilePayload(profile), Date.now());
+      if (profile.memory) insertMemory(db, PERSONAL_AGENT_SESSION_ID, profile.memory);
+    }
+  }).immediate();
+  initialized.add(db);
+  return db;
+}
+
+function profilePayload(profile: PersonalAgentProfile) {
+  return JSON.stringify({ ...profile, memory: "" });
+}
+
+function insertMemory(db: ReturnType<typeof personalAgentDatabase>, botId: string, note: string, sourceSessionId = "") {
+  db.prepare("INSERT INTO personal_agent_memories (bot_id, note, source_session_id, created_at) VALUES (?, ?, ?, ?)")
+    .run(botId, note, sourceSessionId, Date.now());
+}
+
+function botRow(botId: string): BotRow {
+  const row = personalAgentDatabase().prepare("SELECT id, main_session_id, payload FROM personal_agent_bots WHERE id = ?").get(botId) as BotRow | undefined;
+  if (!row) throw new Error("Bot 不存在");
+  return row;
+}
+
+function summary(row: BotRow): PersonalAgentBot {
+  const { name, avatarDataUrl, modelProfileId, projectIds } = personalAgentProfileSchema.parse(JSON.parse(row.payload));
+  return { id: row.id, name, avatarDataUrl, modelProfileId, projectIds, mainSessionId: row.main_session_id };
+}
+
+export function readPersonalAgentBot(botId: string): PersonalAgentBot {
+  return summary(botRow(botId));
+}
+
+export function listPersonalAgentBots(): PersonalAgentBot[] {
+  const rows = personalAgentDatabase().prepare("SELECT id, main_session_id, payload FROM personal_agent_bots ORDER BY created_at, rowid").all() as BotRow[];
+  return rows.map(summary);
+}
+
+export function readPersonalAgentProfile(botId = PERSONAL_AGENT_SESSION_ID): PersonalAgentProfile {
+  const row = botRow(botId);
+  const notes = personalAgentDatabase().prepare("SELECT note FROM personal_agent_memories WHERE bot_id = ? ORDER BY id").all(botId) as { note: string }[];
+  return { ...personalAgentProfileSchema.parse(JSON.parse(row.payload)), memory: notes.map(({ note }) => note).join("\n") };
+}
+
+export function personalAgentBotForSession(sessionId: string): string {
+  const db = personalAgentDatabase();
+  const main = db.prepare("SELECT id FROM personal_agent_bots WHERE main_session_id = ?").get(sessionId) as { id: string } | undefined;
+  if (main) return main.id;
+  const row = isPersonalAgentSessionId(sessionId) ? db.prepare(`
+    SELECT b.id FROM sessions s JOIN personal_agent_bots b ON b.id = json_extract(s.metadata, '$.personalAgentBotId') WHERE s.id = ?
+  `).get(sessionId) as { id: string } | undefined : undefined;
+  if (!row) throw new Error("Bot 会话不存在");
+  return row.id;
+}
+
+export function insertPersonalAgentBot(profile: PersonalAgentProfile): PersonalAgentBot {
+  const db = personalAgentDatabase();
+  const id = randomUUID();
+  const mainSessionId = PERSONAL_AGENT_SESSION_PREFIX + id;
+  const payload = profilePayload(profile);
+  db.transaction(() => {
+    db.prepare("INSERT INTO personal_agent_bots (id, main_session_id, payload, created_at) VALUES (?, ?, ?, ?)")
+      .run(id, mainSessionId, payload, Date.now());
+    if (profile.memory) insertMemory(db, id, profile.memory);
+  })();
+  return summary({ id, main_session_id: mainSessionId, payload });
+}
+
+export function updatePersonalAgentProfile(botId: string, profile: PersonalAgentProfile, previous: PersonalAgentProfile): boolean {
+  const db = personalAgentDatabase();
+  return db.transaction(() => {
+    const current = readPersonalAgentProfile(botId);
+    if (JSON.stringify(current) !== JSON.stringify(previous)) return false;
+    db.prepare("UPDATE personal_agent_bots SET payload = ? WHERE id = ?").run(profilePayload(profile), botId);
+    if (current.memory !== profile.memory) {
+      db.prepare("DELETE FROM personal_agent_memories WHERE bot_id = ?").run(botId);
+      if (profile.memory) insertMemory(db, botId, profile.memory);
+    }
+    if (current.name !== profile.name) db.prepare("UPDATE sessions SET title = ? WHERE id = ?").run(profile.name, botRow(botId).main_session_id);
+    return true;
+  }).immediate();
+}
+
+export function rememberPersonalAgentPreference(note: string, botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string): string {
+  const db = personalAgentDatabase();
+  return db.transaction(() => {
+    if (sourceSessionId && personalAgentBotForSession(sourceSessionId) !== botId) throw new Error("Bot 会话身份不匹配");
+    const { memory } = readPersonalAgentProfile(botId);
+    if (memory === note || memory.split("\n").includes(note)) return memory;
+    const next = [memory, note].filter(Boolean).join("\n");
+    if (next.length > 8000) throw new Error("记忆已满，请在 Bot 设置中整理");
+    insertMemory(db, botId, note, sourceSessionId);
+    return next;
+  }).immediate();
+}
+
+export function listPersonalAgentConversations(bot: PersonalAgentBot): PersonalAgentConversation[] {
+  const db = personalAgentDatabase();
+  const rows = db.prepare(`SELECT id, title FROM sessions
+    WHERE id != ? AND id LIKE 'personal-agent:%' AND json_extract(metadata, '$.personalAgentBotId') = ?
+    ORDER BY updated DESC, id`).all(bot.mainSessionId, bot.id) as { id: string; title: string }[];
+  return [{ id: bot.mainSessionId, title: bot.name, main: true }, ...rows.map(row => ({ ...row, main: false }))];
+}
+
+export async function openPersonalAgentSession(botId = PERSONAL_AGENT_SESSION_ID, sessionId?: string, newTitle?: string) {
+  const bot = readPersonalAgentBot(botId);
+  const store = new SQLiteSessionStore(getServerBaseDir());
+  const id = newTitle !== undefined ? PERSONAL_AGENT_SESSION_PREFIX + randomUUID() : sessionId ?? bot.mainSessionId;
+  if (newTitle === undefined && personalAgentBotForSession(id) !== botId) throw new Error("Bot 会话身份不匹配");
+  const findSession = () => personalAgentDatabase().prepare("SELECT id, title, COALESCE(project_id, '') AS projectId FROM sessions WHERE id = ?")
+    .get(id) as { id: string; title: string; projectId: string } | undefined;
+  const existing = findSession();
+  if (existing) return existing;
+  if (newTitle === undefined && id !== bot.mainSessionId) throw new Error("Bot 会话不存在");
+  const now = new Date().toISOString();
+  const title = newTitle || bot.name;
+  const metadata = { personalAgentBotId: botId };
+  try {
+    return await store.create({
+      id, title, projectId: "", metadata: newTitle === undefined ? metadata : withPendingAutoTitle(title, metadata),
+      status: "idle", messages: [], events: [], created: now, updated: now,
+    });
+  } catch (error) {
+    // Parallel opens of the default chat share the session created first.
+    const created = findSession();
+    if (created) return created;
+    throw error;
+  }
+}

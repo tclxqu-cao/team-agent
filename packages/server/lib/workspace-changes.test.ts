@@ -3,7 +3,8 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readWorkspaceChanges } from "./workspace-changes";
+import { HostPathPolicy } from "@agent/core";
+import { readWorkspaceChanges, readWorkspaceGitHead } from "./workspace-changes";
 
 const directories: string[] = [];
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -13,11 +14,33 @@ async function repository() {
   git(root, "init", "-b", "main");
   git(root, "config", "user.name", "Workspace Test");
   git(root, "config", "user.email", "workspace@example.invalid");
+  git(root, "config", "core.hooksPath", join(root, "no-hooks"));
+  git(root, "config", "maintenance.auto", "false");
   return root;
 }
-afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
+afterEach(async () => {
+  await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })));
+});
 
 describe("workspace Git changes", () => {
+  it("returns the native worktree HEAD and honors the workspace boundary", async () => {
+    const root = await repository();
+    const worktree = await mkdtemp(join(tmpdir(), "workspace-head-"));
+    directories.push(worktree);
+    git(root, "commit", "--allow-empty", "-m", "base");
+    git(root, "worktree", "add", "-b", "feature/web", worktree);
+    const child = join(worktree, "nested");
+    await mkdir(child);
+    const policy = new HostPathPolicy([root, worktree]);
+    await expect(readWorkspaceGitHead(root, policy)).resolves.toEqual({ branch: "main" });
+    await expect(readWorkspaceGitHead(child, policy)).resolves.toEqual({ branch: "feature/web" });
+    await expect(readWorkspaceGitHead(child, new HostPathPolicy([child]))).resolves.toBeNull();
+    git(worktree, "switch", "--detach");
+    await expect(readWorkspaceGitHead(child, policy)).resolves.toEqual({
+      detachedCommit: git(worktree, "rev-parse", "--short", "HEAD").trim(),
+    });
+  });
+
   it("combines staged and unstaged changes against HEAD, preserving Chinese and tab paths", async () => {
     const root = await repository();
     const name = "计划\t变更.txt";

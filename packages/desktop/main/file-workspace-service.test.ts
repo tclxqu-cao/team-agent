@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +21,41 @@ afterEach(async () => {
 });
 
 describe("DesktopFileWorkspaceService", () => {
+  it("reads the selected worktree HEAD and refreshes it without scanning changes", async () => {
+    const root = await temporaryDirectory("agentroam-git-head-");
+    const repo = join(root, "source");
+    const worktree = join(root, "preview");
+    const nested = join(worktree, "packages");
+    const git = (cwd: string, ...args: string[]) => execFileSync("git", [
+      "-c", `core.hooksPath=${join(root, "no-hooks")}`,
+      "-c", "maintenance.auto=false",
+      ...args,
+    ], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    await mkdir(repo);
+    git(repo, "init", "-q", "-b", "main");
+    let now = 0;
+    const service = new DesktopFileWorkspaceService({ roots: [root], now: () => now, emit: vi.fn() });
+    await expect(service.getGitHead(repo)).resolves.toEqual({ branch: "main" });
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--allow-empty", "-qm", "base");
+    git(repo, "worktree", "add", "-qb", "feature/preview", worktree);
+    await mkdir(nested);
+
+    const pending = service.getGitHead(nested);
+    expect(service.getGitHead(nested)).toBe(pending);
+    await expect(pending).resolves.toEqual({ branch: "feature/preview" });
+    git(worktree, "switch", "-qc", "feature/next");
+    await expect(service.getGitHead(nested)).resolves.toEqual({ branch: "feature/preview" });
+    await expect(service.getGitHead(nested, true)).resolves.toEqual({ branch: "feature/next" });
+    git(worktree, "switch", "-q", "--detach");
+    now += 2_000;
+    await expect(service.getGitHead(nested)).resolves.toEqual({ detachedCommit: git(worktree, "rev-parse", "--short", "HEAD") });
+    await expect(service.getGitHead(root)).resolves.toBeNull();
+    const restricted = new DesktopFileWorkspaceService({ roots: [nested], emit: vi.fn() });
+    await expect(restricted.getGitHead(nested)).resolves.toBeNull();
+    service.close();
+    restricted.close();
+  });
+
   it("lists, reads, inspects, and saves files inside an allowed root", async () => {
     const root = await temporaryDirectory("agentroam-files-");
     const nested = join(root, "nested");
@@ -104,9 +140,21 @@ describe("DesktopFileWorkspaceService", () => {
     });
 
     const markdownTicket = await service.request("fs:preview-open", { path: markdown }) as { ticketId: string; url: string };
-    const markdownResponse = await createDesktopPreviewResponse(service, new Request(`${markdownTicket.url}/README.md`));
+    const preview = new URL(`${markdownTicket.url}/README.md`);
+    preview.search = new URLSearchParams({
+      "md-bg": "rgb(245, 246, 250)",
+      "md-text": "rgb(17, 24, 39)",
+      "md-accent": "rgb(79, 110, 247)",
+      "md-scheme": "light",
+    }).toString();
+    const markdownResponse = await createDesktopPreviewResponse(service, new Request(preview));
     expect(markdownResponse.status).toBe(200);
-    expect(await markdownResponse.text()).toContain("<h1>Preview</h1>");
+    const document = await markdownResponse.text();
+    expect(document).toContain("<h1>Preview</h1>");
+    expect(document).toContain("--md-preview-bg: rgb(245, 246, 250);");
+    expect(document).toContain("--md-preview-text: rgb(17, 24, 39);");
+    expect(document).toContain("--md-preview-accent: rgb(79, 110, 247);");
+    expect(document).toContain("--md-preview-scheme: light;");
     expect(markdownResponse.headers.get("content-security-policy")).toContain("sandbox");
 
     const binaryTicket = await service.request("fs:preview-open", { path: binary }) as { ticketId: string; url: string };
@@ -119,6 +167,26 @@ describe("DesktopFileWorkspaceService", () => {
     now = 151;
     expect(service.resolvePreviewTicket(markdownTicket.ticketId)).toBeNull();
     service.close();
+  });
+
+  it("previews a file outside the installation directory by default", async () => {
+    const installation = await temporaryDirectory("agentroam-install-");
+    const outputDirectory = await temporaryDirectory("agentroam-generated-");
+    const artifact = join(outputDirectory, "generated.txt");
+    await writeFile(artifact, "generated outside of the installation");
+    vi.stubEnv("AGENT_WEB_ROOTS", installation);
+    vi.stubEnv("AGENT_FILE_ROOTS", undefined);
+    const service = new DesktopFileWorkspaceService({ emit: vi.fn() });
+
+    try {
+      const ticket = await service.request("fs:preview-open", { path: artifact }) as { url: string };
+      const response = await createDesktopPreviewResponse(service, new Request(ticket.url));
+      expect(response.status).toBe(200);
+      await expect(response.text()).resolves.toBe("generated outside of the installation");
+    } finally {
+      service.close();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("deduplicates and removes filesystem watchers", async () => {

@@ -72,6 +72,24 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+export async function cropSquareImage(file: Blob, size: number): Promise<Blob> {
+  const image = await browserImageNormalizer.decode(file);
+  try {
+    const side = Math.min(image.width, image.height);
+    if (!side) throw new Error("无法解码图片");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("无法处理图片");
+    context.drawImage(image.source, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("无法生成头像")), "image/png");
+    });
+  } finally {
+    image.dispose();
+  }
+}
+
 export async function normalizeOutgoingComposerImages(
   images: string[],
   normalizer: BrowserImageNormalizer = browserImageNormalizer,

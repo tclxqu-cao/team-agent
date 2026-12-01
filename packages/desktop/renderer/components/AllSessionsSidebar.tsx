@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import type { CatalogSession, SessionCatalogPage } from "../../../core/src/domain/supervision/types";
+import { isPersonalAgentSessionId } from "../../../shared/src/contracts/personal-agent";
 import { readSessionCatalogPage, mergeCatalogSessions, mergeCatalogReceipts, catalogPageSessions, catalogSessionReceipt, refreshCatalogWindow, orderAllSessions, type CatalogSessionReceipt } from "../lib/all-sessions";
 import { readAllSessionsCache, writeAllSessionsCache } from "../lib/all-sessions-cache";
 import { usePageActive, isPageActive } from "../lib/page-activity";
@@ -162,7 +163,7 @@ export default function AllSessionsSidebar(props: Props) {
   const ordered = orderAllSessions(merged, props.pinnedIds, activeIds);
   const normalized = query.trim().toLocaleLowerCase();
   const deleted = useMemo(() => new Set(props.deletedSessionIds), [props.deletedSessionIds]);
-  const visible = ordered.filter(session => !deleted.has(session.id));
+  const visible = ordered.filter(session => !deleted.has(session.id) && !isPersonalAgentSessionId(session.id));
   const tree = buildSessionTree(visible);
   const pinned = useMemo(() => new Set(props.pinnedIds), [props.pinnedIds]);
 

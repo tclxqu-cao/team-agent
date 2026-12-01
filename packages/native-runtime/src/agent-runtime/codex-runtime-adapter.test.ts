@@ -1056,6 +1056,30 @@ describe("Codex terminal token usage", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "拟定方案" });
   });
 
+  it("emits an async Markdown notice once while the Codex turn is in progress", async () => {
+    const text = "请确认\n\n![示例](/tmp/example.png)";
+    const { adapter, threadId } = setup((notify, id) => {
+      const scope = { threadId: "cx-usage", turnId: id };
+      const notice = { type: "agentMessage", id: "notice", phase: "final_answer", delivery: "async", questions: [] };
+      notify({ method: "turn/started", params: { ...scope, turn: { id } } });
+      notify({ method: "item/started", params: { ...scope, item: notice } });
+      notify({ method: "item/agentMessage/delta", params: { ...scope, itemId: "notice", delta: "不单独追加的片段" } });
+      const completed = { method: "item/completed", params: { ...scope, item: { ...notice, text } } };
+      notify(completed);
+      notify(completed);
+      notify({ method: "turn/completed", params: { ...scope, turn: { id, status: "completed", items: [
+        { ...notice, text },
+        { type: "agentMessage", id: "answer", text: "完成", phase: "final_answer" },
+      ] } } });
+    });
+    const events = await drain(adapter.run(threadId, "检查"));
+    expect(events.filter(event => event.type === "text_chunk")).toEqual([
+      { type: "text_chunk", text, itemId: "notice", turnId: "usage-turn-1" },
+    ]);
+    expect(events.some(event => event.type === "ask_user")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "完成" });
+  });
+
   it("runs review and compaction through app-server commands instead of sending plain messages", async () => {
     const { adapter, threadId, request } = setup((notify, id) => {
       notify({ method: "turn/started", params: { threadId: "cx-usage", turn: { id } } });
@@ -2949,6 +2973,7 @@ describe("Codex native paged history", () => {
       failTurnsList?: boolean;
       turnsListErrors?: Error[];
       sourceTurns?: any[];
+      summaryPageSize?: number;
       threadStatus?: string;
       getThreadStatus?: () => string;
       threadPath?: string;
@@ -2981,21 +3006,23 @@ describe("Codex native paged history", () => {
           const turnsListError = opts.turnsListErrors?.shift();
           if (turnsListError) throw turnsListError;
           const desc = [...(opts.sourceTurns ?? turns)].reverse();
-          if (params.itemsView === "summary") {
-            return {
-              data: desc.map((t) => ({
+          const start = params.cursor ? Number(params.cursor.replace("c", "")) : 0;
+          const limit = params.itemsView === "summary"
+            ? Math.min(params.limit ?? 25, opts.summaryPageSize ?? Infinity)
+            : params.limit ?? 5;
+          const slice = desc.slice(start, start + limit);
+          const nextIndex = start + slice.length;
+          return {
+            data: params.itemsView === "summary"
+              ? slice.map((t) => ({
                 ...t,
                 items: [
                   t.items.find((i: any) => i.type === "userMessage"),
                   [...t.items].reverse().find((i: any) => i.type === "agentMessage"),
                 ].filter(Boolean),
-              })),
-            };
-          }
-          const start = params.cursor ? Number(params.cursor.replace("c", "")) : 0;
-          const slice = desc.slice(start, start + (params.limit ?? 5));
-          const nextIndex = start + slice.length;
-          return { data: slice, nextCursor: nextIndex < desc.length ? `c${nextIndex}` : null };
+              })) : slice,
+            nextCursor: nextIndex < desc.length ? `c${nextIndex}` : null,
+          };
         }
         throw new Error(`unexpected request: ${method}`);
       },
@@ -3010,6 +3037,33 @@ describe("Codex native paged history", () => {
     expect(requests.some((r) => r.method === "thread/read" && r.params.includeTurns === true)).toBe(false);
     expect(detail.messages.map((m) => (typeof m.content === "string" ? m.content : ""))).toEqual(["q-t5", "s-t5"]);
     expect(detail.history).toMatchObject({ totalItems: 10, pageSize: 2, hasMore: true, kind: "latest", nextCursor: "history.v1.8" });
+  });
+
+  it("includes every native summary page in history and the query index", async () => {
+    const requests: Array<{ method: string; params: any }> = [];
+    const adapter = new CodexRuntimeAdapter({
+      client: pagingClientFor(requests, { summaryPageSize: 2 }) as never,
+    });
+
+    const latest = await adapter.getSessionPaged("cx-paged", { limit: 2, view: "core" });
+    expect(latest.messages.map(message => message.content)).toEqual(["q-t5", "s-t5"]);
+    expect(latest.history).toMatchObject({ totalItems: 10, olderCursor: "history.v1.8" });
+
+    const older = await adapter.getSessionPaged("cx-paged", {
+      before: latest.history!.olderCursor!, limit: 8, view: "core",
+    });
+    expect(older.messages.map(message => message.content)).toEqual([
+      "q-t1", "s-t1", "q-t2", "s-t2", "q-t3", "s-t3", "q-t4", "s-t4",
+    ]);
+    expect(older.history).toMatchObject({ hasMore: false, olderCursor: null });
+
+    const index = await adapter.getQueryIndex("cx-paged");
+    expect(index?.entries.map(entry => entry.preview)).toEqual(["q-t1", "q-t2", "q-t3", "q-t4", "q-t5"]);
+    const earliest = await adapter.getSessionPaged("cx-paged", {
+      anchor: index!.entries[0].pageToken, limit: 1, view: "core",
+    });
+    expect(earliest.messages.map(message => message.content)).toEqual(["q-t1", "s-t1"]);
+    expect(requests.some(({ params }) => params.itemsView === "full" || params.includeTurns === true)).toBe(false);
   });
 
   it("treats a one-item latest core window as the complete latest turn", async () => {
@@ -3830,18 +3884,18 @@ describe("Codex native paged history", () => {
     expect(requests.filter(({ params }) => params.itemsView === "full")).toHaveLength(fullReads);
   });
 
-  it("excludes async questions from core even with a final_answer phase", async () => {
+  it("renders a summary notice with an empty question list as ordinary assistant content", async () => {
     const sourceTurns = [{
       ...turn("questions", 1),
       items: [
         turn("questions", 1).items[0],
-        { type: "agentMessage", id: "async", text: "Choose one", phase: "final_answer", delivery: "async" },
-        { type: "agentMessage", id: "final", text: "Actual final" },
+        { type: "agentMessage", id: "async", text: "Check the image", phase: "final_answer", delivery: "async", questions: [] },
       ],
     }];
     const adapter = new CodexRuntimeAdapter({ client: pagingClientFor([], { sourceTurns }) as never });
     const core = await adapter.getSessionPaged("cx-paged", { view: "core" });
-    expect(core.messages.map((message) => message.content)).toEqual(["q-questions", "Actual final"]);
+    expect(core.messages.map((message) => message.content)).toEqual(["q-questions", "Check the image"]);
+    expect(core.messages[1].presentation).toEqual({ nativeMessageId: "codex-trace:questions:agent:async" });
     expect(core.history?.totalItems).toBe(2);
   });
 

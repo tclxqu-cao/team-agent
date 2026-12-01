@@ -114,6 +114,31 @@ describe("Codex durable question cards", () => {
     await writeFile(path, "");
     expect(await reader.readTimelineItems(path)).toEqual([]);
   });
+
+  it("keeps Markdown notices omitted by summary in their original order without repeating them in the trace", async () => {
+    const root = await mkdtemp(join(tmpdir(), "codex-notice-history-")); roots.push(root);
+    const path = join(root, "rollout.jsonl");
+    const text = "图已准备好\n\n![示例](/tmp/example.png)";
+    const notice = { type: "agentMessage", id: "notice", delivery: "async", phase: "final_answer", text };
+    const nativeNotice = { ...notice, type: "AgentMessage", text: undefined, content: [{ type: "Text", text }] };
+    const first = user("input", "Task");
+    const followup = user("followup", "收到");
+    const nativeItems = [{ ...first, type: "UserMessage" }, nativeNotice, { ...followup, type: "UserMessage" }, nativeNotice];
+    await writeFile(path, nativeItems.map(item => JSON.stringify({ type: "event_msg", payload: {
+      type: "item_completed", turn_id: "original", item,
+    } })).join("\n") + "\n");
+    const { adapter, request, thread } = fixture([turn("original", [
+      first, notice, followup, { type: "agentMessage", id: "final", text: "Done", phase: "final_answer" },
+    ])], path);
+    const core = await adapter.getSessionPaged(thread.id, { view: "core", limit: 1 });
+    expect(core.messages.map(message => message.content)).toEqual(["Task", text, "收到", "Done"]);
+    expect(core.messages[1].presentation).toEqual({ nativeMessageId: "codex-trace:original:agent:notice" });
+    expect(core.history).toMatchObject({ totalItems: 4, pageSize: 4 });
+    expect((await adapter.getQueryIndex(thread.id))?.revision).toBe(core.history?.revision);
+    expect(request.mock.calls.some(([method, params]) => method === "thread/turns/list" && params.itemsView === "full")).toBe(false);
+    const trace = await adapter.getSessionPaged(thread.id, { view: "trace", revision: core.history?.revision, turnId: "original" });
+    expect(trace.messages.some(message => message.content === text)).toBe(false);
+  });
 });
 
 describe("Codex restored question answers", () => {

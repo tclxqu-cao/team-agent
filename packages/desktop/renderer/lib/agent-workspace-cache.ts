@@ -5,6 +5,7 @@ import type {
   WorkspacePage,
 } from "../../../shared/src/contracts/agent-api";
 import { AGENT_TYPES } from "../../../core/src/domain/agent/agent-type";
+import { PERSONAL_AGENT_SESSION_ID } from "../../../shared/src/contracts/personal-agent";
 
 export const AGENT_WORKSPACE_CACHE_KEY = "agentroam.agent-workspaces.v2";
 export const AGENT_WORKSPACE_CACHE_VERSION = 2;
@@ -87,7 +88,8 @@ export function writeAgentWorkspaceCache(
 
 /** Read-only presentation fallback for a directly opened session, not a native catalog ID. */
 export function isSessionOnlyWorkspace(workspace: AgentWorkspace | undefined): boolean {
-  return workspace?.source === "derived" && workspace.canCreateSession === false && workspace.roots.length > 0;
+  return workspace?.source === "derived" && workspace.canCreateSession === false
+    && (workspace.roots.length > 0 || workspace.workspaceId === PERSONAL_AGENT_SESSION_ID);
 }
 
 export function reconcileWorkspacePage(

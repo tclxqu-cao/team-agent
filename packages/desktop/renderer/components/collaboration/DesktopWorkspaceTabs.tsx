@@ -1,19 +1,22 @@
 import { X } from "lucide-react";
 import type { CollaborationGroup } from "@agent/core/domain/collaboration/types";
 import { UpdateCheckButton } from "../UpdateNotice";
+import "./collaboration.css";
 
 interface DesktopWorkspaceTabsProps {
   groups: CollaborationGroup[];
   dashboardVisible: boolean;
   sessionDashboardVisible?: boolean;
+  botsVisible?: boolean;
   activeId: string;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
 }
 
-export default function DesktopWorkspaceTabs({ groups, dashboardVisible, sessionDashboardVisible, activeId, onSelect, onClose }: DesktopWorkspaceTabsProps) {
+export default function DesktopWorkspaceTabs({ groups, dashboardVisible, sessionDashboardVisible, botsVisible, activeId, onSelect, onClose }: DesktopWorkspaceTabsProps) {
   const tabs = [
     { id: "assistant", name: "智能助手", closable: false },
+    ...(botsVisible ? [{ id: "bots", name: "我的 Bot", closable: true }] : []),
     ...(sessionDashboardVisible ? [{ id: "sessions", name: "Dashboard", closable: true }] : []),
     ...(dashboardVisible ? [{ id: "dashboard", name: "群聊列表", closable: true }] : []),
     ...groups.map(group => ({ id: group.id, name: group.name, closable: true })),

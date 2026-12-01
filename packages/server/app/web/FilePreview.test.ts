@@ -120,7 +120,9 @@ describe("FilePreview client download", () => {
   });
 
   it("inherits preview surfaces and text colors from the selected shell skin", () => {
-    expect(WEB_THEMES.map((theme) => theme.cssVars["--ui-color-scheme"])).toEqual(["light", "dark", "dark"]);
+    expect(Object.fromEntries(WEB_THEMES.map(theme => [theme.id, theme.cssVars["--ui-color-scheme"]]))).toEqual({
+      pearl: "light", scifi: "dark", noir: "dark", mist: "light", glass: "light", pine: "light", graphite: "dark",
+    });
     expect(filePreviewSource).toContain('background: "var(--ui-term-col-bg, #101014)"');
     expect(filePreviewSource).toContain('background: "var(--ui-tree-bg, #121218)"');
     expect(filePreviewSource).toContain('color: "var(--ui-text, #e8e8ee)"');
@@ -201,7 +203,7 @@ describe("FilePreview client download", () => {
     expect(filePreviewSource).toContain("isBrowserPreviewPath");
     expect(filePreviewSource).toContain('sandbox={HTML_IFRAME_SANDBOX}');
     expect(filePreviewSource).toContain('"allow-scripts allow-popups allow-forms allow-modals"');
-    expect(filePreviewSource).toContain('src={isRenderedDocument ? `${mediaUrl}/${encodeURIComponent(fileName(path))}` : mediaUrl}');
+    expect(filePreviewSource).toContain('src={browserPreviewUrl ?? undefined}');
     expect(filePreviewSource).toContain("kind === \"text\" && hasBrowserPreview && previewMode && !editing");
     expect(previewButton).toBeGreaterThan(-1);
     expect(previewButton).toBeGreaterThan(shareButton);
@@ -212,7 +214,8 @@ describe("FilePreview client download", () => {
     expect(isMarkdownPreviewPath("/tmp/page.html")).toBe(false);
     expect(filePreviewSource).toContain("isMarkdownPreviewPath");
     expect(filePreviewSource).toContain("const isRenderedDocument = isHtml || isMarkdown");
-    expect(filePreviewSource).toContain('src={isRenderedDocument ? `${mediaUrl}/${encodeURIComponent(fileName(path))}` : mediaUrl}');
+    expect(filePreviewSource).toContain("encodeURIComponent(fileName(path))");
+    expect(filePreviewSource).toContain("new URLSearchParams(markdownTheme)");
     expect(filePreviewSource).toContain('"预览 Markdown 排版效果"');
   });
 

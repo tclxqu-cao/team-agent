@@ -9,13 +9,14 @@
 //   other   → hex dump (first 4 KiB) — everything is viewable
 // Auto-refreshes when the gateway reports the open file changed on disk.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, Eye, Folder, FolderOpen, LoaderCircle, Pencil, RefreshCw, RotateCcw, Save, Share2, X } from "lucide-react";
 import type { FileWorkspaceGateway } from "../../../core/src/application/file-workspace/FileWorkspaceGateway";
 import { parseUnifiedDiff, type FileDiffRow } from "./fileDiff";
 import { normalizeFileTreePath } from "./fileTreeReveal";
 import HighlightedCode from "./HighlightedCode";
 import { isWebMediaUrl } from "../../../core/src/domain/web-console/WebArtifactBridge";
+import { MARKDOWN_PREVIEW_THEME_PARAMS } from "../../../core/src/domain/file-workspace/markdown-preview-theme";
 
 const TEXT_EXTS = new Set([
   "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "md", "markdown", "mdown", "mkdn", "mdx", "css", "scss",
@@ -244,6 +245,7 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
   const [diffError, setDiffError] = useState<string | null>(null);
   const [view, setView] = useState<"diff" | "file">("file");
   const [previewMode, setPreviewMode] = useState(false);
+  const [markdownTheme, setMarkdownTheme] = useState("");
   const [editable, setEditable] = useState(false);
   const [editLoading, setEditLoading] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -251,6 +253,7 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [externalChange, setExternalChange] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const offsetRef = useRef(0);
@@ -269,6 +272,27 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
   const isRenderedDocument = isHtml || isMarkdown;
   const hasBrowserPreview = path ? isBrowserPreviewPath(path) : false;
   const text = useMemo(() => textChunks.join(""), [textChunks]);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || !isMarkdown || !previewMode) return;
+    const updateTheme = () => {
+      const style = getComputedStyle(panel);
+      const params = new URLSearchParams({
+        [MARKDOWN_PREVIEW_THEME_PARAMS.background]: style.backgroundColor,
+        [MARKDOWN_PREVIEW_THEME_PARAMS.text]: style.color,
+        [MARKDOWN_PREVIEW_THEME_PARAMS.accent]: style.accentColor,
+        [MARKDOWN_PREVIEW_THEME_PARAMS.scheme]: style.colorScheme,
+      });
+      setMarkdownTheme(params.toString());
+    };
+    const observer = new MutationObserver(updateTheme);
+    observer.observe(document.documentElement, { attributeFilter: ["data-skin"] });
+    const shell = panel.closest("[data-web-theme]");
+    if (shell) observer.observe(shell, { attributeFilter: ["data-web-theme", "style"] });
+    updateTheme();
+    return () => observer.disconnect();
+  }, [isMarkdown, previewMode]);
 
   const revokeMediaTicket = useCallback(() => {
     const ticketId = mediaTicketRef.current;
@@ -673,9 +697,18 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
   const hasDiff = !tooBig && (diffStatus === "changed" || diffStatus === "untracked");
   const canEdit = kind === "text" && editable && phase !== "initial-loading" && !editLoading && !err;
   const treeActionLabel = treeOpen ? "收起文件树" : "在文件树中定位";
+  let browserPreviewUrl = mediaUrl;
+  if (mediaUrl && isRenderedDocument) {
+    const url = new URL(mediaUrl, document.baseURI);
+    url.pathname = `${url.pathname.replace(/\/$/, "")}/${encodeURIComponent(fileName(path))}`;
+    if (isMarkdown) {
+      for (const [name, value] of new URLSearchParams(markdownTheme)) url.searchParams.set(name, value);
+    }
+    browserPreviewUrl = url.href;
+  }
 
   return (
-    <div style={{
+    <div ref={panelRef} style={{
       height: "100%",
       display: "flex",
       flexDirection: "column",
@@ -848,12 +881,12 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
           // Rendered documents carry the file name so relative assets resolve
           // through the ticket route. Other text opens the primary raw URL.
           <iframe
-            src={isRenderedDocument ? `${mediaUrl}/${encodeURIComponent(fileName(path))}` : mediaUrl}
+            src={browserPreviewUrl ?? undefined}
             sandbox={HTML_IFRAME_SANDBOX}
             title={path}
             onLoad={() => markMediaReady(mediaUrl)}
             onError={() => markMediaFailed(mediaUrl)}
-            style={{ width: "100%", height: "100%", border: "none", background: "#fff" }}
+            style={{ width: "100%", height: "100%", border: "none", background: isMarkdown ? "var(--ui-term-col-bg)" : "#fff" }}
           />
         )}
 

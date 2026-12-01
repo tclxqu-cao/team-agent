@@ -1,7 +1,7 @@
 export interface ConsoleTab {
   id: string;
   title: string;
-  kind?: "webapp" | "aihub" | "flowstudio" | "remote-desktop" | "collaboration" | "collaboration-dashboard" | "session-dashboard" | "calendar";
+  kind?: "webapp" | "aihub" | "flowstudio" | "remote-desktop" | "collaboration" | "collaboration-dashboard" | "session-dashboard" | "calendar" | "bots";
   groupId?: string;
   discussionId?: string;
   initialCommand?: string;
@@ -17,7 +17,7 @@ export function parseWorkspaceSnapshot(raw: string | null): WorkspaceSnapshot | 
     const value = JSON.parse(raw || "null");
     if (!value || !Array.isArray(value.tabs)) return null;
     const ids = new Set<string>();
-    const kinds = new Set(["webapp", "aihub", "flowstudio", "remote-desktop", "collaboration", "collaboration-dashboard", "session-dashboard", "calendar"]);
+    const kinds = new Set(["webapp", "aihub", "flowstudio", "remote-desktop", "collaboration", "collaboration-dashboard", "session-dashboard", "calendar", "bots"]);
     const tabs: ConsoleTab[] = [];
     for (const tab of value.tabs.slice(0, 100)) {
       if (!tab || typeof tab.id !== "string" || typeof tab.title !== "string" || ids.has(tab.id)) continue;
@@ -65,4 +65,9 @@ export function withSessionDashboard(tabs: ConsoleTab[]): ConsoleTab[] {
 export const CALENDAR_TAB = { id: "calendar", title: "日历", kind: "calendar" } as const;
 export function withCalendarTab(tabs: ConsoleTab[]): ConsoleTab[] {
   return tabs.some(tab => tab.id === CALENDAR_TAB.id) ? tabs : [...tabs, { ...CALENDAR_TAB }];
+}
+
+export const BOTS_TAB = { id: "bots", title: "我的 Bot", kind: "bots" } as const;
+export function withBotsTab(tabs: ConsoleTab[]): ConsoleTab[] {
+  return tabs.some(tab => tab.id === BOTS_TAB.id) ? tabs : [...tabs, { ...BOTS_TAB }];
 }

@@ -5,11 +5,14 @@ import type { MobilePairingInvitation } from "../../main/mobile-pairing";
 import { useTunnelConnection } from "../lib/use-tunnel-connection";
 import { PairingRoutePicker, TunnelConnectionControl } from "./TunnelConnectionControl";
 
-export default function MobilePairingButton() {
+export default function MobilePairingButton({ labelled = false }: { labelled?: boolean }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   return <>
-    <button type="button" className="ui-icon-button desktop-app-action" title="手机扫码连接" aria-label="手机扫码连接" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Smartphone size={17} aria-hidden="true" /></button>
+    <button type="button" className="ui-icon-button desktop-app-action" title="手机扫码连接" aria-label="手机扫码连接" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <Smartphone size={17} aria-hidden="true" />
+      {labelled && <span className="desktop-header-action-label">手机连接</span>}
+    </button>
     {open && createPortal(<MobilePairingDialog onClose={close} />, document.body)}
   </>;
 }

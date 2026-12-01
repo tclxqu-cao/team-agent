@@ -21,8 +21,9 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 describe("shared session catalog", () => {
   it("uses summary storage without loading session messages or events", async () => {
-    mocks.summaries.mockResolvedValue([{ id: "summary", title: "Summary", projectId: "", status: "idle",
-      created: "2026-11-04", updated: "2026-11-04", metadata: {} }]);
+    const summary = { id: "summary", title: "Summary", projectId: "", status: "idle",
+      created: "2026-11-04", updated: "2026-11-04", metadata: {} };
+    mocks.summaries.mockResolvedValue([summary, { ...summary, id: "personal-agent" }, { ...summary, id: "personal-agent:topic" }]);
     const page = await querySessionCatalog({ query: "Summary" });
     expect(page.data.map(row => row.id)).toEqual(["summary"]);
     expect(mocks.ca).not.toHaveBeenCalled();

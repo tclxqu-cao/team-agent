@@ -61,14 +61,15 @@ import AgentWorkspaceHeader from "./components/AgentWorkspaceHeader";
 import SidebarLayoutSwitcher from "./components/SidebarLayoutSwitcher";
 import SessionLoading from "./components/SessionLoading";
 import "./styles/sidebar-navigation.css";
+import "./styles/personal-agent.css";
+import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId } from "../../shared/src/contracts/personal-agent";
 import AgentSessionRail from "./components/AgentSessionRail";
 import AgentBrandIcon from "./components/AgentBrandIcon";
-import DesktopAppActions from "./components/DesktopAppActions";
 import SidebarDeleteConfirmation from "./components/SidebarDeleteConfirmation";
 import SidebarSessionRow, { type SidebarDeleteAnchor } from "./components/SidebarSessionRow";
 import SessionCompletionTracker from "./components/SessionCompletionTracker";
 import HostProjectPicker from "./components/HostProjectPicker";
-import AppActionNotice from "./components/AppActionNotice";
+import AppActionNotice, { type AppActionNoticeValue } from "./components/AppActionNotice";
 import type { FileWorkspaceDrawerTab } from "./components/file-workspace/FileWorkspaceDrawer";
 import type { FileTreeRevealRequest } from "../../shared/src/file-workspace/fileTreeReveal";
 import type {
@@ -115,6 +116,8 @@ import { useSessionDisclosure } from "./lib/use-session-disclosure";
 
 const CollaborationDashboard = lazy(() => import("./components/collaboration/CollaborationDashboard"));
 const SessionDashboard = lazy(() => import("./components/collaboration/SessionDashboard"));
+const PersonalAgentPanel = lazy(() => import("./components/PersonalAgentPanel"));
+const PersonalAgentWorkspace = lazy(() => import("./components/PersonalAgentWorkspace"));
 const CollaborationPage = lazy(() => import("./components/collaboration/CollaborationPage"));
 const AIHubView = lazy(() => import("./components/AIHubView"));
 const CalendarView = lazy(() => import("./components/CalendarView"));
@@ -420,6 +423,9 @@ export default function App() {
   const [collaborationDashboardOpen, setCollaborationDashboardOpen] = useState(false);
   const [collaborationDashboardVisible, setCollaborationDashboardVisible] = useState(false);
   const [sessionDashboardOpen, setSessionDashboardOpen] = useState(false);
+  const [personalAgentReceipt, setPersonalAgentReceipt] = useState<string | null>(null);
+  const [botsTab, setBotsTab] = useState<"closed" | "inactive" | "active">("closed");
+  const botsTabActive = botsTab === "active";
   const [sessionDashboardVisible, setSessionDashboardVisible] = useState(false);
   useEffect(() => { void window.agentApi?.setNotificationVisible?.({ sessionId: !calendarOpen && !hubOpen && !sessionDashboardOpen && !collaborationDashboardOpen && !activeCollaboration ? selectedSessionId ?? undefined : undefined }); }, [selectedSessionId, calendarOpen, hubOpen, sessionDashboardOpen, collaborationDashboardOpen, activeCollaboration]);
   /** 新建会话输入框聚焦序号：从 Dashboard 等入口进入时递增，触发 composer focus。 */
@@ -443,17 +449,20 @@ export default function App() {
     if (window.parent !== window) window.parent.postMessage({ type: SESSION_DASHBOARD_APPLIED, sessionId }, window.location.origin);
   }, []);
   const chatNavigationInstance = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  const hasWorkspaceTabs = sessionDashboardVisible || collaborationDashboardVisible || collaborationTabs.length > 0;
+  const hasWorkspaceTabs = botsTab !== "closed" || sessionDashboardVisible || collaborationDashboardVisible || collaborationTabs.length > 0;
+  const leaveBotsTab = () => setBotsTab(current => current === "active" ? "inactive" : current);
   const openSessionDashboard = () => {
     setCalendarOpen(false);
     if (isWebShell() && window.parent !== window) {
       window.parent.postMessage({ type: SESSION_DASHBOARD_NAVIGATE, intent: { kind: "dashboard" } }, window.location.origin);
       return;
     }
+    leaveBotsTab();
     setSessionDashboardVisible(true); setSessionDashboardOpen(true);
     setCollaborationDashboardOpen(false); setActiveCollaboration(null);
   };
   const openCollaborationDashboard = () => {
+    leaveBotsTab();
     setCalendarOpen(false);
     setCollaborationDashboardVisible(true);
     setCollaborationDashboardOpen(true);
@@ -466,6 +475,7 @@ export default function App() {
     if (isWebShell() && window.parent !== window) {
       window.parent.postMessage({type: COLLABORATION_OPEN_TYPE, groupId: group.id, title: group.name}, window.location.origin);
     } else {
+      leaveBotsTab();
       setSessionDashboardOpen(false);
       setCollaborationDashboardOpen(false);
       setCollaborationTabs(current => current.some(g => g.id === group.id) ? current : [...current, group]);
@@ -738,9 +748,7 @@ export default function App() {
         setSelectedSessionId(convo.sessionId);
         void window.agentApi?.wakeConversation(true);
         setVoiceCommand({ text, projectId: null, sessionId: convo.sessionId, nonce: Date.now() });
-        setNotice(`语音追问：${text.length > 40 ? text.slice(0, 40) + "…" : text}`);
-        setNoticeType("success");
-        setTimeout(() => setNotice(null), 4000);
+        setNotice({ message: `语音追问：${text.length > 40 ? text.slice(0, 40) + "…" : text}`, type: "success", durationMs: 4000 });
         return;
       }
       const proj = projectsRef.current.find(
@@ -753,9 +761,7 @@ export default function App() {
       setSelectedSessionId(null);
       pendingVoiceConvo.current = true;
       setVoiceCommand({ text, projectId: proj?.id ?? null, nonce: Date.now() });
-      setNotice(`语音指令：${text.length > 40 ? text.slice(0, 40) + "…" : text}${proj ? `（项目：${proj.name}）` : ""}`);
-      setNoticeType("success");
-      setTimeout(() => setNotice(null), 4000);
+      setNotice({ message: `语音指令：${text.length > 40 ? text.slice(0, 40) + "…" : text}${proj ? `（项目：${proj.name}）` : ""}`, type: "success", durationMs: 4000 });
     });
   }, []);
 
@@ -850,12 +856,12 @@ export default function App() {
     activeAgent,
   ).map(session => ({ ...session, projectId: session.projectId ?? projects.find(project => project.description === session.cwd)?.id }));
   const orderedVisibleSessions = sortPinnedSessionsFirst(
-    searchSessions,
+    searchSessions.filter((session) => !isPersonalAgentSessionId(session.id)),
     (session) => pinnedSessionIdSet.has(session.id),
   );
   const collectedPinnedRootSessions = Object.entries(sessionsByProject).flatMap(
     ([projectId, sessions]) => sessions
-      .filter((session) => pinnedSessionIdSet.has(session.id))
+      .filter((session) => !isPersonalAgentSessionId(session.id) && pinnedSessionIdSet.has(session.id))
       .map((session) => ({ projectId, session, created: session.created })),
   );
   const orderedPinnedRootSessions = orderSessionsForAgent(collectedPinnedRootSessions, activeAgent);
@@ -868,7 +874,9 @@ export default function App() {
   const allKnownSessions = searchSessions;
 
   const displaySessionsByProject = useMemo(() => Object.fromEntries(
-    Object.entries(sessionsByProject).map(([projectId, sessions]) => [projectId, foldEngineThreadSessions(sessions, engineThreadIndex)]),
+    Object.entries(sessionsByProject).map(([projectId, sessions]) => [projectId,
+      foldEngineThreadSessions(sessions.filter((session) => !isPersonalAgentSessionId(session.id)), engineThreadIndex),
+    ]),
   ), [sessionsByProject, engineThreadIndex]);
   const sessionQueryTrim = sessionQuery.trim().toLowerCase();
   const searchResults = sessionQueryTrim
@@ -889,13 +897,14 @@ export default function App() {
   const selectedWorkspacePath = selectedSession?.cwd
     || projects.find((project) => project.id === selectedProjectId)?.description
     || null;
-  const collapsibleProjectIds = projects
+  const sidebarProjects = projects.filter((project) => project.id !== PERSONAL_AGENT_SESSION_ID);
+  const collapsibleProjectIds = sidebarProjects
     .filter((project) => !invalidProjectIds.has(project.id))
     .map((project) => project.id);
   // 失效（路径不存在、带感叹号）的目录沉到列表末尾，正常目录保持在前面。
   const orderedSidebarProjects = [
-    ...projects.filter((project) => !invalidProjectIds.has(project.id)),
-    ...projects.filter((project) => invalidProjectIds.has(project.id)),
+    ...sidebarProjects.filter((project) => !invalidProjectIds.has(project.id)),
+    ...sidebarProjects.filter((project) => invalidProjectIds.has(project.id)),
   ];
   const allProjectsCollapsed = collapsibleProjectIds.length > 0
     && collapsibleProjectIds.every((projectId) => !expandedProjects.has(projectId));
@@ -906,8 +915,7 @@ export default function App() {
   } = useResizableSidebar();
   const sidebarHidden = !mobileDrawer && (sidebarCollapsed || layout === "focus");
 
-  const [notice, setNotice] = useState<string | null>(null);
-  const [noticeType, setNoticeType] = useState<"success" | "info" | "error">("success");
+  const [notice, setNotice] = useState<AppActionNoticeValue | null>(null);
 
   const applySidebarSelection = (selection: SidebarSelection) => {
     setCalendarOpen(false);
@@ -1062,6 +1070,19 @@ export default function App() {
     if (mobileDrawer) setSidebarDrawerOpen(false);
   };
   dashboardNavigation.current = intent => {
+    if (intent.kind === "bots") {
+      if (webShell && window.parent !== window) {
+        window.parent.postMessage({ type: SESSION_DASHBOARD_NAVIGATE, intent }, window.location.origin);
+        return;
+      }
+      setSidebarDrawerOpen(false);
+      setBotsTab("active");
+      setSessionDashboardOpen(false);
+      setCollaborationDashboardOpen(false);
+      setActiveCollaboration(null);
+      return;
+    }
+    leaveBotsTab();
     if (webShell && window.parent !== window && ["dashboard", "groups", "group"].includes(intent.kind)) {
       window.parent.postMessage({ type: SESSION_DASHBOARD_NAVIGATE, intent }, window.location.origin);
       return;
@@ -1128,7 +1149,7 @@ export default function App() {
       }
     })().catch(error => {
       if (controller.signal.aborted || error instanceof Error && error.name === "AbortError") return;
-      setNotice(error instanceof Error ? error.message : "打开会话失败"); setNoticeType("error"); setTimeout(() => setNotice(null), 5000);
+      setNotice({ message: error instanceof Error ? error.message : "打开会话失败", type: "error", durationMs: 5000 });
     }).finally(() => {
       if (navigationRequest.current !== controller) return;
       // ChatView owns the second stage: keep the same loading surface until
@@ -1138,6 +1159,7 @@ export default function App() {
       setPendingSessionNavigation(null);
     });
   };
+
   useEffect(() => {
     document.body.dataset.agentroamChatNavigation = "ready";
     const local = (event: Event) => {
@@ -1155,9 +1177,17 @@ export default function App() {
     const sessionId = query.get("session"), agent = query.get("agent");
     if (sessionId) void window.agentApi.getSession(sessionId, sessionId.startsWith("runtime:codex:")
       ? { limit: 1, view: "core" } : { limit: 1 }).then(value => {
-      const session = value as UnifiedSessionSummary;
-      if (session.id && isAgentType(session.agentType)) dashboardNavigation.current({ kind: "session", session });
-    }).catch(error => { setNotice(error instanceof Error ? error.message : "原会话不可访问"); setNoticeType("error"); });
+      const session = value as UnifiedSessionSummary | null;
+      if (!session?.id || !isAgentType(session.agentType)) {
+        setNotice({ message: "原会话已不可用", type: "error" });
+        return;
+      }
+      dashboardNavigation.current({ kind: "session", session });
+    }).catch(error => setNotice({
+      message: error instanceof Error ? `无法打开原会话（${error.message}）` : "无法打开原会话",
+      type: "error",
+    }));
+    else if (query.get("view") === "bots") dashboardNavigation.current({ kind: "bots" });
     else if (query.get("newSession") === "1") enterNewSessionComposer();
     else if (isAgentType(agent)) dashboardNavigation.current({ kind: "agent", agentType: agent });
     return () => { delete document.body.dataset.agentroamChatNavigation; navigationRequest.current?.abort(); window.removeEventListener(SESSION_DASHBOARD_NAVIGATE, local); window.removeEventListener("message", remote); };
@@ -1465,8 +1495,7 @@ export default function App() {
 
   const handleNewSessionWindow = (agentType: AgentType = activeAgentRef.current, workspacePath = selectedWorkspacePath || undefined) => {
     void openNewSessionWindow({ agentType, workspacePath }).catch(error => {
-      setNotice(error instanceof Error ? error.message : "无法打开新会话窗口，请重试");
-      setNoticeType("error");
+      setNotice({ message: error instanceof Error ? error.message : "无法打开新会话窗口，请重试", type: "error" });
     });
   };
   const handleBottomNewSession = () => {
@@ -1616,34 +1645,19 @@ export default function App() {
       next.add(result.workspace.workspaceId);
       return next;
     });
-    setNotice(result.existing
-      ? "该文件夹已在当前 Agent 的目录中"
-      : `已导入：${result.workspace.name}`);
-    setNoticeType(result.existing ? "info" : "success");
-    setTimeout(() => setNotice(null), 3000);
+    setNotice({
+      message: result.existing ? "该文件夹已在当前 Agent 的目录中" : `已导入：${result.workspace.name}`,
+      type: result.existing ? "info" : "success",
+      durationMs: 3000,
+    });
   };
 
-  const handleImportProject = async () => {
-    try {
-      if (!window.agentApi) {
-        setNotice("agentApi 未就绪，请重启应用");
-        setNoticeType("error");
-        return;
-      }
-      if (webShell) {
-        setHostProjectPickerOpen(true);
-        return;
-      }
-      const selectedPath = await window.agentApi.openFileDialog();
-      console.log("[import] selectedPath:", selectedPath);
-      if (!selectedPath) return;
-      await importProjectPath(selectedPath);
-    } catch (err) {
-      console.error("[import] error:", err);
-      setNotice(err instanceof Error ? err.message : String(err));
-      setNoticeType("error");
-      setTimeout(() => setNotice(null), 5000);
+  const handleImportProject = () => {
+    if (!window.agentApi) {
+      setNotice({ message: "agentApi 未就绪，请重启应用", type: "error" });
+      return;
     }
+    setHostProjectPickerOpen(true);
   };
 
   const handleDeleteProject = async (projectId: string) => {
@@ -1655,14 +1669,10 @@ export default function App() {
         setSelectedSessionId(null);
         setTodos([]);
       }
-      setNotice("项目删除成功");
-      setNoticeType("success");
-      setTimeout(() => setNotice(null), 2500);
+      setNotice({ message: "项目删除成功", type: "success" });
       await loadProjects();
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "项目删除失败");
-      setNoticeType("error");
-      setTimeout(() => setNotice(null), 4000);
+      setNotice({ message: err instanceof Error ? err.message : "项目删除失败", type: "error" });
     }
   };
 
@@ -1680,9 +1690,7 @@ export default function App() {
     if (!path || !showMenu) return;
     event.preventDefault();
     void showMenu(path).catch((error) => {
-      setNotice(error instanceof Error ? error.message : "无法打开当前文件夹");
-      setNoticeType("error");
-      setTimeout(() => setNotice(null), 4000);
+      setNotice({ message: error instanceof Error ? error.message : "无法打开当前文件夹", type: "error" });
     });
   };
 
@@ -1708,14 +1716,10 @@ export default function App() {
       if (activeAgentRef.current === agentType && selectedProjectIdRef.current === project.id) {
         applySidebarSelection(EMPTY_SIDEBAR_SELECTION);
       }
-      setNotice(`已移除失效目录「${project.name}」`);
-      setNoticeType("success");
-      setTimeout(() => setNotice(null), 2500);
+      setNotice({ message: `已移除失效目录「${project.name}」`, type: "success" });
       if (activeAgentRef.current === agentType) await loadProjects(agentType, { refresh: true });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "目录删除失败");
-      setNoticeType("error");
-      setTimeout(() => setNotice(null), 4000);
+      setNotice({ message: err instanceof Error ? err.message : "目录删除失败", type: "error" });
     } finally {
       setInvalidWorkspaceDeletePending(false);
       setInvalidWorkspaceDeleteRequest(null);
@@ -1765,16 +1769,12 @@ export default function App() {
       if (selectedSessionIdRef.current && removal.removedIds.includes(selectedSessionIdRef.current)) {
         applySidebarSelection({ projectId: selectedProjectIdRef.current, sessionId: null });
       }
-      setNotice("会话删除成功");
-      setNoticeType("success");
-      setTimeout(() => setNotice(null), 2500);
+      setNotice({ message: "会话删除成功", type: "success" });
       setSessionDeleteRequest(null);
       setAllSessionsRevision(revision => revision + 1);
       if (ownerProjectId && agentType === activeAgentRef.current) void loadSessions(ownerProjectId, { refresh: true, background: true });
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "会话删除失败");
-      setNoticeType("error");
-      setTimeout(() => setNotice(null), 4000);
+      setNotice({ message: err instanceof Error ? err.message : "会话删除失败", type: "error" });
     } finally {
       setSessionDeletePending(false);
     }
@@ -1866,6 +1866,21 @@ export default function App() {
     </div>;
   };
 
+  const fileWorkspaceContent = fileWorkspaceGateway && (fileDrawerOpen || filePreviewPath) && (
+    <Suspense fallback={<SessionLoading label="正在打开文件" />}><FileWorkspaceDrawer
+      treeOpen={fileDrawerOpen}
+      tab={fileDrawerTab}
+      gateway={fileWorkspaceGateway}
+      cwd={selectedWorkspacePath}
+      selectedPath={filePreviewPath}
+      revealRequest={fileRevealRequest}
+      onTabChange={setFileDrawerTab}
+      onSelectPath={setFilePreviewPath}
+      onClose={closeFileDrawer}
+      onToggleTree={fileDrawerOpen && fileDrawerTab === "files" ? closeFileDrawer : openFileDrawer}
+    /></Suspense>
+  );
+
   return (
     <UpdateNotice api={window.agentApi} enabled={document.body.dataset.nativeApp !== "1" && (!webShell || window.parent === window)}
       product={webShell ? "AgentRoam CLI" : "AgentRoam"} scope={webShell ? "cli" : "desktop"}
@@ -1897,14 +1912,18 @@ export default function App() {
         groups={collaborationTabs}
         dashboardVisible={collaborationDashboardVisible}
         sessionDashboardVisible={sessionDashboardVisible}
-        activeId={sessionDashboardOpen ? "sessions" : collaborationDashboardOpen ? "dashboard" : activeCollaboration ?? "assistant"}
+        botsVisible={botsTab !== "closed"}
+        activeId={botsTabActive ? "bots" : sessionDashboardOpen ? "sessions" : collaborationDashboardOpen ? "dashboard" : activeCollaboration ?? "assistant"}
         onSelect={id => {
+          if (id === "bots") setBotsTab("active"); else leaveBotsTab();
           setSessionDashboardOpen(id === "sessions");
           setCollaborationDashboardOpen(id === "dashboard");
-          setActiveCollaboration(["assistant", "dashboard", "sessions"].includes(id) ? null : id);
+          setActiveCollaboration(["assistant", "dashboard", "sessions", "bots"].includes(id) ? null : id);
         }}
         onClose={id => {
-          if (id === "sessions") {
+          if (id === "bots") {
+            setBotsTab("closed");
+          } else if (id === "sessions") {
             setSessionDashboardVisible(false); setSessionDashboardOpen(false);
           } else if (id === "dashboard") {
             setCollaborationDashboardVisible(false);
@@ -1915,6 +1934,12 @@ export default function App() {
           }
         }}
       />}
+      {botsTab !== "closed" && <div className="collab-desktop-overlay" style={{ display: botsTabActive ? undefined : "none" }}>
+        <Suspense fallback={<SessionLoading label="正在打开 Bot" />}>
+          <PersonalAgentWorkspace visible={botsTabActive} onOpenExecution={session => dashboardNavigation.current({ kind: "session", session })}
+            onOpenArtifact={openArtifact} fileWorkspace={botsTabActive ? fileWorkspaceContent : undefined} />
+        </Suspense>
+      </div>}
       {(activeCollaboration || collaborationDashboardOpen || sessionDashboardOpen) && <div className="collab-desktop-overlay">
         <div className="collab-desktop-body"><Suspense fallback={<SessionLoading label="正在打开工作区" />}>{sessionDashboardOpen ? <SessionDashboard onNewSession={handleBottomNewSession} onOpenGroup={item => dashboardNavigation.current({ kind: "group", groupId: item.group.id, title: item.group.name, discussionId: item.discussionId })} onOpenSession={session => dashboardNavigation.current({ kind: "session", session })} onViewAgent={agentType => dashboardNavigation.current({ kind: "agent", agentType })} onViewGroups={openCollaborationDashboard} onClose={() => { setSessionDashboardOpen(false); setSessionDashboardVisible(false); }}/> : collaborationDashboardOpen ? <CollaborationDashboard cwd={selectedWorkspacePath || undefined} onOpen={openCollaboration} onClose={() => { setCollaborationDashboardOpen(false); setCollaborationDashboardVisible(false); }} onChanged={(id, group) => {
           setCollaborationGroupsRevision(revision => revision + 1);
@@ -1923,7 +1948,7 @@ export default function App() {
         }}/> : activeCollaboration && <CollaborationPage key={`${activeCollaboration}-${collaborationGroupsRevision}`} groupId={activeCollaboration} initialDiscussionId={initialDiscussions[activeCollaboration]}/>}</Suspense></div>
       </div>}
       <DesktopLiveControlBanner />
-      {!mobileDrawer && <AgentSessionRail hidden={!sidebarHidden}
+      {!mobileDrawer && !botsTabActive && <AgentSessionRail hidden={!sidebarHidden}
         value={activeAgent} health={runtimeHealth} selectedSessionId={selectedSessionId}
         getActivity={sessionActivity} onChange={handleAgentChange}
         onSelect={openAgentSession}
@@ -1940,7 +1965,7 @@ export default function App() {
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 1150 }}
         />
       )}
-      {mobileDrawer && !sidebarDrawerOpen && (
+      {mobileDrawer && !sidebarDrawerOpen && !botsTabActive && (
         <button
           className="mobile-drawer-toggle"
           onClick={() => setSidebarDrawerOpen(true)}
@@ -1986,8 +2011,8 @@ export default function App() {
       <aside
         className={`app-sidebar${navigationLayout === "agent-rail" ? " has-agent-navigation" : ""}${allSessionsLayout ? " has-all-sessions" : ""}`}
         id="workspace-sidebar"
-        aria-hidden={sidebarHidden || (mobileDrawer && !sidebarDrawerOpen)}
-        ref={element => { if (element) element.inert = sidebarHidden || (mobileDrawer && !sidebarDrawerOpen); }}
+        aria-hidden={botsTabActive || sidebarHidden || (mobileDrawer && !sidebarDrawerOpen)}
+        ref={element => { if (element) element.inert = botsTabActive || sidebarHidden || (mobileDrawer && !sidebarDrawerOpen); }}
         style={{
           width: sidebarWidth,
           flexShrink: 0,
@@ -2019,7 +2044,9 @@ export default function App() {
         {navigationLayout === "agent-rail" ? <AgentWorkspaceHeader
           value={activeAgent}
           health={runtimeHealth}
-          onClose={() => { if (mobileDrawer) setSidebarDrawerOpen(false); else toggleSidebar(); }}
+          onClose={mobileDrawer || webShell && document.body.dataset.nativeApp === "1"
+            ? () => { if (mobileDrawer) setSidebarDrawerOpen(false); else toggleSidebar(); }
+            : undefined}
         /> : <div className="app-sidebar-brand" style={{
           padding: "0 20px 10px",
         }}>
@@ -2030,9 +2057,6 @@ export default function App() {
             <span className="sidebar-brand-name">AgentRoam</span>
             <div className="sidebar-brand-actions">
               <SidebarLayoutSwitcher />
-              {!webShell && navigationLayout === "classic" && (
-                <DesktopAppActions onOpenCalendar={openCalendar} />
-              )}
             </div>
           </div>
         </div>}
@@ -2071,7 +2095,7 @@ export default function App() {
         <div className="sidebar-project-toolbar">
           <div className="sidebar-project-heading">
             <span className="sidebar-project-title">目录</span>
-            <span className="sidebar-project-count" aria-label={`${projects.length} 个目录`}>{projects.length}</span>
+            <span className="sidebar-project-count" aria-label={`${sidebarProjects.length} 个目录`}>{sidebarProjects.length}</span>
           </div>
           <div className="sidebar-project-actions">
             <button
@@ -2118,7 +2142,7 @@ export default function App() {
             </button>
             <SidebarRefreshButton
               loading={workspaceLoading}
-              error={projects.length > 0 ? null : workspaceError}
+              error={sidebarProjects.length > 0 ? null : workspaceError}
               onRefresh={() => void loadProjects(activeAgent, { refresh: true })}
             />
             <button
@@ -2352,12 +2376,12 @@ export default function App() {
                 </div>
               );
             })}
-            {projects.length === 0 && workspaceLoading && (
+            {sidebarProjects.length === 0 && workspaceLoading && (
               <div className="sidebar-directory-skeleton" aria-hidden="true">
                 {[0, 1, 2].map(row => <div key={row}><span /><span /></div>)}
               </div>
             )}
-            {projects.length === 0 && !workspaceLoading && !workspaceError && (
+            {sidebarProjects.length === 0 && !workspaceLoading && !workspaceError && (
               <div style={{
                 color: "var(--text-muted)", fontSize: 12,
                 padding: "24px 10px", textAlign: "center", opacity: 0.7,
@@ -2365,7 +2389,7 @@ export default function App() {
                 暂无目录
               </div>
             )}
-            {workspaceError && projects.length > 0 && (
+            {workspaceError && sidebarProjects.length > 0 && (
               <div className="sidebar-cache-state sidebar-cache-state--action" role="status" title={workspaceError}>
                 <span>当前显示缓存目录</span>
                 {!workspaceLoading && (
@@ -2376,7 +2400,7 @@ export default function App() {
             {workspaceStale && !workspaceError && (
               <div className="sidebar-cache-state">当前显示缓存目录</div>
             )}
-            {workspaceError && projects.length === 0 && (
+            {workspaceError && sidebarProjects.length === 0 && (
               <div className="sidebar-load-error" title={workspaceError}>
                 <span>目录加载失败</span>
                 <button type="button" onClick={() => void loadProjects(activeAgent, { refresh: false })}>重试</button>
@@ -2543,13 +2567,14 @@ export default function App() {
       </>
       )}
 
-      <AppActionNotice message={notice} type={noticeType} />
+      <AppActionNotice notice={notice} onDismiss={setNotice} />
       <SessionCompletionTracker viewedSessionId={
-        calendarOpen || hubOpen || sessionDashboardOpen || collaborationDashboardOpen || activeCollaboration
+        botsTabActive || calendarOpen || hubOpen || sessionDashboardOpen || collaborationDashboardOpen || activeCollaboration
           || pendingSessionNavigation ? null : selectedSessionId
       } />
 
-      <main className={`app-main${fileWorkspaceGateway ? " file-workspace-capable" : ""}${fileDrawerOpen && fileWorkspaceGateway ? " file-workspace-open" : ""}${fileWorkspaceGateway && filePreviewPath ? " file-workspace-preview-open" : ""}`} style={{
+      <main aria-hidden={botsTabActive || undefined} ref={element => { if (element) element.inert = botsTabActive; }}
+        className={`app-main${fileWorkspaceGateway ? " file-workspace-capable" : ""}${fileDrawerOpen && fileWorkspaceGateway ? " file-workspace-open" : ""}${fileWorkspaceGateway && filePreviewPath ? " file-workspace-preview-open" : ""}`} style={{
         flex: 1,
         minWidth: 0,
         marginLeft: sidebarHidden ? 56 : 0,
@@ -2603,6 +2628,8 @@ export default function App() {
             selectedProjectId={selectedProjectId}
             selectedSessionId={selectedSessionId}
             sessionTitle={selectedSessionTitle}
+            sessionDesktopEnabled={!botsTabActive}
+            onOpenPersonalAgentJobs={isPersonalAgentSessionId(selectedSessionId) ? () => setPersonalAgentReceipt(selectedSessionId) : undefined}
             sessionSummary={selectedSession}
             initialSessionHistory={initialSessionHistory}
             sessionNavigationPending={Boolean(pendingSessionNavigation)}
@@ -2611,7 +2638,7 @@ export default function App() {
             workspaceSource={projects.find(project => project.id === selectedProjectId)?.source}
             runtimeHealth={runtimeHealth}
             onSelectAgent={enterNewSessionComposer}
-            workspaces={projects.map(project => ({
+            workspaces={sidebarProjects.map(project => ({
               id: project.id,
               name: project.name,
               path: project.description,
@@ -2635,7 +2662,8 @@ export default function App() {
             onOpenDesktopLive={!webShell && window.agentApi?.desktopLiveGetStatus ? () => setShowDesktopLive(true) : undefined}
             onHideToBackground={() => void hideToBackground()}
             onOpenHub={window.agentApi?.hubGetConfig ? () => { setCalendarOpen(false); setHubOpen(true); } : undefined}
-            headerAppActions={!webShell && navigationLayout !== "classic" ? <DesktopAppActions onOpenCalendar={openCalendar} /> : undefined}
+            onOpenBots={window.parent === window ? () => dashboardNavigation.current({ kind: "bots" }) : undefined}
+            onOpenCalendar={!webShell ? openCalendar : undefined}
             onToggleAppearance={toggleAppearance}
             appearanceOpen={showAppearance}
             hideToBackgroundTitle={wakeEnabled ? `隐藏到后台（说“${wakeWord}”唤醒）` : "隐藏到后台"}
@@ -2702,6 +2730,7 @@ export default function App() {
               }
             }}
             onMessageSent={(sessionId, latestMessage) => {
+              if (isPersonalAgentSessionId(sessionId)) return;
               // Optimistically update title immediately — no DB sync here
               setSessionsByProject((prev) => {
                 const updated: Record<string, Session[]> = {};
@@ -2741,23 +2770,18 @@ export default function App() {
           <Suspense fallback={<SessionLoading label="正在打开 AI Hub" />}><AIHubView conversationId={selectedSessionId} onExit={() => setHubOpen(false)} /></Suspense>
         )}
 
-        {fileWorkspaceGateway && (fileDrawerOpen || filePreviewPath) && (
-          <Suspense fallback={<SessionLoading label="正在打开文件" />}><FileWorkspaceDrawer
-            treeOpen={fileDrawerOpen}
-            tab={fileDrawerTab}
-            gateway={fileWorkspaceGateway}
-            cwd={selectedWorkspacePath}
-            selectedPath={filePreviewPath}
-            revealRequest={fileRevealRequest}
-            onTabChange={setFileDrawerTab}
-            onSelectPath={setFilePreviewPath}
-            onClose={closeFileDrawer}
-            onToggleTree={fileDrawerOpen && fileDrawerTab === "files" ? closeFileDrawer : openFileDrawer}
-          /></Suspense>
-        )}
+        {!botsTabActive && fileWorkspaceContent}
 
         {/* modal moved to portal below */}
       </main>
+
+      {personalAgentReceipt && createPortal(<Suspense fallback={null}>
+        <PersonalAgentPanel key={personalAgentReceipt} view={{ kind: "receipts", sessionId: personalAgentReceipt }} onClose={() => setPersonalAgentReceipt(null)} onOpenSession={session => {
+          setPersonalAgentReceipt(null);
+          setCalendarOpen(false);
+          dashboardNavigation.current({ kind: "session", session });
+        }} />
+      </Suspense>, document.body)}
 
       {showDesktopLive && <DesktopLiveDialog onClose={() => setShowDesktopLive(false)} />}
 

@@ -7,7 +7,7 @@ import SidebarLayoutSwitcher from "./SidebarLayoutSwitcher";
 interface Props {
   value: AgentType;
   health: RuntimeHealth[];
-  onClose(): void;
+  onClose?: () => void;
 }
 
 export default function AgentWorkspaceHeader({ value, health, onClose }: Props) {
@@ -22,7 +22,8 @@ export default function AgentWorkspaceHeader({ value, health, onClose }: Props) 
     </div>
     <div className="sidebar-agent-header-actions">
       <SidebarLayoutSwitcher />
-      <button type="button" className="ui-icon-button sidebar-agent-header-close" onClick={onClose} aria-label="收起会话列表" title="收起会话列表"><X size={18} aria-hidden="true" /></button>
+      {onClose && <button type="button" className="ui-icon-button sidebar-agent-header-close" onClick={onClose}
+        aria-label="收起会话列表" title="收起会话列表"><X size={18} aria-hidden="true" /></button>}
     </div>
   </header>;
 }

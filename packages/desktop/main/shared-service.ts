@@ -16,17 +16,20 @@ export type TerminalSocketFrame =
   | { type: "open" }
   | { type: "data"; data: string | Uint8Array }
   | { type: "close"; code: number };
+export type ServiceSocketMode = "terminal" | "desktop-preview";
 export interface NotificationReadScope { serviceId: string; ownerId: string; }
 
 const terminalRequests = new Set([
   "ping", "term:start", "term:input", "term:focus", "term:request-write", "term:resize", "term:set-cwd",
 ]);
+const desktopPreviewRequests = new Set(["ping", "browser:list", "browser:desktop-watch", "browser:desktop-unwatch", "browser:frame-ack"]);
 
-export function isTerminalSocketInput(data: unknown): data is string | Uint8Array {
+export function isTerminalSocketInput(data: unknown, mode: ServiceSocketMode = "terminal"): data is string | Uint8Array {
   if (typeof data === "string" && data.length <= 2_000_000) {
-    try { return terminalRequests.has(JSON.parse(data)?.type); } catch { return false; }
+    const methods = mode === "desktop-preview" ? desktopPreviewRequests : terminalRequests;
+    try { return methods.has(JSON.parse(data)?.type); } catch { return false; }
   }
-  return data instanceof Uint8Array && data.length >= 6 && data.length <= 2_000_000
+  return mode === "terminal" && data instanceof Uint8Array && data.length >= 6 && data.length <= 2_000_000
     && data[0] === 1 && data[1] === 1;
 }
 
@@ -49,7 +52,7 @@ export class SharedServiceConnection {
   private selected: ServiceDescriptor | null = null;
   private preferredDataDir: string | null = null;
   private readonly streams = new Map<string, AbortController>();
-  private readonly terminalSockets = new Map<string, { controller: AbortController; socket?: WebSocket }>();
+  private readonly terminalSockets = new Map<string, { controller: AbortController; socket?: WebSocket; mode: ServiceSocketMode }>();
   constructor(
     private readonly selectionPath: string,
     private readonly registry = process.env.AGENTROAM_DISCOVERY_DIR || join(homedir(), ".agentroam", "services"),
@@ -256,9 +259,9 @@ export class SharedServiceConnection {
     } finally { if (this.streams.get(id) === controller) this.streams.delete(id); }
   }
 
-  async openTerminal(id: string, send: (frame: TerminalSocketFrame) => void): Promise<void> {
+  async openTerminal(id: string, send: (frame: TerminalSocketFrame) => void, mode: ServiceSocketMode = "terminal"): Promise<void> {
     this.stop(id);
-    const connection: { controller: AbortController; socket?: WebSocket } = { controller: new AbortController() };
+    const connection: { controller: AbortController; socket?: WebSocket; mode: ServiceSocketMode } = { controller: new AbortController(), mode };
     this.terminalSockets.set(id, connection);
     try {
       const descriptor = await this.connection();
@@ -291,8 +294,8 @@ export class SharedServiceConnection {
   }
 
   sendTerminal(id: string, data: unknown): void {
-    const socket = this.terminalSockets.get(id)?.socket;
-    if (socket?.readyState === WebSocket.OPEN && isTerminalSocketInput(data)) socket.send(data);
+    const connection = this.terminalSockets.get(id);
+    if (connection?.socket?.readyState === WebSocket.OPEN && isTerminalSocketInput(data, connection.mode)) connection.socket.send(data);
   }
 
   stop(id: string): void {

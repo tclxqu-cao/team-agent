@@ -4,6 +4,7 @@ import type { UnifiedSessionSummary } from "@agent/native-runtime";
 import { agentHost } from "../app/api/agent-host";
 import { getNativeRuntimeService } from "./native-runtime-service";
 import { collaborationSessionIds } from "./collaboration/visibility";
+import { isPersonalAgentSessionId } from "../../shared/src/contracts/personal-agent";
 
 interface LiveNativeCatalog {
   promise: Promise<UnifiedSessionSummary[]>;
@@ -89,7 +90,7 @@ export async function discoverSessions(projectId?: string, refresh = false, opti
     ...session,
     agentType: "customer-agent" as const,
     messageQueueVersion: 1 as const,
-    canDelete: !agentHost.isSessionRunning(session.id),
+    canDelete: !isPersonalAgentSessionId(session.id) && !agentHost.isSessionRunning(session.id),
     permissionMode: normalizeToolPermissionMode(session.metadata.permissionMode),
   }));
   try {
@@ -115,7 +116,7 @@ export async function catalogSessions(includeInternal = false, backgroundRefresh
   const paths = new Map(projects.map(p => [p.id, p.description]));
   return { discoveryError: discovered.discoveryError,
     ...(discovered.refreshing ? { refreshing: true } : {}),
-    sessions: discovered.sessions.map(session => ({
+    sessions: discovered.sessions.filter(session => !isPersonalAgentSessionId(session.id)).map(session => ({
     id: session.id, agentType: session.agentType, title: session.title || "未命名会话",
     cwd: "cwd" in session ? session.cwd : paths.get(session.projectId) || "",
     projectId: session.projectId, updated: session.updated,
