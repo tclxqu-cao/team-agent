@@ -1,0 +1,37 @@
+packages/desktop/main/desktop-installer.test.ts
+  s_2466856dc82d92::t_e1147156f0c1c9 1-92
+packages/desktop/main/desktop-installer.ts
+  s_2466856dc82d92::t_fbbdb96ff64ee3 2-4,6,9,15,30-31,41-45,81-178
+packages/desktop/main/lite-index.ts
+  s_2466856dc82d92::t_76a04402a78062 11,35-36,43,81-92
+packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts
+  s_2466856dc82d92::t_d91e94a16dbe82 1,268-293
+packages/native-runtime/src/agent-runtime/native-runtime-broker.ts
+  s_2466856dc82d92::t_633cfdc3768921 2896-2900
+packages/native-runtime/src/agent-runtime/runtime-notification-outbox.test.ts
+  s_2466856dc82d92::t_d1b9da1e35c4f3 2,10,12-13,15-22,30-61
+packages/native-runtime/src/agent-runtime/runtime-notification-outbox.ts
+  s_2466856dc82d92::t_cd38779932b90d 4,30-46
+packages/native-runtime/src/todo-mcp/todo-service-client.ts
+  s_2466856dc82d92::t_cbdebb764f7347 3,6-25,37
+packages/server/app/api/agent/codex-sharing/route.ts
+  s_2466856dc82d92::t_88f9da31aaf282 9-17
+packages/server/lib/codex-sharing-route.test.ts
+  s_2466856dc82d92::t_bcc63282b6c9a1 2,4,17-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe7d3e490a49bfc156910b673dd2d7d4f2e88e6a",
+  "prompts": {},
+  "sessions": {
+    "s_2466856dc82d92": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2368f-d38c-7602-a7f1-a3d8c2dbc234",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
