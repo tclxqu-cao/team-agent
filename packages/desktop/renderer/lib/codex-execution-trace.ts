@@ -6,6 +6,31 @@ export type CodexLiveExecutionEvent = Extract<AgentEvent, {
   type: "text_chunk" | "reasoning_summary_delta" | "tool_call" | "tool_result";
 }>;
 
+function persistedCodexReplyId(message: ChatMessage): string | undefined {
+  const id = message.presentation?.nativeMessageId;
+  return message.role === "assistant" && !message.executionTrace
+    && message.presentation?.agentMessagePhase !== "commentary" && id?.startsWith("codex-trace:")
+    ? id : undefined;
+}
+
+/** Once a reply has a persisted chat row, discard its earlier live trace copy. */
+export function removeCodexRepliesFromLiveTrace(messages: ChatMessage[]): ChatMessage[] {
+  const replyIds = new Set(messages.map(persistedCodexReplyId).filter(id => id !== undefined));
+  if (replyIds.size === 0) return messages;
+
+  let reconciled = messages;
+  messages.forEach((message, index) => {
+    const trace = message.executionTrace;
+    if (!trace?.liveMessages?.some(item => replyIds.has(item.id))) return;
+    if (reconciled === messages) reconciled = [...messages];
+    reconciled[index] = {
+      ...message,
+      executionTrace: { ...trace, liveMessages: trace.liveMessages.filter(item => !replyIds.has(item.id)) },
+    };
+  });
+  return reconciled;
+}
+
 export function reconcileCodexUnphasedMessages(
   current: readonly ChatMessage[],
   traceMessages: readonly ChatMessage[],
@@ -15,7 +40,9 @@ export function reconcileCodexUnphasedMessages(
     && message.presentation.executionTrace?.turnId
     && message.id.startsWith(`codex-trace:${message.presentation.executionTrace.turnId}:agent:`)
   )).map((message) => [message.id, message]));
-  const promoted = current.filter((message) => message.role === "assistant" && sources.has(message.id));
+  const promoted = current.filter((message) => (
+    message.role === "assistant" && !persistedCodexReplyId(message) && sources.has(message.id)
+  ));
   const promotedIds = new Set(promoted.map((message) => message.id));
   const retained = current.filter((message) => !promotedIds.has(message.id));
   return promoted.reduce((messages, message) => {
@@ -275,6 +302,7 @@ export function applyCodexLiveExecutionEvent(
       message.role === "assistant"
       && !message.executionTrace
       && !message.presentation?.agentMessagePhase
+      && !persistedCodexReplyId(message)
       && message.id.startsWith(`codex-trace:${turnId}:agent:`)
     ));
     if (pending.length > 0) {

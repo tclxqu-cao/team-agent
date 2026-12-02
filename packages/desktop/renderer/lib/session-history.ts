@@ -15,6 +15,7 @@ import {
   applyCodexLiveExecutionEvent,
   groupCodexExecutionTrace,
   isCodexExecutionCarrier,
+  removeCodexRepliesFromLiveTrace,
   type CodexLiveExecutionEvent,
 } from "./codex-execution-trace";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "./native-runtime-progress";
@@ -223,9 +224,10 @@ export function mergeProgressiveSessionHistoryPage(
   if (traceWillFollow && hasVisibleHistory) {
     const retained = removeMisplacedCodexAnswers(current, refreshed);
     const merged = mergeCoreSessionHistory(retained, refreshed);
-    return retainAnsweredSessionQuestions(current, uniqueSessionMessages(mergeCodexCompactionMarkers(merged, refreshed)));
+    const reconciled = retainAnsweredSessionQuestions(current, uniqueSessionMessages(mergeCodexCompactionMarkers(merged, refreshed)));
+    return removeCodexRepliesFromLiveTrace(reconciled);
   }
-  return mergeRefreshedSessionHistory(current, refreshed);
+  return removeCodexRepliesFromLiveTrace(mergeRefreshedSessionHistory(current, refreshed));
 }
 
 function mergeCodexCompactionMarkers(current: ChatMessage[], refreshed: ChatMessage[]): ChatMessage[] {
@@ -324,7 +326,7 @@ export function mergePaginatedSessionHistory(
   const existingIds = new Set(retained.map((message) => message.id));
   const additions = uniqueSessionMessages(page).filter((message) => !existingIds.has(message.id));
   if (additions.length === 0) return retained;
-  return direction === "older" ? [...additions, ...retained] : [...retained, ...additions];
+  return removeCodexRepliesFromLiveTrace(direction === "older" ? [...additions, ...retained] : [...retained, ...additions]);
 }
 
 function mergeCoreSessionHistory(

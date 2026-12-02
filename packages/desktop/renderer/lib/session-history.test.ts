@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../stores/agentStore";
+import { applyCodexLiveExecutionEvent } from "./codex-execution-trace";
 import {
   loadCodexExecutionTracePage,
   loadProgressiveSessionHistoryPage,
@@ -16,6 +17,33 @@ import {
 } from "./session-history";
 
 describe("native live/history ownership", () => {
+  it("shows a Codex async notice once when history catches up with the live trace", () => {
+    const turnId = "turn";
+    const noticeId = "codex-trace:turn:agent:call_notice";
+    const progressId = "codex-trace:turn:agent:progress";
+    const text = "连接已就绪\n\n![二维码](/tmp/qr.png)";
+    const input = { ...message("input", "检查连接"), presentation: { executionTrace: { turnId } } };
+    const live = applyCodexLiveExecutionEvent([input, assistant(noticeId, text), assistant(progressId, text)], turnId, {
+      type: "tool_call", toolCall: { id: "first-tool", name: "exec", arguments: {} },
+    });
+    expect(live[1].executionTrace?.liveMessages?.map(entry => entry.id)).toContain(noticeId);
+
+    const history = { delivery: "core", revision: "notice-persisted" } as const;
+    const refreshed = restoreSessionHistoryPage({ history, messages: [
+      { ...input, historyId: input.id },
+      { role: "assistant", content: text, historyId: "persisted-notice", presentation: { nativeMessageId: noticeId } },
+    ] });
+    const merged = mergeProgressiveSessionHistoryPage(live, refreshed, "core", history);
+    const afterTool = applyCodexLiveExecutionEvent(merged, turnId, {
+      type: "tool_call", toolCall: { id: "next-tool", name: "exec", arguments: {} },
+    });
+    expect(merged.filter(entry => entry.id === noticeId)).toEqual([expect.objectContaining({ content: text })]);
+    expect(merged[1].executionTrace?.liveMessages?.map(entry => entry.id)).toEqual([progressId, "codex-live-tool:first-tool"]);
+    expect(afterTool.map(entry => entry.id)).toEqual([input.id, merged[1].id, noticeId]);
+    expect(afterTool[1].executionTrace?.liveMessages?.map(entry => entry.id))
+      .toEqual([progressId, "codex-live-tool:first-tool", "codex-live-tool:next-tool"]);
+  });
+
   it("keeps a submitted ZCode permission answer between its surrounding messages after repeated refreshes", () => {
     const submitted: ChatMessage = { ...assistant("question:zcode-permission", ""), askUser: {
       questionId: "zcode-permission", question: "Bash: High risk tools require explicit approval",
