@@ -1,0 +1,29 @@
+packages/desktop/scripts/runtime-bootstrap-worker.test.ts
+  s_c62d3af70ac6c4::t_048bb40a8f3bb0 1-31
+bun.lock
+  s_c62d3af70ac6c4::t_3f561df51e3f2e 77
+packages/cli/src/service/service-command.ts
+  s_c62d3af70ac6c4::t_52b01746878131 3,9,12,23-24
+packages/cli/src/service/service-platform.ts
+  s_c62d3af70ac6c4::t_46e54338e06fec 1-25
+packages/desktop/package.json
+  s_c62d3af70ac6c4::t_cbba9364f23119 3
+packages/desktop/scripts/runtime-bootstrap-worker.ts
+  s_c62d3af70ac6c4::t_ebdc03552e9e0d 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c83a43f97b9d4fa339510b70477e662b3e55c22",
+  "prompts": {},
+  "sessions": {
+    "s_c62d3af70ac6c4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e9-4fcc-7b91-9e1f-30d7e0e353d4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
