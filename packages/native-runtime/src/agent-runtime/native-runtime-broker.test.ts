@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -265,6 +265,32 @@ describe("resolveNativeRuntimeSocketPath", () => {
 });
 
 describe("NativeRuntimeBrokerHost", () => {
+  it("continues the same Codex session with the installed service's Todo credentials after development stops", async () => {
+    const path = await directory();
+    const registry = join(path, "services");
+    await mkdir(registry);
+    const runtime = new FakeNativeRuntime();
+    runtime.immediateTerminal = true;
+    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    try {
+      await host.start();
+      const client = new NativeRuntimeBrokerClient({ directory: path });
+      const previous = { serviceId: "development", ownerId: "old-owner", descriptorPath: join(path, "old.json"), discoveryDirectory: registry };
+      const installed = { serviceId: "installed", ownerId: "new-owner", descriptorPath: join(path, "installed.json"), discoveryDirectory: registry };
+      const devRegistration = join(registry, "development.json");
+      await writeFile(devRegistration, JSON.stringify({ serviceId: previous.serviceId }));
+      await writeFile(join(registry, "installed.json"), JSON.stringify({ serviceId: installed.serviceId }));
+      await client.bindTodoContext(sessionId, previous);
+      await expect(client.bindTodoContext(sessionId, installed)).rejects.toThrow("another Todo scope");
+      await rm(devRegistration);
+      await client.bindTodoContext(sessionId, installed);
+      await client.startRun(sessionId, "continue");
+      await waitFor(() => expect(host.snapshot(sessionId).events.some(({ event }) => event.type === "done")).toBe(true));
+      expect(runtime.runInputs).toEqual([expect.objectContaining({ input: "continue" })]);
+      expect(runtime.runOptions[0].todoMcp?.env.AGENTROAM_TODO_DESCRIPTOR).toBe(installed.descriptorPath);
+    } finally { await host.stop(); }
+  });
+
   it("starts an ordinary Codex turn with optional Todo configuration when its service is unavailable", async () => {
     const path = await directory();
     const runtime = new FakeNativeRuntime();

@@ -1,8 +1,28 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 export interface TodoClientOptions { serviceId: string; descriptorPath: string; registry?: string }
 interface CredentialFile { serviceId: string; token: string; scope: "manage" | "execution" | "relay"; discoveryDirectory?: string }
+const defaultRegistry = () => process.env.AGENTROAM_DISCOVERY_DIR ?? join(homedir(), ".agentroam", "services");
+
+export async function todoServiceRegistrationReplaced(
+  previous: Pick<TodoClientOptions, "serviceId" | "registry">,
+  next: Pick<TodoClientOptions, "serviceId" | "registry">,
+): Promise<boolean> {
+  const root = resolve(next.registry ?? defaultRegistry());
+  if (resolve(previous.registry ?? defaultRegistry()) !== root) return false;
+  try {
+    const files = await readdir(root);
+    const registrations = await Promise.all(files.filter(file => file.endsWith(".json")).map(async file => {
+      return JSON.parse(await readFile(join(root, file), "utf8")) as { serviceId?: string };
+    }));
+    return registrations.filter(entry => entry.serviceId === next.serviceId).length === 1
+      && !registrations.some(entry => entry.serviceId === previous.serviceId);
+  } catch {
+    return false;
+  }
+}
+
 export class TodoServiceClient {
   constructor(private readonly options: TodoClientOptions, private readonly request: typeof fetch = fetch) {}
   async credential(): Promise<CredentialFile> {
@@ -14,7 +34,7 @@ export class TodoServiceClient {
   }
   async call(operation: string, args: unknown = {}): Promise<any> {
     const c = await this.credential();
-    const root = this.options.registry ?? c.discoveryDirectory ?? process.env.AGENTROAM_DISCOVERY_DIR ?? join(homedir(), ".agentroam", "services");
+    const root = this.options.registry ?? c.discoveryDirectory ?? defaultRegistry();
     const files = await readdir(root).catch(() => [] as string[]);
     const found: Array<{ url: string; dataDir: string }> = [];
     for (const file of files.filter(f => f.endsWith(".json"))) {

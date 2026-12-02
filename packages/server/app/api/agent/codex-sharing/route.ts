@@ -6,8 +6,15 @@ export const dynamic = "force-dynamic";
 const respond = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 async function inspect(repair = false, prepared?: Awaited<ReturnType<typeof prepareCodexSharing>>) {
   try {
-    const [desktop, health] = await Promise.all([prepared ?? readCodexSharing(repair), getNativeRuntimeService().health()]);
-    const runtime = health.find(item => item.agentType === "codex");
+    const service = getNativeRuntimeService();
+    const [desktop, health] = await Promise.all([prepared ?? readCodexSharing(repair), service.health()]);
+    let runtime = health.find(item => item.agentType === "codex");
+    if (desktop.state === "shared" && runtime?.available && !runtime.connectionMode) {
+      // A fresh broker opens its Codex connection lazily. Read models to verify
+      // that connection instead of treating an untouched adapter as a failure.
+      await service.listModels("codex").catch(() => undefined);
+      runtime = (await service.health()).find(item => item.agentType === "codex");
+    }
     return respond(combineSharingStatus(desktop, runtime?.connectionMode ?? null, runtime?.connectionEndpoint));
   } catch {
     return respond({ error: { message: "无法检查或修复共享后台，请确认本机 AgentRoam 管理工具可用后重试。" } }, 503);
