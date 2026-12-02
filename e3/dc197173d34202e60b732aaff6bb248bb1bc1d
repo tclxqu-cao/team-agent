@@ -1,0 +1,44 @@
+packages/runtime-win32-x64/manifest.json
+  s_c62d3af70ac6c4::t_4c051d5e450325 10-11
+  s_c62d3af70ac6c4::t_4f662ddf902131 2
+bun.lock
+  s_c62d3af70ac6c4::t_81788570f51633 18,36-40,43,48,52,77,140,144,229,236
+packages/cli/package.json
+  s_c62d3af70ac6c4::t_1c6800388b5654 3,30-33,36-37
+packages/cloudflared-darwin-arm64/manifest.json
+  s_c62d3af70ac6c4::t_0319a0ffa35de3 2
+packages/cloudflared-darwin-arm64/package.json
+  s_c62d3af70ac6c4::t_85738ac79c4367 3
+packages/cloudflared-win32-x64/manifest.json
+  s_c62d3af70ac6c4::t_e99ce361360245 2
+packages/cloudflared-win32-x64/package.json
+  s_c62d3af70ac6c4::t_3a21fe26c33584 3
+packages/desktop/package.json
+  s_c62d3af70ac6c4::t_825c8b8847036a 3
+packages/runtime-darwin-arm64/manifest.json
+  s_c62d3af70ac6c4::t_ad74171bf840ea 2,10
+packages/runtime-darwin-arm64/package.json
+  s_c62d3af70ac6c4::t_071605bc403051 3
+packages/runtime-win32-x64/package.json
+  s_c62d3af70ac6c4::t_1e9802b5defaa5 3
+packages/tui-darwin-arm64/package.json
+  s_c62d3af70ac6c4::t_e1af1080273157 3
+packages/tui-win32-x64/package.json
+  s_c62d3af70ac6c4::t_6b65d721353cb4 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e3dc197173d34202e60b732aaff6bb248bb1bc1d",
+  "prompts": {},
+  "sessions": {
+    "s_c62d3af70ac6c4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e9-4fcc-7b91-9e1f-30d7e0e353d4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
