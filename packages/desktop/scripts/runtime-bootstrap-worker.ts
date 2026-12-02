@@ -11,7 +11,7 @@ import { verifyDesktopRuntime } from "./runtime-inventory.mjs";
 import { bundledRuntimePackages } from "./bundled-runtime.mjs";
 import { runtimeServiceArguments } from "./runtime-service-args.mjs";
 import { prepareBundledMacRemoteComponent } from "./bundled-remote-component.mjs";
-import { buildServiceEnvironmentPath, createController } from "../../cli/src/service/service-command.js";
+import { buildServiceEnvironmentPath, createController } from "../../cli/src/service/service-platform.js";
 import { replaceManagedService, ServiceUpgradeError } from "../../cli/src/service/upgrade-service.js";
 import { readServiceConfig, resolveServicePaths } from "../../cli/src/service/service-files.js";
 import { compareAgentRoamVersions } from "../../cli/src/update/update-channel.js";

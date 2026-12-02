@@ -1,15 +1,15 @@
 import { saveMeshEnvironment } from "../mesh/mesh-config.js";
 import { printLocalDesktopUrl } from '../local-desktop-url.js';
-import { delimiter, dirname, isAbsolute, resolve, win32 } from "node:path";
+import { resolve } from "node:path";
 import type { CliOptions } from "../args.js";
 import { resolveCodexRuntime, type CodexRuntimeResolution, type ResolveCodexRuntimeOptions } from "../codex-runtime-manager.js";
 import { detectPlatform } from "../platform.js";
 import { printPairingCode } from "../device-pairing.js";
 import { renderQr } from "../qr.js";
-import { MacLaunchAgent } from "./macos-launch-agent.js";
+import type { MacLaunchAgent } from "./macos-launch-agent.js";
 import type { ServiceConfig, ServiceRuntimeState } from "./service-files.js";
 import type { ServiceController } from "./service-controller.js";
-import { WindowsTaskService } from "./windows-task-service.js";
+import { buildServiceEnvironmentPath, createController } from "./service-platform.js";
 import { assertSupportedNodeVersion } from "../../bin/runtime-policy.mjs";
 import { cleanupOldLaunchers } from "./launcher-cleanup.js";
 import { configureCodexSharing } from "../codex-sharing.js";
@@ -19,6 +19,8 @@ import { withCliProgress } from "../../bin/cli-progress.mjs";
 import { withTimeout } from "../abort.js";
 import { compareAgentRoamVersions } from "../update/update-channel.js";
 import { replaceManagedService } from "./upgrade-service.js";
+
+export { buildServiceEnvironmentPath, createController } from "./service-platform.js";
 
 interface ServiceCommandContext {
   platform?: NodeJS.Platform;
@@ -219,27 +221,6 @@ function requireReadyService(state: ServiceRuntimeState | null): asserts state i
   if (state?.status !== "ready" || !state.accessUrl) {
     throw Object.assign(new Error(`AgentRoam service is not ready (${state?.status ?? "no state"}). Run agentroam service logs, fix the error, then run agentroam service start and agentroam pair.`), { exitCode: 1 });
   }
-}
-
-export function buildServiceEnvironmentPath(
-  nodePath: string,
-  pathValue: string | undefined,
-  platform: NodeJS.Platform,
-): string {
-  const separator = platform === "win32" ? ";" : delimiter;
-  const nodeDirectory = platform === "win32" ? win32.dirname(nodePath) : dirname(nodePath);
-  const absolute = platform === "win32" ? win32.isAbsolute : isAbsolute;
-  const required = platform === "darwin" ? ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] : [];
-  const entries = [nodeDirectory, ...(pathValue ?? "").split(separator), ...required]
-    .map((entry) => entry.trim())
-    .filter((entry) => entry && absolute(entry));
-  return [...new Set(entries)].join(separator);
-}
-
-export function createController(platform: NodeJS.Platform, homeDir?: string): ServiceController {
-  if (platform === "darwin") return new MacLaunchAgent({ homeDir });
-  if (platform === "win32") return new WindowsTaskService({ homeDir });
-  throw cliError(`agentroam service is unavailable on ${platform}; supported platforms are macOS and Windows`);
 }
 
 function cliError(message: string): Error {

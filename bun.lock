@@ -74,7 +74,7 @@
     },
     "packages/desktop": {
       "name": "@agent/desktop",
-      "version": "0.2.0-preview.51",
+      "version": "0.2.0-preview.52",
       "dependencies": {
         "@agent/computer-use": "*",
         "@agent/core": "*",
