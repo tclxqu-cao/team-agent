@@ -1,5 +1,5 @@
 {
-  "packageVersion": "0.2.0-preview.85",
+  "packageVersion": "0.2.0-preview.86",
   "target": "windows-amd64",
   "schemaVersion": 2,
   "capabilities": {
@@ -7,8 +7,8 @@
   },
   "minimumNodeVersion": "22.22.0",
   "nativeFiles": {
-    "native/agentroam-remote-desktop.exe": "d21a63d769f79f0984b7274e12bf7e48ae938afe1f1a0b8994b44e2a5b92f805",
-    "native/agentroam-remote-unlock.exe": "5a046398e7af2dc12b17008221e6389caa36b2a1cfa33b588f0e53eb3bff0c17",
+    "native/agentroam-remote-desktop.exe": "ea6251eef03357696d91da0027a729820c8ff114b0b19358ab90e0c8bc66f190",
+    "native/agentroam-remote-unlock.exe": "df478b4b233693cd9289b69881eb965f6f1a873aa78b37a3fc2b0d9bf8c4510c",
     "node_modules/better-sqlite3/prebuilds/win32-x64.node": "e21e5efd71fba66578e95b62554d9028064a80dafd7221bf8a8ef155de8d240a",
     "node_modules/node-pty/prebuilds/win32-x64/conpty.node": "ee8f4e6f4dad71939eecfda11de249400e34bfefe4c8b48af13f3b5476f4035b",
     "node_modules/node-pty/prebuilds/win32-x64/conpty_console_list.node": "879dd94cfc79f1e263a00077597ae9448a5394b7d193381aaa50d992a1f91090",
