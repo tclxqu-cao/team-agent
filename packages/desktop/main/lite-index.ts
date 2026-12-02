@@ -51,6 +51,7 @@ ipcMain.handle("update:check", event => { trusted(event); return updates.check()
 ipcMain.handle("update:install", event => { trusted(event); return updates.install(); });
 ipcMain.handle("lite:refresh", async (event, route?: string) => {
   trusted(event);
+  if (bootstrap.status().phase === "error") await bootstrap.prepareUpgrade(service);
   const invitation = await pairing.refresh(route);
   logger.info("lite QR invitation ready");
   return invitation;
@@ -81,6 +82,7 @@ function createWindow(): void {
 app.on("second-instance", () => { window?.restore(); window?.show(); window?.focus(); });
 app.whenReady().then(async () => {
   await service.initialize();
+  void bootstrap.prepareUpgrade(service);
   app.setAccessibilitySupportEnabled(true);
   Menu.setApplicationMenu(process.platform === "win32" ? null : Menu.buildFromTemplate([
     { label: "AgentRoam Lite", submenu: [{ role: "about" }, { type: "separator" }, { role: "quit" }] },

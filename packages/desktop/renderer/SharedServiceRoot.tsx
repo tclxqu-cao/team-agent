@@ -37,7 +37,13 @@ export function SharedServiceRoot() {
   useEffect(() => {
     let closed = false;
     const refresh = async () => {
-      try { const value = await window.sharedServiceApi.status(); if (!closed) { setStatus(value); setFailure(""); setBootstrap(await window.sharedServiceApi.bootstrapStatus()); } }
+      try {
+        const progress = await window.sharedServiceApi.bootstrapStatus();
+        if (!closed) setBootstrap(progress);
+        if (progress.phase === "installing") return;
+        const value = await window.sharedServiceApi.status();
+        if (!closed) { setStatus(value); setFailure(""); }
+      }
       catch (error) { if (!closed) setFailure(error instanceof Error ? error.message : "连接失败"); }
     };
     void refresh(); const timer = setInterval(refresh, 3000);

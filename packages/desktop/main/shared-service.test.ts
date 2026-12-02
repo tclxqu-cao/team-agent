@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDesktopDiscovery } from "../../server/lib/desktop-discovery.mjs";
 import { SharedServiceConnection, serviceApiUrl, validDescriptor, type TerminalSocketFrame } from "./shared-service";
+import type { RuntimeBootstrapStatus } from "./runtime-bootstrap";
 
 const closers: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const close of closers.splice(0).reverse()) await close(); });
@@ -28,6 +29,28 @@ async function fixture() {
   return { root, client, start };
 }
 describe("desktop shared service", () => {
+  it("holds requests during a CLI upgrade and prefers the verified replacement", async () => {
+    const { client, start, root } = await fixture();
+    await start("old");
+    expect((await client.status()).selected?.dataDir).toBe(join(root, "old"));
+    let finish!: (status: RuntimeBootstrapStatus) => void;
+    client.waitForStartup(new Promise(resolve => { finish = resolve; }));
+    const request = client.json("/api/settings", "GET");
+    await start("new");
+    finish({ phase: "ready", message: "", serviceDataDir: join(root, "new") });
+    expect(JSON.parse((await request).body)).toEqual({ name: "new" });
+    expect(JSON.parse(await readFile(join(root, "selection.json"), "utf8"))).toEqual({ dataDir: join(root, "new") });
+  });
+
+  it("keeps the old service disconnected after an unsuccessful upgrade", async () => {
+    const { client, start } = await fixture();
+    await start("old");
+    await client.status();
+    client.waitForStartup(Promise.resolve({ phase: "error", message: "Upgrade failed" }));
+    await expect(client.json("/api/settings", "GET")).rejects.toThrow("Upgrade failed");
+    await expect(client.status()).rejects.toThrow("Upgrade failed");
+  });
+
   it("discovers a real service, forwards JSON, and hides the credential", async () => {
     const { client, start } = await fixture(); await start("one");
     const status = await client.status();

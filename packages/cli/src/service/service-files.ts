@@ -36,6 +36,7 @@ export interface ServiceConfig {
   localOnly: boolean;
   dataDir: string;
   installedAt: string;
+  resetRemoteAccessOnUpgrade?: boolean;
 }
 
 export type ServiceProvider = "cloudflare" | "pinggy" | "custom" | "self-hosted" | "lan";

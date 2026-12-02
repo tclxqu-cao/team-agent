@@ -81,6 +81,17 @@ it('does not rewrite an identical authorized app on repeated starts', async () =
   expect(f.register).toHaveBeenCalledOnce();
 });
 
+it('stops the managed helper and clears both macOS grants for an upgrade', async () => {
+  const f = await fixture();
+  await f.app.prepare();
+  f.paths.push(join(f.appPath, executable));
+  await f.app.revokePermissions();
+  expect(f.paths).toEqual([]);
+  expect(f.reset.mock.calls).toEqual([['ScreenCapture'], ['Accessibility']]);
+  expect(f.stopProcesses.mock.invocationCallOrder[0]).toBeLessThan(f.reset.mock.invocationCallOrder[0]);
+  expect(JSON.parse(await readFile(f.permissionFile, 'utf8'))).toMatchObject({ pending: [], migration: false });
+});
+
 it('replaces a stopped legacy app and removes the superseded installation backup', async () => {
   const f = await fixture(); await bundle(f.appPath, null);
   await f.app.prepare();

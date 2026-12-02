@@ -197,6 +197,13 @@ export class MacRemoteHelperApp {
     } finally { await unlock(); }
   }
   prepare() { return this.withPreparedApp(path => path); }
+  revokePermissions() {
+    return this.withPreparedApp(async (path, fingerprint) => {
+      const active = (await this.processes()).filter(item => resolve(item.path) === resolve(path, executable));
+      await this.stopProcesses(active);
+      await this.permissions.revoke(fingerprint);
+    });
+  }
   async withPreparedApp(use) {
     await mkdir(dirname(this.appPath), { recursive: true, mode: 0o700 });
     const unlock = await this.lock();

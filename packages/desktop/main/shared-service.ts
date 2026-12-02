@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { WebSocket } from "ws";
 import { createMobilePairingInvitation, pairingOrigin } from "./mobile-pairing.js";
+import type { RuntimeBootstrapStatus } from "./runtime-bootstrap.js";
 import type { PairingRoute, TunnelStatus } from "../../shared/src/contracts/tunnel-status";
 
 const pairingRoutesPath = "/api/desktop/tunnel/routes";
@@ -51,6 +52,7 @@ export function serviceApiUrl(origin: string, path: unknown): string {
 export class SharedServiceConnection {
   private selected: ServiceDescriptor | null = null;
   private preferredDataDir: string | null = null;
+  private startup?: Promise<RuntimeBootstrapStatus>;
   private readonly streams = new Map<string, AbortController>();
   private readonly terminalSockets = new Map<string, { controller: AbortController; socket?: WebSocket; mode: ServiceSocketMode }>();
   constructor(
@@ -63,6 +65,17 @@ export class SharedServiceConnection {
     try { const saved = JSON.parse(await readFile(this.selectionPath, "utf8")); if (typeof saved.dataDir === "string") this.preferredDataDir = saved.dataDir; } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("无法读取上次连接的服务，请检查连接设置文件"); }
   }
 
+  waitForStartup(pending: Promise<RuntimeBootstrapStatus>): void {
+    this.startup = pending.then(status => {
+      if (status.phase === "ready" && status.serviceDataDir) {
+        this.closeStreams();
+        this.selected = null;
+        this.preferredDataDir = status.serviceDataDir;
+      }
+      return status;
+    });
+  }
+
   private async verify(d: ServiceDescriptor): Promise<boolean> {
     try {
       const res = await this.request(`${d.url}/api/desktop/identity`, { headers: { "x-agentroam-desktop-token": d.token }, signal: AbortSignal.timeout(1500), redirect: "error" });
@@ -72,7 +85,13 @@ export class SharedServiceConnection {
     } catch { return false; }
   }
 
+  private async checkStartup(): Promise<void> {
+    const startup = await this.startup;
+    if (startup?.phase === "error") throw new Error(startup.message);
+  }
+
   private async discover(): Promise<ServiceDescriptor[]> {
+    await this.checkStartup();
     const names = await readdir(this.registry).catch((error) => { if (error.code === "ENOENT") return []; throw error; });
     const results = await Promise.all(names.filter((name) => name.endsWith(".json")).map(async (name) => {
       try {
@@ -312,6 +331,7 @@ export class SharedServiceConnection {
     for (const id of this.terminalSockets.keys()) this.stop(id);
   }
   private async connection(): Promise<ServiceDescriptor> {
+    await this.checkStartup();
     if (!this.selected) await this.status();
     if (!this.selected) throw new Error("未连接统一服务，请先启动 agentroam 并选择服务");
     return this.selected;

@@ -224,6 +224,10 @@ ipcMain.handle("service:tunnel-connect", (event) => { trustedServiceSender(event
 ipcMain.handle("service:bootstrap-status", (event) => { trustedServiceSender(event); return runtimeBootstrap.status(); });
 ipcMain.handle("service:bootstrap", async (event) => {
   trustedServiceSender(event);
+  if (runtimeBootstrap.status().phase === "error") {
+    const status = await runtimeBootstrap.prepareUpgrade(sharedService);
+    if (status.phase === "error") return status;
+  }
   const status = await sharedService.status();
   if (status.connected || status.choices.length || status.preferredDataDir) return runtimeBootstrap.status();
   return runtimeBootstrap.prepare();
@@ -1311,6 +1315,7 @@ function registerAiHubWakeShortcut(): void {
 app.whenReady().then(async () => {
   if (process.platform === "win32") Menu.setApplicationMenu(null);
   await sharedService.initialize();
+  void runtimeBootstrap.prepareUpgrade(sharedService);
   notificationSubscription.start();
   desktopLiveProxy.start();
   meshStatusProxy.start();

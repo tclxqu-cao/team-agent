@@ -2,22 +2,22 @@ import { afterEach, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { cleanupOldLaunchers } from "./launcher-cleanup.js";
 import type { ServiceConfig } from "./service-files.js";
 const temporary: string[] = [];
 afterEach(async () => { await Promise.all(temporary.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
 async function fixture() {
   const dataDir = await realpath(await mkdtemp(resolve(tmpdir(), "launcher-cleanup-"))); temporary.push(dataDir);
-  async function install(version: string) {
-    const root = resolve(dataDir, "launcher", version);
+  async function install(version: string, desktopVersion?: string) {
+    const root = desktopVersion ? resolve(dataDir, "desktop-cli", desktopVersion + "-" + version) : resolve(dataDir, "launcher", version);
     const pkg = resolve(root, "node_modules/agentroam");
     await mkdir(resolve(pkg, "bin"), { recursive: true });
     await writeFile(resolve(pkg, "package.json"), JSON.stringify({ name: "agentroam", version }));
     await writeFile(resolve(pkg, "bin/agentroam.mjs"), "// fixture"); return root;
   }
   const current = await install("0.2.0-preview.19");
-  const config = { dataDir, version: "0.2.0-preview.19", cliPath: resolve(current, "node_modules/agentroam/bin/agentroam.mjs"), roots: [] } as unknown as ServiceConfig;
+  const config = { dataDir, version: "0.2.0-preview.19", cliPath: resolve(current, "node_modules/agentroam/bin/agentroam.mjs"), nodePath: process.execPath, roots: [] } as unknown as ServiceConfig;
   return { dataDir, current, config, install };
 }
 it("removes an older managed program while retaining current, newer versions and user data", async () => {
@@ -41,6 +41,23 @@ it("does not clean when the active CLI is outside the managed installation", asy
   const f = await fixture(); const old = await f.install("0.2.0-preview.18"); f.config.cliPath = resolve(f.dataDir, "npx/agentroam.mjs");
   await cleanupOldLaunchers(f.config, () => {});
   expect(await readFile(resolve(old, "node_modules/agentroam/package.json"), "utf8")).toContain("agentroam");
+});
+
+it.skipIf(process.platform !== "darwin")("redirects the official terminal command and retires both managed installation types", async () => {
+  const f = await fixture();
+  const oldCli = await f.install("0.2.0-preview.18");
+  const oldDesktop = await f.install("0.2.0-preview.17", "0.2.0-preview.47");
+  const updatedDesktop = await f.install(f.config.version, "0.2.0-preview.50");
+  const entry = "node_modules/agentroam/bin/agentroam.mjs";
+  f.config.cliPath = resolve(updatedDesktop, entry);
+  const wrapper = resolve(f.dataDir, ".local/bin/agentroam");
+  await mkdir(dirname(wrapper), { recursive: true });
+  await writeFile(wrapper, `#!/bin/sh\nexec "${f.config.nodePath}" "${resolve(oldCli, entry)}" "$@"\n`, { mode: 0o755 });
+  await cleanupOldLaunchers(f.config, () => {}, { pathsInUse: async () => [], homeDir: f.dataDir });
+  await expect(readFile(wrapper, "utf8")).resolves.toContain(f.config.cliPath);
+  await expect(readFile(resolve(oldCli, entry))).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(readFile(resolve(oldDesktop, entry))).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(readFile(f.config.cliPath, "utf8")).resolves.toBe("// fixture");
 });
 
 it("retains an old runtime referenced by a daemon cwd or executable", async () => {
@@ -82,7 +99,7 @@ it.each(["starting", "failed", "ready"])("cleans only after a replacement servic
     cliPath: f.config.cliPath, version: f.config.version, log: () => {},
     pairingPrinter: async () => {},
     codexResolver: async () => ({ executable: "/test/codex", version: "test", source: "global" }),
-    controller: { install } as any,
+    controller: { install, status: async () => ({ config: null }) } as any,
   });
   if (status === "failed") await expect(action).rejects.toThrow("activation failed");
   else if (status === "starting") await expect(action).rejects.toThrow("service is not ready");

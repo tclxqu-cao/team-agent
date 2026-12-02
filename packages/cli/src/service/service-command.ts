@@ -17,6 +17,8 @@ import { setupCodexDesktop } from "../codex-desktop-setup.js";
 import { authorizeRemoteDesktop } from "../desktop-authorization.js";
 import { withCliProgress } from "../../bin/cli-progress.mjs";
 import { withTimeout } from "../abort.js";
+import { compareAgentRoamVersions } from "../update/update-channel.js";
+import { replaceManagedService } from "./upgrade-service.js";
 
 interface ServiceCommandContext {
   platform?: NodeJS.Platform;
@@ -104,14 +106,17 @@ export async function runServiceCommand(options: CliOptions, context: ServiceCom
         catch (error) { log(`Codex sharing setup incomplete; repair it from the computer menu: ${error instanceof Error ? error.message : error}`); }
       }
       await saveMeshEnvironment(options.dataDir, environment);
-      const { definition, state } = await withCliProgress("Starting service; Codex: up to 180s, Cloudflare: up to 30s, then LAN fallback", () => controller.install(config));
+      const previous = (await controller.status())?.config;
+      const upgrading = previous && resolve(previous.dataDir) === resolve(config.dataDir) && compareAgentRoamVersions(config.version, previous.version) > 0;
+      const { definition, state } = await withCliProgress("Starting service; Codex: up to 180s, Cloudflare: up to 30s, then LAN fallback",
+        () => upgrading ? replaceManagedService(controller, previous, config) : controller.install(config));
       log(`✓ AgentRoam service installed: ${definition}`);
       if (state?.status !== "ready" && state?.localUrl) printLocalDesktopUrl(state.localUrl, log, platform);
       requireReadyService(state);
       log(`Open: ${state.accessUrl}`);
       if (state.localUrl) printLocalDesktopUrl(state.localUrl, log, platform);
       printLanFallback(state, log);
-      if (state?.localUrl && state.status !== "stopped" && (platform === "darwin" || platform === "win32")) {
+      if (!upgrading && state?.localUrl && state.status !== "stopped" && (platform === "darwin" || platform === "win32")) {
         if (environment.AGENTROAM_INSTALL_REMOTE_DESKTOP === "skip") {
           log("Remote desktop authorization skipped. Run agentroam desktop authorize later.");
         } else {

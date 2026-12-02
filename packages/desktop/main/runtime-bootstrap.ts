@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
+import type { SharedServiceConnection } from "./shared-service.js";
 
-export interface RuntimeBootstrapStatus { phase: "idle" | "installing" | "ready" | "error"; message: string }
+export interface RuntimeBootstrapStatus { phase: "idle" | "installing" | "ready" | "error"; message: string; serviceDataDir?: string }
 
 /** Installs into the user's CLI data directory; never owns or stops the background service. */
 export class DesktopRuntimeBootstrap {
@@ -32,21 +33,32 @@ export class DesktopRuntimeBootstrap {
       child.once("exit", code => code === 0 ? resolve() : reject(new Error("远控组件更新未完成，请重新检查权限。")));
     });
   }
-  prepare(): Promise<RuntimeBootstrapStatus> {
+  prepareUpgrade(connection: Pick<SharedServiceConnection, "waitForStartup">): Promise<RuntimeBootstrapStatus> {
+    if (!this.packaged) return Promise.resolve(this.status());
+    const pending = this.runWorker(true);
+    connection.waitForStartup(pending);
+    return pending;
+  }
+  prepare(): Promise<RuntimeBootstrapStatus> { return this.runWorker(false); }
+  private runWorker(upgradeOnly: boolean): Promise<RuntimeBootstrapStatus> {
     if (this.pending) return this.pending;
     if (!this.packaged) return Promise.resolve({ phase: "idle", message: "开发模式请先启动 agentroam 服务。" });
-    this.state = { phase: "installing", message: "正在准备运行环境…" };
+    this.state = { phase: "installing", message: upgradeOnly ? "正在检查 CLI 后台版本…" : "正在准备运行环境…" };
     this.pending = new Promise<RuntimeBootstrapStatus>(resolve => {
       let finished = false;
       let child: ChildProcess;
+      let serviceDataDir: string | undefined;
       const finish = (success: boolean) => {
         if (finished) return;
         finished = true;
         if (success || this.state.phase !== "error") this.state = { phase: success ? "ready" : "error", message: success ? "运行组件已准备好，正在连接工作区…" : `${this.state.message.replace(/…$/, "")}未完成，请检查网络后重试。` };
+        if (success && serviceDataDir) this.state.serviceDataDir = serviceDataDir;
         resolve(this.status());
       };
       try {
-        child = this.spawnWorker(this.executable, [join(this.resourcesPath, "bootstrap/runtime-bootstrap.mjs")], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+        const args = [join(this.resourcesPath, "bootstrap/runtime-bootstrap.mjs")];
+        if (upgradeOnly) args.push("--upgrade-only");
+        child = this.spawnWorker(this.executable, args, { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
       } catch { finish(false); return; }
       let buffer = "";
       child.stdout?.on("data", chunk => {
@@ -57,7 +69,10 @@ export class DesktopRuntimeBootstrap {
           try {
             const value = JSON.parse(line);
             if (value.error === "runtime-incompatible") this.state = { phase: "error", message: "当前安装包与运行组件版本不兼容，请下载配套的新版本。" };
+            if (value.error === "upgrade-rolled-back") this.state = { phase: "error", message: "CLI 升级失败，已恢复原后台，请检查服务日志后重试。" };
+            if (value.error === "upgrade-failed") this.state = { phase: "error", message: "CLI 升级失败，原后台恢复未确认，请检查服务日志。" };
             if (typeof value.message === "string" && value.message.length <= 160) this.state = { phase: "installing", message: value.message };
+            if (typeof value.serviceDataDir === "string" && isAbsolute(value.serviceDataDir)) serviceDataDir = value.serviceDataDir;
           } catch {}
         }
       });

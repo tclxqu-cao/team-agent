@@ -90,6 +90,11 @@ export class MacHelperPermissions {
     return Boolean(state && state.fingerprint === fingerprint && state.pending.includes(permission));
   }
 
+  async revoke(fingerprint) {
+    for (const service of services.values()) await this.reset(service);
+    await this.save(fingerprint, [], false);
+  }
+
   async beforePrompt(fingerprint, permission, probe) {
     const service = services.get(permission);
     if (!service) throw new Error('未知权限');

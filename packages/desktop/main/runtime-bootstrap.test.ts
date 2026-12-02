@@ -4,6 +4,19 @@ import { describe, expect, it, vi } from "vitest";
 import { DesktopRuntimeBootstrap } from "./runtime-bootstrap";
 
 describe("desktop first-launch runtime preparation", () => {
+  it("starts the upgrade check before discovery and passes the replacement data directory", async () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() });
+    const spawn = vi.fn(() => child);
+    const connection = { waitForStartup: vi.fn() };
+    const bootstrap = new DesktopRuntimeBootstrap(true, "/resources", "/electron", spawn as never);
+    const pending = bootstrap.prepareUpgrade(connection);
+    expect(connection.waitForStartup).toHaveBeenCalledWith(pending);
+    expect(spawn).toHaveBeenCalledWith("/electron", ["/resources/bootstrap/runtime-bootstrap.mjs", "--upgrade-only"], expect.anything());
+    child.stdout.write('{"serviceDataDir":"/managed/data"}\n');
+    child.emit("exit", 0);
+    await expect(pending).resolves.toMatchObject({ phase: "ready", serviceDataDir: "/managed/data" });
+  });
+
   it("coalesces installs, reports worker progress, and permits a retry after failure", async () => {
     const children: Array<EventEmitter & { stdout: PassThrough }> = [];
     const spawn = vi.fn((_executable: string, _args: readonly string[], _options: unknown) => { const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() }); children.push(child); return child; });

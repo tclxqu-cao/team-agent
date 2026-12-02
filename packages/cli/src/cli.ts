@@ -17,6 +17,8 @@ import { withTimeout } from "./abort.js";
 import { ServiceRuntimeReporter } from "./service/runtime-state.js";
 import { runServiceCommand } from "./service/service-command.js";
 import { resolveServicePaths, writePrivateText } from "./service/service-files.js";
+import { managedUpgrade, resetUpgradeAuthorization } from "./service/upgrade-authorization.js";
+import { finishManagedUpgrade } from "./service/upgrade-service.js";
 import { TunnelController, attachTunnelControl } from "./tunnel/tunnel-controller.js";
 import type { RelaySelection } from "./tunnel/relay-orchestrator.js";
 import { currentCliPath, formatAvailableUpdate, getAvailableUpdateVersion, startUpdate } from "./update/update-command.js";
@@ -244,6 +246,8 @@ async function executeCommand(options: ReturnType<typeof parseArgs>, argv: strin
     releaseStartup = await withCliProgress("Waiting for startup lock", () => lockInstanceStartup(options.dataDir));
     await withCliProgress("Taking over previous instances", () => stopPreviousInstances(options.dataDir, console.log));
     if (controller.signal.aborted) return;
+    const upgrade = serviceReporter && !options.testNoPairing ? await managedUpgrade(options.dataDir, VERSION) : null;
+    if (upgrade) await withCliProgress("Resetting remote access for the upgrade", () => resetUpgradeAuthorization(upgrade, target));
     await serviceReporter?.starting();
     reportedStarting = Boolean(serviceReporter);
     runtime = await withCliProgress("Starting local service", () => new RuntimeManager().start(options, target));
@@ -296,6 +300,9 @@ async function executeCommand(options: ReturnType<typeof parseArgs>, argv: strin
 
     const accessUrl = relay.accessUrl!;
     await releaseStartup();
+    if (upgrade) void finishManagedUpgrade(upgrade, controller.signal).catch(error => {
+      if (!closing) console.error("旧版 CLI 清理未完成：", error.message);
+    });
 
     if (serviceReporter) {
       console.log("✓ Background service URL written to the private state file.");

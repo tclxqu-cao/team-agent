@@ -5,6 +5,7 @@ import { acquireUpdateLock, readUpdateState, sanitizeUpdateError, updatePaths, w
 import { installCliLauncher } from "./update-install.js";
 import { createController } from "../service/service-command.js";
 import { readServiceConfig, resolveServicePaths, type ServiceConfig } from "../service/service-files.js";
+import { replaceManagedService } from "../service/upgrade-service.js";
 import { compareAgentRoamVersions } from "./update-channel.js";
 
 export async function runUpdateWorker(stateFile: string, fetchImpl: typeof fetch = fetch): Promise<void> {
@@ -59,15 +60,9 @@ async function activateService(update: DurableUpdateState, nextEntry: string, pr
     if (code !== 0) throw new Error(`service activation exited with code ${code}`);
     return;
   }
-  const controller = createController(process.platform);
-  try {
-    const { state } = await controller.install({ ...previous, cliPath: nextEntry, version: update.targetVersion, installedAt: new Date().toISOString() });
-    if (state?.status !== "ready" || state.version !== update.targetVersion) throw new Error("new CLI service did not become ready");
-  } catch {
-    const restored = await controller.install(previous).catch(() => null);
-    if (restored?.state?.status === "ready" && restored.state.version === previous.version) throw new Error("新版服务启动失败，已恢复原服务");
-    throw new Error("新版服务启动失败，原服务恢复未确认，请查看 AgentRoam 服务日志");
-  }
+  await replaceManagedService(createController(process.platform), previous, {
+    ...previous, cliPath: nextEntry, version: update.targetVersion, installedAt: new Date().toISOString(),
+  });
 }
 
 function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<number | null> {
