@@ -46,7 +46,7 @@ export function PairingRoutePicker({ api, value, busy, onChange }: {
         const key = event.target.value;
         const routeId = options.find(option => option.key === key)?.route?.id ?? "";
         setPickedKey(key);
-        if (routeId !== value) onChange(routeId);
+        onChange(routeId);
       }}>
         <option value="">默认连接</option>
         {value && !selected && <option value={value} disabled>当前所选线路 · {missing}</option>}
