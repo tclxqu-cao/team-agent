@@ -1,0 +1,45 @@
+packages/runtime-darwin-arm64/package.json
+  s_c62d3af70ac6c4::t_8412ef40aca0d7 3
+packages/tui-win32-x64/package.json
+  s_c62d3af70ac6c4::t_8412ef40aca0d7 3
+packages/runtime-win32-x64/manifest.json
+  s_c62d3af70ac6c4::t_8412ef40aca0d7 2
+  s_86b4f5c92f4b5a::t_959997a7bd372b 10-11
+packages/runtime-win32-x64/package.json
+  s_c62d3af70ac6c4::t_8412ef40aca0d7 3
+packages/cli/package.json
+  s_c62d3af70ac6c4::t_8412ef40aca0d7 3,30-31,36-37
+packages/tui-darwin-arm64/package.json
+  s_c62d3af70ac6c4::t_8412ef40aca0d7 3
+packages/runtime-darwin-arm64/manifest.json
+  s_c62d3af70ac6c4::t_8412ef40aca0d7 2
+  s_c62d3af70ac6c4::t_74aa874b682c44 10
+bun.lock
+  s_c62d3af70ac6c4::t_1f2a9f2b0ac012 18,36-40,43,48,52,77,140,144,229,236
+packages/desktop/package.json
+  s_c62d3af70ac6c4::t_330923a8aa329d 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "790a856030b481c4453c1efca65b4b9c871d7fe6",
+  "prompts": {},
+  "sessions": {
+    "s_86b4f5c92f4b5a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a235ff-d452-76d0-a85b-ccdedad1de2a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c62d3af70ac6c4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e9-4fcc-7b91-9e1f-30d7e0e353d4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
