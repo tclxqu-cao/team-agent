@@ -1,0 +1,23 @@
+packages/desktop/renderer/lib/session-history.test.ts
+  s_5101f348d9b963::t_bd206a4e7a89b9 3,20-46
+packages/desktop/renderer/lib/session-history.ts
+  s_5101f348d9b963::t_1293d5b0acb56a 18,227-228,230,329
+packages/desktop/renderer/lib/codex-execution-trace.ts
+  s_5101f348d9b963::t_1293d5b0acb56a 9-33,43-45,305
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20f5021af7cb2e9b3bc230f114348bc3c5e4588e",
+  "prompts": {},
+  "sessions": {
+    "s_5101f348d9b963": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23598-d7f3-7dc1-8123-dabd8ea5651b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
