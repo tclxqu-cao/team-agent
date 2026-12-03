@@ -8,6 +8,7 @@ import { availableAgentTypes } from "../lib/agent-availability";
 import { sortRunningSessionsFirst } from "../lib/sidebar-session-sort";
 import { sessionCompletedAt, getSidebarSessionVisualState, SIDEBAR_SESSION_STATUS_LABELS } from "../lib/sidebar-session-status";
 import { buildSessionTree, includeSessionAncestors, type SessionTreeNode } from "../lib/session-tree";
+import { useSessionContentMatches } from "../lib/use-session-content-matches";
 import { useSessionDisclosure } from "../lib/use-session-disclosure";
 import AgentWorkspaceSwitcher from "./AgentWorkspaceSwitcher";
 import AgentBrandIcon from "./AgentBrandIcon";
@@ -66,8 +67,9 @@ export default function AgentSessionRail({ hidden, value, health, selectedSessio
     return activity === "running" || activity === "needs-input";
   });
   const search = query.trim().toLocaleLowerCase();
+  const body = useSessionContentMatches(previewAvailable && !hidden, search, preview?.agentType);
   const tree = buildSessionTree(search
-    ? includeSessionAncestors(sessions.filter(session => session.title.toLocaleLowerCase().includes(search)), sessions)
+    ? includeSessionAncestors(sessions.filter(session => session.title.toLocaleLowerCase().includes(search) || body.matches?.has(session.id)), sessions)
     : sessions);
   const renderSession = ({ session, children }: SessionTreeNode<UnifiedSessionSummary>): React.ReactNode => {
     const visualState = getSidebarSessionVisualState(getActivity(session));
@@ -117,12 +119,14 @@ export default function AgentSessionRail({ hidden, value, health, selectedSessio
           <Plus size={14} aria-hidden="true" /><span>新建会话</span>
         </button>
       </header>
-      <label className="agent-session-flyout-search"><Search size={15} aria-hidden="true" /><input aria-label={`搜索 ${preview.label} 会话`} placeholder="搜索会话" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <label className="agent-session-flyout-search"><Search size={15} aria-hidden="true" /><input aria-label={`搜索 ${preview.label} 会话`} placeholder="搜索会话标题或正文" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <div className="agent-session-flyout-list" aria-busy={loading}>
+        {body.indexing && <p className="agent-session-flyout-message" role="status">正在索引历史正文</p>}
         {tree.map(renderSession)}
         {loading && <p className="agent-session-flyout-message" role="status"><LoaderCircle size={15} className="spin" />正在加载会话…</p>}
         {error && <p className="agent-session-flyout-message" role="alert">{error}<button type="button" onClick={() => setRevision(current => current + 1)}>重试</button></p>}
-        {!loading && !error && !tree.length && <p className="agent-session-flyout-message">{query ? "没有匹配的会话" : "暂无会话"}</p>}
+        {!loading && !error && !tree.length && body.loading && <p className="agent-session-flyout-message" role="status">正在搜索正文…</p>}
+        {!loading && !error && !tree.length && !body.loading && <p className="agent-session-flyout-message">{query ? "没有匹配的会话" : "暂无会话"}</p>}
       </div>
     </div>, document.body)}
   </>;

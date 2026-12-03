@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { normalizeToolPermissionMode, type CatalogSession, type SessionCatalogPage } from "@agent/core";
+import { normalizeToolPermissionMode, type AgentType, type CatalogSession, type SessionCatalogPage } from "@agent/core";
 import type { UnifiedSessionSummary } from "@agent/native-runtime";
 import { agentHost } from "../app/api/agent-host";
 import { getNativeRuntimeService } from "./native-runtime-service";
+import { getServerBaseDir } from "./server-data-dir";
+import { searchIndexedSessions, sessionSearchPath } from "./session-search/index.mjs";
 import { collaborationSessionIds } from "./collaboration/visibility";
 import { isPersonalAgentSessionId } from "../../shared/src/contracts/personal-agent";
 
@@ -130,18 +132,40 @@ export async function catalogSessions(includeInternal = false, backgroundRefresh
   })) };
 }
 
+function indexingInBackground() {
+  return Reflect.get(globalThis, Symbol.for("agentroam.session-search.backfill")) === true;
+}
+
+function indexedMatches(query: string) {
+  return searchIndexedSessions(sessionSearchPath(getServerBaseDir()), query);
+}
+
+export async function querySessionContentMatches(query: string, agentType: AgentType): Promise<{ ids: string[]; indexing?: boolean }> {
+  const indexing = indexingInBackground();
+  const matches = indexedMatches(query);
+  if (!matches.size) return { ids: [], ...(indexing ? { indexing } : {}) };
+  const { sessions } = await discoverSessions();
+  return {
+    ...(indexing ? { indexing } : {}),
+    ids: sessions.filter(session => session.agentType === agentType
+      && matches.has(session.id) && !isPersonalAgentSessionId(session.id)).map(session => session.id),
+  };
+}
+
 interface CatalogSnapshot {
   sessions: CatalogSession[];
   byId: Map<string, CatalogSession>;
   query: string;
+  searchContent: boolean;
   expiresAt: number;
 }
 const shared = globalThis as typeof globalThis & { __sessionCatalogSnapshots?: Map<string, CatalogSnapshot> };
 const snapshots = shared.__sessionCatalogSnapshots ??= new Map();
 
 /** Immutable five-minute result snapshots prevent reordering from skipping/duplicating pages. */
-export async function querySessionCatalog(input: { query?: string; cursor?: string; limit?: number; backgroundRefresh?: boolean }): Promise<SessionCatalogPage> {
+export async function querySessionCatalog(input: { query?: string; cursor?: string; limit?: number; backgroundRefresh?: boolean; searchContent?: boolean }): Promise<SessionCatalogPage> {
   const query = (input.query ?? "").trim().toLocaleLowerCase();
+  const searchContent = input.searchContent === true;
   const limit = Math.min(100, Math.max(1, input.limit ?? 20));
   for (const [id, snapshot] of snapshots) if (snapshot.expiresAt < Date.now()) snapshots.delete(id);
   let id: string, offset = 0, snapshot: CatalogSnapshot | undefined, refreshing = false;
@@ -149,18 +173,22 @@ export async function querySessionCatalog(input: { query?: string; cursor?: stri
     const match = /^catalog\.([a-f0-9-]+)\.(\d+)$/.exec(input.cursor);
     if (!match) throw new Error("会话分页标记无效，请刷新");
     id = match[1]; offset = Number(match[2]); snapshot = snapshots.get(id);
-    if (!snapshot || snapshot.query !== query || !Number.isSafeInteger(offset) || offset > snapshot.sessions.length) throw new Error("会话列表已更新，请刷新重新加载");
+    if (!snapshot || snapshot.query !== query || snapshot.searchContent !== searchContent || !Number.isSafeInteger(offset) || offset > snapshot.sessions.length) throw new Error("会话列表已更新，请刷新重新加载");
   } else {
     const result = await catalogSessions(false, input.backgroundRefresh);
     const { sessions, discoveryError } = result;
     refreshing = result.refreshing ?? false;
-    if (discoveryError) throw new Error(`原生会话暂时不可用：${discoveryError}`);
-    const filtered = sessions.filter(s => `${s.title} ${s.cwd} ${s.agentType}`.toLocaleLowerCase().includes(query));
+    if (discoveryError && !searchContent) throw new Error(`原生会话暂时不可用：${discoveryError}`);
+    const matches = searchContent && query ? indexedMatches(query) : undefined;
+    const filtered = sessions.filter(session => (
+      (searchContent ? session.title : `${session.title} ${session.cwd} ${session.agentType}`).toLocaleLowerCase().includes(query)
+      || matches?.has(session.id)
+    ));
     filtered.sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || b.updated.localeCompare(a.updated) || a.id.localeCompare(b.id));
     const parentIds = new Set(sessions.map(session => session.parentSessionId));
     const parents = sessions.filter(session => parentIds.has(session.id));
     snapshot = { sessions: filtered, byId: new Map(parents.map(session => [session.id, session])),
-      query, expiresAt: Date.now() + 300_000 };
+      query, searchContent, expiresAt: Date.now() + 300_000 };
     id = randomUUID(); snapshots.set(id, snapshot);
     if (snapshots.size > 64) snapshots.delete(snapshots.keys().next().value!);
   }
@@ -179,5 +207,6 @@ export async function querySessionCatalog(input: { query?: string; cursor?: stri
   }
   return { data, nextCursor: offset + data.length < snapshot.sessions.length ? `catalog.${id}.${offset + data.length}` : null,
     total: snapshot.sessions.length, ...(ancestors.length ? { ancestors } : {}),
-    ...(refreshing ? { refreshing: true } : {}) };
+    ...(refreshing ? { refreshing: true } : {}),
+    ...(searchContent && query && indexingInBackground() ? { indexing: true } : {}) };
 }

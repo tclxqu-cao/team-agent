@@ -111,6 +111,7 @@ import {
 import { refreshableWorkspaceIds } from "./lib/visible-session-refresh";
 import { useResizableSidebar } from "./lib/use-resizable-sidebar";
 import { mergeSearchSessions } from "./lib/session-search";
+import { useSessionContentMatches } from "./lib/use-session-content-matches";
 import { buildSessionTree, collectSessionSubtree, includeSessionAncestors, type SessionTreeNode } from "./lib/session-tree";
 import { useSessionDisclosure } from "./lib/use-session-disclosure";
 
@@ -273,6 +274,8 @@ export default function App() {
   const [searchSnapshot, setSearchSnapshot] = useState<{ agentType: AgentType; sessions: Session[] } | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const sessionQueryTrim = sessionQuery.trim().toLowerCase();
+  const { matches: bodyMatches, loading: bodySearchLoading, indexing: bodySearchIndexing } = useSessionContentMatches(searchOpen, sessionQueryTrim, activeAgent);
   useEffect(() => {
     if (!searchOpen || !window.agentApi) return;
     let cancelled = false;
@@ -878,11 +881,8 @@ export default function App() {
       foldEngineThreadSessions(sessions.filter((session) => !isPersonalAgentSessionId(session.id)), engineThreadIndex),
     ]),
   ), [sessionsByProject, engineThreadIndex]);
-  const sessionQueryTrim = sessionQuery.trim().toLowerCase();
   const searchResults = sessionQueryTrim
-    ? orderedVisibleSessions.filter((s) =>
-        s.title.toLowerCase().includes(sessionQueryTrim) ||
-        (s.cwd || "").toLowerCase().includes(sessionQueryTrim))
+    ? orderedVisibleSessions.filter(session => session.title.toLowerCase().includes(sessionQueryTrim) || bodyMatches?.has(session.id))
     : null;
   const searchTree = searchOpen
     ? buildSessionTree(searchResults ? includeSessionAncestors(searchResults, orderedVisibleSessions) : orderedVisibleSessions)
@@ -2532,7 +2532,9 @@ export default function App() {
                   color: "var(--text-muted)",
                 }}>{searchResults.length} 个结果</div>
               )}
-              {!searchLoading && !searchError && sessionQueryTrim && searchTree.length === 0 && (
+              {bodySearchIndexing && <div role="status">正在索引历史正文</div>}
+              {bodySearchLoading && !searchLoading && searchTree.length === 0 && <div role="status">正在搜索正文</div>}
+              {!bodySearchLoading && !searchLoading && !searchError && sessionQueryTrim && searchTree.length === 0 && (
                 <div style={{ color: "var(--text-muted)", fontSize: 12, padding: "16px 10px", textAlign: "center", opacity: 0.7 }}>
                   无匹配会话
                 </div>

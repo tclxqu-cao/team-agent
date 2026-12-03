@@ -1,0 +1,255 @@
+import Database from "better-sqlite3";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
+
+const internalNames = new Set(["__goal__", "__interrupt__", "__compaction_checkpoint__"]);
+const dialogRoles = new Set(["user", "assistant"]);
+
+export function visibleSearchMessage(locator, role, text, name) {
+  if (!dialogRoles.has(role) || internalNames.has(name) || typeof text !== "string" || !text.trim()) return [];
+  return [{ locator: String(locator), text, fingerprint: createHash("sha256").update(text).digest("hex") }];
+}
+
+const json = (value) => {
+  try { return JSON.parse(value); }
+  catch { return null; }
+};
+const encodeSessionId = (agent, id) => `runtime:${agent}:${Buffer.from(id).toString("base64url")}`;
+const textParts = (parts) => typeof parts === "string" ? parts : Array.isArray(parts)
+  ? parts.filter(part => part && ["text", "input_text", "output_text"].includes(part.type)
+    && typeof part.text === "string").map(part => part.text).join("\n")
+  : "";
+
+export function sessionSearchRoots(env = process.env, home = homedir()) {
+  const openCodeRoot = env.XDG_DATA_HOME?.trim()
+    || (process.platform === "win32" && env.LOCALAPPDATA?.trim())
+    || join(home, ".local", "share");
+  return {
+    files: {
+      codex: resolve(env.CODEX_HOME?.trim() || join(home, ".codex"), "sessions"),
+      "claude-code": join(home, ".claude", "projects"),
+      qoder: join(home, ".qoder", "projects"),
+      workbuddy: join(env.WORKBUDDY_CONFIG_DIR || env.CODEBUDDY_CONFIG_DIR || join(home, ".workbuddy"), "projects"),
+    },
+    openCode: join(openCodeRoot, "opencode", "opencode.db"),
+    zcode: join(home, ".zcode", "cli", "db", "db.sqlite"),
+  };
+}
+
+export function fileSearchSessionId(agent, path) {
+  const filename = basename(path, ".jsonl");
+  const nativeId = agent === "codex"
+    ? /^rollout-.*-([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i.exec(filename)?.[1]
+    : /^[a-zA-Z0-9_-]+$/.test(filename) && !filename.startsWith("agent-") ? filename : null;
+  return nativeId ? encodeSessionId(agent, nativeId) : null;
+}
+
+export async function* transcriptPaths(root, depth) {
+  let entries;
+  try { entries = await readdir(root, { withFileTypes: true }); }
+  catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  for (const entry of entries) {
+    const path = join(root, entry.name);
+    if (entry.isFile() && entry.name.endsWith(".jsonl")) yield path;
+    else if (depth && entry.isDirectory()) yield* transcriptPaths(path, depth - 1);
+  }
+}
+
+export function codexSearchMessages(row, locator) {
+  const item = row.payload ?? {};
+  if (row.type === "event_msg" && item.type === "user_message") {
+    return visibleSearchMessage(locator, "user", item.message, item.name);
+  }
+  if (row.type === "response_item" && item.type === "message" && item.role === "assistant"
+      && (!item.phase || item.phase === "final_answer")) {
+    return visibleSearchMessage(item.id ?? locator, "assistant", textParts(item.content), item.name);
+  }
+  return [];
+}
+
+function claudeSearchMessages(row, locator) {
+  if (row.isSidechain || row.isMeta || row.isCompactSummary || row.isVisibleInTranscriptOnly) return [];
+  return visibleSearchMessage(row.uuid ?? locator, row.type, textParts(row.message?.content), row.message?.name);
+}
+
+function qoderBranch(rows) {
+  // Use the active branch, including attachment nodes in its parent chain.
+  const nodes = new Map();
+  let leaf;
+  let explicitLeaf;
+  for (const row of rows) {
+    if (typeof row.uuid === "string") {
+      nodes.set(row.uuid, row);
+      if (dialogRoles.has(row.type) && !row.isSidechain) leaf = row.uuid;
+    }
+    if (row.type === "active-leaf" && (typeof row.leafUuid === "string" || row.leafUuid === null)) {
+      explicitLeaf = row.leafUuid;
+    }
+  }
+  if (explicitLeaf !== undefined) leaf = explicitLeaf;
+  if (leaf && !nodes.has(leaf)) throw new Error("Unknown history revision");
+  const seen = new Set();
+  const branch = [];
+  for (let id = leaf; id && nodes.has(id);) {
+    if (seen.has(id)) throw new Error("History contains a parent cycle");
+    seen.add(id);
+    const row = nodes.get(id);
+    branch.push(row);
+    id = row.parentUuid;
+  }
+  return branch.reverse();
+}
+
+function snapshotFileMessages(agent, rows) {
+  if (agent === "qoder") return qoderBranch(rows).flatMap(row => claudeSearchMessages(row, row.uuid));
+  const latest = new Map();
+  for (const [i, row] of rows.entries()) {
+    if (row.type !== "message") continue;
+    const locator = row.id ?? i;
+    latest.set(locator, visibleSearchMessage(locator, row.role, textParts(row.content), row.name));
+  }
+  return [...latest.values()].flat();
+}
+
+export function transcriptStamp(info) {
+  const fileId = `${info.dev}:${info.ino}:${info.birthtimeMs}`;
+  return { fileId, stamp: `${fileId}:${info.size}:${info.mtimeMs}` };
+}
+
+export async function fileSearchUpdate(agent, path, progress) {
+  const sessionId = fileSearchSessionId(agent, path);
+  if (!sessionId) return null;
+  const info = await lstat(path);
+  if (!info.isFile()) return null;
+  const { fileId, stamp } = transcriptStamp(info);
+  if (progress?.stamp === stamp) return null;
+  const appendOnly = agent === "codex" || agent === "claude-code";
+  const previousSize = Number(progress?.stamp.slice(fileId.length + 1).split(":")[0]);
+  const append = appendOnly && progress?.file_id === fileId && info.size > previousSize;
+  const start = append ? progress.position : 0;
+  let position = start;
+  let completePosition = start;
+  let tail = Buffer.alloc(0);
+  let skippingRecord = false;
+  const rows = [];
+  const messages = [];
+  if (info.size > start) {
+    for await (const bytes of createReadStream(path, { start, end: info.size - 1 })) {
+      let cursor = 0;
+      for (let newline = bytes.indexOf(10); newline !== -1; newline = bytes.indexOf(10, cursor)) {
+        const bytesOfLine = bytes.subarray(cursor, newline);
+        const locator = `offset:${position}`;
+        position += tail.length + bytesOfLine.length + 1;
+        completePosition = position;
+        if (!skippingRecord) {
+          const row = json(tail.length ? Buffer.concat([tail, bytesOfLine]).toString() : bytesOfLine.toString());
+          if (row && typeof row === "object") {
+            if (agent === "codex") messages.push(...codexSearchMessages(row, locator));
+            else if (agent === "claude-code") messages.push(...claudeSearchMessages(row, locator));
+            else if (agent === "qoder") rows.push({
+              type: row.type, uuid: row.uuid, parentUuid: row.parentUuid, leafUuid: row.leafUuid,
+              isMeta: row.isMeta, isSidechain: row.isSidechain, isCompactSummary: row.isCompactSummary,
+              isVisibleInTranscriptOnly: row.isVisibleInTranscriptOnly,
+              message: { name: row.message?.name, content: textParts(row.message?.content) },
+            });
+            else if (row.type === "message") rows.push({
+              type: row.type, id: row.id, role: row.role, name: row.name, content: textParts(row.content),
+            });
+          }
+        }
+        tail = Buffer.alloc(0);
+        skippingRecord = false;
+        cursor = newline + 1;
+      }
+      const remainder = bytes.subarray(cursor);
+      if (skippingRecord || tail.length + remainder.length > 8 * 1024 * 1024) {
+        position += tail.length + remainder.length;
+        tail = Buffer.alloc(0);
+        skippingRecord = true;
+      } else if (remainder.length) {
+        tail = Buffer.concat([tail, remainder]);
+      }
+    }
+  }
+  const after = await lstat(path);
+  if (transcriptStamp(after).fileId !== fileId || after.size < info.size) return null;
+  if (!appendOnly && (tail.length || skippingRecord)) return null;
+  return {
+    sessionId, scope: agent, stamp, fileId, position: completePosition, append,
+    messages: appendOnly
+      ? [...new Map(messages.map(message => [message.locator, message])).values()]
+      : snapshotFileMessages(agent, rows),
+  };
+}
+
+export function withReadOnlyHistory(path, read) {
+  const db = new Database(path, { readonly: true, fileMustExist: true, timeout: 25 });
+  try { return read(db); }
+  finally { db.close(); }
+}
+
+function nativeDbFlavor(db, agent) {
+  if (agent !== "opencode") return agent;
+  return db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='session_v2'").get()
+    ? "opencode-v2" : "opencode";
+}
+
+export function listDatabaseSessions(db, agent) {
+  const flavor = nativeDbFlavor(db, agent);
+  if (flavor === "customer-agent") return db.prepare(`
+    SELECT id, updated, (SELECT MAX(messages.id) FROM messages WHERE session_id=sessions.id) AS tail
+    FROM sessions WHERE id != 'personal-agent' AND id NOT LIKE 'personal-agent:%' ORDER BY updated DESC
+  `).all();
+  const table = flavor === "opencode-v2" ? "session_v2" : "session";
+  const visible = db.pragma(`table_info(${table})`).some(column => column.name === "time_deleted")
+    ? "WHERE time_deleted IS NULL" : "";
+  const messageTable = flavor === "opencode-v2" ? "session_message" : "message";
+  const sequence = flavor === "opencode-v2" ? "seq" : "time_created";
+  return db.prepare(`
+    SELECT s.id, s.time_updated AS updated,
+      (SELECT m.id || ':' || m.time_updated FROM ${messageTable} m WHERE m.session_id=s.id
+       ORDER BY m.${sequence} DESC, m.id DESC LIMIT 1) AS tail
+    FROM ${table} s ${visible} ORDER BY updated DESC
+  `).all();
+}
+
+export function databaseSearchSessionId(agent, id) {
+  return agent === "customer-agent" ? id : encodeSessionId(agent, id);
+}
+
+export function databaseSearchMessages(db, agent, id) {
+  const flavor = nativeDbFlavor(db, agent);
+  if (flavor === "customer-agent") {
+    return db.prepare("SELECT id, role, content, name FROM messages WHERE session_id = ? AND role IN ('user','assistant') ORDER BY id")
+      .all(id).flatMap(row => visibleSearchMessage(row.id, row.role, row.content, row.name));
+  }
+  if (flavor === "opencode-v2") {
+    return db.prepare("SELECT id, type, data FROM session_message WHERE session_id = ? AND type IN ('user','assistant') ORDER BY seq")
+      .all(id).flatMap(row => {
+        const data = json(row.data);
+        return visibleSearchMessage(row.id, row.type, row.type === "user" ? data?.text : textParts(data?.content));
+      });
+  }
+
+  const messages = db.prepare("SELECT id, data FROM message WHERE session_id = ? ORDER BY time_created, id").all(id);
+  const parts = db.prepare("SELECT message_id, data FROM part WHERE session_id = ? ORDER BY time_created, id").all(id);
+  const partsByMessage = new Map();
+  for (const part of parts) {
+    const block = json(part.data);
+    if (block?.type !== "text" || block.synthetic || block.ignored || typeof block.text !== "string") continue;
+    const texts = partsByMessage.get(part.message_id) ?? [];
+    texts.push(block.text);
+    partsByMessage.set(part.message_id, texts);
+  }
+  return messages.flatMap(row => {
+    const data = json(row.data);
+    if (data?.semantics?.uiVisibility === "hidden" || data?.semantics?.transcriptVisibility === "hidden") return [];
+    return visibleSearchMessage(row.id, data?.role, partsByMessage.get(row.id)?.join("\n"));
+  });
+}

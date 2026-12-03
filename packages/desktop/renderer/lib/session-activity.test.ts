@@ -19,6 +19,17 @@ describe("live session activity", () => {
     expect(applySessionActivity([], fresh, "qoder").map(session => session.agentType)).toEqual(["qoder"]);
   });
 
+  it("keeps body-only catalog matches when live session activity arrives", () => {
+    const indexed = { ...row("codex", "idle"), title: "历史会话" };
+    const live = activity([
+      { ...indexed, status: "running" },
+      { ...row("zcode"), cwd: "/赔付", title: "其他任务" },
+      { ...row("qoder"), title: "赔付后续" },
+    ]);
+    const results = applySessionActivity([indexed], live, "赔付", true);
+    expect(results.map(({ id, status }) => [id, status])).toEqual([[indexed.id, "running"], ["qoder:new", "running"]]);
+  });
+
   it("removes ended runs only for Agents whose discovery has completed", () => {
     const previous = [row("codex"), row("claude-code")];
     expect(applySessionActivity(previous, activity([], ["codex"])).map(session => session.status)).toEqual(["idle", "running"]);

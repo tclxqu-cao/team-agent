@@ -17,6 +17,7 @@ export interface SessionCatalogPage {
   nextCursor: string | null;
   total: number;
   refreshing?: boolean;
+  indexing?: boolean;
 }
 /** Independent live summaries; an absent Agent has not completed discovery yet. */
 export interface SessionActivitySnapshot {

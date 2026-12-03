@@ -50,7 +50,7 @@ export function mergeCatalogReceipts(
   const search = query.trim().toLocaleLowerCase();
   const known = new Set(sessions.map(session => session.id));
   return [...sessions, ...receipts.filter(session => !known.has(session.id)
-    && `${session.title} ${session.cwd} ${session.agentType}`.toLocaleLowerCase().includes(search))];
+    && session.title.toLocaleLowerCase().includes(search))];
 }
 
 /** A head refresh must not discard an expanded immutable history window. */
