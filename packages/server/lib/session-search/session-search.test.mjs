@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { Worker } from "node:worker_threads";
+import Database from "better-sqlite3";
+import { openSessionSearch, searchIndexedSessions, sessionSearchPath } from "./index.mjs";
+import { databaseSearchMessages, fileSearchSessionId, fileSearchUpdate, listDatabaseSessions, visibleSearchMessage } from "./sources.mjs";
+
+test("contentless SQLite stores locators, updates terms and preserves results after reopen", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-index-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, "index.db");
+  const metadata = { sessionId: "session", scope: "customer-agent", stamp: "1" };
+  const store = openSessionSearch(path);
+  store.write({ ...metadata, messages: visibleSearchMessage("1", "user", "复核退款赔付规则 STALE_SESSION_ANCHOR") });
+  assert.deepEqual([...store.search("赔付")], ["session"]);
+  assert.deepEqual([...store.search("赔")], ["session"]);
+  assert.deepEqual([...store.search("STALE_SESSION_ANCHOR")], ["session"]);
+  assert.deepEqual([...store.search('"?*')], []);
+  store.close();
+
+  const db = new Database(path, { readonly: true });
+  assert.equal(db.prepare("SELECT terms FROM search_terms").pluck().get(), null);
+  assert.equal(db.prepare("SELECT count(*) FROM sqlite_schema WHERE name='search_terms_content'").pluck().get(), 0);
+  db.close();
+  assert.deepEqual([...searchIndexedSessions(path, "赔付")], ["session"]);
+  assert.deepEqual([...searchIndexedSessions(join(dir, "missing.db"), "赔付")], []);
+
+  const reopened = openSessionSearch(path);
+  reopened.write({ ...metadata, stamp: "2", messages: visibleSearchMessage("1", "assistant", "已处理账单") });
+  assert.deepEqual([...reopened.search("赔付")], []);
+  assert.deepEqual([...reopened.search("账单")], ["session"]);
+  reopened.remove("session");
+  assert.deepEqual([...reopened.search("账单")], []);
+  assert.equal(reopened.source("session"), undefined);
+  reopened.close();
+});
+
+const nativeId = "01812345-6789-4abc-abcd-123456789011";
+const filename = `rollout-2026-12-03T00-00-00-${nativeId}.jsonl`;
+const event = (message) => JSON.stringify({ type: "event_msg", payload: { type: "user_message", message } }) + "\n";
+const assistant = (text) => JSON.stringify({ type: "response_item",
+  payload: { type: "message", id: "native-assistant", role: "assistant", phase: "final_answer",
+    content: [{ type: "output_text", text }] } }) + "\n";
+
+test("Codex reads only complete transcript records, checkpoints appends and rebuilds on truncation", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-codex-search-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, filename);
+  const first = event("首轮赔付");
+  const next = assistant("答复已完成");
+  await writeFile(path, first + next.slice(0, -3));
+  const original = await fileSearchUpdate("codex", path);
+  assert.deepEqual(original.messages.map(m => m.text), ["首轮赔付"]);
+  assert.equal(original.position, Buffer.byteLength(first));
+
+  await appendFile(path, next.slice(-3));
+  const incremental = await fileSearchUpdate("codex", path, {
+    stamp: original.stamp, file_id: original.fileId, position: original.position,
+  });
+  assert.equal(incremental.append, true);
+  assert.deepEqual(incremental.messages.map(m => m.text), ["答复已完成"]);
+  await writeFile(path, event("重放"));
+  const replaced = await fileSearchUpdate("codex", path, {
+    stamp: incremental.stamp, file_id: incremental.fileId, position: incremental.position,
+  });
+  assert.equal(replaced.append, false);
+  assert.deepEqual(replaced.messages.map(m => m.text), ["重放"]);
+});
+
+test("native snapshot readers honor the active Qoder branch and OpenCode visible text roles", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-native-search-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const history = join(dir, "qoder-task.jsonl");
+  const row = (uuid, type, content, parentUuid) => ({ uuid, type, parentUuid, message: { content } });
+  await writeFile(history, [
+    row("a", "user", "历史问题"),
+    row("b", "assistant", "旧分支", "a"),
+    row("c", "assistant", "当前答案", "a"),
+    { type: "active-leaf", leafUuid: "c" },
+  ].map(x => JSON.stringify(x)).join("\n") + "\n");
+  const qoder = await fileSearchUpdate("qoder", history);
+  assert.deepEqual(qoder.messages.map(m => m.text), ["历史问题", "当前答案"]);
+
+  const db = new Database(":memory:");
+  t.after(() => db.close());
+  db.exec(`
+    CREATE TABLE session_v2(id TEXT PRIMARY KEY, time_updated INTEGER);
+    CREATE TABLE session_message(id TEXT, session_id TEXT, type TEXT, seq INTEGER, time_updated INTEGER, data TEXT);
+    INSERT INTO session_v2 VALUES ('native-session', 5);
+    INSERT INTO session_message VALUES
+      ('user-message', 'native-session', 'user', 1, 3, '{"text":"用户提问"}'),
+      ('assistant-message', 'native-session', 'assistant', 2, 5, '{"content":[{"type":"reasoning","text":"思考"},{"type":"text","text":"助手答复"}]}'),
+      ('hidden-message', 'native-session', 'synthetic', 3, 5, '{"text":"内部消息"}');
+  `);
+  assert.equal(listDatabaseSessions(db, "opencode")[0].id, "native-session");
+  assert.deepEqual(databaseSearchMessages(db, "opencode", "native-session").map(m => m.text), ["用户提问", "助手答复"]);
+});
+
+test("worker backfills and observes a native Codex write independently of chat requests", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-search-worker-"));
+  const codexRoot = join(dir, "codex");
+  const transcript = join(codexRoot, "2026", "12", "03", filename);
+  await mkdir(dirname(transcript), { recursive: true });
+  await writeFile(transcript, event("历史问答"), { mode: 0o600 });
+  const originalDb = join(dir, ".agent-data", "agent.db");
+  await mkdir(dirname(originalDb));
+  const db = new Database(originalDb);
+  db.exec(`
+    CREATE TABLE sessions(id TEXT PRIMARY KEY, updated TEXT);
+    CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, name TEXT);
+    INSERT INTO sessions VALUES ('self', '2026-12-03');
+    INSERT INTO messages VALUES (1, 'self', 'assistant', '自研历史正文', NULL);
+    INSERT INTO messages VALUES (2, 'self', 'tool', '工具正文', NULL);
+    INSERT INTO messages VALUES (3, 'self', 'user', '内部目标', '__goal__');
+  `);
+  db.close();
+  await chmod(originalDb, 0o400);
+  const worker = new Worker(new URL("./worker.mjs", import.meta.url), {
+    workerData: { baseDir: dir, roots: { files: { codex: codexRoot } } },
+  });
+  t.after(async () => {
+    await worker.terminate();
+    await rm(dir, { recursive: true, force: true });
+  });
+  let workerError;
+  worker.on("error", error => { workerError = error; });
+  const expected = [fileSearchSessionId("codex", transcript)];
+  async function expectHit(keyword, sessions = expected) {
+    const until = Date.now() + 5_000;
+    while (Date.now() < until) {
+      if (workerError) throw workerError;
+      const hits = [...searchIndexedSessions(sessionSearchPath(dir), keyword)];
+      if (hits.length) {
+        assert.deepEqual(hits, sessions);
+        return;
+      }
+      await pause(40);
+    }
+    assert.fail(`Background worker did not index ${keyword}`);
+  }
+  await expectHit("历史问答");
+  await expectHit("自研历史", ["self"]);
+  assert.deepEqual([...searchIndexedSessions(sessionSearchPath(dir), "工具正文")], []);
+  assert.deepEqual([...searchIndexedSessions(sessionSearchPath(dir), "内部目标")], []);
+  await appendFile(transcript, assistant("新增正文"));
+  await expectHit("新增正文");
+});

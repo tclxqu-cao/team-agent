@@ -8,7 +8,7 @@ import { DesktopLiveCliProxy } from "./desktop-live-cli-proxy.js";
 import { LitePairingService } from "./lite-pairing.js";
 import { DesktopCodexSharingSetup } from "./codex-sharing-setup.js";
 import { DesktopUpdateService } from "./update-service.js";
-import { installDesktopUpdate } from "./desktop-installer.js";
+import { installDesktopUpdate, trashOlderLiteApplications } from "./desktop-installer.js";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, ipcMain, Menu, dialog, net, shell } = require("electron") as typeof import("electron");
@@ -32,12 +32,15 @@ const remote = new DesktopLiveCliProxy({
   prepareRemoteComponent: permission => bootstrap.prepareRemoteComponent(permission),
 });
 let window: import("electron").BrowserWindow | null = null;
+let checkedOldApplications = false;
+const liteUpdateRecord = join(app.getPath("userData"), "pending-lite-app-update.json");
 const updates = new DesktopUpdateService({
   version: app.getVersion(), platform: process.platform, arch: process.arch, edition: "desktop-lite",
   packaged: app.isPackaged, downloadsDirectory: join(app.getPath("userData"), "updates"),
   fetch: (input, init) => net.fetch(input instanceof URL ? input.href : input, init),
   activate: (path, version) => installDesktopUpdate(path, version, {
     platform: process.platform, edition: "desktop-lite", executable: process.execPath,
+    liteUpdateRecord,
     openPath: path => shell.openPath(path), quit: () => app.quit(),
   }),
 });
@@ -75,7 +78,18 @@ function createWindow(): void {
   window.webContents.on("will-navigate", event => event.preventDefault());
   window.webContents.on("render-process-gone", (_event, details) => logger.error("lite renderer process gone", undefined, { reason: details.reason, exitCode: details.exitCode }));
   window.webContents.on("preload-error", (_event, _path, error) => logger.error("lite preload failed", error));
-  window.webContents.on("did-finish-load", () => logger.info("lite renderer loaded"));
+  window.webContents.on("did-finish-load", () => {
+    logger.info("lite renderer loaded");
+    if (checkedOldApplications || !app.isPackaged || process.platform !== "darwin") return;
+    checkedOldApplications = true;
+    void trashOlderLiteApplications({
+      executable: process.execPath,
+      applicationDirectories: ["/Applications", join(app.getPath("home"), "Applications")],
+      updateRecord: liteUpdateRecord,
+      trashItem: path => shell.trashItem(path),
+      reportFailure: (path, error) => logger.warn("Could not move an older AgentRoam Lite app to Trash", { path, error: String(error) }),
+    }).catch(error => logger.warn("Could not check for older AgentRoam Lite apps", { error: String(error) }));
+  });
   window.on("closed", () => { window = null; });
   void window.loadFile(join(directory, "../../renderer-lite-dist/lite.html"));
 }

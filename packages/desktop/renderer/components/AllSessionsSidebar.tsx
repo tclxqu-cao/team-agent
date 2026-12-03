@@ -43,6 +43,7 @@ export default function AllSessionsSidebar(props: Props) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [discovering, setDiscovering] = useState(false);
+  const [indexing, setIndexing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
   const requestQuery = useRef("");
@@ -85,7 +86,7 @@ export default function AllSessionsSidebar(props: Props) {
         if (pending?.query === search) {
           page = await pending.promise;
         } else {
-          const promise = collaborationRequest<SessionCatalogPage>({ action: "sessionCatalog", query: search, limit: 20, backgroundRefresh: true }, { signal: controller.signal });
+          const promise = collaborationRequest<SessionCatalogPage>({ action: "sessionCatalog", query: search, limit: 20, backgroundRefresh: true, searchContent: true }, { signal: controller.signal });
           const entry = { query: search, promise };
           firstPageRequest.current = entry;
           try {
@@ -97,7 +98,7 @@ export default function AllSessionsSidebar(props: Props) {
         if (controller.signal.aborted) return;
       } else {
         page = await readSessionCatalogPage(
-          cursor => collaborationRequest<SessionCatalogPage>({ action: "sessionCatalog", query: search, limit: 20, cursor }, { signal: controller.signal }),
+          cursor => collaborationRequest<SessionCatalogPage>({ action: "sessionCatalog", query: search, limit: 20, cursor, searchContent: true }, { signal: controller.signal }),
           controller.signal, previous.cursor ?? undefined,
         );
       }
@@ -111,7 +112,10 @@ export default function AllSessionsSidebar(props: Props) {
       snapshot.current = { query: search, ...nextWindow, expanded: !reset || (previous.query === search && previous.expanded) };
       setSessions(nextWindow.rows); setTotal(page.total); setNextCursor(nextWindow.cursor);
       setShowingCache(false);
-      if (reset) setDiscovering(page.refreshing === true);
+      if (reset) {
+        setDiscovering(page.refreshing === true);
+        setIndexing(page.indexing === true);
+      }
       if (reset && !search && !page.refreshing) {
         const deleted = new Set(deletedSessionIds.current);
         writeAllSessionsCache({ ...page, data: page.data.filter(session => !deleted.has(session.id)),
@@ -119,7 +123,7 @@ export default function AllSessionsSidebar(props: Props) {
       }
       if (reset && previous.query !== search && scroll.current) scroll.current.scrollTop = 0;
     } catch (err) {
-      if (!controller.signal.aborted) { setDiscovering(false); setError(err instanceof Error ? err.message : "会话加载失败"); }
+      if (!controller.signal.aborted) { setDiscovering(false); setIndexing(false); setError(err instanceof Error ? err.message : "会话加载失败"); }
     } finally {
       if (request.current === controller) { request.current = null; setLoading(false); }
     }
@@ -146,10 +150,10 @@ export default function AllSessionsSidebar(props: Props) {
   }, [active, load, search, props.revision, props.runningSessionId]);
 
   useEffect(() => {
-    if (!active || !discovering) return;
+    if (!active || (!discovering && !indexing)) return;
     const timer = window.setInterval(() => { void load(true); }, 2_000);
     return () => window.clearInterval(timer);
-  }, [active, discovering, load]);
+  }, [active, discovering, indexing, load]);
 
   // A head refresh can finish while the phone is already at the scroll boundary.
   useEffect(() => {
@@ -159,7 +163,7 @@ export default function AllSessionsSidebar(props: Props) {
   }, [active, error, load, loading, nextCursor]);
 
   const activeIds = [...props.needsInput, ...(props.runningSessionId ? [props.runningSessionId] : [])];
-  const merged = applySessionActivity(mergeCatalogReceipts(sessions, [...receipts.current.values()], search), activity, search);
+  const merged = applySessionActivity(mergeCatalogReceipts(sessions, [...receipts.current.values()], search), activity, search, true);
   const ordered = orderAllSessions(merged, props.pinnedIds, activeIds);
   const normalized = query.trim().toLocaleLowerCase();
   const deleted = useMemo(() => new Set(props.deletedSessionIds), [props.deletedSessionIds]);
@@ -195,7 +199,7 @@ export default function AllSessionsSidebar(props: Props) {
   return <>
     <label className="sidebar-search-field all-sessions-search">
       <Search size={15} aria-hidden="true" />
-      <input aria-label="搜索所有 Agent 的会话" placeholder="搜索会话或目录" value={query}
+      <input aria-label="搜索所有 Agent 的会话" placeholder="搜索会话标题或正文" value={query}
         onChange={event => setQuery(event.target.value)} />
     </label>
     <div className="sidebar-project-toolbar">
@@ -212,6 +216,7 @@ export default function AllSessionsSidebar(props: Props) {
       {error && <div role="alert" className="sidebar-load-error"><span>{error}</span><button onClick={() => void load(true)}>重试</button></div>}
       {(loading || discovering) && !tree.length && !showingCache && <p className="all-sessions-empty" role="status">正在加载所有会话…</p>}
       {(!loading || showingCache) && !discovering && !error && !tree.length && <p className="all-sessions-empty">{normalized ? "没有匹配的会话" : "暂无会话，开始一个新任务吧"}</p>}
+      {normalized && indexing && <p className="sidebar-cache-state" role="status">正在索引历史正文</p>}
       {tree.map(renderSession)}
       {nextCursor && <button className="all-sessions-more" disabled={loading} onClick={() => void load(false)}>{loading ? "正在加载…" : "加载更早的会话"}</button>}
       {discovering && tree.length > 0 ? <p className="sidebar-cache-state" role="status">正在后台同步会话…</p>

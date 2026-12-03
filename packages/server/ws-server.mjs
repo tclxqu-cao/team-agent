@@ -6,6 +6,7 @@ import { createMeshGateway, createMeshRuntimeBridge } from "./lib/mesh/mesh-gate
 import { createDesktopDiscovery } from "./lib/desktop-discovery.mjs";
 import { createTunnelControlGateway } from "./lib/tunnel-control.mjs";
 import { createVoiceAsrGateway } from "./lib/voice-asr-gateway.mjs";
+import { startSessionSearchWorker } from "./lib/session-search/host.mjs";
 import { startTodoCompletionWorker } from "./lib/todo-completion-worker.mjs";
 import { webAppCacheControl } from "./lib/web-app-cache.mjs";
 // ws-server.mjs — custom server for @agent/server.
@@ -1506,9 +1507,11 @@ wss.on("connection", (ws, _req, principal) => {
 });
 
 let stopTodoCompletionWorker;
+let stopSessionSearchWorker;
 let ownedServicesClosePromise = null;
 function closeOwnedServices() {
   if (!ownedServicesClosePromise) ownedServicesClosePromise = (async () => {
+    await stopSessionSearchWorker?.();
     await stopTodoCompletionWorker?.();
     await voiceAsrGateway.close();
     await remoteAuthorization.close();
@@ -1551,6 +1554,8 @@ server.listen(port, process.env.HOST || "127.0.0.1", async () => {
     server.close();
     return;
   }
+  stopSessionSearchWorker = startSessionSearchWorker(serverBaseDir,
+    error => globalLogger.error("Session search worker stopped", error));
   stopTodoCompletionWorker = startTodoCompletionWorker(path.join(serverBaseDir, ".agent-data", "agent.db"),
     error => globalLogger.error("Calendar completion worker stopped", error));
   // Load the server-owned Customer runtime (including persisted schedules)

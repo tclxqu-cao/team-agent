@@ -14,7 +14,7 @@ import { homedir } from "node:os";
 import { agentHost, ProjectWorkingDirectoryError } from "../agent-host";
 import { collaborationService } from "../../../lib/collaboration/service";
 import { supervisionService } from "../../../lib/supervision/service";
-import { querySessionCatalog } from "../../../lib/session-catalog";
+import { querySessionCatalog, querySessionContentMatches } from "../../../lib/session-catalog";
 import { sessionDashboard } from "../../../lib/collaboration/dashboard";
 import { sessionActivity } from "../../../lib/session-activity";
 import { sessionViewRequest } from "../../../lib/session-view-request";
@@ -59,7 +59,8 @@ const groupSchema = z.object({
 });
 const mode = z.enum(["task-graph", "chat"]);
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("sessionCatalog"), query: z.string().max(1000).optional(), cursor: z.string().max(300).optional(), limit: z.number().int().min(1).max(100).optional(), backgroundRefresh: z.boolean().optional() }),
+  z.object({ action: z.literal("sessionCatalog"), query: z.string().max(1000).optional(), cursor: z.string().max(300).optional(), limit: z.number().int().min(1).max(100).optional(), backgroundRefresh: z.boolean().optional(), searchContent: z.boolean().optional() }),
+  z.object({ action: z.literal("sessionContentMatches"), query: z.string().max(1000), agentType: z.enum(AGENT_TYPES) }),
   z.object({ action: z.literal("sessionActivity") }),
   sessionViewRequest.extend({ action: z.literal("sessionViews") }),
   z.object({ action: z.literal("dashboard") }),
@@ -127,6 +128,7 @@ export async function POST(request: Request) {
     const supervision = supervisionService();
     switch (body.action) {
       case "sessionCatalog": return NextResponse.json(await querySessionCatalog(body));
+      case "sessionContentMatches": return NextResponse.json(await querySessionContentMatches(body.query, body.agentType));
       case "dashboard": return NextResponse.json(await sessionDashboard());
       case "supervisionAlerts": return NextResponse.json(collaborationService().repository.listGroups().flatMap(group => {
         const scope = supervision.repository.get(group.id);

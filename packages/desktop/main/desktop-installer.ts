@@ -1,15 +1,18 @@
 import { execFile, spawn } from "node:child_process";
-import { lstat, mkdir, mkdtemp, realpath, rm, rmdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
-import type { DesktopEdition } from "@agent/core";
+import { compareAgentRoamVersions, parseAgentRoamVersion, type DesktopEdition } from "@agent/core";
 
 const exec = promisify(execFile);
+const liteBundleId = "com.agentroam.desktop.lite";
 
 interface InstallerOptions {
   platform: NodeJS.Platform;
   edition: DesktopEdition;
   executable: string;
+  liteUpdateRecord?: string;
   openPath(path: string): Promise<string>;
   quit(): void;
 }
@@ -24,8 +27,8 @@ export async function installDesktopUpdate(path: string, version: string, option
       return "已打开安装程序，请按系统提示完成更新";
     }
   } else {
-    const bundle = dirname(dirname(dirname(await realpath(options.executable))));
-    const bundleId = options.edition === "desktop-lite" ? "com.agentroam.desktop.lite" : "com.agentroam.desktop";
+    const bundle = await macAppBundle(options.executable);
+    const bundleId = options.edition === "desktop-lite" ? liteBundleId : "com.agentroam.desktop";
     if (!bundle.endsWith(".app") || await bundleProperty(bundle, "CFBundleIdentifier") !== bundleId) {
       throw new Error("无法定位当前 AgentRoam 应用");
     }
@@ -35,6 +38,11 @@ export async function installDesktopUpdate(path: string, version: string, option
     } catch (error) {
       if (!["EACCES", "EPERM", "EROFS"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
       if ((await options.openPath(path)) !== "") throw error;
+      if (options.liteUpdateRecord && !isTemporaryMacApp(bundle)) {
+        await recordLiteUpdate(options.liteUpdateRecord, bundle, version).catch(() => undefined);
+      }
+      // Otherwise the old instance can take focus when the new copy is opened.
+      if (options.liteUpdateRecord) options.quit();
       return "已打开安装包，请将新版应用拖入「应用程序」";
     }
 
@@ -68,6 +76,104 @@ export async function installDesktopUpdate(path: string, version: string, option
   }
   options.quit();
   return "已启动安装，应用将重新打开";
+}
+
+interface LiteUpdateRecord { previousApp: string; previousVersion: string; targetVersion: string }
+
+async function macAppBundle(executable: string): Promise<string> {
+  return dirname(dirname(dirname(await realpath(executable))));
+}
+
+function isTemporaryMacApp(bundle: string): boolean {
+  return bundle.startsWith("/Volumes/") || bundle.includes("/AppTranslocation/");
+}
+
+async function recordLiteUpdate(path: string, previousApp: string, targetVersion: string): Promise<void> {
+  const previousVersion = await bundleProperty(previousApp, "CFBundleShortVersionString");
+  const record: LiteUpdateRecord = { previousApp, previousVersion, targetVersion };
+  const temporary = `${path}.${randomUUID()}`;
+  try {
+    await writeFile(temporary, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+    await rename(temporary, path);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+async function readLiteUpdate(path: string): Promise<LiteUpdateRecord | undefined> {
+  try {
+    const value = JSON.parse(await readFile(path, "utf8")) as Partial<LiteUpdateRecord> | null;
+    if (typeof value?.previousApp !== "string" || !isAbsolute(value.previousApp) || isTemporaryMacApp(value.previousApp)
+      || typeof value.previousVersion !== "string" || !parseAgentRoamVersion(value.previousVersion)
+      || typeof value.targetVersion !== "string" || !parseAgentRoamVersion(value.targetVersion)
+      || compareAgentRoamVersions(value.previousVersion, value.targetVersion) >= 0) return;
+    return { previousApp: value.previousApp, previousVersion: value.previousVersion, targetVersion: value.targetVersion };
+  } catch { /* A missing or interrupted update record does not block launch. */ }
+}
+
+interface LiteCleanupOptions {
+  executable: string;
+  applicationDirectories: readonly string[];
+  updateRecord: string;
+  trashItem(path: string): Promise<void>;
+  reportFailure(path: string, error: unknown): void;
+  runningExecutables?(): Promise<string[]>;
+}
+
+export async function trashOlderLiteApplications(options: LiteCleanupOptions): Promise<void> {
+  const current = await macAppBundle(options.executable);
+  if (isTemporaryMacApp(current)) return;
+  const version = await installedLiteVersion(current);
+  if (!version) return;
+  const update = await readLiteUpdate(options.updateRecord);
+  const previous = update && compareAgentRoamVersions(version, update.targetVersion) >= 0 ? update : undefined;
+  if (!options.applicationDirectories.includes(dirname(current)) && !previous) return;
+
+  const candidates = new Set<string>();
+  for (const directory of options.applicationDirectories) {
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (entry.isDirectory() && entry.name.startsWith("AgentRoam Lite") && entry.name.endsWith(".app")) {
+        candidates.add(join(directory, entry.name));
+      }
+    }
+  }
+  if (previous) candidates.add(previous.previousApp);
+  candidates.delete(current);
+  if (!candidates.size) return;
+  const processes = await (options.runningExecutables ?? (async () => {
+    const { stdout } = await exec("/bin/ps", ["-axww", "-o", "comm="], { timeout: 5_000 });
+    return stdout.split("\n").map(line => line.trim());
+  }))();
+  for (const candidate of candidates) {
+    if (processes.some(path => path.startsWith(`${candidate}/`))) continue;
+    const candidateVersion = await installedLiteVersion(candidate);
+    if (!candidateVersion || compareAgentRoamVersions(candidateVersion, version) >= 0) continue;
+    if (candidate === previous?.previousApp && candidateVersion !== previous.previousVersion
+      && !options.applicationDirectories.includes(dirname(candidate))) continue;
+    try {
+      await options.trashItem(candidate);
+    } catch (error) {
+      options.reportFailure(candidate, error);
+      continue;
+    }
+    if (candidate === previous?.previousApp) {
+      const currentRecord = await readLiteUpdate(options.updateRecord);
+      if (currentRecord?.previousApp === previous.previousApp && currentRecord.previousVersion === previous.previousVersion
+        && currentRecord.targetVersion === previous.targetVersion) {
+        await rm(options.updateRecord, { force: true }).catch(() => undefined);
+      }
+    }
+  }
+}
+
+async function installedLiteVersion(bundle: string): Promise<string | undefined> {
+  try {
+    if (!bundle.endsWith(".app") || !((await lstat(bundle)).isDirectory()) || await realpath(bundle) !== bundle
+      || await bundleProperty(bundle, "CFBundleIdentifier") !== liteBundleId) return;
+    const version = await bundleProperty(bundle, "CFBundleShortVersionString");
+    if (parseAgentRoamVersion(version)) return version;
+  } catch { /* An uninspectable bundle is left alone. */ }
 }
 
 async function bundleProperty(bundle: string, key: string): Promise<string> {

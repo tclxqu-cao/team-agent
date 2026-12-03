@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { AgentEvent } from "@agent/core";
 import type { RuntimeTodoContext } from "./runtime-tool-injection";
-import { TodoServiceClient } from "../todo-mcp/todo-service-client";
+import { TodoServiceClient, todoServiceRegistrationReplaced } from "../todo-mcp/todo-service-client";
 /** This database is the Broker's, not the service's. Delivery is at-least-once,
  * and the destination service persists the stable source event before ACK. */
 export class RuntimeNotificationOutbox {
@@ -26,6 +26,23 @@ export class RuntimeNotificationOutbox {
     const old = this.get(sessionId);
     if (old && (old.serviceId !== context.serviceId || old.ownerId !== context.ownerId || old.executionId !== context.executionId)) throw new Error("Native session is already bound to another Todo scope");
     this.db.prepare("INSERT INTO native_runtime_todo_context(session_id,data) VALUES(?,?) ON CONFLICT(session_id) DO UPDATE SET data=excluded.data").run(sessionId, JSON.stringify(context));
+  }
+  async bind(sessionId: string, context: RuntimeTodoContext, isIdle: () => boolean): Promise<void> {
+    const previous = this.get(sessionId);
+    if (previous && previous.serviceId !== context.serviceId
+      && previous.executionId === undefined && context.executionId === undefined
+      && await todoServiceRegistrationReplaced(
+        { serviceId: previous.serviceId, registry: previous.discoveryDirectory },
+        { serviceId: context.serviceId, registry: context.discoveryDirectory },
+      )
+      && isIdle()) {
+      // An interactive conversation can follow its new local service after the
+      // previous service stops. The new turn uses only the new service's credentials.
+      const result = this.db.prepare("UPDATE native_runtime_todo_context SET data=? WHERE session_id=? AND data=?")
+        .run(JSON.stringify(context), sessionId, JSON.stringify(previous));
+      if (result.changes === 1) return;
+    }
+    this.set(sessionId, context);
   }
   append(sessionId: string, runId: string, sequence: number, event: AgentEvent, createdAt: number, resolveDestination: () => RuntimeTodoContext | undefined, run?: { input: string; createdAt: number }): void {
     if (event.type === "todo_update") {

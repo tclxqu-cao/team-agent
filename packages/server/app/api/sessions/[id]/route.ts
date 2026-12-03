@@ -19,6 +19,7 @@ import { RuntimeSessionError } from "@agent/native-runtime";
 import { rebuildMessagesFromEvents } from "../../../../lib/session-history-source";
 import { loadEngineThreadHistory } from "../../../../lib/engine-switch/history";
 import { getSessionImageStore } from "../../../../lib/session-images";
+import { observeSessionSearchHistory } from "../../../../lib/session-search/observe";
 import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
 import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
 
@@ -53,6 +54,7 @@ export async function GET(
       const thread = await loadEngineThreadHistory(params.id, displayQuery);
       if (thread) return NextResponse.json(await getSessionImageStore().project(thread));
       const detail = await getNativeRuntimeService().get(params.id, displayQuery);
+      observeSessionSearchHistory(detail);
       return NextResponse.json(await getSessionImageStore().project(detail));
     } catch (err) {
       return NextResponse.json(

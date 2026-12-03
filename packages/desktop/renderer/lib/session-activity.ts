@@ -3,7 +3,7 @@ import { AGENT_TYPES, isAgentType } from "../../../core/src/domain/agent/agent-t
 import { mergeCatalogSessions } from "./all-sessions";
 import { includeSessionAncestors } from "./session-tree";
 
-export function applySessionActivity(rows: readonly CatalogSession[], activity: SessionActivitySnapshot | null, query = ""): CatalogSession[] {
+export function applySessionActivity(rows: readonly CatalogSession[], activity: SessionActivitySnapshot | null, query = "", preserveSearchMatches = false): CatalogSession[] {
   if (!activity) return [...rows];
   const known = new Set(activity.agentTypes);
   const fresh = new Map(activity.sessions.map(session => [session.id, session]));
@@ -11,7 +11,9 @@ export function applySessionActivity(rows: readonly CatalogSession[], activity: 
     ? { ...session, status: "idle" as const } : session)), activity.sessions);
   const search = query.trim().toLocaleLowerCase();
   if (!search) return merged;
-  const matches = merged.filter(session => `${session.title} ${session.cwd} ${session.agentType}`.toLocaleLowerCase().includes(search));
+  const matchesFromCatalog = preserveSearchMatches ? new Set(rows.map(session => session.id)) : undefined;
+  const matches = merged.filter(session => matchesFromCatalog?.has(session.id)
+    || (preserveSearchMatches ? session.title : `${session.title} ${session.cwd} ${session.agentType}`).toLocaleLowerCase().includes(search));
   return includeSessionAncestors(matches, merged);
 }
 

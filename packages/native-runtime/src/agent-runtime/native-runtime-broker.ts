@@ -2893,7 +2893,11 @@ export class NativeRuntimeBrokerHost {
         requireSessionId(sessionId), requiredStringParam(request.params, "turnId"),
       );
       case "bindTodoContext": {
-        this.state.todoOutbox.set(requireSessionId(sessionId), request.params.context as RuntimeTodoContext);
+        const id = requireSessionId(sessionId);
+        await this.state.todoOutbox.bind(id, request.params.context as RuntimeTodoContext, () => {
+          const queue = this.state.getGoalState(id);
+          return !this.activeExecutions.has(id) && !this.state.activeRun(id) && !queue.active && queue.queued.length === 0;
+        });
         return { ok: true };
       }
       case "snapshot": return this.snapshot(requireSessionId(sessionId), numberParam(request.params, "afterSequence") ?? 0);
