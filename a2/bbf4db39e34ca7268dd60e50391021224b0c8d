@@ -1,0 +1,78 @@
+packages/desktop/renderer/lib/use-session-content-matches.ts
+  s_16bedc4109e851::t_ab6cc68f3a3fd6 1-5,7-12,19,21,25-30,33
+  s_16bedc4109e851::t_62ed7239658358 6,13-18,20,22-24,31-32
+packages/core/src/domain/supervision/types.ts
+  s_16bedc4109e851::t_62ed7239658358 20
+packages/server/lib/session-search/observe.ts
+  s_16bedc4109e851::t_f0b38376abcaa3 22-24,29-32,38
+  s_16bedc4109e851::t_e3b717191cb942 1-21,25-28,33-37,39-43
+packages/server/app/api/sessions/[id]/route.ts
+  s_16bedc4109e851::t_19168a595ad575 22,57
+packages/server/lib/session-search/session-search.test.mjs
+  s_16bedc4109e851::t_bb3d9c770b2f27 2,109-148
+  s_16bedc4109e851::t_33c3c18c13960c 10-101,151
+  s_16bedc4109e851::t_b5d50efba761a2 1,3-9,102-108,149-150
+packages/desktop/renderer/lib/session-activity.test.ts
+  s_16bedc4109e851::t_3539e43b31ede7 22-32
+packages/server/lib/session-search/index.mjs
+  s_16bedc4109e851::t_dd0343ae7c1305 1-68,71-121
+  s_16bedc4109e851::t_4c760548d12acc 69-70
+packages/server/lib/session-search/host.mjs
+  s_16bedc4109e851::t_62ed7239658358 4,18-23,26-29,41-44
+  s_16bedc4109e851::t_e3b717191cb942 1-3,5-17,24-25,30-40,45-47
+packages/core/src/domain/collaboration/types.ts
+  s_16bedc4109e851::t_19168a595ad575 160-161
+packages/server/app/api/collaboration/route.ts
+  s_16bedc4109e851::t_19168a595ad575 17,62-63,131
+packages/desktop/renderer/lib/session-activity.ts
+  s_16bedc4109e851::t_3539e43b31ede7 6,14-16
+packages/server/lib/session-search/worker.mjs
+  s_16bedc4109e851::t_62ed7239658358 33,171-174
+  s_16bedc4109e851::t_e3b717191cb942 1,3-9,11-21,23-25,27-32,34,36-37,46-84,86-130,136-170,175-176,178-189,191-192,194-195,198-209
+  s_16bedc4109e851::t_f0b38376abcaa3 2,10,22,26,35,38-45,85,131-135,177,190
+  s_16bedc4109e851::t_f5bdafedd0db73 193,196-197
+packages/server/ws-server.mjs
+  s_16bedc4109e851::t_19168a595ad575 9,1510,1514,1557-1558
+packages/desktop/renderer/components/AgentSessionRail.tsx
+  s_16bedc4109e851::t_62ed7239658358 124
+  s_16bedc4109e851::t_ab6cc68f3a3fd6 11,70,72,122,128-129
+packages/desktop/renderer/lib/all-sessions.ts
+  s_16bedc4109e851::t_3539e43b31ede7 53
+packages/server/lib/session-search/sources.mjs
+  s_16bedc4109e851::t_f0b38376abcaa3 4,120-124,128-130,133-134,137,149,184,207,212-219
+  s_16bedc4109e851::t_86e14e7a4c62bd 1-3,5-119,125-127,131-132,135-136,138-148,150-154,164-179,182-183,185-206,208-211,220-255
+  s_16bedc4109e851::t_33c3c18c13960c 155-163,180-181
+packages/server/lib/session-catalog.test.ts
+  s_16bedc4109e851::t_bb3d9c770b2f27 3,7-8,18,25-50
+packages/server/lib/session-catalog.ts
+  s_16bedc4109e851::t_62ed7239658358 135-138,143-144,146,149,210-211
+  s_16bedc4109e851::t_19168a595ad575 2,6-7,139-142,145,147-148,150-154,159,166,168,176,181-186,191
+packages/desktop/renderer/App.tsx
+  s_16bedc4109e851::t_ab6cc68f3a3fd6 114
+  s_16bedc4109e851::t_19168a595ad575 277,885,2536-2537
+  s_16bedc4109e851::t_62ed7239658358 278,2535
+packages/desktop/renderer/components/AllSessionsSidebar.tsx
+  s_16bedc4109e851::t_19168a595ad575 89,101,202
+  s_16bedc4109e851::t_62ed7239658358 46,115-118,126,153,156,219
+  s_16bedc4109e851::t_3539e43b31ede7 166
+packages/server/lib/session-search/index.d.mts
+  s_16bedc4109e851::t_dd0343ae7c1305 1-2
+scripts/stage-cli-runtime.mjs
+  s_16bedc4109e851::t_8b3fe37dba6cc0 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2bbf4db39e34ca7268dd60e50391021224b0c8d",
+  "prompts": {},
+  "sessions": {
+    "s_16bedc4109e851": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a236f0-e30b-7e50-b6ac-4a998f1e73e7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
