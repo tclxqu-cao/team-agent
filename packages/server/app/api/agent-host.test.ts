@@ -33,6 +33,9 @@ vi.mock("../../lib/computer-use", () => ({
 
 import { agentHost } from "./agent-host";
 import { businessCatalog } from "../../lib/business-catalog";
+import { createPersonalAgentBot } from "../../lib/personal-agent";
+import { openPersonalAgentSession, readPersonalAgentProfile } from "../../lib/personal-agent-store";
+import { sharedSettings } from "../../lib/shared-settings";
 import { POST as answerAgent } from "./agent/answer/route";
 import { POST as runAgent } from "./agent/run/route";
 import { POST as registerRemoteTools } from "./remote-tools/register/route";
@@ -387,6 +390,34 @@ describe("agentHost singleton", () => {
     });
     expect(provider.messages.find((message) => message.role === "system")?.content)
       .toContain("## Skill: configured-skill");
+  });
+
+  it("uses the Bot chat's selected model for that run and falls back to the shared model on the next run", async () => {
+    const settings = sharedSettings();
+    const previous = settings.read();
+    const profiles = ["shared-default", "legacy-bot-default", "chat-override"].map(id => ({
+      id, name: id, modelId: id, provider: "openai", apiKey: "test", baseUrl: "",
+    }));
+    const model = vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function (this: AgentBuilder) {
+      return this.withModelProvider(new CapturingModelProvider());
+    });
+    try {
+      settings.save({ profiles, activeProfileId: "shared-default" });
+      const bot = await createPersonalAgentBot({
+        name: "Bot with a legacy model setting", modelProfileId: "legacy-bot-default",
+        instructions: "", memory: "", projectIds: [], skills: [],
+      });
+      const session = await openPersonalAgentSession(bot.id);
+
+      await agentHost.startRun("Use the chat selection", session.id, undefined, { profileId: "chat-override" }).completion;
+      await agentHost.startRun("Follow the shared default", session.id).completion;
+
+      expect(model.mock.calls.map(([, options]) => options.modelId)).toEqual(["chat-override", "shared-default"]);
+      expect(readPersonalAgentProfile(bot.id).modelProfileId).toBe("legacy-bot-default");
+      expect(settings.read().activeProfileId).toBe("shared-default");
+    } finally {
+      settings.store.saveAll(previous);
+    }
   });
 
   afterEach(async () => {

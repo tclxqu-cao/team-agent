@@ -3,13 +3,13 @@ import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { relative, isAbsolute, sep } from "node:path";
 import { HostPathPolicy, normalizeToolPermissionMode, SQLiteProjectStore, type AgentEvent } from "@agent/core";
+import { isNativeAgentType, type NativeAgentType } from "../../core/src/shared-kernel/agent-type";
 import { PERSONAL_AGENT_SESSION_ID, type PersonalAgentDirectory, type PersonalAgentJob, type PersonalAgentOverview, type PersonalAgentProfile } from "../../shared/src/contracts/personal-agent";
 import { businessCatalog } from "./business-catalog";
 import { collaborationSessionIds } from "./collaboration/visibility";
 import { getNativeRuntimeService, isNativeSessionId } from "./native-runtime-service";
 import { getServerBaseDir } from "./server-data-dir";
-import { sharedSettings } from "./shared-settings";
-import { insertPersonalAgentBot, listPersonalAgentBots, listPersonalAgentConversations, personalAgentBotForSession, personalAgentDatabase, readPersonalAgentBot, readPersonalAgentProfile, updatePersonalAgentProfile } from "./personal-agent-store";
+import { insertPersonalAgentBot, listPersonalAgentBots, listPersonalAgentConversations, personalAgentBotForSession, personalAgentDatabase, personalAgentTypes, readPersonalAgentBot, readPersonalAgentProfile, updatePersonalAgentProfile } from "./personal-agent-store";
 import { todoServices } from "./todo/todo-service";
 import { anonymousPrincipal } from "./web-auth/anonymous";
 
@@ -27,41 +27,43 @@ export function readPersonalAgentWatch(todoId: string): string | undefined {
 }
 
 export async function personalAgentProjects() {
-  return (await new SQLiteProjectStore(getServerBaseDir()).list()).flatMap(project =>
-    project.description?.trim() && !project.id.startsWith("collaboration-")
-      ? [{ id: project.id, name: project.name, path: project.description }] : []);
+  const policy = HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, homedir());
+  return (await new SQLiteProjectStore(getServerBaseDir()).list()).flatMap(project => {
+    if (!project.description?.trim() || project.id.startsWith("collaboration-")) return [];
+    try {
+      return [{ id: project.id, name: project.name, path: policy.assertDirectory(project.description) }];
+    } catch {
+      return [];
+    }
+  });
 }
 
-async function skillNames(): Promise<string[]> {
+export async function personalAgentSkillNames(): Promise<string[]> {
   const skills = await businessCatalog().call("listSkills", []) as { name: string; enabled?: boolean }[];
   return skills.filter(skill => skill.enabled !== false).map(skill => skill.name).sort();
 }
 
-async function validatePersonalAgentProfile(profile: PersonalAgentProfile): Promise<void> {
-  const [projects, skills] = await Promise.all([personalAgentProjects(), skillNames()]);
-  if (profile.modelProfileId && !sharedSettings().read().profiles.some(model => model.id === profile.modelProfileId)) {
-    throw new Error("所选模型配置已移除，请重新选择 Bot 的默认对话模型");
-  }
-  if (profile.projectIds.some(id => !projects.some(project => project.id === id))) throw new Error("部分授权目录已移除，请刷新后重新选择");
-  if (profile.skills.some(name => !skills.includes(name))) throw new Error("部分技能已停用，请刷新后重新选择");
-}
-
 export async function savePersonalAgentProfile(profile: PersonalAgentProfile, previous: PersonalAgentProfile, botId = PERSONAL_AGENT_SESSION_ID): Promise<boolean> {
-  await validatePersonalAgentProfile(profile);
   return updatePersonalAgentProfile(botId, profile, previous);
 }
 
 export async function createPersonalAgentBot(profile: PersonalAgentProfile) {
-  await validatePersonalAgentProfile(profile);
   return insertPersonalAgentBot(profile);
 }
 
 export async function resolvePersonalAgentProject(projectId: string, botId = PERSONAL_AGENT_SESSION_ID): Promise<ProjectAccess> {
-  if (!readPersonalAgentProfile(botId).projectIds.includes(projectId)) throw new Error("请先在 Bot 设置中授权这个项目");
   const project = await new SQLiteProjectStore(getServerBaseDir()).get(projectId);
-  if (!project?.description || project.id.startsWith("collaboration-")) throw new Error("该项目已移除或缺少工作目录");
+  if (!project?.description?.trim() || project.id.startsWith("collaboration-")) throw new Error("请选择现有项目");
   const policy = HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, homedir());
   return { id: project.id, name: project.name, path: policy.assertDirectory(project.description), botId };
+}
+
+export function resolvePersonalAgentType(botId: string, requested?: string): NativeAgentType {
+  const allowed = personalAgentTypes(readPersonalAgentProfile(botId));
+  if (!requested && allowed.length > 1) throw new Error("请选择本次任务使用的 Agent");
+  const agentType = requested ?? allowed[0];
+  if (!isNativeAgentType(agentType) || !allowed.includes(agentType)) throw new Error("此 Bot 未启用该 Agent，请在编辑 Bot 中设置");
+  return agentType;
 }
 
 export function isPathInPersonalAgentProject(root: string, cwd: string): boolean {
@@ -71,11 +73,12 @@ export function isPathInPersonalAgentProject(root: string, cwd: string): boolean
 
 async function getProjectSession(project: ProjectAccess, sessionId: string, limit: number) {
   if (!isNativeSessionId(sessionId) || collaborationSessionIds().has(sessionId)) throw new Error("请选择原生项目会话");
+  const agentType = resolvePersonalAgentType(project.botId, sessionId.split(":")[1]);
   const session = await getNativeRuntimeService().get(sessionId, { limit, view: "core" });
   if (!session.cwd || !isPathInPersonalAgentProject(project.path, await realpath(session.cwd))) {
     throw new Error("目标会话不属于已授权的项目目录");
   }
-  if (!readPersonalAgentProfile(project.botId).projectIds.includes(project.id)) throw new Error("项目授权已撤回");
+  resolvePersonalAgentType(project.botId, agentType);
   return session;
 }
 
@@ -141,7 +144,7 @@ async function refreshJob(job: SavedJob): Promise<PersonalAgentJob> {
 
 export async function personalAgentJobs(botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string): Promise<PersonalAgentJob[]> {
   if (sourceSessionId && personalAgentBotForSession(sourceSessionId) !== botId) throw new Error("Bot 会话身份不匹配");
-  const allowed = new Set(readPersonalAgentProfile(botId).projectIds);
+  const allowed = new Set((await personalAgentProjects()).map(project => project.id));
   if (!allowed.size) return [];
   const db = personalAgentDatabase();
   const bind = sourceSessionId ? [botId, sourceSessionId] : [botId];
@@ -172,24 +175,28 @@ function personalAgentScheduledJobs(botId: string, allowed: Set<string>, sourceS
 }
 
 export async function personalAgentDirectory(): Promise<PersonalAgentDirectory> {
-  const [projects, skills] = await Promise.all([personalAgentProjects(), skillNames()]);
+  const [projects, skills] = await Promise.all([personalAgentProjects(), personalAgentSkillNames()]);
   return { bots: listPersonalAgentBots(), projects, skills };
 }
 
 export async function personalAgentOverview(botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string): Promise<PersonalAgentOverview> {
   const bot = readPersonalAgentBot(botId);
-  const [projects, skills, jobs] = await Promise.all([personalAgentProjects(), skillNames(), personalAgentJobs(botId, sourceSessionId)]);
+  const [projects, skills, jobs] = await Promise.all([personalAgentProjects(), personalAgentSkillNames(), personalAgentJobs(botId, sourceSessionId)]);
   return { bot, profile: readPersonalAgentProfile(botId), conversations: listPersonalAgentConversations(bot), projects, skills, jobs };
 }
 
 export async function dispatchPersonalAgentJob(input: {
-  runId: string; projectId: string; sessionId?: string; task: string; sourceSessionId?: string;
+  runId: string; projectId: string; sessionId?: string; agentType?: string; task: string; sourceSessionId?: string;
 }, signal?: AbortSignal): Promise<PersonalAgentJob> {
   const sourceSessionId = input.sourceSessionId ?? PERSONAL_AGENT_SESSION_ID;
   const botId = personalAgentBotForSession(sourceSessionId);
   const project = await resolvePersonalAgentProject(input.projectId, botId);
   const { runId, projectId, sessionId, task } = input;
-  const receiptIdentity = { runId, projectId, sessionId, task, ...(sourceSessionId === PERSONAL_AGENT_SESSION_ID ? {} : { sourceSessionId }) };
+  const agentType = resolvePersonalAgentType(botId, sessionId ? sessionId.split(":")[1] : input.agentType);
+  if (input.agentType && input.agentType !== agentType) throw new Error("选择的 Agent 与原会话的 Agent 不一致");
+  const receiptIdentity = { runId, projectId, sessionId, task,
+    ...(!sessionId && agentType !== "codex" ? { agentType } : {}),
+    ...(sourceSessionId === PERSONAL_AGENT_SESSION_ID ? {} : { sourceSessionId }) };
   const id = "personal-" + createHash("sha256").update(JSON.stringify(receiptIdentity)).digest("hex");
   const job: SavedJob = { id, projectId: input.projectId, task: input.task, status: "pending", updatedAt: Date.now() };
   const receipt = personalAgentDatabase().prepare("INSERT OR IGNORE INTO personal_agent_jobs (id, payload, updated_at, bot_id, source_session_id) VALUES (?, ?, ?, ?, ?)")
@@ -207,14 +214,15 @@ export async function dispatchPersonalAgentJob(input: {
         throw new Error("该会话当前不可安全接续，请新开项目会话，或在原会话检查授权设置");
       }
     } else {
-      const session = await runtime.create({ agentType: "codex", cwd: project.path, projectId: project.id, title: readPersonalAgentBot(botId).name + " · " + input.task.slice(0, 48) });
+      const session = await runtime.create({ agentType, cwd: project.path, projectId: project.id, title: readPersonalAgentBot(botId).name + " · " + input.task.slice(0, 48) });
       sessionId = session.id;
       current = updateJob(current, { sessionId });
       await runtime.setPermissionMode(sessionId, "request-approval");
     }
     if (current.sessionId !== sessionId) current = updateJob(current, { sessionId });
     signal?.throwIfAborted();
-    if (!readPersonalAgentProfile(botId).projectIds.includes(project.id)) throw new Error("项目授权已撤回");
+    if ((await resolvePersonalAgentProject(project.id, botId)).path !== project.path) throw new Error("项目目录已变更");
+    resolvePersonalAgentType(botId, agentType);
   } catch (error) {
     return updateJob(current, { status: "failed", result: error instanceof Error ? error.message : String(error) });
   }

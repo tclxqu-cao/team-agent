@@ -4,6 +4,7 @@ import type { ModelProfile } from "../../../shared/src/contracts/agent-api.d.ts"
 import { parseMaxIterationsDraft } from "../lib/settings-validation";
 import AppActionNotice, { type AppActionNoticeValue } from "./AppActionNotice";
 import ToolPolicyManager from "./ToolPolicyManager";
+import BotGlobalSettings from "./BotGlobalSettings";
 
 const PROVIDERS = [
   { value: "anthropic", label: "Anthropic" },
@@ -57,6 +58,7 @@ export default function SettingsPanel() {
 
   // Profile editor state
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [botDefaultsOpen, setBotDefaultsOpen] = useState(false);
   const [isNew, setIsNew] = useState(false);
   const [draft, setDraft] = useState<Omit<ModelProfile, "id">>(emptyProfile());
 
@@ -183,7 +185,9 @@ export default function SettingsPanel() {
       </h2>
       <p style={{ color: "var(--text-muted)", fontSize: 14, marginBottom: 36 }}>
         管理模型提供商和运行参数。工作目录在项目设置中配置。
+        <button type="button" className="ui-quiet-button" onClick={() => setBotDefaultsOpen(true)}>Bot 全局配置</button>
       </p>
+      {botDefaultsOpen && <BotGlobalSettings onClose={() => setBotDefaultsOpen(false)} />}
 
       {/* ── Model Profiles ── */}
       <section style={{ marginBottom: 40 }}>

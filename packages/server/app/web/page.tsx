@@ -7,14 +7,15 @@ import dynamic from "next/dynamic";
 import { CONSOLE_CSS } from "../../../shared/src/console/console-styles";
 import { consoleFrameUrl, consoleOrigin, nativeConsole } from "../../../shared/src/console/console-environment";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, PanelRight, X, LayoutGrid, MonitorUp, RefreshCw, UsersRound } from "lucide-react";
+import { ArrowLeft, ExternalLink, Bot, CalendarDays, Download, FolderOpen, PanelRight, X, LayoutGrid, MonitorUp, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 import PwaInstallButton from "./PwaInstallButton";
 import ComputerSwitcher from "./ComputerSwitcher";
 import ComputerPagePane from "./ComputerPagePane";
 import type { ComputerPage } from "./ComputerPageDialog";
 import ResponsiveToolbar from "../../../shared/src/console/ResponsiveToolbar";
-import UpdateNotice, { UpdateCheckButton } from "../../../desktop/renderer/components/UpdateNotice";
+import UpdateNotice, { UpdateCheckButton, useUpdateCheck } from "../../../desktop/renderer/components/UpdateNotice";
+import { MOBILE_BOT_HOME, MOBILE_BOT_MORE, MOBILE_BOT_SETTINGS } from "../../../shared/src/console/mobile-bot-home";
 import { HttpClient } from "../../../shared/src/infrastructure/http/http-client";
 import { createHttpUpdateApi } from "../../../shared/src/infrastructure/http/http-update-api";
 import { moveToolbarAction } from "./toolbar-order";
@@ -22,6 +23,7 @@ import { useComputerSettings } from "./useComputerSettings";
 import type { FileWorkspaceGateway } from "../../../core/src/application/file-workspace/FileWorkspaceGateway";
 import type { PinnedCommand } from "../../../core/src/domain/web-console/entities";
 import { defaultPinnedCommands } from "../../../core/src/domain/web-console/pinned-commands";
+import { validateComputerTools, type ComputerToolId } from "../../../core/src/domain/web-console/computer-settings";
 import { forwardWebProjectRequest } from "./projectFrameBridge";
 import {
   WEBAPP_BROWSER_EVENT_TYPE,
@@ -84,6 +86,11 @@ const WEBAPP_TAB = { id: "webapp-agent", title: "智能助手", kind: "webapp" }
 // reusable, never duplicated.
 const AI_HUB_TAB = { id: "ai-hub", title: "AI Hub", kind: "aihub" } as const;
 const FLOW_STUDIO_TAB = { id: "flow-studio", title: "Flow Studio", kind: "flowstudio" } as const;
+const PHONE_BOT_VIEWPORT = "(max-width: 768px) and (pointer: coarse)";
+
+function putBotsFirst(tabs: ConsoleTab[]): ConsoleTab[] {
+  return [{ ...BOTS_TAB }, ...tabs.filter(tab => tab.id !== BOTS_TAB.id)];
+}
 
 
 function readInitialWebThemeId(): WebThemeId {
@@ -156,11 +163,35 @@ function AuthenticatedConsole({
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(WEBAPP_TAB.id);
+  const [phoneUi, setPhoneUi] = useState(false);
+  const [botMenuAnchor, setBotMenuAnchor] = useState<{ left: number; centerY: number } | null>(null);
+  const closeBotMenu = useCallback(() => setBotMenuAnchor(null), []);
+  const updateCheck = useUpdateCheck();
   const openBotsTab = useCallback(() => {
     setSelectedPage(null);
     setTabs(withBotsTab);
     setActiveTerminalId(BOTS_TAB.id);
   }, []);
+  useEffect(() => {
+    const viewport = window.matchMedia(PHONE_BOT_VIEWPORT);
+    const sync = () => {
+      const phone = Boolean(nativeConsole()) || viewport.matches;
+      setPhoneUi(phone);
+      if (!phone) closeBotMenu();
+    };
+    sync();
+    viewport.addEventListener("change", sync);
+    return () => viewport.removeEventListener("change", sync);
+  }, [closeBotMenu]);
+  const mobileHomeOpened = useRef(false);
+  useEffect(() => {
+    if (!phoneUi || mobileHomeOpened.current) return;
+    mobileHomeOpened.current = true;
+    setTabs(putBotsFirst);
+    setActiveTerminalId(BOTS_TAB.id);
+    setDrawerOpen(false);
+    setPreviewPath(null);
+  }, [phoneUi]);
   const addTerminal = useCallback(() => {
     if (tabs.length >= 8) return;
     const addedId = `t-web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -229,8 +260,39 @@ function AuthenticatedConsole({
   }, []);
   const [preferencesLoaded,setPreferencesLoaded]=useState(false);
   const computerConfiguration = useComputerSettings(auth.csrfToken);
+  const mobileToolsKey = `${workspaceStorageKey}:mobile-bot-tools`;
+  const [mobileTools, setMobileTools] = useState<ComputerToolId[] | null>(null);
+  useEffect(() => {
+    if (!phoneUi) return;
+    try {
+      const saved = localStorage.getItem(mobileToolsKey);
+      setMobileTools(saved === null ? null : validateComputerTools(JSON.parse(saved)));
+    } catch {
+      setMobileTools(null);
+    }
+  }, [phoneUi, mobileToolsKey]);
+  const visibleMobileTools = mobileTools ?? computerConfiguration.settings.visibleTools;
+  function toggleMobileTool(id: ComputerToolId, enabled: boolean) {
+    const next = enabled ? [...new Set([...visibleMobileTools, id])] : visibleMobileTools.filter(tool => tool !== id);
+    setMobileTools(next);
+    try { localStorage.setItem(mobileToolsKey, JSON.stringify(next)); } catch { /* Keep the current selection in this tab. */ }
+  }
   const [webappReady, setWebappReady] = useState(false);
   const activeTheme = resolveWebTheme(themeId);
+  const mobileBotHome = phoneUi && !selectedPage && activeTerminalId === BOTS_TAB.id;
+  const postBotHome = useCallback(() => {
+    botsFrameRef.current?.contentWindow?.postMessage({
+      type: MOBILE_BOT_HOME,
+      home: phoneUi ? {
+        username: auth.user?.username ?? "?",
+        connected: state.connected,
+        accent: activeTheme.keybar.accent,
+        accentText: activeTheme.keybar.accentText,
+      } : null,
+    }, window.location.origin);
+  }, [phoneUi, auth.user?.username, state.connected, activeTheme.keybar.accent, activeTheme.keybar.accentText]);
+  useEffect(() => { postBotHome(); }, [postBotHome]);
+  useEffect(() => { if (!mobileBotHome) closeBotMenu(); }, [mobileBotHome, closeBotMenu]);
   const swipeStart = useRef<{ x: number; y: number; axis: "pending"|"horizontal"|"vertical"; pointerId: number } | null>(null);
   const [swipeDelta,setSwipeDelta]=useState(0);
   const [swiping,setSwiping]=useState(false);
@@ -282,6 +344,14 @@ function AuthenticatedConsole({
     const onMessage = (event: MessageEvent) => {
       const dashboardSource = collaborationDashboardFrame.current?.contentWindow ?? null;
       const botsSource = botsFrameRef.current?.contentWindow;
+      if (mobileBotHome && botsSource && event.source === botsSource && event.origin === window.location.origin && event.data?.type === MOBILE_BOT_MORE) {
+        const { right, centerY } = event.data;
+        const frame = botsFrameRef.current?.getBoundingClientRect();
+        if (frame && typeof right === "number" && typeof centerY === "number" && right > 0 && right < frame.width && centerY > 0 && centerY < frame.height) {
+          setBotMenuAnchor({ left: frame.left + right + 8, centerY: frame.top + centerY });
+        }
+        return;
+      }
       const trustedSource = [webappFrameRef.current?.contentWindow, botsSource, dashboardSource, sessionDashboardFrame.current?.contentWindow, ...[...collaborationFrames.current.values()].map(frame => frame.contentWindow)].find(source => source && source === event.source) ?? null;
       const navigation = readSessionDashboardIntent(event, window.location.origin, trustedSource);
       if (navigation) {
@@ -353,7 +423,7 @@ function AuthenticatedConsole({
         setTabs((current) => current.filter((tab) => tab.kind !== "remote-desktop"));
         setRemoteDesktopReadyEpoch(0);
         setRemoteDesktopContentReady(false);
-        setActiveTerminalId(WEBAPP_TAB.id);
+        setActiveTerminalId(phoneUi ? BOTS_TAB.id : WEBAPP_TAB.id);
         return;
       }
       if (readWebShellOpenBrowserLive(event, window.location.origin, sessionSource)) {
@@ -365,6 +435,8 @@ function AuthenticatedConsole({
         setSessionDesktopFullscreenTab(current => current === BOTS_TAB.id ? null : current);
         setBotsFrameReadyEpoch(current => current + 1);
         postAppearanceToWebapp();
+        postBotHome();
+        if (phoneUi) onWorkspaceReady();
         return;
       }
       const readyMessage = readWebappReadyMessage(
@@ -452,7 +524,7 @@ function AuthenticatedConsole({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [addTerminal, onWorkspaceReady, rpc, postAppearanceToWebapp, openBotsTab]);
+  }, [addTerminal, onWorkspaceReady, rpc, postAppearanceToWebapp, postBotHome, openBotsTab, mobileBotHome, phoneUi]);
   useEffect(() => {
     const forward = (event: Record<string, unknown>) => {
       for (const ref of [webappFrameRef, botsFrameRef, remoteDesktopFrameRef]) ref.current?.contentWindow?.postMessage({
@@ -540,7 +612,24 @@ function AuthenticatedConsole({
     };
   }, []);
 
-  useEffect(()=>{fetch("/api/web-console/preferences",{credentials:"same-origin"}).then(r=>r.json()).then(body=>{if(typeof body.preferences?.keybarHidden==="boolean")setKeybarHidden(body.preferences.keybarHidden);if(Array.isArray(body.preferences?.keyOrder))setKeyOrder(body.preferences.keyOrder);if(Array.isArray(body.preferences?.pinnedCommands))setPinnedCommands(body.preferences.pinnedCommands);if(body.preferences?.theme)setThemeId(resolveWebTheme(body.preferences.theme).id);}).catch(()=>{}).finally(()=>setPreferencesLoaded(true));fetch("/api/web-console/device-state",{credentials:"same-origin"}).then(r=>r.json()).then(body=>{const state=body.deviceState;if(state?.drawerTab)setDrawerTab(state.drawerTab);if(state?.activeTerminalId)restoredActiveId.current=state.activeTerminalId;if(typeof state?.drawerOpen==="boolean")setDrawerOpen(state.drawerOpen);if(state?.fileTreeRoot)setFileTreeRoot(state.fileTreeRoot);if(typeof state?.fileTreeFollowMode==="boolean")setFileTreeFollow(state.fileTreeFollowMode);if(state?.selectedFile)setPreviewPath(state.selectedFile);if(state?.terminalScroll&&typeof state.terminalScroll==="object")setTerminalScroll(state.terminalScroll);}).catch(()=>{}).finally(()=>setDeviceStateLoaded(true));},[]);
+  useEffect(() => {
+    void fetch("/api/web-console/preferences", { credentials: "same-origin" }).then(response => response.json()).then(({ preferences }) => {
+      if (typeof preferences?.keybarHidden === "boolean") setKeybarHidden(preferences.keybarHidden);
+      if (Array.isArray(preferences?.keyOrder)) setKeyOrder(preferences.keyOrder);
+      if (Array.isArray(preferences?.pinnedCommands)) setPinnedCommands(preferences.pinnedCommands);
+      if (preferences?.theme) setThemeId(resolveWebTheme(preferences.theme).id);
+    }).catch(() => {}).finally(() => setPreferencesLoaded(true));
+    void fetch("/api/web-console/device-state", { credentials: "same-origin" }).then(response => response.json()).then(({ deviceState }) => {
+      const restoreDesktopPanels = !nativeConsole() && !window.matchMedia(PHONE_BOT_VIEWPORT).matches;
+      if (deviceState?.drawerTab) setDrawerTab(deviceState.drawerTab);
+      if (deviceState?.activeTerminalId) restoredActiveId.current = deviceState.activeTerminalId;
+      if (restoreDesktopPanels && typeof deviceState?.drawerOpen === "boolean") setDrawerOpen(deviceState.drawerOpen);
+      if (restoreDesktopPanels && deviceState?.selectedFile) setPreviewPath(deviceState.selectedFile);
+      if (deviceState?.fileTreeRoot) setFileTreeRoot(deviceState.fileTreeRoot);
+      if (typeof deviceState?.fileTreeFollowMode === "boolean") setFileTreeFollow(deviceState.fileTreeFollowMode);
+      if (deviceState?.terminalScroll && typeof deviceState.terminalScroll === "object") setTerminalScroll(deviceState.terminalScroll);
+    }).catch(() => {}).finally(() => setDeviceStateLoaded(true));
+  }, []);
   const savePreferences=useCallback((update:Record<string,unknown>)=>{fetch("/api/web-console/preferences",{method:"PATCH",credentials:"same-origin",headers:{"content-type":"application/json","x-csrf-token":auth.csrfToken},body:JSON.stringify(update)}).catch(()=>{});},[auth.csrfToken]);
   useEffect(()=>{if(!preferencesLoaded)return;const timer=setTimeout(()=>savePreferences({keybarHidden,keyOrder,pinnedCommands,theme:themeId}),500);return()=>clearTimeout(timer);},[keybarHidden,keyOrder,pinnedCommands,themeId,preferencesLoaded,savePreferences]);
   const persistDeviceState=useCallback((payload:Record<string,unknown>)=>{if(!auth.csrfToken)return;fetch("/api/web-console/device-state",{method:"PUT",credentials:"same-origin",keepalive:true,headers:{"content-type":"application/json","x-csrf-token":auth.csrfToken},body:JSON.stringify(payload)}).catch(()=>{});},[auth.csrfToken]);
@@ -581,7 +670,8 @@ function AuthenticatedConsole({
       if (cancelled) return;
       let saved = null;
       try { saved = parseWorkspaceSnapshot(localStorage.getItem(workspaceStorageKey)); } catch {}
-      const restorable = restoreWorkspaceTabs(saved, result.tabs, tabsRef.current);
+      const restoredTabs = restoreWorkspaceTabs(saved, result.tabs, tabsRef.current);
+      const restorable = mobileHomeOpened.current ? putBotsFirst(restoredTabs) : restoredTabs;
       setTabs(restorable);
       setActiveTerminalId((value) => {
         const selectedUtility = tabsRef.current.find((tab) => tab.id === value && (tab.kind && tab.kind !== "webapp"));
@@ -789,8 +879,21 @@ function AuthenticatedConsole({
     (remoteDesktopFullscreen && activeTerminalId === REMOTE_DESKTOP_TAB.id)
     || (sessionDesktopFullscreenTab !== null && activeTerminalId === sessionDesktopFullscreenTab)
   );
+  const mobileToolActions = [
+    { id: "files", label: "我的文件", Icon: FolderOpen, run: () => { setDrawerTab("files"); setDrawerOpen(true); } },
+    ...(updateCheck ? [{ id: "update", label: "下载与更新", Icon: Download, run: updateCheck.check, disabled: updateCheck.disabled }] : []),
+    { id: "remote", label: "远程桌面", Icon: MonitorUp, run: openRemoteDesktopTab },
+    { id: "terminal", label: "新建终端", Icon: SquareTerminal, run: addTerminal, disabled: tabs.length >= 8 },
+    { id: "calendar", label: "日历", Icon: CalendarDays, run: openCalendarTab },
+    { id: "collaboration", label: "群聊", Icon: UsersRound, run: () => { setTabs(withCollaborationDashboard); setActiveTerminalId(COLLABORATION_DASHBOARD_TAB.id); } },
+    { id: "dashboard", label: "进行中", Icon: RunningSessionsIcon, run: () => { setTabs(withSessionDashboard); setActiveTerminalId(SESSION_DASHBOARD_TAB.id); } },
+    { id: "ai-hub", label: "AI Hub", Icon: LayoutGrid, run: openAiHubTab },
+    { id: "flow", label: "数字人", Icon: Bot, run: openFlowStudioTab },
+    { id: "install", label: "添加到主屏幕", Icon: Smartphone, run: () => window.dispatchEvent(new Event("agentroam:pwa-install")) },
+    { id: "refresh", label: "刷新", Icon: RefreshCw, run: () => window.location.reload() },
+  ];
   return (
-    <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}`} style={rootStyle}>
+    <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}`} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
 
       <div className="terminal-tabs">
@@ -803,7 +906,7 @@ function AuthenticatedConsole({
               if (!title) return;
               rpc("term:rename", { id: tab.id, title }).then(() => setTabs((items) => items.map((item) => item.id === tab.id ? { ...item, title } : item))).catch(() => {});
             }}>
-              <span>{tab.title}</span>{tab.kind !== "webapp" && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
+              <span>{phoneUi && tab.kind === "webapp" ? "Agents" : tab.title}</span>{tab.kind !== "webapp" && !(phoneUi && tab.kind === "bots") && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
           </div>
         ))}
         </div>
@@ -818,7 +921,15 @@ function AuthenticatedConsole({
               const tools = computerConfiguration.settings.visibleTools;
               return computerConfiguration.setVisibleTools(moveToolbarAction(tools, source as typeof tools[number], target as typeof tools[number]));
             }}
-            avatar={<ComputerSwitcher username={auth.user?.username ?? "?"} connected={state.connected} accent={activeTheme.keybar.accent} accentText={activeTheme.keybar.accentText} selectedPageId={selectedPage?.id} onSelectPage={selectComputerPage} onUpdatePage={updateComputerPage} configuration={computerConfiguration} csrfToken={auth.csrfToken} />}
+            avatar={<ComputerSwitcher username={auth.user?.username ?? "?"} connected={state.connected} accent={activeTheme.keybar.accent} accentText={activeTheme.keybar.accentText} selectedPageId={selectedPage?.id} onSelectPage={selectComputerPage} onUpdatePage={updateComputerPage} configuration={computerConfiguration} csrfToken={auth.csrfToken}
+              mobileMenu={mobileBotHome ? {
+                anchor: botMenuAnchor, close: closeBotMenu, themeId, onThemeChange: setThemeId,
+                visibleTools: visibleMobileTools, onToggleTool: toggleMobileTool,
+                onOpenAgents: () => setActiveTerminalId(WEBAPP_TAB.id),
+                onOpenBotSettings: () => botsFrameRef.current?.contentWindow?.postMessage({ type: MOBILE_BOT_SETTINGS }, window.location.origin),
+                actions: mobileToolActions.filter(({ id }) => (id === "update" || id === "terminal" || visibleMobileTools.some(tool => tool === id))
+                  && !(nativeConsole() && (id === "flow" || id === "install"))),
+              } : undefined} />}
             items={[
               { id: "refresh", content: <button type="button" className="file-drawer-toggle" aria-label="刷新页面" title="刷新页面" onClick={() => selectedPage ? setPageReloadKey(key => key + 1) : window.location.reload()}><RefreshCw size={17} aria-hidden="true" /></button> },
               { id: "dashboard", content: <button type="button" className="file-drawer-toggle" aria-label="打开进行中的 Agent 会话" title="进行中的 Agent 会话" onClick={() => { setSelectedPage(null); setTabs(withSessionDashboard); setActiveTerminalId(SESSION_DASHBOARD_TAB.id); }}><RunningSessionsIcon size={17} aria-hidden="true"/></button> },
@@ -859,9 +970,9 @@ function AuthenticatedConsole({
             <div className="terminal-slide" data-console-tab={tab.id} key={tab.id} style={{ position: "relative" }}>
               <DeferredTabContent active={tab.kind === "webapp" || !tab.kind || tab.id === activeTerminalId}>
               {tab.kind === "webapp" ? (
-                <iframe ref={webappFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/")} title={tab.title} onLoad={postAppearanceToWebapp} />
+                <iframe ref={webappFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/")} title={phoneUi ? "Agents" : tab.title} onLoad={postAppearanceToWebapp} />
               ) : tab.kind === "bots" ? (
-                <iframe ref={botsFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/?view=bots")} title={tab.title} onLoad={postAppearanceToWebapp} />
+                <iframe ref={botsFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/?view=bots")} title={tab.title} onLoad={() => { postAppearanceToWebapp(); postBotHome(); }} />
               ) : tab.kind === "session-dashboard" ? (
                 <CollaborationPane view="sessions" title="会话 Dashboard" onFrame={frame => { sessionDashboardFrame.current = frame; }} onLoad={postAppearanceToWebapp}/>
               ) : tab.kind === "collaboration-dashboard" ? (

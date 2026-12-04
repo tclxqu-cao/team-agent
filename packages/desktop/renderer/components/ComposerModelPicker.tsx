@@ -12,17 +12,19 @@ interface Props {
   options: ModelOption[];
   disabled?: boolean;
   icon?: ReactNode;
+  triggerLabel?: string;
   onChange(value: string): void;
 }
 
 /** Keep model choices anchored inside this document, including mobile iframes. */
-const ComposerModelPicker = forwardRef<ComposerModelPickerHandle, Props>(function ComposerModelPicker({ value, options, disabled, icon, onChange }, ref) {
+const ComposerModelPicker = forwardRef<ComposerModelPickerHandle, Props>(function ComposerModelPicker({ value, options, disabled, icon, triggerLabel, onChange }, ref) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: -1000, left: 0, width: 280, maxHeight: 360 });
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const selected = options.find(option => option.value === value);
+  const label = triggerLabel ?? selected?.label;
   const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
   useImperativeHandle(ref, () => ({
     focus: options => trigger.current?.focus(options),
@@ -85,13 +87,13 @@ const ComposerModelPicker = forwardRef<ComposerModelPickerHandle, Props>(functio
   useEffect(() => { setOpen(false); }, [disabled]);
 
   return <>
-    <button ref={trigger} type="button" className="web-native-model-picker-trigger" aria-label="当前模型" title={selected?.label ?? "切换模型"}
+    <button ref={trigger} type="button" className="web-native-model-picker-trigger" aria-label="当前模型" title={label ?? "切换模型"}
       aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? menuId : undefined} disabled={disabled}
       onClick={() => setOpen(current => !current)} onKeyDown={event => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); }
       }}>
       {icon && <span className="composer-model-trigger-icon" aria-hidden="true">{icon}</span>}
-      <span className="composer-model-trigger-label">{selected?.label ?? "默认模型"}</span>
+      <span className="composer-model-trigger-label">{label ?? "默认模型"}</span>
     </button>
     {open && createPortal(<div ref={menu} id={menuId} className="composer-model-menu" role="listbox" aria-label="选择模型" style={position}
       onKeyDown={event => {

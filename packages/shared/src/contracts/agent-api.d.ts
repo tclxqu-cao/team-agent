@@ -332,6 +332,8 @@ export interface AgentApi {
     workingDirectory: string;
     profiles: ModelProfile[];
     activeProfileId: string;
+    enabledSkills?: string[];
+    enabledMCPServers?: string[];
     reasoningEffort?: "off" | "low" | "medium" | "high";
     taskNotifications?: import("@agent/core").TaskNotificationPreferences;
   }>;

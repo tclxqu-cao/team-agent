@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { getDatabase, SQLiteSessionStore } from "@agent/core";
+import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import { z } from "zod";
 import { withPendingAutoTitle } from "../../core/src/domain/session/SessionTitle";
+import { isNativeAgentType, type NativeAgentType } from "../../core/src/shared-kernel/agent-type";
 import {
+  DEFAULT_PERSONAL_AGENT_TYPES,
   isPersonalAgentSessionId,
   PERSONAL_AGENT_AVATAR_EDGE,
   PERSONAL_AGENT_AVATAR_MAX_LENGTH,
@@ -34,6 +37,9 @@ export const personalAgentProfileSchema = z.object({
   modelProfileId: z.string().min(1).optional(),
   instructions: z.string().trim().max(4000),
   memory: z.string().trim().max(8000),
+  computerEnabled: z.boolean().optional(),
+  agentTypes: z.array(z.custom<NativeAgentType>(isNativeAgentType)).max(20)
+    .transform(types => [...new Set(types)]).optional(),
   projectIds: z.array(z.string().min(1).max(300)).max(100).transform(ids => [...new Set(ids)]),
   skills: z.array(z.string().min(1).max(300)).max(100).transform(names => [...new Set(names)]),
 }).strict();
@@ -42,6 +48,14 @@ const initialized = new WeakSet<object>();
 const defaultProfile: PersonalAgentProfile = {
   name: "我的 Agent", instructions: "", memory: "", projectIds: [], skills: [],
 };
+
+export function personalAgentComputerEnabled(profile: PersonalAgentProfile): boolean {
+  return profile.computerEnabled ?? profile.skills.includes(COMPUTER_USE_SKILL_NAME);
+}
+
+export function personalAgentTypes(profile: PersonalAgentProfile): readonly NativeAgentType[] {
+  return profile.agentTypes ?? DEFAULT_PERSONAL_AGENT_TYPES;
+}
 
 type BotRow = { id: string; main_session_id: string; payload: string };
 

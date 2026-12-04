@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, FileDiff, FileText, LoaderCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, FileDiff, FileText, LoaderCircle } from "lucide-react";
 import type { SessionToolResultBody, SessionToolResultRef } from "@agent/core";
 import type { ChatMessage } from "../stores/agentStore";
 import { collectTurnArtifacts, collectTurnChanges, groupTurnChanges, restoreOmittedPatchFiles, traceNeedsTurnResults, turnFileName, turnResultMessages, type SessionTurnResult, type TurnFileChange } from "../lib/session-turn-results";
@@ -121,9 +121,10 @@ interface Props {
   loadTrace: (trace: SessionTurnResult["traces"][number]) => Promise<ChatMessage[]>;
   onLoadResult: LoadToolResult;
   onOpenArtifact?: (path: string) => void;
+  deliverablesOnly?: boolean;
 }
 
-export default function SessionTurnResults({ turn, workspacePath, loadTrace, onLoadResult, onOpenArtifact }: Props) {
+export default function SessionTurnResults({ turn, workspacePath, loadTrace, onLoadResult, onOpenArtifact, deliverablesOnly }: Props) {
   const footerRef = useRef<HTMLElement>(null);
   const [nativeHistory, setNativeHistory] = useState<ReadonlyMap<string, ChatMessage[]>>(new Map());
   const [loadState, setLoadState] = useState<"idle" | "loading" | "failed">("idle");
@@ -165,6 +166,11 @@ export default function SessionTurnResults({ turn, workspacePath, loadTrace, onL
   const files = useMemo(() => groupTurnChanges(changes), [changes]);
   const artifacts = useMemo(() => collectTurnArtifacts(messages, changes, workspacePath), [messages, changes, workspacePath]);
   const showLookup = trace && !nativeHistory.has(trace.turnId);
+  if (deliverablesOnly) return onOpenArtifact && artifacts.length ? <section className="personal-agent-deliverables" aria-label="交付物">
+    {artifacts.map(({ path, label }) => <MessageArtifactLink key={path} path={path} label={label} onOpen={onOpenArtifact}>
+      <FileText size={17} aria-hidden="true" /><span>{label}</span><ChevronRight size={15} aria-hidden="true" />
+    </MessageArtifactLink>)}
+  </section> : null;
   if (!files.size && !(onOpenArtifact && artifacts.length) && !showLookup) return null;
 
   const artifactLabels = new Map(onOpenArtifact ? artifacts.map(artifact => [artifact.path, artifact.label]) : []);

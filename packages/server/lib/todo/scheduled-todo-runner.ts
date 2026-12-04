@@ -29,10 +29,11 @@ export async function dispatchScheduledTodos(): Promise<void> {
       const sourceSessionId = task.sourceSessionRef;
       const personal = isPersonalAgentSessionId(sourceSessionId);
       const verifyPersonalTarget = async () => {
-        const { resolvePersonalAgentProject } = await import("../personal-agent");
+        const { resolvePersonalAgentProject, resolvePersonalAgentType } = await import("../personal-agent");
         const { personalAgentBotForSession } = await import("../personal-agent-store");
         const project = await resolvePersonalAgentProject(task.projectId ?? "", personalAgentBotForSession(sourceSessionId!));
-        if (e.target.cwd !== project.path || e.target.agentType !== "codex" || e.target.permissionMode !== "default") {
+        resolvePersonalAgentType(project.botId, e.target.agentType);
+        if (e.target.cwd !== project.path || e.target.permissionMode !== "default") {
           throw new Error("个人 Agent 的定时任务需要在授权目录按请求审批模式运行");
         }
         return project;

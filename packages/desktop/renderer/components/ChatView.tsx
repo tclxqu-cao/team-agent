@@ -41,7 +41,6 @@ import MessageLink from "./MessageLink";
 import MessageArtifactLink from "./MessageArtifactLink";
 import MessageMedia, { MessageMediaWorkspace } from "./MessageMedia";
 import { messageMediaKind } from "../lib/message-media";
-import { normalizeMessageLinks } from "../lib/markdown-links";
 import MermaidBlock from "./MermaidBlock";
 import StructuredAgentMessage from "./StructuredAgentMessage";
 import {
@@ -276,6 +275,19 @@ function renderRichInline(text: string, onOpenArtifact?: (path: string) => void)
   });
 }
 
+function withoutStandaloneDeliverableLinks(text: string): string {
+  let fenced = false;
+  return text.split("\n").filter(line => {
+    if (/^[ \t]*```/.test(line)) {
+      fenced = !fenced;
+      return true;
+    }
+    if (fenced) return true;
+    const [token, ...rest] = parseRichInlineTokens(normalizeMessageLinks(line.trim().replace(/^[-*]\s+/, "")));
+    return token?.type !== "artifact" || Boolean(rest.length) || token.line !== undefined || token.label === token.path || !token.raw.startsWith("[");
+  }).join("\n").trimEnd();
+}
+
 /** Parse a Markdown table block into header + rows. Returns null if not a valid table. */
 function parseMarkdownTable(lines: string[]): { headers: string[]; rows: string[][] } | null {
   if (lines.length < 2) return null;
@@ -468,7 +480,7 @@ import { waitForNextPaint } from "../lib/browser-paint";
 import { areToolCallsComplete } from "../lib/tool-call-status";
 import { scheduledMessageContent } from "../lib/scheduled-message";
 import { extractMemoryCitations } from "../lib/memory-citations";
-import { parseRichInlineTokens } from "../lib/markdown-links";
+import { normalizeMessageLinks, parseRichInlineTokens } from "../lib/markdown-links";
 import { coalesceAdjacentToolCallMessages } from "../lib/tool-call-groups";
 import {
   messageActionPolicy,
@@ -507,6 +519,10 @@ export interface ChatViewProps {
   onReplaceTask?: () => void;
   paneControls?: React.ReactNode;
   chatHeaderLeading?: React.ReactNode;
+  mobileBot?: {
+    header: React.ReactNode;
+    renderDispatch(tool: NonNullable<import("../stores/agentStore").ChatMessage["toolCalls"]>[number]): React.ReactNode;
+  };
   assistantAvatar?: React.ReactNode;
   activeAgentType?: AgentType;
   selectedProjectId?: string | null;
@@ -628,6 +644,7 @@ export default function ChatView({
   onReplaceTask,
   paneControls,
   chatHeaderLeading,
+  mobileBot,
   assistantAvatar,
   activeAgentType = "customer-agent",
   selectedProjectId = null,
@@ -770,19 +787,22 @@ export default function ChatView({
   const viewSessionId = resolveChatSessionId(selectedSessionId, sessionId, activeAgentType, isWorkspaceWelcome);
   const [desktopToolRuns, setDesktopToolRuns] = useState<ReadonlyMap<string, string>>(() => new Map());
   const taskPanelId = useId();
-  const hasTaskPanel = Boolean(viewSessionId || workspacePath);
+  const hasTaskPanel = !mobileBot && Boolean(viewSessionId || workspacePath);
   const taskPanel = useTaskPanelPreferences(JSON.stringify([viewSessionId ?? "new", sessionSummary?.cwd || workspacePath]),
     planRevealSignals[viewSessionId ?? ""]);
   const visiblePlan = useMemo(
     () => sessionPlans[viewSessionId ?? ""] ?? latestSessionPlan(visibleMessages),
     [sessionPlans, viewSessionId, visibleMessages],
   );
-  const preferredProfileId = desktopTaskPane && viewSessionId ? modelProfileBySession[viewSessionId] : undefined;
+  const hasBotModelPicker = Boolean(mobileBot && personalAgentModel);
+  const preferredProfileId = (desktopTaskPane || hasBotModelPicker) && viewSessionId ? modelProfileBySession[viewSessionId] : undefined;
+  const botProfileOverride = hasBotModelPicker
+    ? profiles.find(profile => profile.id === preferredProfileId && profileIsConfigured(profile))?.id : undefined;
   const activeProfileId = personalAgentModel
-    ? personalAgentModel.profileId ?? sharedProfileId
+    ? botProfileOverride ?? personalAgentModel.profileId ?? sharedProfileId
     : preferredProfileId && profiles.some(profile => profile.id === preferredProfileId) ? preferredProfileId : sharedProfileId;
   const selectedProfile = profiles.find(profile => profile.id === activeProfileId);
-  const isConfigured = personalAgentModel?.profileId
+  const isConfigured = (botProfileOverride || personalAgentModel?.profileId)
     ? Boolean(selectedProfile && profileIsConfigured(selectedProfile))
     : desktopTaskPane && selectedProfile ? profileIsConfigured(selectedProfile) : sharedConfigured;
   const personalModelLabel = selectedProfile?.name || selectedProfile?.modelId
@@ -1008,7 +1028,10 @@ export default function ChatView({
   }));
 
   const composerRunOptions = (attachments?: NativeRunOptions["attachments"]): NativeRunOptions | undefined => {
-    if (!isNativeRuntime) return !personalAgentModel && activeProfileId ? { profileId: activeProfileId } : undefined;
+    if (!isNativeRuntime) {
+      if (hasBotModelPicker) return botProfileOverride ? { profileId: botProfileOverride } : {};
+      return !personalAgentModel && activeProfileId ? { profileId: activeProfileId } : undefined;
+    }
     return {
       ...(supportsNativeModelSelection && nativeModelCatalogReady && effectiveNativePref.model?.id ? { model: effectiveNativePref.model } : {}),
       ...(supportsNativeModelSelection && activeNativeEffort ? { reasoningEffort: activeNativeEffort } : {}),
@@ -4813,8 +4836,8 @@ export default function ChatView({
         >
           {sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
         </button>}
-        {assistantAvatar && <span className="chat-header-assistant-avatar">{assistantAvatar}</span>}
-        <span className={showWorkspaceTitle ? "desktop-chat-title" : undefined} style={{
+        {!mobileBot && assistantAvatar && <span className="chat-header-assistant-avatar">{assistantAvatar}</span>}
+        {mobileBot?.header ?? <span className={showWorkspaceTitle ? "desktop-chat-title" : undefined} style={{
           flex: 1,
           minWidth: desktopHeader && !desktopTaskPane ? "min(120px, 20%)" : 0,
           fontSize: 14,
@@ -4829,7 +4852,7 @@ export default function ChatView({
             <span className="desktop-chat-title__session" title={sessionTitle}>{sessionTitle || "会话"}</span>
             {turnWorkspace && !sessionNavigationPending && <DesktopSessionGitHead key={turnWorkspace} path={turnWorkspace} running={isRunning} />}
           </> : sessionTitle || "会话"}
-        </span>
+        </span>}
         {!desktopHeader && <>{receiptsAction}{goalAction}{sessionDesktopAction}{changesAction}{replaceAction}</>}
         {desktopHeader && desktopTaskPane && <DesktopHeaderActions actions={sessionHeaderActions} />}
         {paneControls}
@@ -5053,6 +5076,8 @@ export default function ChatView({
           // Skip queued messages — they are rendered in the queue bar above the input
           if (chatMsg.isQueued) return null;
           const turnResult = turnResults.get(msg.id);
+          const displayContent = mobileBot && turnResult && onOpenArtifact
+            ? withoutStandaloneDeliverableLinks(msg.content) : msg.content;
           const turnFooter = turnResult && <SessionTurnResults
             key={turnResult.sourceId ?? turnResult.footerId}
             turn={turnResult}
@@ -5060,6 +5085,7 @@ export default function ChatView({
             loadTrace={loadCodexExecutionTrace}
             onLoadResult={fetchToolResult}
             onOpenArtifact={onOpenArtifact}
+            deliverablesOnly={Boolean(mobileBot)}
           />;
           if (chatMsg.askUser) {
             return chatMsg.askUser.answered || chatMsg.askUser.cancelled
@@ -5067,10 +5093,21 @@ export default function ChatView({
               : null;
           }
           if (msg.executionGroup) {
+            const dispatchNotices: React.ReactNode[] = [];
+            const group = msg.executionGroup;
+            const executionMessages = mobileBot ? group.messages.flatMap(message => {
+              const toolCalls = message.toolCalls?.filter(tool => {
+                const notice = mobileBot.renderDispatch(tool);
+                if (notice) dispatchNotices.push(notice);
+                return !notice;
+              });
+              return toolCalls?.length || message.content || message.presentation?.reasoning?.length ? [{ ...message, toolCalls }] : [];
+            }) : group.messages;
             return (
               <Fragment key={msg.id}>
-              <SessionExecutionTrace
-                group={historyWindowMode === "latest" ? msg.executionGroup : { ...msg.executionGroup, isRunning: false }}
+              {executionMessages.length > 0 && <SessionExecutionTrace
+                group={mobileBot || historyWindowMode !== "latest"
+                  ? { ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning } : group}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
                 renderContent={renderMessageContent}
                 runtimeProgress={runtimeProgress}
@@ -5079,7 +5116,8 @@ export default function ChatView({
                 onSelectSession={onSelectSession}
                 workspacePath={workspacePath}
                 onOpenArtifact={onOpenArtifact}
-              />
+              />}
+              {dispatchNotices}
               {turnFooter}
               </Fragment>
             );
@@ -5202,7 +5240,13 @@ export default function ChatView({
           // Use larger bottom margin when the NEXT message switches role (turn boundary).
           const nextMsg = renderedMessages[i + 1] as import("../stores/agentStore").ChatMessage | undefined;
           const isTurnBoundary = nextMsg && nextMsg.role !== msg.role && !nextMsg.isCompactionSummary;
-          const toolCallEntries = (msg.toolCalls ?? []).map((toolCall, toolCallIndex) => {
+          const dispatchNotices: React.ReactNode[] = [];
+          const toolCallEntries = (msg.toolCalls ?? []).flatMap((toolCall, toolCallIndex) => {
+            const notice = mobileBot?.renderDispatch(toolCall);
+            if (notice) {
+              dispatchNotices.push(notice);
+              return [];
+            }
             let beforeContent: string | undefined;
             if (toolCall.name === "write_file" && toolCall.arguments.file_path) {
               const writePath = toolCall.arguments.file_path as string;
@@ -5219,13 +5263,16 @@ export default function ChatView({
                 }
               }
             }
-            return {
+            return [{
               toolCall,
               beforeContent,
               progress: toolRuntimeProgress(runtimeProgress, toolCall.id),
               nativeSubagent: nativeSubagents[toolCall.id],
-            };
+            }];
           });
+          if (dispatchNotices.length && !msg.content && !toolCallEntries.length) {
+            return <div key={msg.id} data-message-id={msg.id}>{dispatchNotices}{turnFooter}</div>;
+          }
 
           return (
           <div
@@ -5234,6 +5281,7 @@ export default function ChatView({
             className={`chat-message-group${actionPolicy.compact ? " chat-message-group--intermediate" : ""}`}
             style={{ marginBottom: actionPolicy.compact ? 0 : (isTurnBoundary ? "var(--chat-turn-gap)" : "var(--chat-message-gap)") }}
           >
+            {dispatchNotices}
             {/* Main message row */}
           <div
             className={`chat-message-row chat-message-row--${isUser ? "user" : "assistant"}`}
@@ -5337,10 +5385,10 @@ export default function ChatView({
                       {msg.content}
                     </span>
                   </div>
-                ) : msg.role === "assistant" && msg.content ? (
+                ) : msg.role === "assistant" && displayContent ? (
                   <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                     <StructuredAgentMessage
-                      text={msg.content}
+                      text={displayContent}
                       complete={!(isRunning && isLastAssistant)}
                       renderText={renderMessageContent}
                       suggestionsEnabled={canCompose && pendingImageReads === 0}
@@ -5349,9 +5397,9 @@ export default function ChatView({
                     />
                   </div>
                 ) : (
-                  msg.content && (
+                  displayContent && (
                     <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                      {isUser ? scheduledContent ?? msg.content : renderMessageContent(msg.content)}
+                      {isUser ? scheduledContent ?? displayContent : renderMessageContent(displayContent)}
                     </div>
                   )
                 )}
@@ -6422,6 +6470,18 @@ export default function ChatView({
                       />
                     )}
                   </>
+                ) : hasBotModelPicker ? (
+                  <ComposerModelPicker
+                    key={viewSessionId}
+                    ref={modelPickerRef}
+                    value={botProfileOverride ?? ""}
+                    triggerLabel={personalModelLabel}
+                    options={[
+                      { value: "", label: "跟随全局模型" },
+                      ...profiles.filter(profileIsConfigured).map(profile => ({ value: profile.id, label: profile.name || profile.modelId })),
+                    ]}
+                    onChange={value => { if (viewSessionId) setSessionModelProfile(viewSessionId, value); }}
+                  />
                 ) : personalAgentModel ? (
                   <button type="button" className="web-native-model-picker-trigger" aria-haspopup="dialog"
                     aria-label={`设置 Bot 对话模型：${personalModelLabel}`} title={personalModelLabel} onClick={personalAgentModel.onOpenSettings}>

@@ -3,7 +3,14 @@ import { getServerBaseDir } from "./server-data-dir";
 import { createHash } from "node:crypto";
 
 export const STORED_SECRET = "__agentroam_stored_secret__";
-export type SharedSettings = SettingsData & { activeAgentIds: string[]; revision: number };
+export type SharedSettings = SettingsData & {
+  activeAgentIds: string[];
+  enabledSkills?: string[];
+  enabledMCPServers?: string[];
+  revision: number;
+};
+
+const capabilityKeys = ["enabledSkills", "enabledMCPServers"] as const;
 
 export class SettingsValidationError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -29,7 +36,12 @@ export class SharedSettingsService {
   read(): SharedSettings {
     let activeAgentIds: string[] = [];
     try { activeAgentIds = JSON.parse(this.store.get("activeAgentIds") || "[]"); } catch {}
-    return { ...this.store.getAll(), activeAgentIds, revision: Number(this.store.get("sharedSettingsRevision") || 0) };
+    const settings: SharedSettings = { ...this.store.getAll(), activeAgentIds, revision: Number(this.store.get("sharedSettingsRevision") || 0) };
+    for (const key of capabilityKeys) {
+      const value = this.store.get(key);
+      if (value && value !== "null") settings[key] = JSON.parse(value);
+    }
+    return settings;
   }
 
   publicView(): SharedSettings & { settingsSpaceId: string } {
@@ -121,6 +133,19 @@ export class SharedSettingsService {
       if (input.activeAgentIds !== undefined) {
         if (!Array.isArray(input.activeAgentIds) || !input.activeAgentIds.every((id) => typeof id === "string")) throw new SettingsValidationError("activeAgentIds 无效");
         next.activeAgentIds = [...new Set(input.activeAgentIds)] as string[];
+      }
+      for (const key of capabilityKeys) {
+        const values = input[key];
+        if (values === undefined) continue;
+        if (values === null) {
+          this.store.set(key, "null");
+          continue;
+        }
+        if (!Array.isArray(values) || values.length > 2000
+          || !values.every(value => typeof value === "string" && value.trim() && value.length <= 300)) {
+          throw new SettingsValidationError(`${key} 无效`);
+        }
+        this.store.set(key, JSON.stringify([...new Set(values.map(value => value.trim()))]));
       }
       next.isConfigured = next.modelProvider === "aihub"
         ? Boolean(next.modelId)

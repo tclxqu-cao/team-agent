@@ -12,8 +12,7 @@ import {
   savePersonalAgentProfile,
   settledPersonalAgentJob,
 } from "./personal-agent";
-import { readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
-import { sharedSettings } from "./shared-settings";
+import { personalAgentComputerEnabled, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
 
 const fixtures = vi.hoisted(() => {
   return {
@@ -64,9 +63,9 @@ describe("personal agent", () => {
     expect(await new SQLiteSessionStore(fixtures.dir).list()).toHaveLength(1);
   });
 
-  it("checks assigned projects and preserves memories written during a concurrent edit", async () => {
+  it("checks callable Agent types and preserves memories written during a concurrent edit", async () => {
     const previous = readPersonalAgentProfile();
-    expect((await post({ action: "configure", profile: { ...profile, projectIds: ["unknown"] }, previous })).status).toBe(400);
+    expect((await post({ action: "configure", profile: { ...profile, agentTypes: ["customer-agent"] }, previous })).status).toBe(400);
     expect((await post({ action: "configure", profile, previous })).status).toBe(200);
     rememberPersonalAgentPreference("测试结论用中文");
     expect((await post({ action: "configure", profile: { ...profile, name: "助手" }, previous: profile })).status).toBe(409);
@@ -97,25 +96,20 @@ describe("personal agent", () => {
     expect(reloaded.bot).not.toHaveProperty("avatarDataUrl");
   });
 
-  it("stores a Bot model independently of the shared model and rejects unknown choices", async () => {
-    const model = { provider: "openai", modelId: "test-model", apiKey: "test-key", baseUrl: "" };
-    sharedSettings().save({ profiles: [
-      { ...model, id: "global", name: "全局" }, { ...model, id: "bot", name: "Bot 专用" },
-    ], activeProfileId: "global" });
-    const created = await post({ action: "create-bot", profile: { ...profile, modelProfileId: "bot" } });
+  it("preserves legacy computer settings and saves the new capabilities per Bot", async () => {
+    const created = await post({ action: "create-bot", profile: { ...profile, projectIds: [], skills: ["computer-use"] } });
     expect(created.status).toBe(201);
     const { bot } = await created.json();
-    const { id: topic } = await (await post({ action: "new-conversation", botId: bot.id, title: "事项" })).json();
-    expect(await (await get(`?sessionId=${topic}`)).json()).toMatchObject({ profile: { modelProfileId: "bot" } });
-
-    const directory = await (await get("?view=directory")).json();
-    expect(directory.bots[0]).not.toHaveProperty("modelProfileId");
-    expect(directory.bots[1]).toMatchObject({ id: bot.id, modelProfileId: "bot" });
     const { profile: previous } = await (await get(`?botId=${bot.id}`)).json();
-    expect((await post({ action: "configure", botId: bot.id, previous, profile: { ...previous, modelProfileId: "missing" } })).status).toBe(400);
-    expect((await post({ action: "configure", botId: bot.id, previous, profile: { ...previous, modelProfileId: undefined } })).status).toBe(200);
-    expect((await (await get(`?botId=${bot.id}`)).json()).profile).not.toHaveProperty("modelProfileId");
-    expect(sharedSettings().read().activeProfileId).toBe("global");
+    expect(personalAgentComputerEnabled(previous)).toBe(true);
+    expect((await post({
+      action: "configure", botId: bot.id, previous,
+      profile: { ...previous, computerEnabled: false, agentTypes: ["claude-code"], instructions: "先核对证据", memory: "仅输出重点" },
+    })).status).toBe(200);
+    const saved = readPersonalAgentProfile(bot.id);
+    expect(saved).toMatchObject({ agentTypes: ["claude-code"], instructions: "先核对证据", memory: "仅输出重点", projectIds: [] });
+    expect(personalAgentComputerEnabled(saved)).toBe(false);
+    expect(readPersonalAgentProfile()).not.toHaveProperty("agentTypes");
   });
 
   it("migrates the old Bot's profile, transcript and receipts into its original chat", async () => {
@@ -184,7 +178,7 @@ describe("personal agent", () => {
   });
 
   it("rejects out-of-scope dispatch and excludes internal collaboration sessions", async () => {
-    await expect(dispatchPersonalAgentJob({ runId: "turn-1", projectId: "refund", task: "查询" })).rejects.toThrow("请先");
+    await expect(dispatchPersonalAgentJob({ runId: "turn-1", projectId: "unknown", task: "查询" })).rejects.toThrow("请选择现有项目");
     await savePersonalAgentProfile(profile, readPersonalAgentProfile());
     const job = await dispatchPersonalAgentJob({ runId: "turn-2", projectId: "refund", task: "查询", sessionId: "runtime:codex:internal" });
     expect(job.status).toBe("failed");
@@ -193,13 +187,32 @@ describe("personal agent", () => {
     expect(isPathInPersonalAgentProject("/projects/refund", "/projects/refund-other")).toBe(false);
   });
 
+  it("dispatches without a preselected project and only to an Agent enabled for the Bot", async () => {
+    const { bot } = await (await post({ action: "create-bot", profile: {
+      ...profile, projectIds: [], agentTypes: ["codex", "claude-code"], computerEnabled: false,
+    } })).json();
+    fixtures.runtime.create.mockResolvedValue({ id: "runtime:claude-code:child" });
+    fixtures.runtime.enqueueMessage.mockResolvedValue({ started: true });
+    const ask = vi.fn().mockResolvedValueOnce({ answer: "Refund" }).mockResolvedValueOnce({ answer: "claude-code" });
+    const dispatch = personalAgentTools("turn-choose", bot.mainSessionId, ask).find(tool => tool.name === "personal_agent_dispatch")!;
+    const result = await dispatch.execute({ task: "核对项目" }, { sessionId: bot.mainSessionId, workingDirectory: fixtures.dir });
+    expect(result.isError, result.content).not.toBe(true);
+    expect(ask.mock.calls.map(([request]) => request.question)).toEqual(["发起 Agent 会话 · 选择项目", "发起 Agent 会话 · 选择 Agent"]);
+    expect(fixtures.runtime.create).toHaveBeenCalledWith(expect.objectContaining({ agentType: "claude-code", projectId: "refund" }));
+    expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith("runtime:claude-code:child", "request-approval");
+    await expect(dispatchPersonalAgentJob({
+      runId: "denied", projectId: "refund", agentType: "opencode", task: "核对项目", sourceSessionId: bot.mainSessionId,
+    })).rejects.toThrow("此 Bot 未启用该 Agent");
+    expect(fixtures.runtime.enqueueMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("uses a real terminal event rather than partial output as a receipt", () => {
     expect(settledPersonalAgentJob([{ type: "text_chunk", text: "正在运行" }])).toBeUndefined();
     expect(settledPersonalAgentJob([{ type: "error", message: "模型离线" }])).toEqual({ status: "failed", result: "模型离线" });
     expect(settledPersonalAgentJob([{ type: "turn_aborted" }])).toEqual({ status: "cancelled" });
   });
 
-  it.each([false, true])("dispatches a scheduled watch only while its project is authorized (revoked: %s)", async revoke => {
+  it.each([false, true])("dispatches a scheduled watch only while its Agent is enabled (revoked: %s)", async revoke => {
     const { bot } = await (await post({ action: "create-bot", profile })).json();
     const { id: topic } = await (await post({ action: "new-conversation", botId: bot.id, title: "定时跟进" })).json();
     const { db, scheduler, todos } = todoServices();
@@ -226,7 +239,7 @@ describe("personal agent", () => {
       fixtures.runtime.messageSnapshot.mockRejectedValueOnce(new Error("broker offline after bind"));
       await dispatchScheduledTodos();
       expect(todos.get(task.id, task.ownerId).executions[0]).toMatchObject({ status: "queued", sessionId: "runtime:codex:scheduled" });
-      await savePersonalAgentProfile({ ...profile, projectIds: [] }, profile, bot.id);
+      await savePersonalAgentProfile({ ...profile, agentTypes: [] }, profile, bot.id);
     }
     await dispatchScheduledTodos();
     if (revoke) {

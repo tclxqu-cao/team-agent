@@ -31,6 +31,18 @@ describe("shared customer settings", () => {
     expect(() => service.save({ activeProfileId: "missing" })).toThrow();
     expect(service.read().revision).toBe(0);
   });
+  it("persists the shared skill and MCP selections atomically and supports inheriting the catalog again", () => {
+    const path = temp();
+    const service = new SharedSettingsService(path, {});
+    expect(() => service.save({ enabledSkills: ["review"], enabledMCPServers: [true] })).toThrow("enabledMCPServers");
+    expect(service.read()).not.toHaveProperty("enabledSkills");
+    service.save({ enabledSkills: [" review ", "review"], enabledMCPServers: [] });
+    const otherClient = new SharedSettingsService(path, {});
+    expect(otherClient.publicView()).toMatchObject({ enabledSkills: ["review"], enabledMCPServers: [] });
+    otherClient.save({ enabledSkills: null, enabledMCPServers: null });
+    expect(service.read()).not.toHaveProperty("enabledSkills");
+    expect(service.read()).not.toHaveProperty("enabledMCPServers");
+  });
   it("accepts zero and large positive maximum iteration values", () => {
     const service = new SharedSettingsService(temp(), {});
     expect(service.save({ maxIterations: 0 }).maxIterations).toBe(0);

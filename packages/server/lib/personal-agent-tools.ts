@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import type { ITool } from "@agent/core";
-import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
+import type { AskUserCallback, ITool } from "@agent/core";
 import { z } from "zod";
 import { PERSONAL_AGENT_SESSION_ID, type PersonalAgentProfile } from "../../shared/src/contracts/personal-agent";
-import { dispatchPersonalAgentJob, inspectPersonalAgentSession, isPathInPersonalAgentProject, personalAgentJobs, personalAgentProjects, rememberPersonalAgentWatch, resolvePersonalAgentProject } from "./personal-agent";
-import { personalAgentBotForSession, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
+import { collaborationSessionIds } from "./collaboration/visibility";
+import { dispatchPersonalAgentJob, inspectPersonalAgentSession, isPathInPersonalAgentProject, personalAgentJobs, personalAgentProjects, rememberPersonalAgentWatch, resolvePersonalAgentProject, resolvePersonalAgentType } from "./personal-agent";
+import { personalAgentBotForSession, personalAgentComputerEnabled, personalAgentTypes, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
 import { todoServices } from "./todo/todo-service";
 import { validateExecutionTarget } from "./todo/scheduled-todo-runner";
 import { anonymousPrincipal } from "./web-auth/anonymous";
@@ -50,8 +50,9 @@ export function personalAgentInstructions(profile: PersonalAgentProfile): string
   return [
     "你是 " + profile.name + "，是用户在 AgentRoam 中的个人助理。",
     "在当前对话接收交办和跟进回执。项目与执行会话的查找使用 personal_agent_projects 与 personal_agent_sessions。",
-    "用户明确安排工作后，调用 personal_agent_dispatch。目标明确时可接续原会话；新的工作可以交给项目内新建的 Codex 会话。用 personal_agent_session_status 查看原会话的最新进展。",
-    profile.skills.includes(COMPUTER_USE_SKILL_NAME) && "用户要求直接操作当前电脑时，在本会话加载 computer-use 技能并使用 computer 工具。桌面不可用时说明原因。",
+    "用户明确安排工作后，调用 personal_agent_dispatch。目标项目和 Agent 能从当前对话确定时传入对应 ID。无法确定的字段留空，由工具请用户选择。接续原会话时填入已核对的会话 ID。用 personal_agent_session_status 查看原会话的最新进展。",
+    "此 Bot 可调用的 Agent ID：" + (personalAgentTypes(profile).join("、") || "无") + "。",
+    personalAgentComputerEnabled(profile) && "用户要求直接操作当前电脑时，在本会话加载 computer-use 技能并使用 computer 工具。桌面不可用时说明原因。",
     "只有执行回执能证明是否派发或完成。汇报时区分排队、执行中、需要用户审批、失败和已结束，给出实际结果。用 personal_agent_jobs 查询回执。",
     "用户明确要求到点或周期执行时，用 personal_agent_schedule 登记。跟进已有会话时，填入该会话 ID。用户明确要求长期记住一条偏好时，才调用 personal_agent_remember。",
     "当前服务时间：" + new Date().toISOString() + "，时区：" + Intl.DateTimeFormat().resolvedOptions().timeZone + "。",
@@ -61,19 +62,29 @@ export function personalAgentInstructions(profile: PersonalAgentProfile): string
   ].filter(Boolean).join("\n\n");
 }
 
-export function personalAgentTools(runId: string, botSessionId: string): ITool[] {
+export function personalAgentTools(runId: string, botSessionId: string, askUser?: AskUserCallback): ITool[] {
   const botId = personalAgentBotForSession(botSessionId);
+  async function chooseTarget(question: string, choices: { id: string; label: string }[]) {
+    if (!choices.length) throw new Error("没有可选的目标，请检查项目和 Bot 可调用的 Agent");
+    if (!askUser) throw new Error(question);
+    const labels = choices.map(choice => choices.filter(candidate => candidate.label === choice.label).length > 1
+      ? `${choice.label}（${choice.id}）` : choice.label);
+    const response = await askUser({ question, options: labels.map(label => ({ label, description: "" })), toolCallId: "" });
+    const selected = choices[response.selectedIndices?.[0] ?? labels.indexOf(response.answer)];
+    if (!selected) throw new Error("请从给出的选项中选择目标");
+    return selected.id;
+  }
   return [
-    personalTool("personal_agent_projects", "列出用户授予本 Bot 的项目", {}, async () => {
-      const allowed = new Set(readPersonalAgentProfile(botId).projectIds);
-      return (await personalAgentProjects()).filter(project => allowed.has(project.id)).map(({ id, name }) => ({ id, name }));
-    }),
+    personalTool("personal_agent_projects", "列出当前电脑上可用的项目", {}, async () =>
+      (await personalAgentProjects()).map(({ id, name }) => ({ id, name }))),
     personalTool("personal_agent_sessions", "查看一个已授权项目中的原生会话及状态", { projectId: projectField }, async ({ projectId }) => {
       const project = await resolvePersonalAgentProject(projectId, botId);
       const { catalogSessions } = await import("./session-catalog");
       const { sessions, discoveryError, refreshing } = await catalogSessions(false, true);
+      const allowed = new Set<string>(personalAgentTypes(readPersonalAgentProfile(botId)));
+      const internal = collaborationSessionIds();
       return {
-        sessions: sessions.filter(session => session.agentType !== "customer-agent" && session.cwd && isPathInPersonalAgentProject(project.path, session.cwd))
+        sessions: sessions.filter(session => allowed.has(session.agentType) && !internal.has(session.id) && session.cwd && isPathInPersonalAgentProject(project.path, session.cwd))
           .sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 30)
           .map(({ id, agentType, title, status, canResume, readOnly, occupancy }) => ({ id, agentType, title, status, canResume, readOnly, occupancy })),
         discoveryError, refreshing,
@@ -82,31 +93,44 @@ export function personalAgentTools(runId: string, botSessionId: string): ITool[]
     personalTool("personal_agent_session_status", "只读查看一个已授权原生项目会话的状态和近期回复", {
       projectId: projectField, sessionId: sessionField,
     }, async ({ projectId, sessionId }) => inspectPersonalAgentSession(await resolvePersonalAgentProject(projectId, botId), sessionId)),
-    personalTool("personal_agent_dispatch", "将已交办的任务加入已授权项目的原生会话。未指定会话时新建 Codex 会话", {
-      projectId: projectField,
+    personalTool("personal_agent_dispatch", "将已交办的任务加入现有项目的原生会话。目标不明确时请用户选择", {
+      projectId: { ...projectField, optional: true },
       sessionId: { ...sessionField, optional: true },
+      agentType: { description: "要调用的 Agent ID。接续会话时可省略", max: 40, optional: true },
       task: { description: "用户要求执行的任务和验收条件", max: 12000 },
-    }, ({ projectId, sessionId, task }, signal) => dispatchPersonalAgentJob({ runId, projectId, sessionId, task, sourceSessionId: botSessionId }, signal)),
+    }, async ({ projectId, sessionId, agentType, task }, signal) => {
+      const allowed = personalAgentTypes(readPersonalAgentProfile(botId));
+      if (!allowed.length) throw new Error("此 Bot 尚未启用可调用的 Agent");
+      const targetProject = projectId ?? await chooseTarget("发起 Agent 会话 · 选择项目",
+        (await personalAgentProjects()).map(({ id, name }) => ({ id, label: name })));
+      const selectedAgent = agentType ?? (sessionId || allowed.length === 1 ? undefined
+        : await chooseTarget("发起 Agent 会话 · 选择 Agent", allowed.map(id => ({ id, label: id }))));
+      signal?.throwIfAborted();
+      return dispatchPersonalAgentJob({ runId, projectId: targetProject, sessionId, agentType: selectedAgent, task, sourceSessionId: botSessionId }, signal);
+    }),
     personalTool("personal_agent_jobs", "查看当前对话交办的任务、结果与执行会话", {}, () => personalAgentJobs(botId, botSessionId)),
     personalTool("personal_agent_schedule", "在日历中为已授权项目建立定时执行任务。一次性与周期触发二选一", {
       projectId: projectField,
       sessionId: { ...sessionField, description: "可选，到点只读检查的原生会话 ID", optional: true },
+      agentType: { description: "要调用的 Agent ID", max: 40, optional: true },
       title: { description: "任务名称", max: 120 },
       task: { description: "到点执行的任务和验收条件", max: 12000 },
       timeZone: { description: "IANA 时区，例如 Asia/Shanghai", max: 100 },
       at: { description: "一次性执行时间，ISO 8601，必须包含时区或 UTC 偏移", max: 45, optional: true },
       cron: { description: "周期触发的五段 cron 表达式", max: 100, optional: true },
-    }, async ({ projectId, sessionId, title, task, timeZone, at, cron }, signal) => {
+    }, async ({ projectId, sessionId, agentType, title, task, timeZone, at, cron }, signal) => {
       if (Boolean(at) === Boolean(cron)) throw new Error("请指定一次性时间或周期，两种最多选一种");
       const when = Date.parse(at ?? "");
       if (at && (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(at) || !Number.isFinite(when) || when <= Date.now())) throw new Error("请选择将来的时间并写明时区");
       const project = await resolvePersonalAgentProject(projectId, botId);
-      const target = { agentType: "codex", cwd: project.path, permissionMode: "default" as const };
+      const target = { agentType: resolvePersonalAgentType(botId, agentType ?? sessionId?.split(":")[1]), cwd: project.path, permissionMode: "default" as const };
       await validateExecutionTarget(target);
       if (sessionId) await inspectPersonalAgentSession(project, sessionId);
       signal?.throwIfAborted();
-      if (!readPersonalAgentProfile(botId).projectIds.includes(project.id)) throw new Error("项目授权已撤回");
+      if ((await resolvePersonalAgentProject(project.id, botId)).path !== project.path) throw new Error("项目目录已变更");
+      resolvePersonalAgentType(botId, target.agentType);
       const receiptIdentity = { runId, projectId, sessionId, title, task, timeZone, at, cron,
+        ...(target.agentType !== "codex" ? { agentType: target.agentType } : {}),
         ...(botSessionId === PERSONAL_AGENT_SESSION_ID ? {} : { botSessionId }) };
       const requestId = "personal:" + createHash("sha256").update(JSON.stringify(receiptIdentity)).digest("hex");
       const { db, todos } = todoServices();

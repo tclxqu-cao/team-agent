@@ -1,4 +1,5 @@
 import { AgentBuilder, MCPManager, SkillLoader, ToolRegistry, LSPManager, LspDiagnosticsTool, LspHoverTool, LspDefinitionTool, LspReferencesTool, type IMemoryStore, type SettingsData, type ToolExecutionPolicy } from "@agent/core";
+import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import { businessCatalog } from "./business-catalog";
 import type { SharedSettings } from "./shared-settings";
 import { configuredSkillsDirectory } from "./configured-skill-catalog";
@@ -22,6 +23,8 @@ export interface SharedRunOptions {
   enabledTools?: string[];
   enabledSkills?: string[];
   enabledMCPServers?: string[];
+  /** Resolve shared project skills without using its directory for the run. */
+  skillsProjectDir?: string;
   /** Disable long-term memory context and writes for this run only. */
   memoryEnabled?: boolean;
   /** Skills explicitly activated for this run after Agent allowlist validation. */
@@ -67,6 +70,12 @@ export function effectiveCapabilityPolicy(
   if (!persistedLimit) return requestedLimit;
   const allowed = new Set(persistedLimit);
   return requestedLimit.filter((name) => allowed.has(name));
+}
+
+function intersectCapabilities(allowed: string[] | undefined, selected: string[] | undefined): string[] | undefined {
+  if (allowed === undefined) return selected;
+  if (selected === undefined) return allowed;
+  return selected.filter(name => allowed.includes(name));
 }
 
 export function resolveSharedRunModel(
@@ -125,19 +134,27 @@ export async function configureSharedRun(builder: AgentBuilder, settings: Shared
   builder.withToolExecutionPolicy(options.toolExecutionPolicy);
   builder.withMaxOutputTokens(model.maxOutputTokens);
   const effectiveTools = effectiveCapabilityPolicy(definition?.capabilities.enabledTools, options.enabledTools);
-  const effectiveSkills = effectiveCapabilityPolicy(definition?.capabilities.enabledSkills, options.enabledSkills);
-  const effectiveMCPServers = effectiveCapabilityPolicy(definition?.capabilities.enabledMCPServers, options.enabledMCPServers);
+  const sharedSkills = settings.enabledSkills && [...settings.enabledSkills, COMPUTER_USE_SKILL_NAME];
+  const effectiveSkills = intersectCapabilities(sharedSkills,
+    effectiveCapabilityPolicy(definition?.capabilities.enabledSkills, options.enabledSkills));
+  const effectiveMCPServers = intersectCapabilities(settings.enabledMCPServers,
+    effectiveCapabilityPolicy(definition?.capabilities.enabledMCPServers, options.enabledMCPServers));
   const additionalSkillsDirectory = configuredSkillsDirectory();
   const additionalSkillNames = new Set(
     (await new SkillLoader()
       .loadFromDirectory(additionalSkillsDirectory, "project"))
       .map((skill) => skill.name),
   );
-  const fileBackedSkillNames = new Set(
-    (effectiveSkills ?? definition?.capabilities.enabledSkills ?? [])
-      .filter((name) => additionalSkillNames.has(name)),
-  );
+  const defaultAdditionalSkills = options.skillsProjectDir === undefined ? [] : [...additionalSkillNames];
+  const fileBackedSkillNames = new Set((effectiveSkills ?? defaultAdditionalSkills)
+    .filter((name) => additionalSkillNames.has(name)));
   if (fileBackedSkillNames.size > 0) builder.withSkillsDirectory(additionalSkillsDirectory);
+  if (options.skillsProjectDir) {
+    const skills = await new SkillLoader().loadAll(options.skillsProjectDir);
+    for (const skill of skills) {
+      if (skill.source === "project" && (effectiveSkills === undefined || effectiveSkills.includes(skill.name))) builder.withSkillFile(skill.filePath);
+    }
+  }
   if (definition) {
     let prompt = definition.systemPrompt;
     for (const field of definition.contextPlaceholders) prompt = prompt.replaceAll(`{{${field.key}}}`, field.defaultValue);
@@ -148,11 +165,11 @@ export async function configureSharedRun(builder: AgentBuilder, settings: Shared
     builder.withSystemPrompt(`# 当前角色：${definition.name}\n${definition.description}\n\n${prompt}`);
     if (options.enabledTools === undefined) builder.withEnabledTools(definition.capabilities.enabledTools);
     else builder.withExactEnabledTools(effectiveTools ?? null);
-    if (options.enabledSkills === undefined) builder.withEnabledSkills(definition.capabilities.enabledSkills);
+    if (options.enabledSkills === undefined && settings.enabledSkills === undefined) builder.withEnabledSkills(definition.capabilities.enabledSkills);
     else builder.withExactEnabledSkills(effectiveSkills ?? null);
   } else {
     if (options.enabledTools !== undefined) builder.withExactEnabledTools(effectiveTools ?? null);
-    if (options.enabledSkills !== undefined) builder.withExactEnabledSkills(effectiveSkills ?? null);
+    if (effectiveSkills !== undefined) builder.withExactEnabledSkills(effectiveSkills);
     const prompt = [
       options.instructions,
       options.context && Object.keys(options.context).length > 0
@@ -179,6 +196,7 @@ export async function configureSharedRun(builder: AgentBuilder, settings: Shared
     .withTool(new LspDefinitionTool(lsp, getConfigs)).withTool(new LspReferencesTool(lsp, getConfigs));
   return {
     close,
+    mcpToolNames: tools.getAll().map(tool => tool.name),
     async applySkills() {
       for (const skill of await catalog.skills.listAll()) {
         if (fileBackedSkillNames.has(skill.name)) {

@@ -1,6 +1,7 @@
 export const CONSOLE_CSS = `
   .web-appearance-controls { display: flex; align-items: center; gap: 4px; }
   .web-root.is-remote-fullscreen > .terminal-tabs { display: none; }
+  .web-root.is-mobile-bot-home > .terminal-tabs { display: none; }
   .web-root.is-remote-fullscreen .tree-col,
   .web-root.is-remote-fullscreen .preview-col { display: none; }
 

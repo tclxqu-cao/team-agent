@@ -6,7 +6,7 @@ import { configureSharedRun, effectiveCapabilityPolicy, type SharedRunOptions } 
 import { businessCatalog } from "../../lib/business-catalog";
 import { registerCustomerComputerSkill, registerCustomerComputerTool } from "../../lib/computer-use";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
-import { personalAgentBotForSession, readPersonalAgentProfile } from "../../lib/personal-agent-store";
+import { personalAgentBotForSession, personalAgentComputerEnabled, readPersonalAgentProfile } from "../../lib/personal-agent-store";
 import { isPersonalAgentSessionId } from "../../../shared/src/contracts/personal-agent";
 import { personalAgentInstructions, personalAgentTools } from "../../lib/personal-agent-tools";
 import { SubAgentDispatcher } from "@agent/native-runtime";
@@ -668,17 +668,20 @@ class AgentHost {
     });
     this.manuallyStopped.delete(sessionId);
     const personal = personalBotId ? readPersonalAgentProfile(personalBotId) : null;
-    const personalTools = personal ? personalAgentTools(runId, sessionId) : [];
-    const computerEnabled = !personal || personal.skills.includes(COMPUTER_USE_SKILL_NAME);
+    const personalTools = personal ? personalAgentTools(runId, sessionId, request => this.createQuestion(request, sessionId)) : [];
+    const computerEnabled = !personal || personalAgentComputerEnabled(personal);
     const allowedPersonalTools = personal ? [
       "ask_user", "skill_load", "skill_discover", ...personalTools.map(tool => tool.name), ...(computerEnabled ? ["computer"] : []),
     ] : [];
     if (personal) options = {
-      profileId: personal.modelProfileId,
+      profileId: options.profileId,
       agentIds: [],
       enabledTools: allowedPersonalTools,
-      enabledSkills: personal.skills,
-      enabledMCPServers: [],
+      enabledSkills: settings.enabledSkills === undefined ? undefined : [
+        ...settings.enabledSkills.filter(name => name !== COMPUTER_USE_SKILL_NAME),
+        ...(computerEnabled ? [COMPUTER_USE_SKILL_NAME] : []),
+      ],
+      skillsProjectDir: settings.workingDirectory,
       memoryEnabled: false,
       instructions: personalAgentInstructions(personal),
     };
@@ -779,6 +782,8 @@ class AgentHost {
         runBuilder.withWorkingDirectory(runWorkingDirectory)
           .withTool(new AskUserTool(async (request: AskUserRequest) => this.createQuestion(request, sessionId)));
         if (personal) {
+          allowedPersonalTools.push(...resources.mcpToolNames);
+          runBuilder.withExactEnabledTools(allowedPersonalTools);
           for (const tool of personalTools) runBuilder.withTool(tool);
         } else {
           runBuilder.withRemoteToolStore(this.remoteToolStore, runProjectId);
@@ -786,6 +791,7 @@ class AgentHost {
         agent = await runBuilder.build();
         await resources.applySkills();
         if (computerEnabled) registerCustomerComputerSkill(runBuilder);
+        else runBuilder.getSkillRegistry().unregister(COMPUTER_USE_SKILL_NAME);
         if (!personal) this.registerCustomerTools(runBuilder, sessionId, emitChild, dispatcher);
         if (computerEnabled) await registerCustomerComputerTool(runBuilder, { run: { sessionId, runId, title: session.title } });
         if (personal) {

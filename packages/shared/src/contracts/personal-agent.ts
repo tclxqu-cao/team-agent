@@ -1,3 +1,5 @@
+import type { NativeAgentType } from "../../../core/src/shared-kernel/agent-type";
+
 export const PERSONAL_AGENT_SESSION_ID = "personal-agent";
 export const PERSONAL_AGENT_SESSION_PREFIX = "personal-agent:";
 export const PERSONAL_AGENT_AVATAR_EDGE = 128;
@@ -14,9 +16,14 @@ export interface PersonalAgentProfile {
   modelProfileId?: string;
   instructions: string;
   memory: string;
+  computerEnabled?: boolean;
+  agentTypes?: NativeAgentType[];
+  /** Retained for compatibility with older Bot profiles. */
   projectIds: string[];
   skills: string[];
 }
+
+export const DEFAULT_PERSONAL_AGENT_TYPES: readonly NativeAgentType[] = ["codex"];
 
 export interface PersonalAgentJob {
   id: string;
