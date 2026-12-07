@@ -197,7 +197,7 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
       </div>
       {view === "more" && mobileMenu && <>
         <button type="button" className="computer-menu-item bot-more-agents" onClick={() => { closeMenu(); mobileMenu.onOpenAgents(); }}>
-          <Layers size={19} aria-hidden="true" /><span><strong>Agents</strong><small>查看和操作 Agent 会话</small></span><ChevronRight size={16} aria-hidden="true" />
+          <Layers size={19} aria-hidden="true" /><span><strong>Agents 会话</strong></span><ChevronRight size={16} aria-hidden="true" />
         </button>
         <button type="button" className="computer-menu-item bot-more-agents" onClick={() => { closeMenu(); mobileMenu.onOpenBotSettings(); }}>
           <SlidersHorizontal size={18} aria-hidden="true" /><span><strong>Bot 全局配置</strong></span><ChevronRight size={16} aria-hidden="true" />
@@ -392,8 +392,8 @@ const STYLES = `
 .computer-menu-backdrop--bot .computer-menu-heading>strong{font-size:16px;font-weight:650;padding-inline:5px}
 .computer-menu-backdrop--bot .computer-menu-item{min-height:44px;padding:7px 8px}
 .computer-menu-backdrop--bot .computer-menu-item span{overflow-wrap:anywhere}
-.computer-menu-backdrop--bot .bot-more-agents{background:color-mix(in srgb,var(--ui-tab-accent) 13%,transparent);min-height:56px}
-.computer-menu-backdrop--bot .bot-more-agents strong{font-size:15px;font-weight:650}
+.computer-menu-backdrop--bot .bot-more-agents{background:transparent;min-height:44px;margin-bottom:8px}
+.computer-menu-backdrop--bot .bot-more-agents strong{font-size:14px;font-weight:500}
 .bot-more-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(44px,auto);gap:2px;padding:6px 0;margin:7px 0;border-block:1px solid var(--ui-tabbar-border);overflow-y:auto;min-height:0;overscroll-behavior:contain}
 .computer-menu-label{padding:7px 9px;color:var(--ui-muted-text,#999dab);font-size:12px}.computer-menu-divider{height:1px;background:var(--ui-tabbar-border,#303442);margin:6px}
 .computer-menu-row{display:flex;align-items:center;min-width:0;border-radius:8px}
