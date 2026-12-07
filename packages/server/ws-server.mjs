@@ -6,6 +6,7 @@ import { createCloudAuthGateway } from "./lib/cloud-auth-gateway.mjs";
 import { createCloudBrowserAccess } from "./lib/cloud-browser-access.mjs";
 import { createCloudNodeDirectory } from "./lib/cloud-node-directory.mjs";
 import { createCloudNodeHeartbeat } from "./lib/cloud-node-heartbeat.mjs";
+import { cloudWorkspaceIdentity, createCloudWorkspaces, isCloudWorkspaceProbe } from "./lib/cloud-workspaces.mjs";
 import { createMeshGateway, createMeshRuntimeBridge } from "./lib/mesh/mesh-gateway.mjs";
 import { createDesktopDiscovery } from "./lib/desktop-discovery.mjs";
 import { createTunnelControlGateway } from "./lib/tunnel-control.mjs";
@@ -1330,15 +1331,42 @@ const pairingGateway = createDevicePairingGateway({ dataDir: serverBaseDir, desk
   verifyCloudBrowser: createCloudBrowserAccess(process.env.AGENTROAM_DATA_DIR?.trim() || path.dirname(serverBaseDir)),
   testNoPairing: process.argv.includes("--test-no-pairing"), resolveNativePreviewDevice: pathname => previewTickets.resolve(pathname.split("/")[4])?.nativeDeviceId ?? null });
 const cloudMode = ["1", "true", "yes"].includes(String(process.env.AGENTROAM_CLOUD_MODE || "").toLowerCase());
+const workspaceAccount = process.env.AGENTROAM_CLOUD_WORKSPACE_ACCOUNT;
+const workspaceKey = process.env.AGENTROAM_CLOUD_WORKSPACE_KEY;
+const workspaceSocket = process.env.AGENTROAM_CLOUD_DEVICE_SOCKET;
+if ((workspaceAccount || workspaceKey || workspaceSocket) && !(cloudMode && workspaceAccount && workspaceKey && workspaceSocket)) {
+  throw new Error("Incomplete cloud workspace configuration");
+}
+const workspaceIdentity = workspaceAccount ? cloudWorkspaceIdentity(workspaceAccount, workspaceKey) : null;
+if (workspaceIdentity) {
+  const store = new SQLiteAuthStore(serverBaseDir);
+  if (!store.findUserById(workspaceAccount)) {
+    const createdAt = new Date().toISOString();
+    store.createUser({
+      id: workspaceAccount, usernameNormalized: "workspace-owner", usernameDisplay: "Workspace owner",
+      isAdmin: false, passwordHash: randomBytes(32), passwordSalt: randomBytes(16),
+      passwordVersion: 1, createdAt, passwordChangedAt: createdAt,
+    });
+  }
+}
+const workspaceImage = process.env.AGENTROAM_CLOUD_WORKSPACE_IMAGE?.trim();
+if (workspaceImage && (!cloudMode || workspaceIdentity)) throw new Error("Workspaces require an account gateway");
 const cloudInternalToken = cloudMode ? randomBytes(32).toString("base64url") : "";
 if (cloudInternalToken) process.env.AGENT_CLOUD_INTERNAL_TOKEN = cloudInternalToken;
-const cloudAuthGateway = cloudMode ? createCloudAuthGateway({
-  service: new WebAuthService(new SQLiteAuthStore(serverBaseDir)),
+const cloudAuthService = cloudMode && !workspaceIdentity ? new WebAuthService(new SQLiteAuthStore(serverBaseDir)) : null;
+const cloudNodeDirectory = cloudAuthService ? createCloudNodeDirectory(serverBaseDir) : null;
+const cloudWorkspaces = workspaceImage ? createCloudWorkspaces({
+  dataDir: serverBaseDir, image: workspaceImage, auth: cloudAuthService, directory: cloudNodeDirectory,
+  limit: Number(process.env.AGENTROAM_CLOUD_MAX_WORKSPACES || 12),
+}) : null;
+const cloudAuthGateway = cloudAuthService ? createCloudAuthGateway({
+  service: cloudAuthService,
   consoleStore,
   internalToken: cloudInternalToken,
   authenticateDesktop: desktopDiscovery.authenticate,
-  nodeDirectory: createCloudNodeDirectory(serverBaseDir),
+  nodeDirectory: cloudNodeDirectory,
   canAccessWorkspace: userId => {
+    if (cloudWorkspaces) return true;
     const owner = getDatabase(serverBaseDir).db.prepare(
       "SELECT id FROM users WHERE is_admin=1 AND id <> 'local-web' AND username_normalized <> 'local' ORDER BY created_at, id LIMIT 1"
     ).get();
@@ -1373,6 +1401,28 @@ await remoteAuthorization.initialize();
 let serviceReady = false;
 const server = createServer((req, res) => {
   if (!serviceReady) { res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: "Service starting" })); return; }
+  if (workspaceIdentity) {
+    const localService = desktopDiscovery.authenticate(req);
+    const identity = workspaceIdentity(req);
+    if (!identity && !localService) { res.writeHead(401).end(); return; }
+    if (isCloudWorkspaceProbe(req)) { res.writeHead(204).end(); return; }
+    if (identity || localService) {
+      if (!identity) req.headers["x-agentroam-user-id"] = workspaceAccount;
+      if (!identity) req.headers["x-agentroam-device-id"] = "workspace-local-service";
+      req.headers["x-agentroam-cloud-gateway"] = cloudInternalToken;
+      req.headers["x-agentroam-auth-kind"] = "account";
+      delete req.headers["x-agentroam-workspace-proxy"];
+    }
+    if (/^\/api\/cloud-(?:auth|devices)(?:[/?]|$)/.test(req.url || "")) { res.writeHead(404).end(); return; }
+    void serveTicketedFilePreview(req, res)
+      .then(handled => handled || serveWebApp(req, res))
+      .then(handled => { if (!handled) return handle(req, res); }).catch(error => {
+      globalLogger.error("cloud workspace request failed", error, { method: req.method });
+      if (res.headersSent) res.destroy();
+      else res.writeHead(500).end();
+    });
+    return;
+  }
   if (desktopDiscovery.handle(req, res)) return;
   if (tunnelControl.handle(req, res)) return;
   // A dedicated loopback-only credential is validated by the scoped RPC route.
@@ -1388,6 +1438,22 @@ const server = createServer((req, res) => {
   }
   if (cloudAuthGateway) {
     void cloudAuthGateway.handle(req, res)
+      .then(handled => {
+        if (handled || !cloudWorkspaces) return handled;
+        const pathname = new URL(req.url, "http://localhost").pathname;
+        if (/^\/api\/cloud-devices(?:\/|$)/.test(pathname)) return false;
+        if (req.headers["x-agentroam-auth-kind"] !== "account") {
+          res.writeHead(404).end();
+          return true;
+        }
+        if (/^\/api\/(?:desktop|internal|cloud-auth|cloud-node)(?:\/|$)/.test(pathname)) {
+          res.writeHead(404).end();
+          return true;
+        }
+        if (req.url?.startsWith("//") || req.url?.includes("\\")) { res.writeHead(400).end(); return true; }
+        if (/^(?:\/$|\/web$|\/app(?:\/|$)|\/_next\/static\/|\/pwa\/|\/manifest\.webmanifest$|\/favicon\.ico$)/.test(pathname)) return false;
+        return cloudWorkspaces.proxy(req, res).then(() => true);
+      })
       .then((handled) => handled || meshGateway.handle(req, res))
       .then((handled) => handled || remoteAuthorization.handle(req, res))
       .then((handled) => handled || serveTicketedFilePreview(req, res))
@@ -1422,13 +1488,20 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 const voiceAsrGateway = createVoiceAsrGateway({ pairing: cloudAuthGateway || pairingGateway, serviceUrl: process.env.VOICE_SERVICE_URL || `http://127.0.0.1:${process.env.VOICE_SERVICE_PORT || "17863"}`, token: process.env.VOICE_SERVICE_TOKEN || null });
 
 server.on("upgrade", (req, socket, head) => {
-  if (voiceAsrGateway.handleUpgrade(req, socket, head)) return;
+  if (!workspaceIdentity && voiceAsrGateway.handleUpgrade(req, socket, head)) return;
   const url = new URL(req.url, `http://${req.headers.host}`);
   const authGateway = cloudAuthGateway || pairingGateway;
-  const principal = url.pathname === "/ws" ? authGateway.authenticateUpgrade(req) : null;
+  const principal = url.pathname === "/ws" ? (workspaceIdentity ? workspaceIdentity(req) : authGateway.authenticateUpgrade(req)) : null;
   if (!principal) { socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n"); socket.destroy(); return; }
+  if (cloudWorkspaces) {
+    void cloudWorkspaces.proxySocket(req, socket, head, principal, wss, (ws, owner) => {
+      if (cloudAuthGateway.active(owner)) cloudAuthGateway.track(ws, owner);
+      else ws.terminate();
+    });
+    return;
+  }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    authGateway.track(ws, principal);
+    if (!workspaceIdentity) authGateway.track(ws, principal);
     wss.emit("connection", ws, req, principal);
   });
 });
@@ -1474,7 +1547,7 @@ wss.on("connection", (ws, _req, principal) => {
   conn.sendJson({ type: "connection:hello", userId: principal.userId, deviceId: principal.deviceId });
 
   ws.on("message", (data, isBinary) => {
-    if (!(cloudAuthGateway || pairingGateway).active(principal)) { ws.close(4003, "device authorization expired"); return; }
+    if (!workspaceIdentity && !(cloudAuthGateway || pairingGateway).active(principal)) { ws.close(4003, "device authorization expired"); return; }
     if (isBinary) {
       const frame = Buffer.from(data);
       const livePacket = readLiveFramePacket(frame);
@@ -1571,6 +1644,7 @@ function closeOwnedServices() {
     await remoteAuthorization.close();
     pairingGateway.close();
     cloudAuthGateway?.close();
+    await cloudWorkspaces?.close();
     cloudNodeHeartbeat?.stop();
     meshRuntime.close();
     await desktopDiscovery.close();
@@ -1600,23 +1674,14 @@ function shutdownProcess(signal) {
 process.once("SIGINT", () => shutdownProcess("SIGINT"));
 process.once("SIGTERM", () => shutdownProcess("SIGTERM"));
 server.on("close", () => { void closeOwnedServices(); });
-server.listen(port, process.env.HOST || "127.0.0.1", async () => {
-  process.env.AGENTROAM_LOCAL_SERVICE_URL = `http://127.0.0.1:${server.address().port}`;
-  try {
-    await desktopDiscovery.publish(server.address().port);
-    serviceReady = true;
-  } catch {
-    console.error("Desktop service discovery could not be published");
-    server.close();
-    return;
-  }
+function startWorkspaceRuntime(localOrigin) {
   stopSessionSearchWorker = startSessionSearchWorker(serverBaseDir,
     error => globalLogger.error("Session search worker stopped", error));
   stopTodoCompletionWorker = startTodoCompletionWorker(path.join(serverBaseDir, ".agent-data", "agent.db"),
     error => globalLogger.error("Calendar completion worker stopped", error));
   // Load the server-owned Customer runtime (including persisted schedules)
   // without requiring a desktop/browser visit after a service restart.
-  void fetch(`http://127.0.0.1:${server.address().port}/api/agent/model`, {
+  void fetch(`${localOrigin}/api/agent/model`, {
     signal: AbortSignal.timeout(60_000),
     headers: desktopDiscovery.headers(),
   }).then((response) => {
@@ -1625,17 +1690,32 @@ server.listen(port, process.env.HOST || "127.0.0.1", async () => {
     globalLogger.error("Customer runtime initialization failed", error);
     console.error("Customer runtime initialization failed", error);
   });
-  void fetch(`http://127.0.0.1:${server.address().port}/api/internal/todo-bootstrap`, {
+  void fetch(`${localOrigin}/api/internal/todo-bootstrap`, {
     method: "POST", headers: { ...desktopDiscovery.headers(), "content-type": "application/json" },
     body: "{}", signal: AbortSignal.timeout(60_000),
   }).then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); })
     .catch(error => globalLogger.error("Todo initialization failed", error));
   // Restore collaboration scheduling and its durable history without a browser visit.
-  void fetch(`http://127.0.0.1:${server.address().port}/api/collaboration`, {
+  void fetch(`${localOrigin}/api/collaboration`, {
     method: "POST", headers: { ...desktopDiscovery.headers(), "content-type": "application/json" },
     body: JSON.stringify({ action: "groups" }), signal: AbortSignal.timeout(60_000),
   }).then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); })
     .catch(error => globalLogger.error("Collaboration initialization failed", error));
+}
+
+server.listen(port, process.env.HOST || "127.0.0.1", async () => {
+  const boundPort = server.address().port;
+  const localOrigin = `http://127.0.0.1:${boundPort}`;
+  process.env.AGENTROAM_LOCAL_SERVICE_URL = localOrigin;
+  try {
+    await desktopDiscovery.publish(boundPort);
+    serviceReady = true;
+  } catch {
+    console.error("Desktop service discovery could not be published");
+    server.close();
+    return;
+  }
+  if (!cloudWorkspaces) startWorkspaceRuntime(localOrigin);
   const urls = [];
   for (const list of Object.values(os.networkInterfaces())) {
     for (const net of list || []) {

@@ -44,9 +44,12 @@ export class SharedSettingsService {
     return settings;
   }
 
-  publicView(): SharedSettings & { settingsSpaceId: string } {
+  publicView(): SharedSettings & { settingsSpaceId: string; allowLegacyBrowserImport: boolean } {
     const settings = this.read();
-    return { ...settings, settingsSpaceId: createHash("sha256").update(this.baseDir).digest("hex").slice(0, 24), apiKey: settings.apiKey ? STORED_SECRET : "", profiles: settings.profiles.map((profile) => ({ ...profile, apiKey: profile.apiKey ? STORED_SECRET : "" })) };
+    const account = process.env.AGENTROAM_CLOUD_WORKSPACE_ACCOUNT;
+    const scope = account ? JSON.stringify([this.baseDir, account]) : this.baseDir;
+    const settingsSpaceId = createHash("sha256").update(scope).digest("hex").slice(0, 24);
+    return { ...settings, settingsSpaceId, allowLegacyBrowserImport: !account, apiKey: settings.apiKey ? STORED_SECRET : "", profiles: settings.profiles.map((profile) => ({ ...profile, apiKey: profile.apiKey ? STORED_SECRET : "" })) };
   }
 
   save(input: Record<string, unknown>): SharedSettings {

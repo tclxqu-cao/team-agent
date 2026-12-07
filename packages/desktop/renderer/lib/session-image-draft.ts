@@ -1,3 +1,5 @@
+import { workspaceStorageKey } from "./workspace-storage-key";
+
 const IMAGE_DRAFT_DATABASE = "agentroam-composer-drafts";
 const IMAGE_DRAFT_DATABASE_VERSION = 1;
 const IMAGE_DRAFT_STORE = "session-image-drafts";
@@ -86,7 +88,7 @@ export class IndexedDbSessionImageDraftRepository implements SessionImageDraftRe
 
     this.databasePromise = new Promise<IDBDatabase | null>((resolve) => {
       try {
-        const request = this.factory!.open(IMAGE_DRAFT_DATABASE, IMAGE_DRAFT_DATABASE_VERSION);
+        const request = this.factory!.open(workspaceStorageKey(IMAGE_DRAFT_DATABASE), IMAGE_DRAFT_DATABASE_VERSION);
         request.onupgradeneeded = () => {
           const database = request.result;
           if (!database.objectStoreNames.contains(IMAGE_DRAFT_STORE)) {

@@ -994,7 +994,7 @@ export class AgentHttpGateway {
   async getSettings(): Promise<any> { return this.http.get("/api/settings"); }
   async setSetting(key: string, value: string): Promise<void> {
     const current = await this.getSettings();
-    if (!(key in current) || key === "revision" || key === "settingsSpaceId") throw new Error("Unsupported setting");
+    if (!(key in current) || key === "revision" || key === "settingsSpaceId" || key === "allowLegacyBrowserImport") throw new Error("Unsupported setting");
     const parsed = typeof current[key] === "number" ? Number(value) : Array.isArray(current[key]) ? JSON.parse(value) : value;
     await this.saveSettings({ [key]: parsed, revision: current.revision });
   }
@@ -1002,8 +1002,9 @@ export class AgentHttpGateway {
   async handoffSession(id: string): Promise<unknown> { return this.http.post(`/api/sessions/${encodeURIComponent(id)}/handoff`, {}); }
   async saveSettings(update: Record<string, unknown>): Promise<any> { return this.http.post("/api/settings", update); }
   async setActiveProfile(profileId: string): Promise<any> { return this.http.post("/api/settings", { activeProfileId: profileId }); }
-  async refreshServerModel(): Promise<void> {
+  async refreshServerModel(): Promise<string | undefined> {
     const settings = await this.getSettings();
+    if (settings.allowLegacyBrowserImport === false) return settings.settingsSpaceId;
     // Preserve old browser records. Import missing IDs once per server data
     // space; conflicts keep the server value and local source keys stay intact.
     const marker = `webapp.sharedMigration.${settings.settingsSpaceId}`;

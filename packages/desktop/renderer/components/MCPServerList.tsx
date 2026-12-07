@@ -6,11 +6,12 @@ type ToolInfo = { name: string; description: string };
 
 const EMPTY_FORM = { id: "", name: "", command: "", args: "", url: "", headersRaw: "" };
 
-export default function MCPServerList() {
+export default function MCPServerList({ embedded = false }: { embedded?: boolean } = {}) {
   const [servers, setServers] = useState<MCPServer[]>([]);
   const [transport, setTransport] = useState<Transport>("stdio");
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [touched, setTouched] = useState({ id: false, command: false, url: false });
   // tools per server id
   const [toolsMap, setToolsMap] = useState<Record<string, ToolInfo[]>>({});
@@ -131,6 +132,7 @@ export default function MCPServerList() {
     setTouched({ id: true, command: true, url: true });
     if (transport === "stdio" && !isLocalValid()) return;
     if ((transport === "sse" || transport === "streamableHttp") && !isRemoteValid()) return;
+    setSaveError("");
     setSaving(true);
     try {
       const headers = (transport === "sse" || transport === "streamableHttp") ? parseHeaders(form.headersRaw) : {};
@@ -145,7 +147,7 @@ export default function MCPServerList() {
       // probe the newly added server
       probeTools(server);
     } catch (e) {
-      console.error("Failed to save MCP server", e);
+      setSaveError(e instanceof Error ? e.message : "保存 MCP 服务失败");
     } finally {
       setSaving(false);
     }
@@ -183,20 +185,23 @@ export default function MCPServerList() {
   };
 
   const transportLabel = (t: MCPServer["transport"]) =>
-    t === "stdio" ? "本地" : t === "streamableHttp" ? "HTTP" : "SSE";
+    t === "stdio" ? (embedded ? "stdio" : "本地") : t === "streamableHttp" ? "HTTP" : "SSE";
   const transportColor = (t: MCPServer["transport"]) =>
     t === "stdio" ? "#68d391" : t === "streamableHttp" ? "#f6ad55" : "#63b3ed";
   const transportBg = (t: MCPServer["transport"]) =>
     t === "stdio" ? "rgba(154,230,180,0.15)" : t === "streamableHttp" ? "rgba(246,173,85,0.15)" : "rgba(99,179,237,0.15)";
 
   return (
-    <div style={{ padding: "40px 48px", maxWidth: 660, animation: "fadeInUp 0.4s var(--ease-out)" }}>
+    <div className={embedded ? "personal-agent-mcp-editor" : undefined}
+      style={{ padding: embedded ? 0 : "40px 48px", maxWidth: 660, animation: "fadeInUp 0.4s var(--ease-out)" }}>
+      {!embedded && <>
       <h2 style={{ fontFamily: "var(--font-display)", fontSize: 28, color: "var(--text-primary)", fontWeight: 400, marginBottom: 8, letterSpacing: "-0.02em" }}>
         MCP 服务器
       </h2>
       <p style={{ color: "var(--text-muted)", fontSize: 14, marginBottom: 32 }}>
         通过模型上下文协议连接外部工具。
       </p>
+      </>}
 
       {/* Add form */}
       <div style={{
@@ -208,7 +213,7 @@ export default function MCPServerList() {
         backdropFilter: "blur(12px)",
         WebkitBackdropFilter: "blur(12px)",
       }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
           <h3 style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>添加服务器</h3>
           {/* Transport toggle */}
           <div style={{ display: "flex", background: "var(--bg-surface)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-default)", overflow: "hidden" }}>
@@ -219,7 +224,7 @@ export default function MCPServerList() {
                 background: transport === t ? "var(--accent)" : "transparent",
                 color: transport === t ? "var(--text-inverse)" : "var(--text-muted)",
               }}>
-                {t === "stdio" ? "本地 stdio" : t === "sse" ? "远程 SSE" : "HTTP"}
+                {t === "stdio" ? (embedded ? "stdio" : "本地 stdio") : t === "sse" ? "远程 SSE" : "HTTP"}
               </button>
             ))}
           </div>
@@ -227,7 +232,7 @@ export default function MCPServerList() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {/* Common: ID + Name */}
-          <div style={{ display: "flex", gap: 10 }}>
+          <div className="mcp-form-field-row" style={{ display: "flex", gap: 10 }}>
             <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
               <input value={form.id} onChange={(e) => setForm(f => ({ ...f, id: e.target.value }))} onBlur={() => setTouched(t => ({ ...t, id: true }))} placeholder="服务器 ID *" style={{ ...inputStyle, ...(touched.id && !form.id ? errorInputStyle : {}) }} />
               {touched.id && !form.id && <span style={{ fontSize: 11, color: "var(--danger)" }}>必填</span>}
@@ -236,7 +241,7 @@ export default function MCPServerList() {
           </div>
 
           {transport === "stdio" ? (
-            <div style={{ display: "flex", gap: 10 }}>
+            <div className="mcp-form-field-row" style={{ display: "flex", gap: 10 }}>
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
                 <input value={form.command} onChange={(e) => setForm(f => ({ ...f, command: e.target.value }))} onBlur={() => setTouched(t => ({ ...t, command: true }))} placeholder="命令（如 npx）*" style={{ ...inputStyle, ...(touched.command && !form.command ? errorInputStyle : {}) }} />
                 {touched.command && !form.command && <span style={{ fontSize: 11, color: "var(--danger)" }}>必填</span>}
@@ -276,6 +281,7 @@ export default function MCPServerList() {
           }}>
             {saving ? "保存中…" : "添加服务器"}
           </button>
+          {saveError && <p className="personal-agent-notice" data-error role="alert">{saveError}</p>}
         </div>
       </div>
 
@@ -316,7 +322,7 @@ export default function MCPServerList() {
               WebkitBackdropFilter: "blur(12px)",
               transition: "border-color 0.2s",
             }}>
-              <div>
+              <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text-primary)" }}>
                     {s.name || s.id}

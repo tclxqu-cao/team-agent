@@ -1,6 +1,7 @@
 import type { CatalogSession, SessionCatalogPage } from "../../../../core/src/domain/supervision/types";
 import { catalogPageSessions, isExpiredSessionCatalogCursor, mergeCatalogSessions } from "../../lib/all-sessions";
 import { isCatalogSession } from "../../lib/all-sessions-cache";
+import { workspaceStorageKey } from "../../lib/workspace-storage-key";
 
 const CACHE_KEY = "agentroam.task-session-catalog.v1";
 const PAGE_SIZE = 30;
@@ -18,7 +19,7 @@ export interface TaskCatalogWindow extends TaskCatalogCache {
 
 export function readTaskCatalogCache(): TaskCatalogCache | null {
   try {
-    const value = JSON.parse(window.localStorage.getItem(CACHE_KEY) ?? "null") as TaskCatalogCache | null;
+    const value = JSON.parse(window.localStorage.getItem(workspaceStorageKey(CACHE_KEY)) ?? "null") as TaskCatalogCache | null;
     if (!value || !Array.isArray(value.rows) || !value.rows.every(isCatalogSession)
       || !Number.isSafeInteger(value.count) || value.count < 0 || value.count > value.rows.length) return null;
     return { rows: value.rows, count: value.count };
@@ -29,7 +30,7 @@ export function readTaskCatalogCache(): TaskCatalogCache | null {
 
 export function writeTaskCatalogCache({ rows, count }: TaskCatalogCache): void {
   try {
-    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ rows, count }));
+    window.localStorage.setItem(workspaceStorageKey(CACHE_KEY), JSON.stringify({ rows, count }));
   } catch {
     // Keep the picker usable when browser storage is unavailable.
   }

@@ -1,6 +1,7 @@
 import type { ParallelConversation } from "../../../shared/src/contracts/agent-api";
 import type { FailedParallelMessage, ParallelMessage } from "./parallel-message-dispatch";
 import type { SessionImageDraftRepository } from "./session-image-draft";
+import { workspaceStorageKey } from "./workspace-storage-key";
 
 interface StoredFailure { sessionId: string; message: ParallelMessage; error: string; hasImages: boolean }
 const prefix = "agentroam.parallel-failed.v1:";
@@ -12,7 +13,7 @@ export class ParallelFailedMessageRepository {
 
   private entries(groupId: string): StoredFailure[] {
     try {
-      const rows: unknown = JSON.parse(this.storage.getItem(prefix + groupId) || "[]");
+      const rows: unknown = JSON.parse(this.storage.getItem(workspaceStorageKey(prefix + groupId)) || "[]");
       return Array.isArray(rows) ? rows.filter((row): row is StoredFailure => Boolean(row && typeof row === "object"
         && typeof row.sessionId === "string" && typeof row.error === "string"
         && row.message && typeof row.message.content === "string" && typeof row.message.sourceMessageId === "string")) : [];
@@ -40,7 +41,7 @@ export class ParallelFailedMessageRepository {
       if (!failure.blocked) await this.images.write(imageKey(group.id, entry), images ?? []);
       entries.push(entry);
     }
-    this.storage.setItem(prefix + group.id, JSON.stringify(entries));
+    this.storage.setItem(workspaceStorageKey(prefix + group.id), JSON.stringify(entries));
     const retained = new Set(entries.map(entry => imageKey(group.id, entry)));
     await Promise.all(previous.filter(entry => !retained.has(imageKey(group.id, entry))).map(entry => this.images.clear(imageKey(group.id, entry))));
   }

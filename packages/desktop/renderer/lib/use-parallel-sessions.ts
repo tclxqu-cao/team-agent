@@ -8,6 +8,7 @@ import { dispatchParallelMessages, type FailedParallelMessage, type ParallelMess
 import { parallelRunOptions } from "./parallel-run-options";
 import { ParallelFailedMessageRepository } from "./parallel-failed-messages";
 import { IndexedDbSessionImageDraftRepository } from "./session-image-draft";
+import { workspaceStorageKey } from "./workspace-storage-key";
 
 export function useParallelSessions({ sessionId, onSelect, onQueueState, profileId, agentStore = useGlobalAgentStore }: {
   sessionId: string | null;
@@ -45,7 +46,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
       currentGroupId.current = value.id;
       let selected = value.members.map(member => member.id);
       try {
-        const saved: unknown = JSON.parse(localStorage.getItem(`agentroam.parallel-recipients.v1:${value.id}`) || "null");
+        const saved: unknown = JSON.parse(localStorage.getItem(workspaceStorageKey(`agentroam.parallel-recipients.v1:${value.id}`)) || "null");
         if (Array.isArray(saved)) {
           const retained = selected.filter(id => saved.includes(id));
           if (retained.length) selected = retained;
@@ -201,7 +202,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
     const selected = group.members.filter(member => ids.includes(member.id)).map(member => member.id);
     if (!selected.length) return;
     setRecipients(selected);
-    try { localStorage.setItem(`agentroam.parallel-recipients.v1:${group.id}`, JSON.stringify(selected)); } catch { /* Selection remains in memory. */ }
+    try { localStorage.setItem(workspaceStorageKey(`agentroam.parallel-recipients.v1:${group.id}`), JSON.stringify(selected)); } catch { /* Selection remains in memory. */ }
   };
   return { group, recipients, setRecipients: changeRecipients, statuses, failed, submitting, error, create, activate: remember, select, submit,
     retry: (failure: FailedParallelMessage) => submit([failure]),

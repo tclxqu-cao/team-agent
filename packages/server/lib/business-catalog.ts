@@ -28,6 +28,7 @@ export class BusinessCatalog {
     const item = () => record(args[0]);
     switch (method) {
       case "importLegacy": {
+        if (process.env.AGENTROAM_CLOUD_WORKSPACE_ACCOUNT) throw new Error("账号工作区禁止自动导入浏览器共享设置");
         const legacy = item();
         const result = { profiles: 0, agents: 0, lsp: 0, preserved: 0 };
         const settings = sharedSettings().publicView();

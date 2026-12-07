@@ -1,4 +1,5 @@
 import { isPageActive } from "../../desktop/renderer/lib/page-activity";
+import { setWorkspaceStorageScope } from "../../desktop/renderer/lib/workspace-storage-key";
 import { installBrowserCompatibility } from "./infrastructure/browser-compatibility";
 import { BrowserLiveHeaderContext, WebAppHeaderActionsContext } from "@desktop/renderer/components/browser-live-header-context";
 import { SKINS, useUIStore } from "@desktop/renderer/stores/uiStore";
@@ -230,7 +231,8 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
       ? import("./presentation/TodoPage")
       : import("@desktop/renderer/App");
     // Download the UI while settings/migration runs; mount only after both succeed.
-    const [, { default: App }] = await Promise.all([gateway.refreshServerModel(), appModule]);
+    const [storageScope, { default: App }] = await Promise.all([gateway.refreshServerModel(), appModule]);
+    setWorkspaceStorageScope(storageScope);
     // 浏览器（同源、https/localhost）才启用 Web Push：原生壳 WebView 不支持。
     if (!sessionWindow && !nativeWorkspace && window.parent === window) startPushNotifications(http);
     root.render(

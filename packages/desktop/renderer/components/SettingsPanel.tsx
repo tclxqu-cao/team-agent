@@ -39,7 +39,7 @@ function emptyProfile(): Omit<ModelProfile, "id"> {
   };
 }
 
-export default function SettingsPanel() {
+export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boolean } = {}) {
   const {
     maxIterations, contextWindow, isConfigured,
     profiles, activeProfileId,
@@ -172,7 +172,8 @@ export default function SettingsPanel() {
   const showForm = isNew || editingId !== null;
 
   return (
-    <div style={{ padding: "40px 48px", maxWidth: 640, animation: "fadeInUp 0.4s var(--ease-out)" }}>
+    <div style={{ padding: modelsOnly ? 0 : "40px 48px", maxWidth: 640, animation: "fadeInUp 0.4s var(--ease-out)" }}>
+      {!modelsOnly && <>
       <h2 style={{
         fontFamily: "var(--font-display)",
         fontSize: 28,
@@ -188,9 +189,10 @@ export default function SettingsPanel() {
         <button type="button" className="ui-quiet-button" onClick={() => setBotDefaultsOpen(true)}>Bot 全局配置</button>
       </p>
       {botDefaultsOpen && <BotGlobalSettings onClose={() => setBotDefaultsOpen(false)} />}
+      </>}
 
       {/* ── Model Profiles ── */}
-      <section style={{ marginBottom: 40 }}>
+      <section style={{ marginBottom: modelsOnly ? 0 : 40 }}>
         <div className="settings-head-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
           <h3 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", margin: 0 }}>
             模型提供商
@@ -297,6 +299,7 @@ export default function SettingsPanel() {
         </div>
       </section>
 
+      {!modelsOnly && <>
       {/* ── General ── */}
       <section>
         <h3 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 14 }}>
@@ -369,6 +372,7 @@ export default function SettingsPanel() {
           {isConfigured ? "● 已连接" : "○ 未配置"}
         </span>
       </div>
+      </>}
 
       {notice && (
         <div style={{

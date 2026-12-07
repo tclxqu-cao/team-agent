@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Box, ChevronDown, Network, Sparkles, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, Box, ChevronDown, Network, Sparkles, X } from "lucide-react";
 import type { ModelProfile } from "../../../core/src/domain/settings/entities";
 import { profileIsConfigured, useSettingsStore } from "../stores/settingsStore";
 import SessionLoading from "./SessionLoading";
@@ -9,8 +9,12 @@ type SharedDefaults = Partial<Record<Capability, string[]>> & {
   activeProfileId: string;
   profiles: ModelProfile[];
   revision?: number;
+  allowLegacyBrowserImport?: boolean;
 };
 type Choice = { id: string; label: string };
+type SettingsPage = "defaults" | "mcp" | "models";
+const MCPServerList = lazy(() => import("./MCPServerList"));
+const ModelSettings = lazy(() => import("./SettingsPanel"));
 const capabilityRows = [
   { key: "enabledSkills", label: "技能", Icon: Sparkles },
   { key: "enabledMCPServers", label: "MCP 服务", Icon: Network },
@@ -21,6 +25,8 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
   const titleId = useId();
   const formId = useId();
   const [draft, setDraft] = useState<SharedDefaults>();
+  const [page, setPage] = useState<SettingsPage>("defaults");
+  const loadedDefaults = useRef<SharedDefaults>();
   const [choices, setChoices] = useState<Record<Capability, Choice[]>>({ enabledSkills: [], enabledMCPServers: [] });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -34,11 +40,24 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
   }, []);
 
   useEffect(() => {
+    if (page !== "defaults") return;
     let active = true;
     void Promise.all([window.agentApi.getSettings(), window.agentApi.listSkills(), window.agentApi.mcpList()])
       .then(([settings, skills, servers]) => {
         if (!active) return;
-        setDraft(settings);
+        const previous = loadedDefaults.current;
+        loadedDefaults.current = settings;
+        setDraft(current => {
+          if (!current || !previous) return settings;
+          return {
+            ...settings,
+            activeProfileId: current.activeProfileId !== previous.activeProfileId
+              && (!current.activeProfileId || settings.profiles.some((profile: ModelProfile) => profile.id === current.activeProfileId))
+              ? current.activeProfileId : settings.activeProfileId,
+            enabledSkills: current.enabledSkills !== previous.enabledSkills ? current.enabledSkills : settings.enabledSkills,
+            enabledMCPServers: current.enabledMCPServers !== previous.enabledMCPServers ? current.enabledMCPServers : settings.enabledMCPServers,
+          };
+        });
         setChoices({
           enabledSkills: (skills as { name: string; enabled?: boolean }[]).filter(skill => skill.enabled !== false && skill.name !== "computer-use")
             .map(skill => ({ id: skill.name, label: skill.name })),
@@ -48,7 +67,7 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
       })
       .catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "无法加载 Bot 全局配置"); });
     return () => { active = false; };
-  }, [reload]);
+  }, [page, reload]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -72,21 +91,32 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
   return <dialog ref={dialog} className="personal-agent-panel" data-page="settings" data-mobile-home={mobileHome || undefined}
     data-task-page-overlay="" aria-labelledby={titleId}
     open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
-    onCancel={event => { event.preventDefault(); if (!saving) onClose(); }}
+    onCancel={event => {
+      event.preventDefault();
+      if (saving) return;
+      if (page === "defaults") onClose();
+      else setPage("defaults");
+    }}
     onClick={event => {
       if (saving || event.target !== event.currentTarget) return;
       const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose();
     }}>
     <header className="personal-agent-header">
+      {page !== "defaults" && <button type="button" className="ui-icon-button" aria-label="返回 Bot 全局配置"
+        onClick={() => setPage("defaults")}><ArrowLeft size={16} aria-hidden="true" /></button>}
       <div className="personal-agent-settings-heading">
-        <h2 id={titleId}>Bot 全局配置</h2>
-        <p>应用于所有 Bot 的默认设置</p>
+        <h2 id={titleId}>{page === "mcp" ? "MCP 服务" : page === "models" ? "模型配置" : "Bot 全局配置"}</h2>
+        {page === "defaults" && <p>{draft?.allowLegacyBrowserImport === false ? "应用于本账号的所有 Bot" : "应用于所有 Bot 的默认设置"}</p>}
       </div>
       <button type="button" className="ui-icon-button ui-icon-button--close ui-icon-button--danger" autoFocus disabled={saving}
         onClick={onClose} aria-label="关闭 Bot 全局配置"><X size={16} aria-hidden="true" /></button>
     </header>
     <div className="personal-agent-body">
+      {page !== "defaults" && <Suspense fallback={<SessionLoading label="正在读取配置" />}>
+        {page === "mcp" ? <MCPServerList embedded /> : <ModelSettings modelsOnly />}
+      </Suspense>}
+      {page === "defaults" && <>
       {!draft && !error && <SessionLoading label="正在读取全局配置" />}
       {draft && <form id={formId} className="personal-agent-form" onSubmit={save}>
         <label className="personal-agent-setting-row">
@@ -98,6 +128,10 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
             </option>)}
           </select>
         </label>
+        {draft.allowLegacyBrowserImport === false && <div className="personal-agent-account-actions">
+          <button type="button" className="ui-quiet-button" disabled={saving} onClick={() => setPage("models")}>管理模型</button>
+          <button type="button" className="ui-quiet-button" disabled={saving} onClick={() => setPage("mcp")}>管理 MCP</button>
+        </div>}
         {capabilityRows.map(({ key, label, Icon }) => {
           const selected = draft[key] ?? choices[key].map(choice => choice.id);
           return <details key={key} className="personal-agent-setting-group">
@@ -120,8 +154,9 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
           </details>;
         })}
       </form>}
+      </>}
     </div>
-    {(draft || error) && <footer className="personal-agent-footer">
+    {page === "defaults" && (draft || error) && <footer className="personal-agent-footer">
       {error && <p className="personal-agent-notice" data-error role="alert">{error}</p>}
       {error && <button className="ui-quiet-button" type="button" disabled={saving}
         onClick={() => { setError(""); setDraft(undefined); setReload(value => value + 1); }}>重新加载设置</button>}

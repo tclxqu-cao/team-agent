@@ -1,4 +1,4 @@
-import { accountCloudDevices, cloudModeEnabled } from "./cloud-device-runtime";
+import { workspaceCloudDevices, cloudModeEnabled } from "./cloud-device-runtime";
 import { cloudPersonalAgentJobs } from "./cloud-personal-agent-tools";
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
@@ -180,7 +180,7 @@ function personalAgentScheduledJobs(botId: string, allowed: Set<string>, sourceS
 export async function personalAgentDirectory(request?: Request): Promise<PersonalAgentDirectory> {
   const [projects, skills] = await Promise.all([personalAgentProjects(), personalAgentSkillNames()]);
   const devices = request && cloudModeEnabled()
-    ? accountCloudDevices(requestPrincipal(request).userId).map(({ id, name, online }) => ({ id, name, online }))
+    ? (await workspaceCloudDevices(requestPrincipal(request).userId)).map(({ id, name, online }) => ({ id, name, online }))
     : undefined;
   return { bots: listPersonalAgentBots(), projects, skills, devices };
 }
@@ -189,7 +189,7 @@ export async function personalAgentOverview(botId = PERSONAL_AGENT_SESSION_ID, s
   const bot = readPersonalAgentBot(botId);
   const [projects, skills, jobs] = await Promise.all([personalAgentProjects(), personalAgentSkillNames(), personalAgentJobs(botId, sourceSessionId, request)]);
   const devices = request && cloudModeEnabled()
-    ? accountCloudDevices(requestPrincipal(request).userId).map(({ id, name, online }) => ({ id, name, online }))
+    ? (await workspaceCloudDevices(requestPrincipal(request).userId)).map(({ id, name, online }) => ({ id, name, online }))
     : undefined;
   return { bot, profile: readPersonalAgentProfile(botId), conversations: listPersonalAgentConversations(bot), projects, skills, jobs, devices };
 }

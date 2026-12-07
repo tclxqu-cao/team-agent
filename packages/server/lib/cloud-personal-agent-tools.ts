@@ -3,7 +3,7 @@ import { ComputerTool, computerActionSchema, type ComputerObservation } from "@a
 import type { ITool } from "@agent/core";
 import { z } from "zod";
 import type { PersonalAgentJob } from "../../shared/src/contracts/personal-agent";
-import { accountCloudDevices, callCloudDevice } from "./cloud-device-runtime";
+import { workspaceCloudDevices, callCloudDevice } from "./cloud-device-runtime";
 import { personalAgentBotForSession, personalAgentComputerEnabled, personalAgentDatabase, personalAgentTypes, readPersonalAgentProfile } from "./personal-agent-store";
 
 export function cloudPersonalAgentTools(userId: string, botId: string, sessionId: string, runId: string, makeTool: (
@@ -14,29 +14,29 @@ export function cloudPersonalAgentTools(userId: string, botId: string, sessionId
   const projectId = { description: "personal_agent_projects 返回的项目 ID", max: 400 };
   const targetSession = { description: "personal_agent_sessions 返回的会话 ID", max: 400 };
   const profile = () => readPersonalAgentProfile(botId);
-  const allowedDevices = () => {
+  const allowedDevices = async () => {
     const allowed = new Set(profile().deviceIds ?? []);
-    return accountCloudDevices(userId).filter(device => allowed.has(device.id));
+    return (await workspaceCloudDevices(userId)).filter(device => allowed.has(device.id));
   };
-  const resolveDevice = (id: string) => {
-    const device = allowedDevices().find(candidate => candidate.id === id);
+  const resolveDevice = async (id: string) => {
+    const device = (await allowedDevices()).find(candidate => candidate.id === id);
     if (!device) throw new Error("请在编辑 Bot 中授权这台电脑");
     return device;
   };
-  const invoke = <T>(device: string, command: object, signal?: AbortSignal) => {
-    resolveDevice(device);
+  const invoke = async <T>(device: string, command: object, signal?: AbortSignal) => {
+    if (!(profile().deviceIds ?? []).includes(device)) throw new Error("请在编辑 Bot 中授权这台电脑");
     return callCloudDevice<T>(userId, device, command, signal);
   };
   const tools = [
-    makeTool("personal_agent_devices", "查询本 Bot 可使用的电脑及在线状态", {}, () =>
-      allowedDevices().map(({ id, name, online, catalog }) => ({
+    makeTool("personal_agent_devices", "查询本 Bot 可使用的电脑及在线状态", {}, async () =>
+      (await allowedDevices()).map(({ id, name, online, catalog }) => ({
         id, name, online, agents: catalog?.agents.filter(type => personalAgentTypes(profile()).some(value => value === type)) ?? [],
       }))),
-    makeTool("personal_agent_projects", "查看授权电脑的项目和 Agent 目录", { deviceId }, ({ deviceId }) =>
-      (resolveDevice(deviceId).catalog?.projects ?? []).filter(project => !project.agentType
+    makeTool("personal_agent_projects", "查看授权电脑的项目和 Agent 目录", { deviceId }, async ({ deviceId }) =>
+      ((await resolveDevice(deviceId)).catalog?.projects ?? []).filter(project => !project.agentType
         || personalAgentTypes(profile()).some(type => type === project.agentType))),
     makeTool("personal_agent_sessions", "查看指定电脑的项目会话", { deviceId, projectId }, async ({ deviceId, projectId }, signal) => {
-      const device = resolveDevice(deviceId);
+      const device = await resolveDevice(deviceId);
       const sessions = device.online
         ? await invoke<{ agentType: string }[]>(deviceId, { action: "sessions", projectId }, signal)
         : device.catalog?.sessions.filter(item => item.projectId === projectId) ?? [];
@@ -57,7 +57,7 @@ export function cloudPersonalAgentTools(userId: string, botId: string, sessionId
       const type = agentType ?? target?.split(":")[1];
       if (!personalAgentTypes(profile()).some(allowed => allowed === type)) throw new Error("请选择此 Bot 已启用的 Agent");
       if (target && target.split(":")[1] !== type) throw new Error("选择的 Agent 与原会话的 Agent 不一致");
-      const device = resolveDevice(deviceId);
+      const device = await resolveDevice(deviceId);
       if (!device.online) throw new Error("目标电脑离线");
       const id = "cloud-" + createHash("sha256").update(JSON.stringify([userId, runId, deviceId, projectId, target, type, task])).digest("hex");
       const pending = { id, deviceId, projectId, task, sessionId: target, status: "pending" as const };
@@ -98,7 +98,7 @@ export function cloudPersonalAgentTools(userId: string, botId: string, sessionId
 
 export async function cloudPersonalAgentJobs(userId: string, botId: string, sessionId?: string): Promise<PersonalAgentJob[]> {
   if (sessionId && personalAgentBotForSession(sessionId) !== botId) throw new Error("Bot 会话身份不匹配");
-  const devices = new Map(accountCloudDevices(userId).map(device => [device.id, device]));
+  const devices = new Map((await workspaceCloudDevices(userId)).map(device => [device.id, device]));
   const allowed = new Set(readPersonalAgentProfile(botId).deviceIds ?? []);
   const params = sessionId ? [botId, sessionId] : [botId];
   const rows = personalAgentDatabase().prepare(`SELECT payload FROM personal_agent_jobs WHERE bot_id=?

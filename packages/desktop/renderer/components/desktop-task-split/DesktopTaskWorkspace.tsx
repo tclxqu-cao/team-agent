@@ -9,6 +9,7 @@ import { collaborationRequest } from "../collaboration/client";
 import { createAgentStore, type AgentStore } from "../../stores/agentStore";
 import { equalTaskLayout, resizeTaskSplit, swapTaskPanes, taskPaneIds } from "../../lib/desktop-task-layout";
 import { catalogSessionReceipt } from "../../lib/all-sessions";
+import { workspaceStorageKey } from "../../lib/workspace-storage-key";
 import { addTaskWorkspaceColumn, addTaskWorkspaceSession, catalogTaskSession, fourColumnTaskWorkspace, isEmptyTaskPane, loadTaskSession, openTaskWorkspaceWebPage, readTaskWorkspace, serializeTaskWorkspace, TASK_PANE_SURFACE_LABELS, taskPaneHistorySeed, updateTaskPaneContent, updateTaskPaneDraft, updateTaskPaneSession, type TaskPane, type TaskPaneDraft, type TaskPaneSurfaceKind, type TaskWorkspaceSnapshot } from "./session-state";
 import { TASK_PANE_WEB_LINK_EVENT, type TaskPaneWebLinkRequest } from "../../lib/task-pane-web-links";
 import { TASK_PANE_NOTIFICATION_EVENT, type TaskPaneNotificationRequest } from "../../lib/task-pane-notification";
@@ -202,7 +203,7 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
     lastNavigation.current = source.current.selectedSessionId;
     try {
       if (isWebShell()) {
-        storageKey.current = `agentroam:web-task-split:v1:${window.location.origin}${window.location.pathname}`;
+        storageKey.current = workspaceStorageKey(`agentroam:web-task-split:v1:${window.location.origin}${window.location.pathname}`);
       } else {
         const service = await window.sharedServiceApi.status();
         const identity = service.selected?.dataDir ?? service.selected?.instanceId;

@@ -500,6 +500,11 @@ button.personal-agent-dispatch-notice { cursor: pointer; }
 .personal-agent-panel[data-mobile-home="true"][data-page="settings"] .personal-agent-footer { padding-bottom: 12px; }
 .personal-agent-settings-heading { flex: 1; padding-block: 6px; }
 .personal-agent-settings-heading p { margin: 3px 0 0; color: var(--text-secondary); font-size: 12px; }
+.personal-agent-account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 600px) {
+  .personal-agent-mcp-editor .mcp-form-field-row { flex-direction: column; }
+}
 
 .personal-agent-setting-row {
   display: flex;

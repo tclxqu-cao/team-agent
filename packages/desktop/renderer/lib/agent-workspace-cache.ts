@@ -6,6 +6,7 @@ import type {
 } from "../../../shared/src/contracts/agent-api";
 import { AGENT_TYPES } from "../../../core/src/domain/agent/agent-type";
 import { PERSONAL_AGENT_SESSION_ID } from "../../../shared/src/contracts/personal-agent";
+import { workspaceStorageKey } from "./workspace-storage-key";
 
 export const AGENT_WORKSPACE_CACHE_KEY = "agentroam.agent-workspaces.v2";
 export const AGENT_WORKSPACE_CACHE_VERSION = 2;
@@ -59,7 +60,7 @@ export function emptyAgentWorkspacePartition(): AgentWorkspacePartition {
  */
 export function readAgentWorkspaceCache(storage: Pick<Storage, "getItem"> = localStorage): AgentWorkspaceCache {
   try {
-    const value = JSON.parse(storage.getItem(AGENT_WORKSPACE_CACHE_KEY) ?? "null") as unknown;
+    const value = JSON.parse(storage.getItem(workspaceStorageKey(AGENT_WORKSPACE_CACHE_KEY)) ?? "null") as unknown;
     if (!isRecord(value) || value.version !== AGENT_WORKSPACE_CACHE_VERSION) return emptyAgentWorkspaceCache();
     const activeAgent = isAgentType(value.activeAgent) ? value.activeAgent : "customer-agent";
     const rawAgents = isRecord(value.agents) ? value.agents : {};
@@ -80,7 +81,7 @@ export function writeAgentWorkspaceCache(
   storage: Pick<Storage, "setItem"> = localStorage,
 ): void {
   try {
-    storage.setItem(AGENT_WORKSPACE_CACHE_KEY, JSON.stringify(cache));
+    storage.setItem(workspaceStorageKey(AGENT_WORKSPACE_CACHE_KEY), JSON.stringify(cache));
   } catch {
     // Browsing remains usable when persistent storage is full or disabled.
   }
