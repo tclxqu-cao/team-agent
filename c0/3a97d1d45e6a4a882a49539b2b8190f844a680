@@ -1,0 +1,98 @@
+packages/desktop/renderer/lib/session-draft.test.ts
+  s_35fc5d4ed3ef5a::t_a85466565abd7f 2,23-38
+packages/desktop/renderer/styles/personal-agent.css
+  s_35fc5d4ed3ef5a::t_0bb53020f939eb 503-507
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_35fc5d4ed3ef5a::t_805e57ca02e7e7 1005,1007
+  s_35fc5d4ed3ef5a::t_1f3a4816718c55 997
+scripts/stage-cli-runtime.mjs
+  s_35fc5d4ed3ef5a::t_f1d362b7555152 70-72
+packages/server/lib/business-catalog.ts
+  s_35fc5d4ed3ef5a::t_1f3a4816718c55 31
+packages/server/lib/personal-agent.ts
+  s_35fc5d4ed3ef5a::t_c1dbfd2350f941 1,183,192
+packages/desktop/renderer/components/desktop-task-split/task-session-catalog.ts
+  s_35fc5d4ed3ef5a::t_a85466565abd7f 4,22,33
+packages/webapp/src/main.tsx
+  s_35fc5d4ed3ef5a::t_805e57ca02e7e7 2,234-235
+packages/desktop/renderer/lib/use-parallel-sessions.ts
+  s_35fc5d4ed3ef5a::t_a85466565abd7f 11,49,205
+packages/server/lib/cloud-workspace-device-bridge.mjs
+  s_35fc5d4ed3ef5a::t_af32c02bd25150 1-61,63-89
+  s_35fc5d4ed3ef5a::t_1f3a4816718c55 62
+packages/server/lib/shared-settings.ts
+  s_35fc5d4ed3ef5a::t_1f3a4816718c55 47,49,52
+  s_35fc5d4ed3ef5a::t_de6c4c12d7b3e3 50-51
+packages/server/lib/cloud-device-runtime.ts
+  s_35fc5d4ed3ef5a::t_af32c02bd25150 2-4,15-31,35-38,40
+packages/desktop/renderer/lib/parallel-failed-messages.ts
+  s_35fc5d4ed3ef5a::t_805e57ca02e7e7 4,16,44
+deploy/cloud/Dockerfile.dockerignore
+  s_35fc5d4ed3ef5a::t_47a10f6bb9d4fc 1-4,8-19
+  s_35fc5d4ed3ef5a::t_be2ddd3266ed76 5-7
+packages/server/lib/cloud-personal-agent-tools.ts
+  s_35fc5d4ed3ef5a::t_c1dbfd2350f941 6,17,19,21-22,26-27,31-32,35-36,39,60,101
+packages/desktop/renderer/components/BotGlobalSettings.tsx
+  s_35fc5d4ed3ef5a::t_58cf3acbeadeda 1-2,12,15-17,28-29,43,48-60,70,94-99,106-107,109-110,116-119,131-134,157,159
+packages/desktop/renderer/lib/session-image-draft.ts
+  s_35fc5d4ed3ef5a::t_805e57ca02e7e7 1-2,91
+deploy/cloud/Dockerfile
+  s_35fc5d4ed3ef5a::t_be2ddd3266ed76 10,13-14
+  s_35fc5d4ed3ef5a::t_47a10f6bb9d4fc 2-3,8-9,15-22,24-40
+  s_35fc5d4ed3ef5a::t_e47c51e3fbb11f 1,4-7
+  s_35fc5d4ed3ef5a::t_1af595d60dd4ae 11-12
+  s_35fc5d4ed3ef5a::t_b12a30324ce181 23
+packages/desktop/renderer/lib/agent-workspace-cache.ts
+  s_35fc5d4ed3ef5a::t_805e57ca02e7e7 9,63,84
+packages/desktop/renderer/lib/workspace-storage-key.ts
+  s_35fc5d4ed3ef5a::t_805e57ca02e7e7 1-10
+packages/desktop/renderer/lib/session-draft.ts
+  s_35fc5d4ed3ef5a::t_805e57ca02e7e7 1-2,11
+packages/server/lib/cloud-device-router.mjs
+  s_35fc5d4ed3ef5a::t_af32c02bd25150 1-36
+packages/desktop/renderer/components/SettingsPanel.tsx
+  s_35fc5d4ed3ef5a::t_0bb53020f939eb 42,175-176,192,195,302,375
+packages/desktop/renderer/lib/all-sessions-cache.ts
+  s_35fc5d4ed3ef5a::t_a85466565abd7f 4,14,32
+packages/desktop/renderer/components/desktop-task-split/DesktopTaskWorkspace.tsx
+  s_35fc5d4ed3ef5a::t_a85466565abd7f 12,206
+packages/server/ws-server.mjs
+  s_35fc5d4ed3ef5a::t_47fe0041a4461e 1341-1351,1409-1411,1454
+  s_35fc5d4ed3ef5a::t_f4de96fe4e6601 9,1334-1340,1352-1353,1356-1363,1367,1369,1404-1408,1412-1416,1424-1425,1441-1443,1445-1452,1455-1456,1494,1496,1501-1502,1504,1550,1647
+  s_35fc5d4ed3ef5a::t_1af595d60dd4ae 1491
+  s_35fc5d4ed3ef5a::t_f7b1eb45c08e72 1677,1684,1693,1699,1704-1718
+  s_35fc5d4ed3ef5a::t_e0ec611b468358 1417-1419,1497-1500
+  s_35fc5d4ed3ef5a::t_675c5d4062696a 1420-1423,1444,1453
+deploy/cloud/README.md
+  s_35fc5d4ed3ef5a::t_b1c7c1f29c15f1 1-24,26-27
+  s_35fc5d4ed3ef5a::t_36e3e6e737a37b 25
+packages/desktop/renderer/components/MCPServerList.tsx
+  s_35fc5d4ed3ef5a::t_0bb53020f939eb 9,14,135,150,188,195-197,204,216,227,235,244,284,451
+  s_35fc5d4ed3ef5a::t_ef101385092129 325
+packages/server/lib/cloud-workspaces.mjs
+  s_35fc5d4ed3ef5a::t_f1d362b7555152 3,90,107,142
+  s_35fc5d4ed3ef5a::t_f4de96fe4e6601 8,273
+  s_35fc5d4ed3ef5a::t_675c5d4062696a 44,199-200
+  s_35fc5d4ed3ef5a::t_d9fa2016640a74 110,112-116,118-119,122-131,133-135,144,169,207,218-219
+  s_35fc5d4ed3ef5a::t_47fe0041a4461e 111,117
+  s_35fc5d4ed3ef5a::t_3a8ec14f4f0828 245-252,271,278
+  s_35fc5d4ed3ef5a::t_2cc41736d05513 1-2,4-7,9-43,45-89,91-106,108-109,120-121,132,136-141,143,145-168,170-198,201-206,208-217,220-244,253-270,272,274-277,279-298
+packages/server/lib/cloud-workspaces.test.ts
+  s_35fc5d4ed3ef5a::t_e0dac613522db7 1-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c03a97d1d45e6a4a882a49539b2b8190f844a680",
+  "prompts": {},
+  "sessions": {
+    "s_35fc5d4ed3ef5a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23eef-c15b-77f0-9a04-e13775dedba5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
