@@ -1,0 +1,24 @@
+packages/native-runtime/src/agent-runtime/opencode-v2-transport.ts
+  s_ed1c73d3963276::t_a05f128b7974cb 1,8-10,115-117,126-138
+  s_ed1c73d3963276::t_d709608b2d5053 118-125
+  s_ed1c73d3963276::t_6205165a04b306 61,63,70-71
+packages/native-runtime/src/agent-runtime/opencode-v2-transport.test.ts
+  s_ed1c73d3963276::t_a7b2478b23f3a9 11,13-16,18-26,28-41
+  s_ed1c73d3963276::t_a7d51840e15f4a 12,17,27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7ce77e51fcd65e60092c2055dac69b534b4b7e9d",
+  "prompts": {},
+  "sessions": {
+    "s_ed1c73d3963276": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f0e-20f4-7d41-8c4f-9dd35fca3cd6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
