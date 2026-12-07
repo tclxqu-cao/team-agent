@@ -12,6 +12,19 @@ export interface SharedServiceStatus {
   choices: Array<{ instanceId: string; dataDir: string; url: string }>;
   preferredDataDir: string | null;
 }
+export interface CloudAccountStatus {
+  serviceConfigured: boolean;
+  loggedIn: boolean;
+  tokenPresent: boolean;
+  serverUrl?: string;
+  accountId?: string;
+  deviceId?: string;
+  nodeId?: string;
+  deviceName?: string;
+  platform?: string;
+  loggedInAt?: string;
+  error?: string;
+}
 export interface SharedServiceApi {
   status(): Promise<SharedServiceStatus>;
   mobilePairing(route?: string): Promise<MobilePairingInvitation>;
@@ -21,6 +34,9 @@ export interface SharedServiceApi {
   bootstrapStatus(): Promise<{ phase: "idle" | "installing" | "ready" | "error"; message: string }>;
   prepareRuntime(): Promise<{ phase: "idle" | "installing" | "ready" | "error"; message: string }>;
   select(id: string): Promise<unknown>;
+  cloudAccountStatus(): Promise<CloudAccountStatus>;
+  cloudAccountLogin(serverUrl: string): Promise<CloudAccountStatus>;
+  cloudAccountLogout(): Promise<CloudAccountStatus>;
   request(path: string, method: string, body?: string): Promise<{ status: number; body: string }>;
   stream(id: string, path: string, lastEventId: string): Promise<void>;
   stop(id: string): Promise<void>;

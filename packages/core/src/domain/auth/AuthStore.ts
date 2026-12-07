@@ -1,12 +1,16 @@
 import type {
   AuthSession,
+  CloudDevice,
   CreateAuthSessionInput,
   CreateUserInput,
+  InviteCode,
   User,
 } from './entities.js';
 
 export interface AuthStore {
   countUsers(): number;
+  listRealAccounts(): User[];
+  createUser(input: CreateUserInput): User;
   createFirstUser(input: CreateUserInput): User;
   findUserById(id: string): User | null;
   findUserByNormalizedUsername(username: string): User | null;
@@ -20,4 +24,15 @@ export interface AuthStore {
   recordLoginFailure(usernameNormalized: string, ip: string, attemptedAt: string): void;
   countRecentLoginFailures(usernameNormalized: string, ip: string, since: string): number;
   clearLoginFailures(usernameNormalized: string, ip: string): void;
+  createInvite(input: InviteCode): InviteCode;
+  createUserWithInvite(input: {
+    inviteCodeHash: Buffer;
+    user: CreateUserInput;
+    usedAt: string;
+  }): User;
+  findInviteByCodeHash(codeHash: Buffer, now: string): InviteCode | null;
+  registerDevice(input: CloudDevice): CloudDevice;
+  findDeviceByTokenHash(tokenHash: Buffer, now: string): CloudDevice | null;
+  listDevices(userId: string): CloudDevice[];
+  revokeDevice(userId: string, deviceId: string, revokedAt: string): boolean;
 }

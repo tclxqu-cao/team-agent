@@ -130,6 +130,10 @@ export class SharedServiceConnection {
     return publicChoice(found);
   }
 
+  async serviceDataDir(): Promise<string> {
+    return (await this.connection()).dataDir;
+  }
+
   async json(path: string, method: string, body?: string, descriptor?: ServiceDescriptor): Promise<{ status: number; body: string }> {
     if (!["GET", "POST", "PATCH", "DELETE"].includes(method) || (body?.length ?? 0) > 20_000_000) throw new Error("Invalid service request");
     const d = descriptor ?? await this.connection();

@@ -9,6 +9,7 @@ import DesktopAppActions from "./DesktopAppActions";
 import DesktopHeaderActions, { type DesktopHeaderAction } from "./DesktopHeaderActions";
 import { UpdateCheckButton, useUpdateCheck } from "./UpdateNotice";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
+import CloudAccountButton from "./CloudAccountButton";
 
 /**
  * Tracks whether remote authorization still needs user action, so the header
@@ -102,6 +103,9 @@ export default function ChatHeaderActions({
   const calendar = onOpenCalendar && <DesktopAppActions onOpenCalendar={onOpenCalendar} labelled />;
   const phone = typeof window !== "undefined" && typeof window.sharedServiceApi?.mobilePairing === "function"
     && <MobilePairingButton labelled={!webShell} />;
+  const cloudAccount = typeof window !== "undefined" && typeof window.sharedServiceApi?.cloudAccountStatus === "function"
+    ? <CloudAccountButton labelled={!webShell} />
+    : undefined;
   const releaseTitle = codexReleaseState === "releasing"
     ? "正在停止 AgentRoam 使用此会话"
     : codexReleaseState === "released"
@@ -212,7 +216,7 @@ export default function ChatHeaderActions({
 
   const engine = mobileEngineSwitcher && <div className="chat-header-engine-switcher">{mobileEngineSwitcher}</div>;
   if (webShell) return <div className="chat-header-actions" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-    {bots}{webAppActions}{phone}{running}{split}{groups}{live}{hub}{files}{engine}
+    {bots}{webAppActions}{phone}{cloudAccount}{running}{split}{groups}{live}{hub}{files}{engine}
       {onReleaseCodex && (
         <button
           type="button"
@@ -242,6 +246,7 @@ export default function ChatHeaderActions({
     { id: "bots", label: "我的 Bot", group: "apps", control: bots },
     { id: "calendar", label: "日历", group: "apps", control: calendar },
     { id: "phone", label: "手机连接", group: "apps", control: phone },
+    { id: "cloud-account", label: "服务器账号", group: "apps", control: cloudAccount },
     { id: "desktop-live", label: "桌面直播", group: "apps", control: live },
     { id: "appearance", label: "皮肤与布局", group: "settings", control: appearance },
     { id: "update", label: "检查更新", group: "settings", control: update && <UpdateCheckButton className="ui-icon-button chat-header-action" labelled /> },

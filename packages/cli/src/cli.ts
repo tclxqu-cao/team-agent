@@ -1,3 +1,4 @@
+import { localServiceRequest } from "./local-service-request.js";
 import { printLocalDesktopUrl } from './local-desktop-url.js';
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,7 @@ import { setupCodexDesktop } from "./codex-desktop-setup.js";
 import { runDesktopCommand } from "./desktop-authorization.js";
 import { runMeshCommand } from "./mesh/mesh-command.js";
 import { attachMeshControl, createMeshRuntime } from "./mesh/mesh-runtime.js";
+import { runAccountCommand } from "./account/cloud-account.js";
 import { withCliProgress } from "../bin/cli-progress.mjs";
 
 const VERSION = AGENTROAM_VERSION;
@@ -75,6 +77,10 @@ export async function main(argv: string[]): Promise<void> {
   agentroam desktop status          重新检查远程桌面权限和共享状态
   agentroam desktop disable         关闭远程桌面共享，保留系统权限
   agentroam unlock-service install|uninstall|status  管理 Windows 远程解锁服务（安装时弹出 UAC）
+  agentroam account login --server <服务器>  浏览器登录并自动登记这台电脑
+  agentroam account register --server <服务器>  使用邀请码注册并自动登记这台电脑
+  agentroam account status                  查看当前服务器账号和设备
+  agentroam account logout                  撤销本机设备并清除登录
   agentroam codex-desktop [--dry-run]  通过共享后端启动官方 Codex 桌面端（macOS）
   agentroam codex-desktop --restart   退出并重新连接官方桌面端，会中断它的全部运行会话
   agentroam codex-desktop --status    输出实际共享连接状态（JSON）
@@ -93,6 +99,7 @@ export async function main(argv: string[]): Promise<void> {
     : options.command === "doctor" ? "Checking runtime components"
     : options.command === "update" ? "Checking and preparing updates"
     : options.command === "unlock-service" ? "Configuring Windows unlock service; watch for the administrator prompt"
+    : options.command === "account" ? "Connecting this device to your AgentRoam server"
     : "Processing device authorization";
   await withCliProgress(label, () => executeCommand(options, argv));
 }
@@ -134,6 +141,18 @@ async function executeCommand(options: ReturnType<typeof parseArgs>, argv: strin
   }
   if (options.command === "update-worker") {
     await runUpdateWorker(options.updateStateFile!);
+    return;
+  }
+  if (options.command === "account") {
+    if (!argv.includes("--data-dir")) options.dataDir = await installedDataDir(options.dataDir);
+    await runAccountCommand({
+      action: options.accountAction!,
+      dataDir: options.dataDir,
+      serverUrl: options.cloudServerUrl,
+    });
+    if (options.accountAction === "login" || options.accountAction === "register") {
+      await localServiceRequest(options.dataDir, "/api/desktop/tunnel/connect?refresh=account", { method: "POST" }).catch(() => {});
+    }
     return;
   }
   if (options.command === "service") {

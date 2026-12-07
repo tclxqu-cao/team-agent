@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { anonymousPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
+import { requestPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ const defaults = (userId: string, deviceId: string) => ({
 });
 
 export async function GET(request: Request) {
-  const { userId } = anonymousPrincipal();
+  const { userId } = requestPrincipal(request);
   const deviceId = request.headers.get("x-agentroam-device-id");
   if (!deviceId) return NextResponse.json({ error: "Device authorization required" }, { status: 401 });
   return NextResponse.json({
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const { userId } = anonymousPrincipal();
+  const { userId } = requestPrincipal(request);
   const deviceId = request.headers.get("x-agentroam-device-id");
   if (!deviceId) return NextResponse.json({ error: "Device authorization required" }, { status: 401 });
   const current = webConsoleStore.getDeviceState(userId, deviceId) ?? defaults(userId, deviceId);

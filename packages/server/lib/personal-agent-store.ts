@@ -38,6 +38,7 @@ export const personalAgentProfileSchema = z.object({
   instructions: z.string().trim().max(4000),
   memory: z.string().trim().max(8000),
   computerEnabled: z.boolean().optional(),
+  deviceIds: z.array(z.string().uuid()).max(64).transform(ids => [...new Set(ids)]).optional(),
   agentTypes: z.array(z.custom<NativeAgentType>(isNativeAgentType)).max(20)
     .transform(types => [...new Set(types)]).optional(),
   projectIds: z.array(z.string().min(1).max(300)).max(100).transform(ids => [...new Set(ids)]),

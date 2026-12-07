@@ -119,6 +119,20 @@ describe("parseArgs", () => {
 
 describe("device authorization commands", () => {
   it("parses pairing, listing and individual/all revocation", () => {
+    expect(parseArgs(["account", "login", "--server", "https://dots.example.com"])).toMatchObject({
+      command: "account",
+      accountAction: "login",
+      cloudServerUrl: "https://dots.example.com",
+    });
+    expect(parseArgs(["account", "register", "--server", "https://dots.example.com"])).toMatchObject({
+      command: "account",
+      accountAction: "register",
+      cloudServerUrl: "https://dots.example.com",
+    });
+    expect(parseArgs(["account", "status"]).accountAction).toBe("status");
+    expect(() => parseArgs(["account", "login"])).toThrow("--server");
+    expect(() => parseArgs(["account", "register"])).toThrow("--server");
+    expect(() => parseArgs(["account", "unknown"])).toThrow("requires login");
     expect(parseArgs(["pair"]).command).toBe("pair");
     expect(parseArgs(["devices"]).command).toBe("devices");
     expect(parseArgs(["revoke", "--all"]).revokeAll).toBe(true);

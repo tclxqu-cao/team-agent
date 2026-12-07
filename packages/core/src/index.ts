@@ -2,6 +2,7 @@
 // Domain interfaces and application services
 
 // Domain interfaces
+export type { NativeAgentType } from './shared-kernel/agent-type.js';
 export * from './domain/agent/index.js';
 export * from './domain/engine-switch/index.js';
 export * from './domain/model/index.js';

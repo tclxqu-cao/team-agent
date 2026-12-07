@@ -41,6 +41,8 @@ export interface HttpOptions {
  * relative paths would hit the bundled capacitor://localhost document.
  */
 export class HttpClient {
+  private csrfToken = "";
+
   constructor(
     private readonly transport: typeof fetch = (...args) => fetch(...args),
     private baseUrl = "",
@@ -48,6 +50,11 @@ export class HttpClient {
 
   setBaseUrl(url: string): void {
     this.baseUrl = url.replace(/\/+$/, "");
+  }
+
+  /** Cloud shell writes require a CSRF header in addition to the session cookie. */
+  setCsrfToken(token: string): void {
+    this.csrfToken = token;
   }
 
   private resolve(path: string): string {
@@ -117,10 +124,16 @@ export class HttpClient {
   }
 
   private async readResponse<T>(path: string, init: RequestInit): Promise<T> {
+    const method = (init.method || "GET").toUpperCase();
+    const headers = new Headers(init.headers);
+    if (this.csrfToken && !["GET", "HEAD", "OPTIONS", "TRACE"].includes(method) && !headers.has("x-csrf-token")) {
+      headers.set("x-csrf-token", this.csrfToken);
+    }
     const response = await this.transport(this.resolve(path), {
       credentials: "same-origin",
       cache: "no-store",
       ...init,
+      headers,
     });
     if (response.status === 401 || response.status === 423) {
       window.dispatchEvent(new CustomEvent("webapp:unauthorized"));

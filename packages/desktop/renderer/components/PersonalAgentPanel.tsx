@@ -28,6 +28,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   onSaveBot?: (bot: PersonalAgentBot, created: boolean) => void;
 }) {
   const [overview, setOverview] = useState<PersonalAgentOverview>();
+  const [devices, setDevices] = useState<PersonalAgentOverview["devices"]>();
   const [draft, setDraft] = useState<PersonalAgentProfile | undefined>(() =>
     view.kind === "settings" && !view.botId ? emptyProfile : undefined);
   const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
@@ -62,7 +63,13 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
           const data = await window.agentApi.getPersonalAgent({ ...input, signal });
           if (signal.aborted) return;
           setOverview(data);
-          if (view.kind === "settings") setDraft(data.profile);
+          if (view.kind === "settings") {
+            setDraft(data.profile);
+            setDevices(data.devices);
+          }
+        } else {
+          const directory = await window.agentApi.listPersonalAgents({ signal });
+          if (!signal.aborted) setDevices(directory.devices);
         }
       } catch (error) {
         if (!signal.aborted) setNotice({ message: error instanceof Error ? error.message : "无法加载 Bot", error: true });
@@ -135,8 +142,23 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
     });
   }
 
+  useEffect(() => {
+    const report = (event: MessageEvent) => {
+      if (event.source === window.parent && event.origin === window.location.origin
+          && event.data?.type === "agentroam:cloud-bot-job-failed" && typeof event.data.message === "string") {
+        setNotice({ error: true, message: event.data.message });
+      }
+    };
+    window.addEventListener("message", report);
+    return () => window.removeEventListener("message", report);
+  }, []);
+
   function openJob(job: PersonalAgentJob) {
     if (!job.sessionId) return;
+    if (job.deviceId && window.parent !== window) {
+      window.parent.postMessage({ type: "agentroam:cloud-bot-job", deviceId: job.deviceId, sessionId: job.sessionId }, window.location.origin);
+      return;
+    }
     const agentType = job.sessionId.split(":")[1];
     if (!isAgentType(agentType)) return;
     const project = overview?.projects.find(item => item.id === job.projectId);
@@ -177,13 +199,15 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
           </button>
         </li>)}
       </ul>}
-      {view.kind === "settings" && draft && <PersonalAgentSettings draft={draft} setDraft={setDraft}
+      {view.kind === "settings" && draft && <PersonalAgentSettings draft={draft} setDraft={setDraft} devices={devices}
         busy={busy} formId={formId} onSave={save} onSelectAvatar={selectAvatar} />}
       {view.kind === "receipts" && overview && <div className="personal-agent-jobs">
         {!overview.jobs.length && <p className="personal-agent-empty">这条会话还没有任务回执。</p>}
         {(view.jobId ? [...overview.jobs].sort((left, right) => Number(right.id === view.jobId) - Number(left.id === view.jobId)) : overview.jobs).map(job => <article key={job.id}>
           <div className="personal-agent-job-meta">
-            <span>{overview.projects.find(project => project.id === job.projectId)?.name ?? job.projectId}</span>
+            <span>{job.deviceId
+              ? overview.devices?.find(device => device.id === job.deviceId)?.name ?? "远程电脑"
+              : overview.projects.find(project => project.id === job.projectId)?.name ?? job.projectId}</span>
             <span data-status={job.status}>{statusLabels[job.status]}</span>
           </div>
           <p className="personal-agent-task">{job.task}</p>
@@ -204,9 +228,10 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   </dialog>;
 }
 
-function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelectAvatar }: {
+function PersonalAgentSettings({ draft, setDraft, devices, busy, formId, onSave, onSelectAvatar }: {
   draft: PersonalAgentProfile;
   setDraft: (draft: PersonalAgentProfile) => void;
+  devices?: PersonalAgentOverview["devices"];
   busy: boolean;
   formId: string;
   onSave: (event: FormEvent) => void;
@@ -236,6 +261,20 @@ function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelect
         checked={draft.computerEnabled ?? draft.skills.includes("computer-use")}
         onChange={event => setDraft({ ...draft, computerEnabled: event.currentTarget.checked })} />
     </label>
+    {devices && <details className="personal-agent-setting-group">
+      <summary className="personal-agent-setting-row"><Monitor size={17} aria-hidden="true" /><span>可用电脑</span>
+        <small>{devices.filter(device => draft.deviceIds?.includes(device.id)).length} 台已选</small><ChevronDown size={15} aria-hidden="true" />
+      </summary>
+      {!devices.length && <small>还没有电脑登录此账号。</small>}
+      {devices.map(device => <label className="personal-agent-choice sidebar-row" key={device.id}>
+        <span>{device.name} · {device.online ? "在线" : "离线"}</span>
+        <input type="checkbox" disabled={busy} checked={draft.deviceIds?.includes(device.id) ?? false}
+          onChange={event => {
+            const selected = draft.deviceIds ?? [];
+            setDraft({ ...draft, deviceIds: event.currentTarget.checked ? [...selected, device.id] : selected.filter(id => id !== device.id) });
+          }} />
+      </label>)}
+    </details>}
     <details className="personal-agent-setting-group">
       <summary className="personal-agent-setting-row"><Layers size={17} aria-hidden="true" /><span>可调用 Agent</span>
         <small>{selectedAgents.map(type => AGENT_LABELS[type]).join("、") || "未启用"}</small><ChevronDown size={15} aria-hidden="true" />

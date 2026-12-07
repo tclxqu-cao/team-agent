@@ -23,6 +23,10 @@ export class DevicePairingStore {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS pairing_code (id INTEGER PRIMARY KEY CHECK(id=1), hash TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL, expires INTEGER NOT NULL, revoked INTEGER);
+      CREATE TABLE IF NOT EXISTS cloud_browser_pairings (
+        id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+        account_id TEXT NOT NULL, node_id TEXT NOT NULL, cloud_session TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS remote_access (id INTEGER PRIMARY KEY CHECK(id=1), locked INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS pairing_qr (id INTEGER PRIMARY KEY CHECK(id=1), hash TEXT, expires INTEGER NOT NULL);
       INSERT OR IGNORE INTO remote_access VALUES (1, 0);
@@ -102,6 +106,23 @@ export class DevicePairingStore {
     }).immediate();
   }
 
+  issueCloudBrowser(accountId, nodeId, sessionId) {
+    return this.db.transaction(() => {
+      this.requireUnlocked();
+      const now = this.now();
+      const id = randomUUID(), token = secret();
+      const expiresAt = now + 15 * 60_000;
+      this.db.prepare("INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, NULL)").run(id, hash(token), "服务器账号", now, now, expiresAt);
+      this.db.prepare("INSERT INTO cloud_browser_pairings VALUES (?, ?, ?, ?)").run(id, accountId, nodeId, sessionId);
+      this.audit("device.authorized", id, null, "success");
+      return { token, expiresAt };
+    }).immediate();
+  }
+
+  cloudBrowser(id) {
+    return this.db.prepare("SELECT account_id AS accountId, node_id AS nodeId, cloud_session AS sessionId FROM cloud_browser_pairings WHERE id=?").get(id);
+  }
+
   authenticate(token) {
     if (this.isLocked()) return null;
     if (typeof token !== "string" || token.length > 256) return null;
@@ -115,7 +136,9 @@ export class DevicePairingStore {
 
   renew(id) {
     const now = this.now();
-    this.db.prepare("UPDATE devices SET seen=?, expires=? WHERE id=? AND revoked IS NULL AND expires>?").run(now, now + DEVICE_SESSION_MS, id, now);
+    this.db.prepare(`UPDATE devices SET seen=?, expires=CASE WHEN EXISTS
+      (SELECT 1 FROM cloud_browser_pairings WHERE cloud_browser_pairings.id=devices.id) THEN expires ELSE ? END
+      WHERE id=? AND revoked IS NULL AND expires>?`).run(now, now + DEVICE_SESSION_MS, id, now);
   }
 
   issueNonce(id, transport = "browser") {

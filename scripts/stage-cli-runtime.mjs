@@ -64,7 +64,7 @@ if (targetName === "windows-amd64") {
   await cp(resolve(server, "native/remote-helper-windows/THIRD-PARTY-NOTICES.txt"), resolve(target, "native/remote-helper-NOTICES.txt"));
 }
 await cp(resolve(server, "lib/desktop-discovery.mjs"), resolve(target, "lib/desktop-discovery.mjs"));
-for (const name of ["service-identity.mjs", "device-pairing-store.mjs", "device-pairing-gateway.mjs", "pairing-page.mjs", "pwa-assets.mjs", "web-app-cache.mjs", "voice-asr-gateway.mjs", "todo-completion-worker.mjs", "tunnel-control.mjs"]) {
+for (const name of ["service-identity.mjs", "device-pairing-store.mjs", "device-pairing-gateway.mjs", "pairing-page.mjs", "pwa-assets.mjs", "web-app-cache.mjs", "voice-asr-gateway.mjs", "todo-completion-worker.mjs", "tunnel-control.mjs", "cloud-auth-gateway.mjs", "cloud-auth-page.mjs", "cloud-node-heartbeat.mjs", "cloud-node-directory.mjs", "cloud-browser-access.mjs"]) {
   await cp(resolve(server, "lib", name), resolve(target, "lib", name));
 }
 await cp(resolve(server, "public/pwa"), resolve(target, "public/pwa"), { recursive: true });

@@ -1,13 +1,34 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import type { AuthSession, AuthStore, User } from "./index.js";
+import type {
+  AuthSession,
+  AuthStore,
+  CloudDevice,
+  DeviceRegistration,
+  InviteIssue,
+  RegisterDeviceInput,
+  User,
+} from "./index.js";
 import { hashPassword, verifyPassword } from "./password.js";
 
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const FAILURE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILURES = 5;
 const WS_NONCE_MS = 60 * 1000;
+const INVITE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_INVITE_MS = 30 * 24 * 60 * 60 * 1000;
 
-export type AuthErrorCode = "INVALID_INPUT" | "SETUP_COMPLETED" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "UNAUTHENTICATED" | "INVALID_CSRF" | "INVALID_NONCE";
+export type AuthErrorCode =
+  | "INVALID_INPUT"
+  | "SETUP_COMPLETED"
+  | "INVALID_CREDENTIALS"
+  | "RATE_LIMITED"
+  | "UNAUTHENTICATED"
+  | "INVALID_CSRF"
+  | "INVALID_NONCE"
+  | "INVITE_INVALID"
+  | "FORBIDDEN"
+  | "USERNAME_TAKEN"
+  | "DEVICE_CLAIMED";
 
 export class WebAuthError extends Error {
   constructor(readonly code: AuthErrorCode, message: string, readonly status: number) { super(message); }
@@ -21,7 +42,9 @@ export interface AuthenticatedSession { principal: WebPrincipal; session: AuthSe
 export class WebAuthService {
   constructor(private readonly store: AuthStore, private readonly now: () => Date = () => new Date()) {}
 
-  needsSetup(): boolean { return this.store.countUsers() === 0; }
+  needsSetup(): boolean {
+    return this.store.listRealAccounts().length === 0;
+  }
 
   async setup(username: string, password: string, client: AuthClientInfo): Promise<AuthResult> {
     if (!this.needsSetup()) throw new WebAuthError("SETUP_COMPLETED", "初始化已完成", 409);
@@ -29,12 +52,18 @@ export class WebAuthService {
     validateCredentials(normalized, password);
     const now = this.now().toISOString();
     const record = await hashPassword(password);
-    let user: User;
-    try {
-      user = this.store.createFirstUser({ id: randomUUID(), usernameNormalized: normalized, usernameDisplay: username.trim(), passwordHash: record.hash, passwordSalt: record.salt, passwordVersion: record.version, createdAt: now, passwordChangedAt: now });
-    } catch {
-      throw new WebAuthError("SETUP_COMPLETED", "初始化已完成", 409);
-    }
+    const user: User = {
+      id: randomUUID(),
+      usernameNormalized: normalized,
+      usernameDisplay: username.trim(),
+      isAdmin: true,
+      passwordHash: record.hash,
+      passwordSalt: record.salt,
+      passwordVersion: record.version,
+      createdAt: now,
+      passwordChangedAt: now,
+    };
+    this.store.createUser(user);
     return this.createLoginSession(user, client);
   }
 
@@ -53,6 +82,119 @@ export class WebAuthService {
     }
     this.store.clearLoginFailures(normalized, client.ip);
     return this.createLoginSession(user, client);
+  }
+
+  createInvite(userId: string, expiresAt?: string): InviteIssue {
+    const user = this.store.findUserById(userId);
+    if (!user) throw new WebAuthError("UNAUTHENTICATED", "用户不存在", 401);
+    if (!user.isAdmin) throw new WebAuthError("FORBIDDEN", "只有管理员可以创建邀请码", 403);
+    const now = this.now();
+    const expiry = expiresAt ? new Date(expiresAt) : new Date(now.getTime() + INVITE_MS);
+    if (!Number.isFinite(expiry.getTime()) || expiry <= now || expiry.getTime() - now.getTime() > MAX_INVITE_MS) {
+      throw new WebAuthError("INVALID_INPUT", "邀请码有效期必须晚于当前时间且不超过 30 天", 400);
+    }
+    const code = randomToken();
+    const invite = {
+      id: randomUUID(),
+      codeHash: hashToken(code),
+      createdByUserId: userId,
+      createdAt: now.toISOString(),
+      expiresAt: expiry.toISOString(),
+      usedByUserId: null,
+      usedAt: null,
+      revokedAt: null,
+    };
+    this.store.createInvite(invite);
+    return { id: invite.id, code, expiresAt: invite.expiresAt };
+  }
+
+  async registerWithInvite(code: string, username: string, password: string, client: AuthClientInfo): Promise<AuthResult> {
+    if (!code.trim()) throw new WebAuthError("INVITE_INVALID", "邀请码无效或已使用", 403);
+    const normalized = normalizeUsername(username);
+    validateCredentials(normalized, password);
+    if (this.store.findUserByNormalizedUsername(normalized)) {
+      throw new WebAuthError("USERNAME_TAKEN", "用户名已被使用", 409);
+    }
+    const now = this.now();
+    const record = await hashPassword(password);
+    let user: User;
+    try {
+      user = this.store.createUserWithInvite({
+        inviteCodeHash: hashToken(code.trim()),
+        usedAt: now.toISOString(),
+        user: {
+          id: randomUUID(),
+          usernameNormalized: normalized,
+          usernameDisplay: username.trim(),
+          isAdmin: false,
+          passwordHash: record.hash,
+          passwordSalt: record.salt,
+          passwordVersion: record.version,
+          createdAt: now.toISOString(),
+          passwordChangedAt: now.toISOString(),
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message === "username already exists") throw new WebAuthError("USERNAME_TAKEN", "用户名已被使用", 409);
+      throw new WebAuthError("INVITE_INVALID", "邀请码无效或已使用", 403);
+    }
+    return this.createLoginSession(user, client);
+  }
+
+  registerDevice(userId: string, input: RegisterDeviceInput): DeviceRegistration {
+    if (!this.store.findUserById(userId)) throw new WebAuthError("UNAUTHENTICATED", "用户不存在", 401);
+    const installationId = input.installationId.trim();
+    const name = input.name.trim();
+    const platform = input.platform.trim();
+    if (!/^[A-Za-z0-9._:-]{8,200}$/.test(installationId) && !/^[A-Za-z0-9_-]{43}$/.test(installationId)) {
+      throw new WebAuthError("INVALID_INPUT", "设备安装标识格式无效", 400);
+    }
+    if (!name || name.length > 80 || !platform || platform.length > 40) {
+      throw new WebAuthError("INVALID_INPUT", "设备名称或平台格式无效", 400);
+    }
+    const capabilities = [...new Set((input.capabilities ?? []).map(value => value.trim()).filter(Boolean))];
+    if (capabilities.length > 40 || capabilities.some(value => value.length > 80)) {
+      throw new WebAuthError("INVALID_INPUT", "设备能力列表格式无效", 400);
+    }
+    const token = randomToken();
+    const now = this.now().toISOString();
+    let device: CloudDevice;
+    try {
+      device = this.store.registerDevice({
+        id: randomUUID(),
+        userId,
+        installationId,
+        name,
+        platform,
+        capabilities,
+        tokenHash: hashToken(token),
+        createdAt: now,
+        lastSeenAt: now,
+        revokedAt: null,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "installation already registered") {
+        throw new WebAuthError("DEVICE_CLAIMED", "这台电脑已绑定其他账号，请先退出或撤销该设备", 409);
+      }
+      throw error;
+    }
+    return { device, token };
+  }
+
+  authenticateDevice(rawToken: string | null | undefined): CloudDevice {
+    if (!rawToken) throw new WebAuthError("UNAUTHENTICATED", "缺少设备凭证", 401);
+    const device = this.store.findDeviceByTokenHash(hashToken(rawToken), this.now().toISOString());
+    if (!device) throw new WebAuthError("UNAUTHENTICATED", "设备凭证无效或已撤销", 401);
+    return device;
+  }
+
+  listDevices(userId: string): CloudDevice[] {
+    return this.store.listDevices(userId);
+  }
+
+  revokeDevice(userId: string, deviceId: string): boolean {
+    return this.store.revokeDevice(userId, deviceId, this.now().toISOString());
   }
 
   authenticateToken(rawToken: string | null | undefined): AuthenticatedSession {

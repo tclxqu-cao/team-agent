@@ -80,7 +80,11 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
       if (event.data?.type !== MOBILE_BOT_HOME) return;
       const home = event.data.home;
       if (home === null || (typeof home?.username === "string" && typeof home.connected === "boolean"
-        && typeof home.accent === "string" && typeof home.accentText === "string")) setMobileHome(home);
+        && typeof home.accent === "string" && typeof home.accentText === "string"
+        && (home.authMode === undefined || home.authMode === "local" || home.authMode === "cloud")
+        && (home.accountId === undefined || typeof home.accountId === "string")
+        && (home.activeNodeId === undefined || typeof home.activeNodeId === "string")
+        && (home.activeNodeName === undefined || typeof home.activeNodeName === "string"))) setMobileHome(home);
     }
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
@@ -179,7 +183,7 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
             <PersonalAgentAvatar src={bot.avatarDataUrl} botId={bot.id} />
           </button>)}
         </div>
-        <button type="button" className="personal-agent-mobile-computer" aria-label="更多" aria-haspopup="dialog" onClick={event => {
+        <button type="button" className="personal-agent-mobile-computer" aria-label={mobileHome.activeNodeName ? `更多 · ${mobileHome.activeNodeName}` : "更多"} aria-haspopup="dialog" onClick={event => {
           const { right, top, height } = event.currentTarget.getBoundingClientRect();
           window.parent.postMessage({ type: MOBILE_BOT_MORE, right, centerY: top + height / 2 }, location.origin);
         }}>

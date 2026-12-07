@@ -17,7 +17,7 @@ async function requestDirectory(csrfToken: string, method = "GET", body?: unknow
 }
 
 /** SQLite owns the directory; browser storage only imports old connections and carries legacy pages. */
-export function useComputerDirectory(csrfToken: string) {
+export function useComputerDirectory(csrfToken: string, enabled = true) {
   const [computers, setComputers] = useState<SavedComputerConnection[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -41,7 +41,7 @@ export function useComputerDirectory(csrfToken: string) {
   }, []);
 
   const reload = useCallback(async () => {
-    if (busy.current) return;
+    if (!enabled || busy.current) return;
     const attempt = ++generation.current;
     try {
       const legacy = !imported.current
@@ -55,10 +55,20 @@ export function useComputerDirectory(csrfToken: string) {
     } catch (cause) {
       if (mounted.current && attempt === generation.current) setError(cause instanceof Error ? cause.message : "无法读取电脑列表。");
     }
-  }, [apply, csrfToken]);
+  }, [apply, csrfToken, enabled]);
 
   useEffect(() => {
     mounted.current = true;
+    if (!enabled) {
+      setComputers([]);
+      setLoaded(false);
+      setSaving(false);
+      setError("");
+      return () => {
+        mounted.current = false;
+        generation.current++;
+      };
+    }
     void reload();
     const refresh = () => { if (!document.hidden) void reload(); };
     window.addEventListener("focus", refresh);
@@ -69,10 +79,10 @@ export function useComputerDirectory(csrfToken: string) {
       window.removeEventListener("focus", refresh); window.removeEventListener("pageshow", refresh);
       window.clearInterval(timer);
     };
-  }, [reload]);
+  }, [enabled, reload]);
 
   const mutate = useCallback(async (method: string, body: unknown) => {
-    if (!loaded || busy.current) throw new Error("电脑列表尚未就绪，请稍后重试。");
+    if (!enabled || !loaded || busy.current) throw new Error("电脑列表尚未就绪，请稍后重试。");
     busy.current = true; generation.current++;
     setSaving(true); setError("");
     try { apply(await requestDirectory(csrfToken, method, body)); }
@@ -84,7 +94,7 @@ export function useComputerDirectory(csrfToken: string) {
       busy.current = false;
       if (mounted.current) setSaving(false);
     }
-  }, [apply, csrfToken, loaded]);
+  }, [apply, csrfToken, enabled, loaded]);
 
   const rename = useCallback((origin: string, name: string) => mutate("PATCH", validateComputerConnections([{ origin, name }])[0]), [mutate]);
   const remove = useCallback(async (origin: string) => {

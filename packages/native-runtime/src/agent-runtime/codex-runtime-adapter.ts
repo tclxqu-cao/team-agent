@@ -2568,13 +2568,13 @@ export function codexTurnPermissionOptions(
 ): Record<string, unknown> {
   if (permissionMode === "request-approval") {
     return {
-      approvalPolicy: "onRequest",
+      approvalPolicy: "on-request",
       sandboxPolicy: { type: "readOnly" },
     };
   }
   if (permissionMode === "auto-approval") {
     return {
-      approvalPolicy: "onRequest",
+      approvalPolicy: "on-request",
       sandboxPolicy: { type: "workspaceWrite", writableRoots: cwd ? [cwd] : [], networkAccess: false },
     };
   }

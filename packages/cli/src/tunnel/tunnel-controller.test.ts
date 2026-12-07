@@ -25,6 +25,17 @@ function fixture(localOnly = false, selfHosted = false) {
 }
 
 describe("independent tunnel lifetime", () => {
+  it("reconnects an active tunnel when local account credentials change", async () => {
+    const f = fixture();
+    await f.controller.connect();
+    const refresh = f.controller.refreshAccount();
+    expect(f.controller.refreshAccount()).toBe(refresh);
+    expect(f.controller.connect()).toBe(refresh);
+    expect((await refresh).phase).toBe("ready");
+    expect(f.handle.close).toHaveBeenCalledOnce();
+    expect(f.start).toHaveBeenCalledTimes(2);
+  });
+
   it("reuses the default relay and starts an alternate once without changing the published route", async () => {
     const initial = { publicUrl: "https://self.example", close: vi.fn(async () => {}), exited: new Promise<never>(() => {}) };
     const alternate = { ...initial, publicUrl: "https://alternate.example", close: vi.fn(async () => {}) };

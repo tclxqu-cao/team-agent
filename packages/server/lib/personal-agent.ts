@@ -1,3 +1,5 @@
+import { accountCloudDevices, cloudModeEnabled } from "./cloud-device-runtime";
+import { cloudPersonalAgentJobs } from "./cloud-personal-agent-tools";
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -11,7 +13,7 @@ import { getNativeRuntimeService, isNativeSessionId } from "./native-runtime-ser
 import { getServerBaseDir } from "./server-data-dir";
 import { insertPersonalAgentBot, listPersonalAgentBots, listPersonalAgentConversations, personalAgentBotForSession, personalAgentDatabase, personalAgentTypes, readPersonalAgentBot, readPersonalAgentProfile, updatePersonalAgentProfile } from "./personal-agent-store";
 import { todoServices } from "./todo/todo-service";
-import { anonymousPrincipal } from "./web-auth/anonymous";
+import { anonymousPrincipal, requestPrincipal } from "./web-auth/anonymous";
 
 const finalStates = new Set<PersonalAgentJob["status"]>(["completed", "failed", "cancelled", "needs_review"]);
 type ProjectAccess = { id: string; name: string; path: string; botId: string };
@@ -142,7 +144,8 @@ async function refreshJob(job: SavedJob): Promise<PersonalAgentJob> {
   }
 }
 
-export async function personalAgentJobs(botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string): Promise<PersonalAgentJob[]> {
+export async function personalAgentJobs(botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string, request?: Request): Promise<PersonalAgentJob[]> {
+  if (cloudModeEnabled() && request) return cloudPersonalAgentJobs(requestPrincipal(request).userId, botId, sourceSessionId);
   if (sourceSessionId && personalAgentBotForSession(sourceSessionId) !== botId) throw new Error("Bot 会话身份不匹配");
   const allowed = new Set((await personalAgentProjects()).map(project => project.id));
   if (!allowed.size) return [];
@@ -150,14 +153,14 @@ export async function personalAgentJobs(botId = PERSONAL_AGENT_SESSION_ID, sourc
   const bind = sourceSessionId ? [botId, sourceSessionId] : [botId];
   const rows = db.prepare(`SELECT payload FROM personal_agent_jobs WHERE bot_id = ?${sourceSessionId ? " AND source_session_id = ?" : ""} ORDER BY updated_at DESC LIMIT 24`)
     .all(...bind) as { payload: string }[];
-  const scheduled = personalAgentScheduledJobs(botId, allowed, sourceSessionId);
+  const scheduled = personalAgentScheduledJobs(botId, allowed, sourceSessionId, request);
   const jobs = [...rows.map(row => JSON.parse(row.payload) as SavedJob).filter(job => allowed.has(job.projectId)), ...scheduled];
   return Promise.all(jobs.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 24).map(job =>
     job.id.startsWith("todo-") ? job : refreshJob(job)));
 }
 
-function personalAgentScheduledJobs(botId: string, allowed: Set<string>, sourceSessionId?: string): SavedJob[] {
-  const owner = anonymousPrincipal().userId;
+function personalAgentScheduledJobs(botId: string, allowed: Set<string>, sourceSessionId?: string, request?: Request): SavedJob[] {
+  const owner = request ? requestPrincipal(request).userId : anonymousPrincipal().userId;
   const sources = new Set(sourceSessionId ? [sourceSessionId] : listPersonalAgentConversations(readPersonalAgentBot(botId)).map(session => session.id));
   return todoServices().uow.run(tx => {
     const tasks = new Map(tx.todo_tasks.list(owner).filter(task => task.kind === "scheduled" && allowed.has(task.projectId ?? "")
@@ -174,15 +177,21 @@ function personalAgentScheduledJobs(botId: string, allowed: Set<string>, sourceS
   });
 }
 
-export async function personalAgentDirectory(): Promise<PersonalAgentDirectory> {
+export async function personalAgentDirectory(request?: Request): Promise<PersonalAgentDirectory> {
   const [projects, skills] = await Promise.all([personalAgentProjects(), personalAgentSkillNames()]);
-  return { bots: listPersonalAgentBots(), projects, skills };
+  const devices = request && cloudModeEnabled()
+    ? accountCloudDevices(requestPrincipal(request).userId).map(({ id, name, online }) => ({ id, name, online }))
+    : undefined;
+  return { bots: listPersonalAgentBots(), projects, skills, devices };
 }
 
-export async function personalAgentOverview(botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string): Promise<PersonalAgentOverview> {
+export async function personalAgentOverview(botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string, request?: Request): Promise<PersonalAgentOverview> {
   const bot = readPersonalAgentBot(botId);
-  const [projects, skills, jobs] = await Promise.all([personalAgentProjects(), personalAgentSkillNames(), personalAgentJobs(botId, sourceSessionId)]);
-  return { bot, profile: readPersonalAgentProfile(botId), conversations: listPersonalAgentConversations(bot), projects, skills, jobs };
+  const [projects, skills, jobs] = await Promise.all([personalAgentProjects(), personalAgentSkillNames(), personalAgentJobs(botId, sourceSessionId, request)]);
+  const devices = request && cloudModeEnabled()
+    ? accountCloudDevices(requestPrincipal(request).userId).map(({ id, name, online }) => ({ id, name, online }))
+    : undefined;
+  return { bot, profile: readPersonalAgentProfile(botId), conversations: listPersonalAgentConversations(bot), projects, skills, jobs, devices };
 }
 
 export async function dispatchPersonalAgentJob(input: {

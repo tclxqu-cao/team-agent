@@ -1,16 +1,42 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type AuthStatus = "loading" | "needsSetup" | "needsLogin" | "authenticated";
 export interface WebUser { id: string; username: string }
+export type WebAuthMode = "local" | "cloud";
 
-/** The outer gateway owns device pairing; this controller refreshes its session. */
+export function unauthorizedLocation(isCloud: boolean, pathname: string, search: string): string {
+  const next = encodeURIComponent(`${pathname}${search}`);
+  return isCloud ? `/login?next=${next}` : "/pair";
+}
+
+async function requestCloudGateway(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/cloud-auth/status", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!response.ok) return false;
+    const body = await response.json();
+    return body?.authMode === "cloud" && typeof body.needsSetup === "boolean";
+  } catch {
+    return false;
+  }
+}
+
+/** The outer gateway owns local pairing or cloud account authentication. */
 export function useWebAuth() {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<WebUser | null>(null);
-  // Legacy UI persistence marker; the gateway validates Origin on cookie-authenticated writes.
-  const [csrfToken] = useState("same-origin");
+  const [authMode, setAuthMode] = useState<WebAuthMode>("local");
+  const authModeRef = useRef<WebAuthMode>("local");
+  authModeRef.current = authMode;
+  const [csrfToken, setCsrfToken] = useState("same-origin");
   const [error, setError] = useState<string | null>(null);
+  const handleUnauthorized = useCallback(async () => {
+    const cloud = authModeRef.current === "cloud" || await requestCloudGateway();
+    window.location.assign(unauthorizedLocation(cloud, window.location.pathname, window.location.search));
+  }, []);
 
   const refresh = useCallback(async () => {
     setStatus("loading");
@@ -20,16 +46,18 @@ export function useWebAuth() {
         credentials: "same-origin",
         cache: "no-store",
       });
-      if ((response.status === 401 || response.status === 423)) { window.location.reload(); return; }
+      if (response.status === 401 || response.status === 423) { await handleUnauthorized(); return; }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = await response.json();
       setUser(body.user);
+      setAuthMode(body.authMode === "cloud" ? "cloud" : "local");
+      if (typeof body.csrfToken === "string" && body.csrfToken) setCsrfToken(body.csrfToken);
       setStatus("authenticated");
     } catch {
       setError("无法连接远程控制台");
       setStatus("needsLogin");
     }
-  }, []);
+  }, [handleUnauthorized]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -38,23 +66,33 @@ export function useWebAuth() {
       credentials: "same-origin",
       cache: "no-store",
     });
-    if ((response.status === 401 || response.status === 423)) window.location.reload();
+    if (response.status === 401 || response.status === 423) {
+      await handleUnauthorized();
+      throw new Error("authentication expired");
+    }
     if (!response.ok) throw new Error("bootstrap failed");
     const body = await response.json();
     setUser(body.user);
+    setAuthMode(body.authMode === "cloud" ? "cloud" : "local");
+    if (typeof body.csrfToken === "string" && body.csrfToken) setCsrfToken(body.csrfToken);
     setStatus("authenticated");
     return body.wsNonce;
-  }, []);
+  }, [handleUnauthorized]);
 
   const pairRequired = useCallback(async () => { window.location.reload(); return false; }, []);
   const logout = useCallback(async () => {
-    const response = await fetch("/api/pairing/logout", { method: "POST", credentials: "same-origin" });
+    const response = await fetch(authMode === "cloud" ? "/api/cloud-auth/logout" : "/api/pairing/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: authMode === "cloud" ? { "x-csrf-token": csrfToken } : undefined,
+    });
     if (response.ok || (response.status === 401 || response.status === 423)) window.location.reload();
     else setError("退出失败，请重试");
-  }, []);
+  }, [authMode, csrfToken]);
   return {
     status,
     user,
+    authMode,
     error,
     csrfToken,
     setup: pairRequired,

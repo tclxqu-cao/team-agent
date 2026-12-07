@@ -94,6 +94,14 @@ const nativePairing = nativeEnvironment.isNativeApp() && !frameBridge ? new Nati
 const authorizedFetch = frameBridge ? nativeFrameFetch(frameBridge) : nativePairing?.fetch;
 if (frameBridge && authorizedFetch) globalThis.fetch = createNativeConsoleFetch(frameBridge.origin, location.href, { fetch: authorizedFetch }, nativeTransport);
 const http = new HttpClient(authorizedFetch);
+if (window.parent !== window) {
+  window.addEventListener("message", event => {
+    if (event.origin !== location.origin || event.source !== window.parent) return;
+    if (event.data?.type === "agent-cloud:csrf:v1" && typeof event.data.csrfToken === "string") {
+      http.setCsrfToken(event.data.csrfToken);
+    }
+  });
+}
 const projectBridge = window.parent === window ? undefined : new WebShellProjectBridge();
 const browserBridge = window.parent === window ? undefined : new WebShellBrowserBridge();
 // Transport follows device eligibility, not the current window width: a

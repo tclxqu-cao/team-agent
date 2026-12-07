@@ -2,6 +2,10 @@
 import { RemoteAuthorization } from "./lib/remote-control/remote-authorization.mjs";
 import { parseProducerRemoteVideoSignal, shouldDropRemoteAudioEvent } from "./lib/remote-control/remote-video-signal.mjs";
 import { createDevicePairingGateway } from "./lib/device-pairing-gateway.mjs";
+import { createCloudAuthGateway } from "./lib/cloud-auth-gateway.mjs";
+import { createCloudBrowserAccess } from "./lib/cloud-browser-access.mjs";
+import { createCloudNodeDirectory } from "./lib/cloud-node-directory.mjs";
+import { createCloudNodeHeartbeat } from "./lib/cloud-node-heartbeat.mjs";
 import { createMeshGateway, createMeshRuntimeBridge } from "./lib/mesh/mesh-gateway.mjs";
 import { createDesktopDiscovery } from "./lib/desktop-discovery.mjs";
 import { createTunnelControlGateway } from "./lib/tunnel-control.mjs";
@@ -41,7 +45,7 @@ import next from "next";
 import { WebSocketServer } from "ws";
 import pty from "node-pty";
 import chokidar from "chokidar";
-import { LiveViewRegistry, PRIMARY_DESKTOP_LIVE_ID, sharedDesktopControl, HostPathPolicy, SQLiteAnonymousWebStore, SQLiteProjectStore, SQLiteWebConsoleStore, installGlobalLogging, encodeLiveFramePacket, readLiveFramePacket, LIVE_FRAME_PACKET_TYPE, MAX_RELAY_SITES, MAX_RELAY_TEXT_LENGTH, MAX_RELAY_IMAGES, MAX_RELAY_IMAGE_LENGTH, logGlobal } from "@agent/core";
+import { getDatabase, LiveViewRegistry, PRIMARY_DESKTOP_LIVE_ID, sharedDesktopControl, HostPathPolicy, SQLiteAnonymousWebStore, SQLiteAuthStore, SQLiteProjectStore, SQLiteWebConsoleStore, WebAuthService, installGlobalLogging, encodeLiveFramePacket, readLiveFramePacket, LIVE_FRAME_PACKET_TYPE, MAX_RELAY_SITES, MAX_RELAY_TEXT_LENGTH, MAX_RELAY_IMAGES, MAX_RELAY_IMAGE_LENGTH, logGlobal } from "@agent/core";
 import { decodeOsc7Path, selectDefaultShell } from "./shell-platform.mjs";
 import { consumeTerminalReadyMarker, createTerminalShellLaunch } from "./shell-integration.mjs";
 import {
@@ -1322,7 +1326,37 @@ async function serveTicketedFilePreview(req, res) {
 
 const desktopDiscovery = createDesktopDiscovery({ dataDir: serverBaseDir });
 const tunnelControl = createTunnelControlGateway({ desktop: desktopDiscovery });
-const pairingGateway = createDevicePairingGateway({ dataDir: serverBaseDir, desktop: desktopDiscovery, owner: anonymousWebStore.getOrCreatePrincipal(), consoleStore, testNoPairing: process.argv.includes("--test-no-pairing"), resolveNativePreviewDevice: pathname => previewTickets.resolve(pathname.split("/")[4])?.nativeDeviceId ?? null });
+const pairingGateway = createDevicePairingGateway({ dataDir: serverBaseDir, desktop: desktopDiscovery, owner: anonymousWebStore.getOrCreatePrincipal(), consoleStore,
+  verifyCloudBrowser: createCloudBrowserAccess(process.env.AGENTROAM_DATA_DIR?.trim() || path.dirname(serverBaseDir)),
+  testNoPairing: process.argv.includes("--test-no-pairing"), resolveNativePreviewDevice: pathname => previewTickets.resolve(pathname.split("/")[4])?.nativeDeviceId ?? null });
+const cloudMode = ["1", "true", "yes"].includes(String(process.env.AGENTROAM_CLOUD_MODE || "").toLowerCase());
+const cloudInternalToken = cloudMode ? randomBytes(32).toString("base64url") : "";
+if (cloudInternalToken) process.env.AGENT_CLOUD_INTERNAL_TOKEN = cloudInternalToken;
+const cloudAuthGateway = cloudMode ? createCloudAuthGateway({
+  service: new WebAuthService(new SQLiteAuthStore(serverBaseDir)),
+  consoleStore,
+  internalToken: cloudInternalToken,
+  authenticateDesktop: desktopDiscovery.authenticate,
+  nodeDirectory: createCloudNodeDirectory(serverBaseDir),
+  canAccessWorkspace: userId => {
+    const owner = getDatabase(serverBaseDir).db.prepare(
+      "SELECT id FROM users WHERE is_admin=1 AND id <> 'local-web' AND username_normalized <> 'local' ORDER BY created_at, id LIMIT 1"
+    ).get();
+    return owner?.id === userId;
+  },
+}) : null;
+const cloudNodeHeartbeat = cloudMode ? null : createCloudNodeHeartbeat({
+  dataDir: process.env.AGENTROAM_DATA_DIR?.trim() || path.dirname(serverBaseDir),
+  loadCatalog: async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/cloud-node/action`, {
+      headers: desktopDiscovery.headers(),
+      signal: AbortSignal.timeout(8_000),
+    });
+    return response.ok ? response.json() : null;
+  },
+});
+cloudNodeHeartbeat?.start();
+if (cloudMode) console.info("[CLOUD MODE] Account authentication and cloud device registration are enabled.");
 // Mesh（设备组网）：控制面地址/API key 只从环境读取；未配置时网关全部返回 503/未配置状态。
 const meshRuntime = createMeshRuntimeBridge();
 const meshGateway = createMeshGateway({
@@ -1347,6 +1381,25 @@ const server = createServer((req, res) => {
     if (req.method !== "POST" || req.headers.origin || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress)) { res.writeHead(403).end(); return; }
     handle(req, res); return;
   }
+  if (!cloudMode && (req.method === "POST" && req.url === "/api/cloud-node/action"
+      || req.method === "GET" && req.url === "/cloud-console")) {
+    handle(req, res);
+    return;
+  }
+  if (cloudAuthGateway) {
+    void cloudAuthGateway.handle(req, res)
+      .then((handled) => handled || meshGateway.handle(req, res))
+      .then((handled) => handled || remoteAuthorization.handle(req, res))
+      .then((handled) => handled || serveTicketedFilePreview(req, res))
+      .then((handled) => handled || serveWebApp(req, res))
+      .then((handled) => { if (!handled) handle(req, res); })
+      .catch((error) => {
+        globalLogger.error("cloud http request handler failed", error, { url: req.url, method: req.method });
+        if (!res.headersSent) res.writeHead(500).end("Internal server error");
+        else res.destroy(error);
+      });
+    return;
+  }
   void pairingGateway.handle(req, res)
     .then((handled) => handled || meshGateway.handle(req, res))
     .then((handled) => handled || remoteAuthorization.handle(req, res))
@@ -1366,15 +1419,16 @@ server.once("close", desktopControl.subscribe((desktopActivity) => {
   }
 }));
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
-const voiceAsrGateway = createVoiceAsrGateway({ pairing: pairingGateway, serviceUrl: process.env.VOICE_SERVICE_URL || `http://127.0.0.1:${process.env.VOICE_SERVICE_PORT || "17863"}`, token: process.env.VOICE_SERVICE_TOKEN || null });
+const voiceAsrGateway = createVoiceAsrGateway({ pairing: cloudAuthGateway || pairingGateway, serviceUrl: process.env.VOICE_SERVICE_URL || `http://127.0.0.1:${process.env.VOICE_SERVICE_PORT || "17863"}`, token: process.env.VOICE_SERVICE_TOKEN || null });
 
 server.on("upgrade", (req, socket, head) => {
   if (voiceAsrGateway.handleUpgrade(req, socket, head)) return;
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const principal = url.pathname === "/ws" ? pairingGateway.authenticateUpgrade(req) : null;
+  const authGateway = cloudAuthGateway || pairingGateway;
+  const principal = url.pathname === "/ws" ? authGateway.authenticateUpgrade(req) : null;
   if (!principal) { socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n"); socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    pairingGateway.track(ws, principal);
+    authGateway.track(ws, principal);
     wss.emit("connection", ws, req, principal);
   });
 });
@@ -1420,7 +1474,7 @@ wss.on("connection", (ws, _req, principal) => {
   conn.sendJson({ type: "connection:hello", userId: principal.userId, deviceId: principal.deviceId });
 
   ws.on("message", (data, isBinary) => {
-    if (!pairingGateway.active(principal)) { ws.close(4003, "device authorization expired"); return; }
+    if (!(cloudAuthGateway || pairingGateway).active(principal)) { ws.close(4003, "device authorization expired"); return; }
     if (isBinary) {
       const frame = Buffer.from(data);
       const livePacket = readLiveFramePacket(frame);
@@ -1516,6 +1570,8 @@ function closeOwnedServices() {
     await voiceAsrGateway.close();
     await remoteAuthorization.close();
     pairingGateway.close();
+    cloudAuthGateway?.close();
+    cloudNodeHeartbeat?.stop();
     meshRuntime.close();
     await desktopDiscovery.close();
   })();
@@ -1589,6 +1645,6 @@ server.listen(port, process.env.HOST || "127.0.0.1", async () => {
   console.log(`▲ AgentRoam web gateway`);
   console.log(`   local    http://localhost:${port}/web`);
   for (const u of (process.env.HOST === "0.0.0.0" ? urls : [])) console.log(`   network  ${u}`);
-  console.log(`   auth     device pairing required (agentroam pair)`);
+  console.log(cloudMode ? "   auth     cloud account required" : "   auth     device pairing required (agentroam pair)");
   console.log(`   roots    ${roots.join(" : ")}`);
 });

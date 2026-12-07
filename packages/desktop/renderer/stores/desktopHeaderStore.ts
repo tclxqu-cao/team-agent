@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 const headerActions = [
   "changes", "files", "replace-task", "receipts", "goal", "session-desktop",
   "running", "split", "groups", "hub", "bots", "calendar", "phone", "desktop-live",
-  "appearance", "settings", "update", "background",
+  "cloud-account", "appearance", "settings", "update", "background",
 ] as const;
 
 export type DesktopHeaderActionId = typeof headerActions[number];

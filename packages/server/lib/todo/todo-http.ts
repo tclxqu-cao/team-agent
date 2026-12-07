@@ -1,12 +1,12 @@
 import { TodoError, type TodoCommand } from "@agent/core";
 import { checkSharedWrite } from "../shared-write-request";
-import { anonymousPrincipal } from "../web-auth/anonymous";
+import { requestPrincipal } from "../web-auth/anonymous";
 import { todoServices } from "./todo-service";
 export function todoOwner(request: Request): string {
   // Set by the pairing gateway after credential validation, never trusted from
   // a browser. anonymousPrincipal supplies the shared workspace identity only.
   if (!request.headers.get("x-agentroam-device-id")) throw new TodoError("FORBIDDEN", "需要设备授权");
-  return anonymousPrincipal().userId;
+  return requestPrincipal(request).userId;
 }
 export function todoHttpError(error: unknown): Response {
   const status = error instanceof TodoError ? ({ INVALID_ARGUMENT: 400, NOT_FOUND: 404, FORBIDDEN: 403, VERSION_CONFLICT: 409, IDEMPOTENCY_CONFLICT: 409, BUSY: 409, UNAVAILABLE: 503 } as const)[error.code] : error instanceof SyntaxError ? 400 : 500;

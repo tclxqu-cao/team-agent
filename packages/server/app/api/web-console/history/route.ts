@@ -1,7 +1,7 @@
-import { anonymousPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
+import { requestPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
 
 export async function GET(request: Request) {
-  const { userId } = anonymousPrincipal();
+  const { userId } = requestPrincipal(request);
   const url = new URL(request.url);
   return Response.json({
     history: webConsoleStore.listHistory(
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { userId } = anonymousPrincipal();
+  const { userId } = requestPrincipal(request);
   const body = await request.json();
   if (body.id) webConsoleStore.deleteHistory(userId, Number(body.id));
   else webConsoleStore.clearHistory(userId, body.terminalId || undefined);

@@ -793,7 +793,7 @@ class AgentHost {
         if (computerEnabled) registerCustomerComputerSkill(runBuilder);
         else runBuilder.getSkillRegistry().unregister(COMPUTER_USE_SKILL_NAME);
         if (!personal) this.registerCustomerTools(runBuilder, sessionId, emitChild, dispatcher);
-        if (computerEnabled) await registerCustomerComputerTool(runBuilder, { run: { sessionId, runId, title: session.title } });
+        if (computerEnabled && (!personal || !process.env.AGENTROAM_CLOUD_MODE?.match(/^(1|true|yes)$/i))) await registerCustomerComputerTool(runBuilder, { run: { sessionId, runId, title: session.title } });
         if (personal) {
           const registry = runBuilder.getToolRegistry();
           for (const tool of registry.getAll()) {

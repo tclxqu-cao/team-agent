@@ -49,6 +49,7 @@ import { readWebappTabSwipeMessage } from "./webappTabSwipe";
 import { readWebappReadyMessage } from "./webappReady";
 import { readCollaborationChanged, readCollaborationOpen } from "../../../core/src/domain/web-console/CollaborationTabBridge";
 import { readSessionDashboardIntent, SESSION_DASHBOARD_NAVIGATE, type SessionDashboardIntent } from "../../../core/src/domain/web-console/SessionDashboardBridge";
+import type { CloudDevice } from "./cloud-device-directory";
 
 import FlowStudioLoading from "./FlowStudioLoading";
 import CollaborationPane from "./CollaborationPane";
@@ -159,6 +160,24 @@ function AuthenticatedConsole({
   browserFrameAck.current = (channelId, sequence) => {
     void rpc("browser:frame-ack", { channelId, sequence }).catch(() => undefined);
   };
+  const [linkedSession, setLinkedSession] = useState<string | null>(null);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const session = query.get("session");
+    if (query.get("view") === "agents" && session && session.length <= 400) setLinkedSession(session);
+  }, []);
+  const openCloudAgents = useCallback(async (deviceId: string, sessionId?: string) => {
+    const endpoint = `/api/cloud-devices/${encodeURIComponent(deviceId)}/open`;
+    const url = sessionId ? endpoint + "?session=" + encodeURIComponent(sessionId) : endpoint;
+    const response = await fetch(url, {
+      method: "POST", headers: { "x-csrf-token": auth.csrfToken, "content-type": "application/json" }, body: "{}",
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error?.message ?? "无法打开该电脑");
+    const destination = new URL(body.url);
+    if (destination.protocol !== "https:" || destination.pathname !== "/cloud-console") throw new Error("电脑连接地址无效");
+    window.location.assign(destination.href);
+  }, [auth.csrfToken]);
   const [tabs, setTabs] = useState<ConsoleTab[]>([{ ...WEBAPP_TAB }]);
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -186,6 +205,10 @@ function AuthenticatedConsole({
   const mobileHomeOpened = useRef(false);
   useEffect(() => {
     if (!phoneUi || mobileHomeOpened.current) return;
+    if (new URLSearchParams(window.location.search).get("view") === "agents") {
+      mobileHomeOpened.current = true;
+      return;
+    }
     mobileHomeOpened.current = true;
     setTabs(putBotsFirst);
     setActiveTerminalId(BOTS_TAB.id);
@@ -207,6 +230,30 @@ function AuthenticatedConsole({
   const [workspaceRestored, setWorkspaceRestored] = useState(false);
   const [workspaceRestoreAttempt, setWorkspaceRestoreAttempt] = useState(0);
   const workspaceStorageKey = `agentroam:workspace:${typeof window === "undefined" ? "" : consoleOrigin()}:${auth.user?.id ?? ""}`;
+  const activeCloudDeviceStorageKey = `${workspaceStorageKey}:active-cloud-device`;
+  const [activeCloudDevice, setActiveCloudDevice] = useState<Pick<CloudDevice, "nodeId" | "name"> | null>(null);
+  useEffect(() => {
+    if (auth.authMode !== "cloud") {
+      setActiveCloudDevice(null);
+      return;
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(activeCloudDeviceStorageKey) ?? "null") as Partial<Pick<CloudDevice, "nodeId" | "name">> | null;
+      setActiveCloudDevice(typeof saved?.nodeId === "string" && saved.nodeId
+        ? { nodeId: saved.nodeId, name: typeof saved.name === "string" ? saved.name : "" }
+        : null);
+    } catch {
+      setActiveCloudDevice(null);
+    }
+  }, [activeCloudDeviceStorageKey, auth.authMode]);
+  const selectCloudDevice = useCallback((device: CloudDevice | null) => {
+    const selection = device ? { nodeId: device.nodeId, name: device.name } : null;
+    setActiveCloudDevice(selection);
+    try {
+      if (selection) localStorage.setItem(activeCloudDeviceStorageKey, JSON.stringify(selection));
+      else localStorage.removeItem(activeCloudDeviceStorageKey);
+    } catch { /* Keep the selection in this tab when storage is unavailable. */ }
+  }, [activeCloudDeviceStorageKey]);
   const restoredActiveId = useRef<string|null>(null);
   const fillByTerminal = useRef(new Map<string, (command: string, submit?: boolean) => void>());
   const pendingCommandByTerminal = useRef(new Map<string, string>());
@@ -288,9 +335,13 @@ function AuthenticatedConsole({
         connected: state.connected,
         accent: activeTheme.keybar.accent,
         accentText: activeTheme.keybar.accentText,
+        authMode: auth.authMode,
+        accountId: auth.user?.id,
+        activeNodeId: activeCloudDevice?.nodeId,
+        activeNodeName: activeCloudDevice?.name,
       } : null,
     }, window.location.origin);
-  }, [phoneUi, auth.user?.username, state.connected, activeTheme.keybar.accent, activeTheme.keybar.accentText]);
+  }, [phoneUi, auth.authMode, auth.user?.id, auth.user?.username, state.connected, activeTheme.keybar.accent, activeTheme.keybar.accentText, activeCloudDevice]);
   useEffect(() => { postBotHome(); }, [postBotHome]);
   useEffect(() => { if (!mobileBotHome) closeBotMenu(); }, [mobileBotHome, closeBotMenu]);
   const swipeStart = useRef<{ x: number; y: number; axis: "pending"|"horizontal"|"vertical"; pointerId: number } | null>(null);
@@ -305,6 +356,14 @@ function AuthenticatedConsole({
       window.location.origin,
     );
   }, []);
+  const postCsrfToWebapp = useCallback(() => {
+    const frames = [webappFrameRef.current, botsFrameRef.current, remoteDesktopFrameRef.current];
+    for (const frame of frames) frame?.contentWindow?.postMessage(
+      { type: "agent-cloud:csrf:v1", csrfToken: auth.csrfToken },
+      window.location.origin,
+    );
+  }, [auth.csrfToken]);
+  useEffect(() => { postCsrfToWebapp(); }, [postCsrfToWebapp]);
   const postAppearanceToWebapp = useCallback(() => {
     postSkinToWebapp(themeId);
     if (!navigationLayoutLoaded) return;
@@ -344,6 +403,13 @@ function AuthenticatedConsole({
     const onMessage = (event: MessageEvent) => {
       const dashboardSource = collaborationDashboardFrame.current?.contentWindow ?? null;
       const botsSource = botsFrameRef.current?.contentWindow;
+      if (botsSource && event.source === botsSource && event.origin === window.location.origin
+          && event.data?.type === "agentroam:cloud-bot-job"
+          && typeof event.data.deviceId === "string" && typeof event.data.sessionId === "string") {
+        void openCloudAgents(event.data.deviceId, event.data.sessionId)
+          .catch(error => botsSource.postMessage({ type: "agentroam:cloud-bot-job-failed", message: error.message }, window.location.origin));
+        return;
+      }
       if (mobileBotHome && botsSource && event.source === botsSource && event.origin === window.location.origin && event.data?.type === MOBILE_BOT_MORE) {
         const { right, centerY } = event.data;
         const frame = botsFrameRef.current?.getBoundingClientRect();
@@ -524,7 +590,7 @@ function AuthenticatedConsole({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [addTerminal, onWorkspaceReady, rpc, postAppearanceToWebapp, postBotHome, openBotsTab, mobileBotHome, phoneUi]);
+  }, [addTerminal, onWorkspaceReady, rpc, postAppearanceToWebapp, postBotHome, openBotsTab, mobileBotHome, phoneUi, openCloudAgents]);
   useEffect(() => {
     const forward = (event: Record<string, unknown>) => {
       for (const ref of [webappFrameRef, botsFrameRef, remoteDesktopFrameRef]) ref.current?.contentWindow?.postMessage({
@@ -671,9 +737,11 @@ function AuthenticatedConsole({
       let saved = null;
       try { saved = parseWorkspaceSnapshot(localStorage.getItem(workspaceStorageKey)); } catch {}
       const restoredTabs = restoreWorkspaceTabs(saved, result.tabs, tabsRef.current);
-      const restorable = mobileHomeOpened.current ? putBotsFirst(restoredTabs) : restoredTabs;
+      const agentsEntry = new URLSearchParams(window.location.search).get("view") === "agents";
+      const restorable = mobileHomeOpened.current && !agentsEntry ? putBotsFirst(restoredTabs) : restoredTabs;
       setTabs(restorable);
       setActiveTerminalId((value) => {
+        if (agentsEntry) return WEBAPP_TAB.id;
         const selectedUtility = tabsRef.current.find((tab) => tab.id === value && (tab.kind && tab.kind !== "webapp"));
         if (selectedUtility) return selectedUtility.id;
         const preferred = saved?.activeTerminalId || restoredActiveId.current || value || WEBAPP_TAB.id;
@@ -906,7 +974,7 @@ function AuthenticatedConsole({
               if (!title) return;
               rpc("term:rename", { id: tab.id, title }).then(() => setTabs((items) => items.map((item) => item.id === tab.id ? { ...item, title } : item))).catch(() => {});
             }}>
-              <span>{phoneUi && tab.kind === "webapp" ? "Agents" : tab.title}</span>{tab.kind !== "webapp" && !(phoneUi && tab.kind === "bots") && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
+              <span>{phoneUi && tab.kind === "webapp" ? "Agents 会话" : tab.title}</span>{tab.kind !== "webapp" && !(phoneUi && tab.kind === "bots") && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
           </div>
         ))}
         </div>
@@ -921,11 +989,16 @@ function AuthenticatedConsole({
               const tools = computerConfiguration.settings.visibleTools;
               return computerConfiguration.setVisibleTools(moveToolbarAction(tools, source as typeof tools[number], target as typeof tools[number]));
             }}
-            avatar={<ComputerSwitcher username={auth.user?.username ?? "?"} connected={state.connected} accent={activeTheme.keybar.accent} accentText={activeTheme.keybar.accentText} selectedPageId={selectedPage?.id} onSelectPage={selectComputerPage} onUpdatePage={updateComputerPage} configuration={computerConfiguration} csrfToken={auth.csrfToken}
+            avatar={<ComputerSwitcher username={auth.user?.username ?? "?"} connected={state.connected} accent={activeTheme.keybar.accent} accentText={activeTheme.keybar.accentText}
+              authMode={auth.authMode} activeNodeId={activeCloudDevice?.nodeId ?? null} onCloudDeviceChange={selectCloudDevice}
+              selectedPageId={selectedPage?.id} onSelectPage={selectComputerPage} onUpdatePage={updateComputerPage} configuration={computerConfiguration} csrfToken={auth.csrfToken}
               mobileMenu={mobileBotHome ? {
                 anchor: botMenuAnchor, close: closeBotMenu, themeId, onThemeChange: setThemeId,
                 visibleTools: visibleMobileTools, onToggleTool: toggleMobileTool,
-                onOpenAgents: () => setActiveTerminalId(WEBAPP_TAB.id),
+                onOpenAgents: async device => {
+                  if (!device) { setActiveTerminalId(WEBAPP_TAB.id); return; }
+                  await openCloudAgents(device.id);
+                },
                 onOpenBotSettings: () => botsFrameRef.current?.contentWindow?.postMessage({ type: MOBILE_BOT_SETTINGS }, window.location.origin),
                 actions: mobileToolActions.filter(({ id }) => (id === "update" || id === "terminal" || visibleMobileTools.some(tool => tool === id))
                   && !(nativeConsole() && (id === "flow" || id === "install"))),
@@ -970,9 +1043,9 @@ function AuthenticatedConsole({
             <div className="terminal-slide" data-console-tab={tab.id} key={tab.id} style={{ position: "relative" }}>
               <DeferredTabContent active={tab.kind === "webapp" || !tab.kind || tab.id === activeTerminalId}>
               {tab.kind === "webapp" ? (
-                <iframe ref={webappFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/")} title={phoneUi ? "Agents" : tab.title} onLoad={postAppearanceToWebapp} />
+                <iframe ref={webappFrameRef} className="webapp-frame" src={consoleFrameUrl(linkedSession ? "/app/?session=" + encodeURIComponent(linkedSession) : "/app/")} title={phoneUi ? "Agents" : tab.title} onLoad={() => { postAppearanceToWebapp(); postCsrfToWebapp(); }} />
               ) : tab.kind === "bots" ? (
-                <iframe ref={botsFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/?view=bots")} title={tab.title} onLoad={() => { postAppearanceToWebapp(); postBotHome(); }} />
+                <iframe ref={botsFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/?view=bots")} title={tab.title} onLoad={() => { postAppearanceToWebapp(); postCsrfToWebapp(); postBotHome(); }} />
               ) : tab.kind === "session-dashboard" ? (
                 <CollaborationPane view="sessions" title="会话 Dashboard" onFrame={frame => { sessionDashboardFrame.current = frame; }} onLoad={postAppearanceToWebapp}/>
               ) : tab.kind === "collaboration-dashboard" ? (
@@ -981,7 +1054,7 @@ function AuthenticatedConsole({
                 <CollaborationPane key={`${tab.id}-${tab.discussionId ?? ""}-${collaborationFrameRevisions[tab.groupId || ""] || 0}`} groupId={tab.groupId || ""} discussionId={tab.discussionId} title={tab.title} onFrame={frame => { if (frame) collaborationFrames.current.set(tab.id, frame); else collaborationFrames.current.delete(tab.id); }} onLoad={postAppearanceToWebapp} />
               ) : tab.kind === "remote-desktop" ? (
                 <div style={{ height: "100%", background: "var(--ui-term-col-bg, #101014)" }} aria-busy={!remoteDesktopContentReady}>
-                  <iframe ref={remoteDesktopFrameRef} className="webapp-frame" style={{ visibility: remoteDesktopContentReady ? "visible" : "hidden" }} src={consoleFrameUrl("/app/?view=remote-desktop")} title="远程桌面" onLoad={postAppearanceToWebapp} />
+                  <iframe ref={remoteDesktopFrameRef} className="webapp-frame" style={{ visibility: remoteDesktopContentReady ? "visible" : "hidden" }} src={consoleFrameUrl("/app/?view=remote-desktop")} title="远程桌面" onLoad={() => { postAppearanceToWebapp(); postCsrfToWebapp(); }} />
                   {!remoteDesktopContentReady && <FlowStudioLoading label="REMOTE DESKTOP" title="正在打开远程桌面" caption="正在准备桌面与连接" icon={<MonitorUp size={36} strokeWidth={1.5} />} />}
                 </div>
               ) : tab.kind === "calendar" ? (

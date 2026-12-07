@@ -17,10 +17,10 @@ export async function GET(request: Request) {
   if (!hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
   const query = new URL(request.url).searchParams;
   try {
-    if (query.get("view") === "directory") return Response.json(await personalAgentDirectory());
+    if (query.get("view") === "directory") return Response.json(await personalAgentDirectory(request));
     const sessionId = id.optional().parse(query.get("sessionId") ?? undefined);
     const botId = id.optional().parse(query.get("botId") ?? undefined) ?? (sessionId ? personalAgentBotForSession(sessionId) : undefined);
-    return Response.json(await personalAgentOverview(botId, sessionId));
+    return Response.json(await personalAgentOverview(botId, sessionId, request));
   } catch (error) {
     return Response.json({ error: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "Bot 查询参数格式有误" }, { status: 400 });
   }

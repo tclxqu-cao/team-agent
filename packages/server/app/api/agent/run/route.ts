@@ -1,3 +1,6 @@
+import { cloudAccountUserId } from "../../../../lib/cloud-device-access";
+import { cloudModeEnabled } from "../../../../lib/cloud-device-runtime";
+import { setCloudAccountOwner } from "../../../../lib/web-auth/anonymous";
 import { NextResponse } from "next/server";
 import { AgentRunError, readPromptAttachments, StartAgentRunUseCase, type AgentEvent, type AgentRunSource, type SkillDefinition } from "@agent/core";
 import { RuntimeSessionError } from "@agent/native-runtime";
@@ -43,6 +46,12 @@ export async function POST(request: Request) {
     };
 
     if (isPersonalAgentSessionId(body.sessionId) && !hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
+
+    if (isPersonalAgentSessionId(body.sessionId) && cloudModeEnabled()) {
+      const owner = cloudAccountUserId(request);
+      if (!owner) return personalAgentAccessDenied();
+      setCloudAccountOwner(owner);
+    }
 
     if (!body.input) {
       return NextResponse.json({ error: "input is required" }, { status: 400 });

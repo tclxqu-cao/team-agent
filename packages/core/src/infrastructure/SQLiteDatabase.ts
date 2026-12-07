@@ -206,6 +206,7 @@ export class SQLiteDatabase {
         id TEXT PRIMARY KEY,
         username_normalized TEXT UNIQUE NOT NULL,
         username_display TEXT NOT NULL,
+        is_admin INTEGER NOT NULL DEFAULT 0,
         password_hash BLOB NOT NULL,
         password_salt BLOB NOT NULL,
         password_version INTEGER NOT NULL,
@@ -240,6 +241,31 @@ export class SQLiteDatabase {
         username_normalized TEXT NOT NULL,
         ip TEXT NOT NULL,
         attempted_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS cloud_invites (
+        id TEXT PRIMARY KEY,
+        code_hash BLOB UNIQUE NOT NULL,
+        created_by_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        used_at TEXT,
+        revoked_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS cloud_devices (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        installation_id TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        capabilities_json TEXT NOT NULL DEFAULT '[]',
+        token_hash BLOB UNIQUE NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        revoked_at TEXT,
+        UNIQUE(user_id, installation_id)
       );
 
       CREATE TABLE IF NOT EXISTS terminal_tabs (
@@ -318,6 +344,8 @@ export class SQLiteDatabase {
       CREATE INDEX IF NOT EXISTS idx_remote_jobs_project ON remote_tool_jobs(project_id);
       CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
       CREATE INDEX IF NOT EXISTS idx_anonymous_ws_nonces_expiry ON anonymous_ws_nonces(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_cloud_invites_expiry ON cloud_invites(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_cloud_devices_user ON cloud_devices(user_id, revoked_at);
       CREATE INDEX IF NOT EXISTS idx_login_attempts_lookup
         ON login_attempts(username_normalized, ip, attempted_at);
       CREATE INDEX IF NOT EXISTS idx_terminal_tabs_user_order ON terminal_tabs(user_id, sort_order);
@@ -338,6 +366,7 @@ export class SQLiteDatabase {
     this.migratePinnedCommands();
     this.migrateCommandHistoryExitCode();
     this.migrateEngineSwitch();
+    this.migrateUserAdmin();
     this.db.exec(`CREATE TABLE IF NOT EXISTS todo_completion_jobs(
       owner_id TEXT NOT NULL, session_id TEXT NOT NULL, run_id TEXT NOT NULL, started_at INTEGER NOT NULL,
       evidence TEXT NOT NULL, retry_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(owner_id,session_id,run_id));
@@ -350,6 +379,21 @@ export class SQLiteDatabase {
     const cols = this.db.prepare("PRAGMA table_info(command_history)").all() as Array<{ name: string }>;
     if (!cols.some((column) => column.name === "exit_code")) {
       this.db.exec("ALTER TABLE command_history ADD COLUMN exit_code INTEGER");
+    }
+  }
+
+  /** Existing installations predate roles; the oldest account becomes the administrator. */
+  private migrateUserAdmin(): void {
+    const columns = this.db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === "is_admin")) {
+      this.db.exec("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0");
+    }
+    const admin = this.db.prepare("SELECT 1 FROM users WHERE is_admin = 1 LIMIT 1").get();
+    if (!admin) {
+      this.db.prepare(`
+        UPDATE users SET is_admin = 1
+        WHERE id = (SELECT id FROM users ORDER BY created_at, rowid LIMIT 1)
+      `).run();
     }
   }
 

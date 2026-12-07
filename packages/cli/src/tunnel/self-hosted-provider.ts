@@ -4,6 +4,7 @@ import { link, readFile, unlink } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { WebSocket, createWebSocketStream } from "ws";
+import { cloudAccountPaths, readCloudAccount } from "../account/cloud-account.js";
 import { writePrivateText } from "../service/service-files.js";
 import type { TunnelHandle, TunnelProvider } from "./tunnel-provider.js";
 
@@ -74,8 +75,26 @@ export class SelfHostedTunnelProvider implements TunnelProvider {
       throw new Error("自建 HTTPS 入口只能转发本机 AgentRoam 服务");
     }
     const name = createHash("sha256").update(token).digest("hex").slice(0, 32);
-    const publicUrl = `https://d-${name}.${root.host}`;
-    const options = { headers: { authorization: `Bearer ${token}` }, handshakeTimeout: 8_000, maxPayload: 1024 * 1024, perMessageDeflate: false };
+    let publicUrl = `https://d-${name}.${root.host}`;
+    const account = await readCloudAccount(this.dataDir);
+    const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+    if (account) {
+      try {
+        const deviceToken = (await readFile(cloudAccountPaths(this.dataDir).tokenPath, "utf8")).trim();
+        const status = await fetch(new URL("/api/cloud-auth/devices/self", account.serverUrl), {
+          headers: { authorization: `Bearer ${deviceToken}` }, redirect: "error",
+          signal: AbortSignal.any([signal, AbortSignal.timeout(4_000)]),
+        });
+        const device = status.ok ? await status.json() : null;
+        if (device?.accountId === account.accountId && device?.device?.id === account.deviceId
+            && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(account.deviceId)
+            && relayOrigin(device.relayOrigin).origin === root.origin) {
+          headers["x-agentroam-cloud-device"] = deviceToken;
+          publicUrl = `https://d-${account.deviceId.replaceAll("-", "")}.${root.host}`;
+        }
+      } catch { signal.throwIfAborted(); }
+    }
+    const options = { headers, handshakeTimeout: 8_000, maxPayload: 1024 * 1024, perMessageDeflate: false };
     const websocket = (path: string) => this.dial(new URL(`wss://${root.host}${path}`), options);
     signal.throwIfAborted();
     const control = websocket("/v1/connect");

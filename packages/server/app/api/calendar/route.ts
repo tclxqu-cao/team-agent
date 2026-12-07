@@ -2,7 +2,7 @@ import { discoverHarnessEndpoint } from "@agent/native-runtime";
 import { SQLiteProjectStore } from "@agent/core";
 import { buildCalendarOverview } from "../../../lib/calendar/aggregate";
 import { getAgentWorkingDirectory, getServerBaseDir } from "../../../lib/server-data-dir";
-import { anonymousPrincipal } from "../../../lib/web-auth/anonymous";
+import { requestPrincipal } from "../../../lib/web-auth/anonymous";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +42,9 @@ export async function GET(request: Request) {
   }
 
   const cache = globalThis as Record<string, unknown>;
+  const { userId } = requestPrincipal(request);
   const cached = cache[CACHE_KEY] as { key: string; at: number; body: unknown } | undefined;
-  const key = `${fromMs}:${toMs}`;
+  const key = `${userId}:${fromMs}:${toMs}`;
   if (cached && cached.key === key && nowMs - cached.at < CACHE_MS) {
     return Response.json(cached.body, { headers: { "cache-control": "no-store" } });
   }
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
   const overview = await buildCalendarOverview({
     range: { fromMs, toMs, nowMs },
     serverBaseDir: baseDir,
-    ownerId: anonymousPrincipal().userId,
+    ownerId: userId,
     projectRoots,
     discoverDeepSeek: () => discoverHarnessEndpoint(),
   });
