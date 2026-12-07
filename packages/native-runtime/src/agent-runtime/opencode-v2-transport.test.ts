@@ -8,6 +8,37 @@ const session = { id: "ses_1", projectID: "p1", location: { directory: "/repo" }
 const response = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
 
 describe("OpenCode 2 API transport", () => {
+  it("waits for cold model and provider snapshots before publishing the catalog", async () => {
+    const plugins = [[], [{ id: "custom-plugin", state: { status: "active" } }]];
+    const models = [[], [{ id: "chat", providerID: "custom", name: "Chat" }]];
+    const providers = [[], [{ id: "custom", name: "Custom Provider" }]];
+    const request = vi.fn<typeof fetch>(async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/api/plugin") return response({ data: plugins.shift() });
+      if (path === "/api/model") return response({ data: models.length > 1 ? models.shift() : models[0] });
+      expect(path).toBe("/api/provider");
+      return response({ data: providers.shift() });
+    });
+    const client = createOpenCodeV2Client(base, "Basic private", request);
+    expect((await client.config.providers()).data).toEqual({
+      providers: [{ id: "custom", name: "Custom Provider", models: { chat: { name: "Chat" } } }],
+    });
+    expect(request.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      "/api/plugin", "/api/plugin", "/api/model", "/api/model", "/api/provider", "/api/model", "/api/provider",
+    ]);
+  });
+
+  it("stops polling an empty catalog when the caller cancels", async () => {
+    const controller = new AbortController();
+    const request = vi.fn<typeof fetch>(async () => {
+      setTimeout(() => controller.abort(), 20);
+      return response({ data: [] });
+    });
+    const transport = createOpenCodeV2Fetch(base, "Basic private", request);
+    await expect(transport(`${base}/config/providers`, { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+    expect(request).toHaveBeenCalledOnce();
+  });
+
   it("authenticates and maps projects, session envelopes, and active status through the existing SDK", async () => {
     const request = vi.fn<typeof fetch>(async (url, init) => {
       expect(new Headers(init?.headers).get("authorization")).toBe("Basic private");
