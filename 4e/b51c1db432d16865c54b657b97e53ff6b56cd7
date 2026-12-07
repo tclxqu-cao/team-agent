@@ -1,0 +1,43 @@
+packages/server/app/web/ComputerSwitcher.tsx
+  s_35fc5d4ed3ef5a::t_7e0b5f2f14c3af 200,395-396
+packages/desktop/renderer/styles/global.css
+  s_d726b1c0405c83::t_9c1ae024cba023 4968-4969,4979-4981
+  s_d726b1c0405c83::t_133329cc9509fb 4982-4983
+packages/desktop/renderer/styles/personal-agent.css
+  s_35fc5d4ed3ef5a::t_c75a5270adfaab 374,380-381,386-387
+packages/webapp/index.html
+  s_c474b0b49cbddd::t_b57342ecce8914 13,16-18,31-62,90,97-99,124-126
+  s_c474b0b49cbddd::t_a9eedeb38c825d 127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4eb51c1db432d16865c54b657b97e53ff6b56cd7",
+  "prompts": {},
+  "sessions": {
+    "s_35fc5d4ed3ef5a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23eef-c15b-77f0-9a04-e13775dedba5",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c474b0b49cbddd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24e14-e429-7aa1-888c-6f5d46980629",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_d726b1c0405c83": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_db17b9ec6ffeAGuSo5zNLV64Bb",
+        "model": "deepseek-v4.1-flash-free"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
