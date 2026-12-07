@@ -1,0 +1,360 @@
+packages/server/app/api/web-console/history/route.ts
+  s_14de8df032551a::t_695cae6d826279 1,4,17
+packages/core/src/index.ts
+  s_35fc5d4ed3ef5a::t_596b9feec55b6b 5
+packages/server/app/api/cloud-devices/[id]/route.ts
+  s_14de8df032551a::t_8372f87c6ddcc1 1,4-5,14-19,21-24
+  s_35fc5d4ed3ef5a::t_b1b8db4762c56c 3,6-13
+  s_14de8df032551a::t_0f2b424e20538d 2,20
+packages/shared/src/infrastructure/http/http-client.ts
+  s_14de8df032551a::t_69b3fbf15ae216 44-45,55-59,127-131,136
+packages/server/app/web/page.tsx
+  s_35fc5d4ed3ef5a::t_f625ed11e05fae 163-180,406-412,593,1000,1046
+  s_35fc5d4ed3ef5a::t_03412c46c2d5e6 740-741,744,977
+  s_14de8df032551a::t_64db2b22ed5a6e 359-366,1048,1057
+  s_35fc5d4ed3ef5a::t_de580e8051452f 208-211,998-999,1001
+  s_14de8df032551a::t_6657048ad2836c 52,233-256,338-341,344,992-994
+packages/core/src/domain/auth/index.ts
+  s_14de8df032551a::t_9bea398de2d4fa 4,7-10
+packages/cli/src/args.test.ts
+  s_14de8df032551a::t_45f94fa638c95d 122-126,132-133,135
+  s_14de8df032551a::t_d87be7e2b50d6f 127-131,134
+packages/desktop/main/cloud-account.ts
+  s_14de8df032551a::t_d493023f2f3a3d 62-72,127,147,165,167-171,177
+  s_14de8df032551a::t_81b882c32a3842 41-55,154,156,163,166
+  s_14de8df032551a::t_e588a4b694d05e 1-40,56-61,73-126,128-146,148-153,155,157-162,164,172-176,178-210
+packages/server/lib/cloud-node-heartbeat.test.ts
+  s_14de8df032551a::t_7473729a4ebb40 1-64
+packages/server/app/web/useComputerDirectory.ts
+  s_14de8df032551a::t_21ae427c2b5f07 20,44,58,62-71,82,85,97
+packages/server/lib/device-pairing-gateway.mjs
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 34,50,52-59,122-128
+  s_14de8df032551a::t_8dfcdbc8368f32 242
+packages/core/src/domain/auth/entities.ts
+  s_14de8df032551a::t_c4a5edfe0a3e7d 7-8
+  s_14de8df032551a::t_9bea398de2d4fa 32-73
+packages/desktop/main/index.ts
+  s_35fc5d4ed3ef5a::t_a5c15b39bbf1dd 249,251
+  s_14de8df032551a::t_e588a4b694d05e 36,179,245-248,250,252-256
+packages/server/app/api/agent-host.ts
+  s_35fc5d4ed3ef5a::t_090c436e41c54c 796
+packages/server/lib/personal-agent.ts
+  s_35fc5d4ed3ef5a::t_090c436e41c54c 1-2,148,180,182-185,191-194
+  s_14de8df032551a::t_0ccd254c786232 188,190
+  s_14de8df032551a::t_68c1de4d643c57 16
+  s_14de8df032551a::t_27d1379fa055c0 147,156,162-163
+packages/server/lib/personal-agent-tools.ts
+  s_35fc5d4ed3ef5a::t_090c436e41c54c 10-12,55,84-86
+  s_35fc5d4ed3ef5a::t_d5f412bdd518b0 60-61,71-73,87-88,158
+packages/server/app/api/cloud-devices/route.test.ts
+  s_14de8df032551a::t_0f2b424e20538d 19,22-23,27,49
+  s_14de8df032551a::t_8372f87c6ddcc1 1-9,11-17,20-21,24-26,28-34,36-48,50-73,76-77
+  s_14de8df032551a::t_cd2eb08749b8c0 10
+  s_14de8df032551a::t_a9659b1e80359e 18,35
+  s_14de8df032551a::t_3484678e505a64 74-75
+packages/desktop/main/preload.ts
+  s_14de8df032551a::t_e588a4b694d05e 303-305
+packages/server/lib/cloud-device-access.ts
+  s_14de8df032551a::t_3484678e505a64 58-59
+  s_35fc5d4ed3ef5a::t_b1b8db4762c56c 62
+  s_14de8df032551a::t_ba8226025111f3 3,19-20,24-29
+  s_14de8df032551a::t_0f2b424e20538d 2
+  s_14de8df032551a::t_8372f87c6ddcc1 4-17,21-23,30-56,64
+  s_35fc5d4ed3ef5a::t_5989c395a78e2e 1,57,60-61,63
+  s_14de8df032551a::t_a9659b1e80359e 18
+packages/server/app/web/useCloudDevices.ts
+  s_14de8df032551a::t_860e80422edeac 27,45,49,67,100
+  s_14de8df032551a::t_12d1d1d476ceca 63
+  s_14de8df032551a::t_5d1a178cc3002f 1-26,28-44,46-48,50-62,64-66,68-99,101
+packages/cli/src/cli.ts
+  s_14de8df032551a::t_d87be7e2b50d6f 81
+  s_35fc5d4ed3ef5a::t_834ba575680a5e 154
+  s_14de8df032551a::t_45f94fa638c95d 37,80,82-83,102,146-152
+  s_35fc5d4ed3ef5a::t_233fbdf7f5d894 1,153,155
+  s_35fc5d4ed3ef5a::t_ddcbf6ba76e3d1 156-157
+packages/server/app/api/web-console/computer-settings/route.ts
+  s_14de8df032551a::t_695cae6d826279 3,8-9,14
+packages/server/app/api/web-console/device-state/route.ts
+  s_14de8df032551a::t_695cae6d826279 2,21,30
+packages/server/lib/cloud-node-operations.ts
+  s_35fc5d4ed3ef5a::t_3c2defc9af0167 3-4,12,31,33-64,68-70,76-77,92,94-96,107-111,113-114,162-163,180-181
+  s_35fc5d4ed3ef5a::t_72f2b7625a76c6 71-73,78,81-82
+  s_35fc5d4ed3ef5a::t_d5f412bdd518b0 22,90,93,119-123,190-197
+  s_35fc5d4ed3ef5a::t_a5c15b39bbf1dd 7,25,74,91,112,143-144,146-149,157-159
+  s_35fc5d4ed3ef5a::t_b6562bd71017f8 1-2,5-6,8-11,13-21,23-24,26-30,32,65-67,75,79-80,83-89,97-106,115-118,124-142,145,150-156,160-161,164-165,167-179,182-189,198-201
+  s_35fc5d4ed3ef5a::t_de580e8051452f 166
+packages/server/app/api/cloud-devices/[id]/open/route.ts
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 1-25
+packages/server/app/web/cloud-device-directory.test.ts
+  s_14de8df032551a::t_4cbb5bc546249b 35-45
+  s_14de8df032551a::t_5d1a178cc3002f 1-34,46-58
+packages/core/src/domain/auth/WebAuthService.ts
+  s_14de8df032551a::t_9bea398de2d4fa 2-10,17-18,20-28,87,91-128,130-149,151-161,182-198
+  s_14de8df032551a::t_9b0d9f3a142df5 45,47,55-66
+  s_14de8df032551a::t_2bfb0c5c713871 150
+  s_14de8df032551a::t_0cb74dd811cc6e 46
+  s_14de8df032551a::t_69bc2fc8cdd796 30-31,162-181
+  s_14de8df032551a::t_c4a5edfe0a3e7d 29,88-90,129
+  s_14de8df032551a::t_612eb0f4f4de82 199
+packages/server/app/api/web-console/preferences/route.ts
+  s_14de8df032551a::t_695cae6d826279 3,18-19,26
+packages/server/lib/cloud-auth-gateway.test.ts
+  s_14de8df032551a::t_018d47971237d2 10,173-174,180-182
+  s_14de8df032551a::t_d9e1d327f18dbd 150-155
+  s_14de8df032551a::t_d9b738ac429e0e 126-145
+  s_14de8df032551a::t_97afec191dc4db 1-3,5-6,8-9,11-15,20-24,26-33,42-44,50-54,56-112,146-149,156-167,169-172,175-179,183-220,252-305,316-345,483,526
+  s_14de8df032551a::t_504df932acaf2f 34-38,40-41,55,168,346-399,416-442
+  s_14de8df032551a::t_cf2bd8404e6fb0 306-315
+  s_35fc5d4ed3ef5a::t_9fc18fe0390c6c 113-125
+  s_14de8df032551a::t_523087a321e735 400-415
+  s_14de8df032551a::t_3eedbd221a6c70 4,7,45-49,443-477,480
+  s_14de8df032551a::t_9783e111f87c33 25,39,221-251
+  s_14de8df032551a::t_fa697298bac188 478-479,481-482
+  s_14de8df032551a::t_80c785b0d532da 484-525
+  s_14de8df032551a::t_e69efd1f59f4dc 16-19
+packages/cli/src/account/cloud-account.ts
+  s_14de8df032551a::t_f0e9208d311597 1-13,15-37,39-96,98-154,162-238,247-280
+  s_14de8df032551a::t_d87be7e2b50d6f 14,38,97,155-161,239-246
+packages/server/lib/cloud-personal-agent-tools.ts
+  s_35fc5d4ed3ef5a::t_a5c15b39bbf1dd 7,100,110,112-113,116-118
+  s_35fc5d4ed3ef5a::t_090c436e41c54c 1-6,8-34,38-44,49,51-58,62-99,101-109,111,114,119-122
+  s_35fc5d4ed3ef5a::t_3c2defc9af0167 35-37
+  s_35fc5d4ed3ef5a::t_d5f412bdd518b0 45-48,50,59-61,115
+packages/server/lib/device-pairing-store.mjs
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 26-29,109-125,139-141
+packages/server/lib/tunnel-control.mjs
+  s_35fc5d4ed3ef5a::t_834ba575680a5e 55-56,60
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.ts
+  s_35fc5d4ed3ef5a::t_233a329cdcf490 2571,2577
+packages/core/src/infrastructure/SQLiteAuthStore.ts
+  s_14de8df032551a::t_9bea398de2d4fa 2-10,15-16,85-100,102-107,109-120,124,126,128-129,131-135,137-162,165-166
+  s_14de8df032551a::t_0cb74dd811cc6e 24-27
+  s_14de8df032551a::t_c4a5edfe0a3e7d 13,38,101,108,163
+  s_14de8df032551a::t_9b0d9f3a142df5 28-34
+  s_14de8df032551a::t_a3b4df9ab24aba 136
+  s_14de8df032551a::t_69bc2fc8cdd796 121-123,125,127,130
+packages/desktop/renderer/components/ChatHeaderActions.tsx
+  s_14de8df032551a::t_42c75e06a3895a 106-108
+  s_14de8df032551a::t_e588a4b694d05e 12,219,249
+deploy/https-relay/relay.mjs
+  s_35fc5d4ed3ef5a::t_b792263546e22f 15,31,139-140,153,171-177,181-182,187,189,193,210-211,216,281-282
+  s_35fc5d4ed3ef5a::t_7457f527c05ebb 142-143,154,170,178-180,205-209,212-214,248,271,273-280,284-285
+  s_35fc5d4ed3ef5a::t_72f2b7625a76c6 272,283
+packages/server/lib/cloud-node-heartbeat.mjs
+  s_35fc5d4ed3ef5a::t_b12442aa0faffd 21,55,65-67,79,86,88-94,96-101,113-114,135
+  s_35fc5d4ed3ef5a::t_834ba575680a5e 3,87,95,116
+  s_14de8df032551a::t_7473729a4ebb40 1-2,4-20,22-54,56-64,68-78,80-85,102-112,115,117-134,136-167
+packages/desktop/renderer/components/PersonalAgentWorkspace.tsx
+  s_14de8df032551a::t_6657048ad2836c 83-87,186
+packages/core/src/domain/auth/WebAuthService.cloud.test.ts
+  s_14de8df032551a::t_eca4de9c986fe2 37-39,41-44,46-47
+  s_14de8df032551a::t_c5db089126c341 1-5,7-36,73-105,118-144,158,201
+  s_14de8df032551a::t_a3b4df9ab24aba 145-157
+  s_14de8df032551a::t_69bc2fc8cdd796 159-200
+  s_14de8df032551a::t_ada6cba5b0c299 6,53,58-60
+  s_14de8df032551a::t_56bb2a5d421166 40,45
+  s_14de8df032551a::t_9b0d9f3a142df5 48-52,54-57,61-72
+  s_14de8df032551a::t_504df932acaf2f 106-117
+packages/core/src/infrastructure/SQLiteDatabase.ts
+  s_14de8df032551a::t_c4a5edfe0a3e7d 209,369,385-397
+  s_14de8df032551a::t_9bea398de2d4fa 246-270,347-348
+  s_14de8df032551a::t_5d7371a0c5d401 398-399
+packages/server/app/api/cloud-devices/route.ts
+  s_14de8df032551a::t_8372f87c6ddcc1 1-11
+packages/server/app/web/useWebAuth.test.ts
+  s_14de8df032551a::t_d9e1d327f18dbd 1-11
+packages/desktop/renderer/components/CloudAccountButton.tsx
+  s_14de8df032551a::t_42c75e06a3895a 28
+  s_14de8df032551a::t_e588a4b694d05e 1-6,9-10,12-27,29-41,43-86,91,93-94,97-158,160-188
+  s_14de8df032551a::t_4f886f2ffe5092 87-90,92,95-96
+  s_14de8df032551a::t_81b882c32a3842 7-8,11,42
+  s_14de8df032551a::t_120217c017fecd 159
+packages/server/app/api/calendar/route.ts
+  s_14de8df032551a::t_27d1379fa055c0 5,45,47,61
+packages/shared/src/contracts/personal-agent.ts
+  s_35fc5d4ed3ef5a::t_596b9feec55b6b 1
+  s_35fc5d4ed3ef5a::t_5989c395a78e2e 20,34,57
+packages/cli/src/account/cloud-account.test.ts
+  s_14de8df032551a::t_d87be7e2b50d6f 63-94
+  s_14de8df032551a::t_f0e9208d311597 1-62,95
+packages/server/app/web/useWebAuth.ts
+  s_14de8df032551a::t_d9e1d327f18dbd 8-26,36-38,49,69-72
+  s_14de8df032551a::t_fefd5c349353be 2,32-33,39
+  s_14de8df032551a::t_78130b68fe3421 6,27,31,34,53-54,76-77,84-88,91,95
+  s_14de8df032551a::t_81146c5f984a58 60,80
+packages/server/lib/web-auth/anonymous.ts
+  s_14de8df032551a::t_57db32d39620f9 1,16-20,24-26
+  s_14de8df032551a::t_76898fc9b0eb0b 21,39
+  s_14de8df032551a::t_170265050fbae5 27,48-49
+  s_14de8df032551a::t_db0e087d40b02e 36-38,40-41,44-47,50-51
+  s_14de8df032551a::t_7a71a1f64b80ff 42-43
+packages/desktop/main/cloud-account.test.ts
+  s_14de8df032551a::t_e588a4b694d05e 1-31,33-34,36-66,72-116,171-172
+  s_14de8df032551a::t_d493023f2f3a3d 32,35,117,144-170
+  s_14de8df032551a::t_31444cac8e10e1 67-71,118-139
+  s_14de8df032551a::t_0be59f7d9b22a2 140-143
+packages/server/app/api/web-console/computers/route.ts
+  s_14de8df032551a::t_695cae6d826279 3,10,19,30,40
+  s_14de8df032551a::t_ceba21adb0bf1f 9
+packages/server/lib/todo/todo-http.ts
+  s_14de8df032551a::t_27d1379fa055c0 3,9
+packages/server/lib/cloud-node-directory.mjs
+  s_35fc5d4ed3ef5a::t_f625ed11e05fae 1,7,79,89
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 67-70
+  s_35fc5d4ed3ef5a::t_b792263546e22f 26-30
+  s_35fc5d4ed3ef5a::t_d4fd43832e924e 84
+  s_35fc5d4ed3ef5a::t_b12442aa0faffd 2-6,8-25,31-66,71-78,80-83,85-88,90-93
+packages/server/app/api/agent/run/route.ts
+  s_35fc5d4ed3ef5a::t_090c436e41c54c 1-3,50-54
+  s_35fc5d4ed3ef5a::t_1226bc8986ffbc 55
+scripts/stage-cli-runtime.mjs
+  s_35fc5d4ed3ef5a::t_233fbdf7f5d894 67
+packages/desktop/main/shared-service.ts
+  s_14de8df032551a::t_e588a4b694d05e 133-136
+packages/cli/src/tunnel/tunnel-controller.test.ts
+  s_35fc5d4ed3ef5a::t_72f2b7625a76c6 28-38
+packages/server/lib/cloud-node-directory.test.ts
+  s_35fc5d4ed3ef5a::t_f8522c45dffa04 1-51
+packages/server/lib/cloud-device-runtime.ts
+  s_35fc5d4ed3ef5a::t_5989c395a78e2e 1,3-8,10-16,18-48
+  s_35fc5d4ed3ef5a::t_3c2defc9af0167 9
+  s_35fc5d4ed3ef5a::t_834ba575680a5e 2,17
+packages/server/lib/cloud-auth-page.mjs
+  s_14de8df032551a::t_b71d2dd19b0f39 71-84,97
+  s_14de8df032551a::t_b981f90effb42f 1-61,85-96,98-134,136-142,144-153
+  s_14de8df032551a::t_c99c90ec0075ab 62-70,135,143
+packages/server/lib/cloud-auth-gateway.mjs
+  s_14de8df032551a::t_d9b738ac429e0e 81-84,268
+  s_14de8df032551a::t_e69efd1f59f4dc 579
+  s_14de8df032551a::t_9783e111f87c33 15,17-19,110,119-138,224,300,316
+  s_14de8df032551a::t_e5f1a3e318ca17 109,171,368-369,377-387,389-391,479
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 104,351-357,362-364,565-569,595
+  s_14de8df032551a::t_b71d2dd19b0f39 3,539
+  s_35fc5d4ed3ef5a::t_9fc18fe0390c6c 181-187
+  s_14de8df032551a::t_7f25a4bb009f00 340,343,348-350
+  s_14de8df032551a::t_6bdbf38040b0e0 560,570
+  s_14de8df032551a::t_30abad9cccb16d 496
+  s_14de8df032551a::t_40477dec7545be 16,273,284,289,305
+  s_14de8df032551a::t_3b7b2235e2e8d7 117,206-209,220-223,237-249,330,341-342,344-347,437-438,605-608,619
+  s_35fc5d4ed3ef5a::t_be5a2a97c00873 500-503
+  s_35fc5d4ed3ef5a::t_834ba575680a5e 2,375
+  s_14de8df032551a::t_d9e1d327f18dbd 261
+  s_35fc5d4ed3ef5a::t_b792263546e22f 372
+  s_14de8df032551a::t_523087a321e735 89-90
+  s_35fc5d4ed3ef5a::t_b12442aa0faffd 103,358-361,365-367,370-371,373-374,376
+  s_35fc5d4ed3ef5a::t_f625ed11e05fae 105,158-159
+  s_14de8df032551a::t_de03689d476239 178-180,188,286,302
+  s_14de8df032551a::t_9c2973c25efc20 225-226,232-233,573-576
+  s_35fc5d4ed3ef5a::t_7457f527c05ebb 388
+  s_14de8df032551a::t_78130b68fe3421 454
+  s_14de8df032551a::t_b981f90effb42f 1,4-6,8-14,20-80,85-88,91-102,106-108,111-116,118,139-157,160-170,172-177,189-192,194-199,201-205,210-219,227-231,234-236,250-260,262-267,269-272,274-283,285,287-288,290-299,301,303-304,306-315,317-329,331-339,392-436,439-443,452-453,455-458,460-462,471-478,480-495,497-499,504-538,540-559,571-572,577-578,580-594,596-604,609-618,620-625
+  s_14de8df032551a::t_05c82493e672da 561-564
+  s_14de8df032551a::t_018d47971237d2 7,193,200,444-451,459,463-470
+packages/cli/src/tunnel/self-hosted-provider.ts
+  s_35fc5d4ed3ef5a::t_b792263546e22f 78,90-94
+  s_35fc5d4ed3ef5a::t_7457f527c05ebb 7,79-89,95-97
+packages/server/app/web/ComputerSwitcher.tsx
+  s_35fc5d4ed3ef5a::t_de580e8051452f 30,242-243,273-275,277-281,286,288,294,298-299
+  s_14de8df032551a::t_21ae427c2b5f07 65
+  s_14de8df032551a::t_aeb8e72281e4e3 499
+  s_35fc5d4ed3ef5a::t_b1b8db4762c56c 20,71-73,98-110,233-234,236,253-263,276
+  s_14de8df032551a::t_0a1ed76c0e34f1 17-19,48,53-55,66,80-85,117-119,123,188,212-218,230,235,237,264-272,282-285,287,289-293,295-296,300-306,331,334-343,345,351,368
+  s_14de8df032551a::t_334877afb56c96 124
+  s_14de8df032551a::t_3484678e505a64 297
+  s_14de8df032551a::t_de34295b34342c 122,125
+  s_35fc5d4ed3ef5a::t_864441826c560f 97
+  s_14de8df032551a::t_1d42c4df48e778 120-121
+packages/server/lib/personal-agent-store.ts
+  s_35fc5d4ed3ef5a::t_5989c395a78e2e 41
+packages/server/app/api/personal-agent/route.ts
+  s_14de8df032551a::t_0ccd254c786232 23
+  s_35fc5d4ed3ef5a::t_090c436e41c54c 20
+packages/server/lib/cloud-auth-service.ts
+  s_14de8df032551a::t_0f2b424e20538d 1-5
+packages/desktop/renderer/components/CloudAccountButton.test.tsx
+  s_14de8df032551a::t_e88e08898bd198 9-13
+  s_14de8df032551a::t_d2886fbb0458d8 1-8,14-45
+packages/server/lib/web-auth/anonymous.test.ts
+  s_14de8df032551a::t_ec83e03758ba05 1,3-23,25-37,40-44
+  s_14de8df032551a::t_39ab0c91a2e824 2,38
+  s_14de8df032551a::t_7a71a1f64b80ff 24,39
+packages/cli/src/tunnel/tunnel-controller.ts
+  s_35fc5d4ed3ef5a::t_72f2b7625a76c6 17,100-102,109-120,201
+  s_35fc5d4ed3ef5a::t_834ba575680a5e 121,225-228
+packages/desktop/renderer/styles/global.css
+  s_14de8df032551a::t_e588a4b694d05e 4877,4879-4912
+  s_14de8df032551a::t_42c75e06a3895a 4878
+packages/shared/src/console/mobile-bot-home.ts
+  s_14de8df032551a::t_6657048ad2836c 10-13
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.test.ts
+  s_35fc5d4ed3ef5a::t_233a329cdcf490 2256,2260
+packages/core/src/domain/auth/AuthStore.ts
+  s_14de8df032551a::t_0cb74dd811cc6e 12
+  s_14de8df032551a::t_9bea398de2d4fa 3,6,27-37
+  s_14de8df032551a::t_9b0d9f3a142df5 13
+packages/cli/src/args.ts
+  s_14de8df032551a::t_d87be7e2b50d6f 63,199-201
+  s_14de8df032551a::t_25812ef82687a8 5,8,46-47,53,60-62,64-65,133,147-149,175
+packages/desktop/renderer/components/PersonalAgentPanel.tsx
+  s_35fc5d4ed3ef5a::t_de580e8051452f 31,66-72,202,231,234,264-277
+  s_35fc5d4ed3ef5a::t_f625ed11e05fae 145-155,158-161,208-210
+packages/server/lib/cloud-auth-page.test.ts
+  s_14de8df032551a::t_c99c90ec0075ab 1,3-10,20-21
+  s_14de8df032551a::t_0b95d01cfec239 11-12
+  s_14de8df032551a::t_b71d2dd19b0f39 2,13-19
+packages/server/ws-server.mjs
+  s_35fc5d4ed3ef5a::t_6f63da103b8479 1343
+  s_14de8df032551a::t_21c1158d868789 5,1332,1335-1337,1347,1359,1388-1402,1427-1428,1431,1573
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 6,48,1329-1331,1341-1342,1344-1346,1384-1385
+  s_35fc5d4ed3ef5a::t_b6562bd71017f8 7,1340,1350-1356,1386-1387
+  s_14de8df032551a::t_d82bdd9f9a4999 8,1348-1349,1357-1358,1574
+  s_14de8df032551a::t_a9659b1e80359e 1333-1334,1338
+  s_35fc5d4ed3ef5a::t_f625ed11e05fae 1339
+  s_35fc5d4ed3ef5a::t_be5a2a97c00873 1648
+  s_14de8df032551a::t_3002dba888ad1a 1422,1477
+packages/desktop/renderer/stores/desktopHeaderStore.ts
+  s_14de8df032551a::t_138b5dba0bfab1 7
+packages/server/app/web/cloud-device-directory.ts
+  s_14de8df032551a::t_5d1a178cc3002f 1-32,35-43,45-75
+  s_14de8df032551a::t_4cbb5bc546249b 33-34,44
+packages/server/app/cloud-console/route.ts
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 1-30
+packages/desktop/renderer/lib/shared-service.ts
+  s_14de8df032551a::t_e588a4b694d05e 15-27,37-39
+packages/webapp/src/main.tsx
+  s_14de8df032551a::t_55817e88bb4b0d 97-104
+packages/server/app/api/cloud-node/action/route.ts
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 6-7,11,59-65
+  s_35fc5d4ed3ef5a::t_b6562bd71017f8 1-5,8-10,12-15,17-22,41-56,66-71
+  s_35fc5d4ed3ef5a::t_7457f527c05ebb 23-40,57-58
+  s_35fc5d4ed3ef5a::t_f625ed11e05fae 16
+packages/server/lib/cloud-browser-access.mjs
+  s_35fc5d4ed3ef5a::t_5b91ebf598a228 1-24
+packages/cli/src/tunnel/self-hosted-relay.integration.test.ts
+  s_35fc5d4ed3ef5a::t_6a3c0338edb0be 3,96
+  s_35fc5d4ed3ef5a::t_d4fd43832e924e 1,97-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "14950e19da088455bd7ce93222aeb613be8c6815",
+  "prompts": {},
+  "sessions": {
+    "s_14de8df032551a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23af0-e5fc-7151-8f8a-23ab082a44ff",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_35fc5d4ed3ef5a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23eef-c15b-77f0-9a04-e13775dedba5",
+        "model": "chat-gpt-cdmtq/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
