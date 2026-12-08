@@ -1,0 +1,46 @@
+scripts/agent-runtime-github-setup-lib.mjs
+  s_e8bdfbc5f0f660::t_86b447382e09bf 35,97
+packages/cli/RELEASE.md
+  s_e8bdfbc5f0f660::t_ae1f172a2c7227 5,9,90-95,105-106,108
+scripts/collect-cli-artifacts.mjs
+  s_e8bdfbc5f0f660::t_86b447382e09bf 44
+scripts/configure-agent-runtime-github.mjs
+  s_e8bdfbc5f0f660::t_86b447382e09bf 17,28
+scripts/agent-runtime-github-setup.test.mjs
+  s_e8bdfbc5f0f660::t_86b447382e09bf 14,33-34,36-37
+.github/workflows/agent-runtime-publish.yml
+  s_e8bdfbc5f0f660::t_cab5222d0df13a 253-254,306-309,324,326,328-329,331-336,338,341,442-444
+scripts/agent-runtime-workflow-contract.test.mjs
+  s_e8bdfbc5f0f660::t_091c13dea9aabd 23,25-29,54
+scripts/agentroam-release-lib.mjs
+  s_e8bdfbc5f0f660::t_cab5222d0df13a 351,356,569
+  s_e8bdfbc5f0f660::t_1ac09fd65b67e2 365-366,370,378,382,397,400,403
+docs/agentroam-operation-guide.md
+  s_e8bdfbc5f0f660::t_9a2c51f87dc3d4 23,46
+scripts/publish-agentroam-release.test.mjs
+  s_e8bdfbc5f0f660::t_1ac09fd65b67e2 296-303,329-331
+  s_e8bdfbc5f0f660::t_27209561555092 295,304-328,332-334
+  s_e8bdfbc5f0f660::t_091c13dea9aabd 159,162-165,170,172,175
+scripts/publish-agentroam-release.mjs
+  s_e8bdfbc5f0f660::t_cab5222d0df13a 63-64,74,80
+docs/agentroam-quick-commands.md
+  s_e8bdfbc5f0f660::t_ae1f172a2c7227 10,16
+.github/agent-runtime-upgrade.md
+  s_e8bdfbc5f0f660::t_ae1f172a2c7227 11,14-15,52-59,68-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "61b6ed3595628e92d609f679f693a48e44b97607",
+  "prompts": {},
+  "sessions": {
+    "s_e8bdfbc5f0f660": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536a-1c04-7e01-a0c8-7c75aa6e878b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
