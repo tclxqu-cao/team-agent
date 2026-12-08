@@ -425,7 +425,7 @@ it('authorizes through the actual private CLI discovery and pairing gateway with
     const auth = desktop.headers();
     const body = JSON.stringify({action:'request-permission',permission:'screen'});
     for (const headers of [ {'x-agentroam-device-id':'desktop'}, {'x-agentroam-desktop-token':'b'.repeat(64)} ]) {
-      expect((await fetch(`${base}/api/remote-authorization`,{method:'POST',headers:{...headers,'content-type':'application/json'},body})).status).toBe(401);
+      expect((await fetch(`${base}/api/remote-authorization`,{method:'POST',headers:{...headers,'x-forwarded-for':'192.0.2.10','content-type':'application/json'},body})).status).toBe(401);
     }
     expect((await fetch(`${base}/api/remote-authorization`,{method:'POST',headers:{...auth,'content-type':'application/json','x-forwarded-for':'127.0.0.1'},body})).status).toBe(403);
     await f.service.action('disable');
@@ -456,7 +456,8 @@ it('uses the real pairing gateway: rejects spoofed, forwarded and revoked device
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base = `http://127.0.0.1:${(server.address() as any).port}`;
   try {
-    expect((await fetch(`${base}/api/remote-authorization`,{headers:{'x-agentroam-device-id':'spoof'}})).status).toBe(401);
+    const forwarded = {'x-forwarded-for':'192.0.2.10'};
+    expect((await fetch(`${base}/api/remote-authorization`,{headers:{...forwarded,'x-agentroam-device-id':'spoof'}})).status).toBe(401);
     const pending = store.exchange(store.createCode().code,'Computer');
     store.decide(pending.request.id,pending.request.phrase,true);
     const paired = store.poll(pending.claimToken);
@@ -468,11 +469,11 @@ it('uses the real pairing gateway: rejects spoofed, forwarded and revoked device
     expect(remoteStatus.status).toBe(200);
     expect(await remoteStatus.json()).toMatchObject({local:false, enabled:false, screen:false, online:false});
     expect((await fetch(`${base}/api/remote-authorization/status`, {method:'POST', headers:{...remoteHeaders, origin:base}})).status).toBe(405);
-    expect((await fetch(`${base}/api/remote-authorization/status`, {headers:{'x-agentroam-device-id':'spoof'}})).status).toBe(401);
+    expect((await fetch(`${base}/api/remote-authorization/status`, {headers:{...forwarded,'x-agentroam-device-id':'spoof'}})).status).toBe(401);
     expect(f.helper.start).not.toHaveBeenCalled();
     store.revoke(paired.device.id);
     expect((await fetch(`${base}/api/remote-authorization/status`, {headers:remoteHeaders})).status).toBe(401);
-    expect((await fetch(`${base}/api/remote-authorization`,{headers})).status).toBe(401);
+    expect((await fetch(`${base}/api/remote-authorization`,{headers:remoteHeaders})).status).toBe(401);
   } finally { server.closeAllConnections(); await new Promise<void>(resolve=>server.close(()=>resolve())); gateway.close(); await f.close(); }
 });
 

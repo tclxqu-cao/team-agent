@@ -39,11 +39,50 @@ function startsTurn(message: ChatMessage): boolean {
     && !message.isQueued && !message.isSteered;
 }
 
+function codexCommentaryId(message: ChatMessage): string | undefined {
+  const id = message.presentation?.nativeMessageId ?? message.id;
+  return message.role === "assistant" && message.presentation?.agentMessagePhase === "commentary"
+    && id.startsWith("codex-trace:") ? id : undefined;
+}
+
+/** Compatibility history renders commentary in place. Keep buffering live text in the store. */
+function reconcileCodexCommentary(messages: readonly ChatMessage[]): readonly ChatMessage[] {
+  const history = new Map<string, string>();
+  for (const message of messages) {
+    const id = codexCommentaryId(message);
+    if (id && !message.executionTrace) history.set(id, message.content);
+  }
+  if (!history.size) return messages;
+
+  const projected = messages.map((message) => {
+    const trace = message.executionTrace;
+    if (!trace?.liveMessages?.length) return message;
+    const liveMessages = trace.liveMessages.filter((live) => {
+      const id = codexCommentaryId(live);
+      const persisted = id && history.get(id);
+      if (!id || persisted === undefined) return true;
+      if (live.content.length > persisted.length && live.content.startsWith(persisted)) {
+        history.set(id, live.content);
+      }
+      return false;
+    });
+    return liveMessages.length === trace.liveMessages.length
+      ? message : { ...message, executionTrace: { ...trace, liveMessages } };
+  });
+  return projected.map((message) => {
+    const id = codexCommentaryId(message);
+    const text = id && history.get(id);
+    return !message.executionTrace && text !== undefined && text !== message.content
+      ? { ...message, content: text } : message;
+  });
+}
+
 /** Group by message semantics. Runtime adapters retain ownership of native history. */
 export function groupSessionExecutionMessages(
-  messages: readonly ChatMessage[],
+  source: readonly ChatMessage[],
   isRunning: boolean,
 ): SessionExecutionMessage[] {
+  const messages = reconcileCodexCommentary(source);
   const result: SessionExecutionMessage[] = [];
   let index = 0;
   while (index < messages.length) {

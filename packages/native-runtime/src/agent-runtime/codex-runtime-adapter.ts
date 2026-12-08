@@ -3161,7 +3161,7 @@ function codexAgentMessagePresentation(
   const phase = item.delivery === "async"
     ? codexAsyncNoticeText(item) ? undefined : "commentary"
     : codexAgentMessagePhase(item.phase);
-  const nativeMessageId = phase !== "commentary" ? codexTraceHistoryId(turnId, "agent", item.id) : undefined;
+  const nativeMessageId = codexTraceHistoryId(turnId, "agent", item.id);
   if (!phase && !nativeMessageId) return undefined;
   return {
     ...(phase ? { agentMessagePhase: phase } : {}),
