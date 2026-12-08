@@ -44,6 +44,8 @@ export const CONSOLE_CSS = `
   .glass-tools-sheet header small { display:block; margin-top:4px; font-size:11px; color:var(--ui-muted-text); }
   .toolbar-sort-error { flex-basis:100%; margin:8px 0 0; color:var(--ui-error); font-size:12px; }
   .toolbar-avatar, .toolbar-slot { display:flex; align-items:center; flex-shrink:0; }
+  .agents-entry-placeholder { position:absolute; inset:0; display:grid; place-items:center; background:var(--ui-term-col-bg); }
+  .agents-entry-placeholder button { display:flex; width:auto; gap:8px; padding:0 14px; }
   .toolbar-size-measure { position:fixed; top:-1000px; visibility:hidden; pointer-events:none; }
   .toolbar-tools { display:flex; align-items:center; flex-shrink:0; gap:0; }
   .toolbar-tools-expanded { flex-wrap:wrap; padding:4px; }

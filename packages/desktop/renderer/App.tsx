@@ -1,7 +1,7 @@
 import { isPageActive, usePageActive } from "./lib/page-activity";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { History, LoaderCircle, Plus, Search } from "lucide-react";
+import { History, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import ChatView from "./components/ChatView";
 import DesktopTaskWorkspace from "./components/desktop-task-split/DesktopTaskWorkspace";
@@ -490,7 +490,9 @@ export default function App() {
   // ── Appearance & voice preferences ─────────────────────────────────────
   const skin = useUIStore((s) => s.skin);
   const layout = useUIStore((s) => s.layout);
-  const navigationLayout = useUIStore((s) => s.navigationLayout);
+  const preferredNavigationLayout = useUIStore((s) => s.navigationLayout);
+  const [landingSessionList, setLandingSessionList] = useState(false);
+  const navigationLayout = landingSessionList ? "all-sessions" : preferredNavigationLayout;
   const allSessionsLayout = navigationLayout === "all-sessions";
   const wakeEnabled = useUIStore((s) => s.wakeEnabled);
   const wakeWord = useUIStore((s) => s.wakeWord);
@@ -568,6 +570,10 @@ export default function App() {
   const webTaskSplitEnabled = useWebTaskSplitEnabled();
   const mobileDrawer = webShell && narrowViewport;
   const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false);
+  const closeSidebarDrawer = () => {
+    setSidebarDrawerOpen(false);
+    setLandingSessionList(false);
+  };
   const [fileDrawerOpen, setFileDrawerOpen] = useState(false);
   const [fileDrawerTab, setFileDrawerTab] = useState<FileWorkspaceDrawerTab>("files");
   const [filePreviewPath, setFilePreviewPath] = useState<string | null>(null);
@@ -1032,7 +1038,7 @@ export default function App() {
     setHubOpen(false);
     if (layout === "focus") setLayout("standard");
     setNewSessionFocusNonce(nonce => nonce + 1);
-    if (mobileDrawer) setSidebarDrawerOpen(false);
+    if (mobileDrawer) closeSidebarDrawer();
   };
 
   // Agent 切换后目录列表是异步刷新的：等同一个文件夹出现后再把新会话目录切过去。
@@ -1065,7 +1071,7 @@ export default function App() {
     } };
     handleAgentChange(session.agentType, true);
     setSessionDashboardOpen(false); setCollaborationDashboardOpen(false); setActiveCollaboration(null);
-    if (mobileDrawer) setSidebarDrawerOpen(false);
+    if (mobileDrawer) closeSidebarDrawer();
   };
   dashboardNavigation.current = intent => {
     if (intent.kind === "bots") {
@@ -1081,6 +1087,17 @@ export default function App() {
       return;
     }
     leaveBotsTab();
+    if (intent.kind === "session-list") {
+      setSessionDashboardOpen(false);
+      setCollaborationDashboardOpen(false);
+      setActiveCollaboration(null);
+      setHubOpen(false);
+      setLandingSessionList(true);
+      if (layout === "focus") setLayout("standard");
+      if (!mobileDrawer && sidebarCollapsed) toggleSidebar();
+      setSidebarDrawerOpen(true);
+      return;
+    }
     if (webShell && window.parent !== window && ["dashboard", "groups", "group"].includes(intent.kind)) {
       window.parent.postMessage({ type: SESSION_DASHBOARD_NAVIGATE, intent }, window.location.origin);
       return;
@@ -1093,7 +1110,7 @@ export default function App() {
     if (intent.kind === "session") {
       setSessionDashboardOpen(false); setCollaborationDashboardOpen(false); setActiveCollaboration(null);
       setHubOpen(false);
-      if (mobileDrawer) setSidebarDrawerOpen(false);
+      if (mobileDrawer) closeSidebarDrawer();
     }
     void (async () => {
       if (intent.kind === "dashboard") { openSessionDashboard(); return; }
@@ -1813,7 +1830,7 @@ export default function App() {
             pinned: pinnedSessionIdSet.has(session.id),
           }}
           onSelect={() => {
-            if (mobileDrawer) setSidebarDrawerOpen(false);
+            if (mobileDrawer) closeSidebarDrawer();
             applySidebarSelection(selectSession(projectId, session.id));
           }}
           onToggleChildren={children.length ? () => projectSessionDisclosure.toggle(session.id) : undefined}
@@ -1852,7 +1869,7 @@ export default function App() {
             ? session.projectId : null;
           applySidebarSelection(selectSession(projectId, session.id));
           setSearchOpen(false);
-          if (mobileDrawer) setSidebarDrawerOpen(false);
+          if (mobileDrawer) closeSidebarDrawer();
         }}
         onPin={session.parentSessionId ? undefined : () => togglePinnedSession(session.id)}
         onToggleChildren={children.length ? () => searchSessionDisclosure.toggle(session.id) : undefined}
@@ -1959,7 +1976,7 @@ export default function App() {
       {mobileDrawer && sidebarDrawerOpen && (
         <div
           className="mobile-drawer-scrim"
-          onClick={() => setSidebarDrawerOpen(false)}
+          onClick={closeSidebarDrawer}
           style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 1150 }}
         />
       )}
@@ -2028,7 +2045,7 @@ export default function App() {
             top: 0,
             bottom: 0,
             left: 0,
-            width: "min(82vw, 320px)",
+            width: landingSessionList ? "100%" : "min(82vw, 320px)",
             zIndex: 1200,
             transform: sidebarDrawerOpen ? "translateX(0)" : "translateX(-103%)",
             transition: "transform .24s ease",
@@ -2043,7 +2060,7 @@ export default function App() {
           value={activeAgent}
           health={runtimeHealth}
           onClose={mobileDrawer || webShell && document.body.dataset.nativeApp === "1"
-            ? () => { if (mobileDrawer) setSidebarDrawerOpen(false); else toggleSidebar(); }
+            ? () => { if (mobileDrawer) closeSidebarDrawer(); else toggleSidebar(); }
             : undefined}
         /> : <div className="app-sidebar-brand" style={{
           padding: "0 20px 10px",
@@ -2052,9 +2069,12 @@ export default function App() {
             <div className="sidebar-brand-mark" aria-hidden="true">
               <AgentBrandIcon agentType="customer-agent" size={24} />
             </div>
-            <span className="sidebar-brand-name">AgentRoam</span>
+            <span className="sidebar-brand-name">{landingSessionList ? "Agents" : "AgentRoam"}</span>
             <div className="sidebar-brand-actions">
-              <SidebarLayoutSwitcher />
+              {landingSessionList
+                ? <button type="button" className="ui-icon-button" aria-label={mobileDrawer ? "收起会话列表" : "恢复侧栏布局"}
+                    onClick={closeSidebarDrawer}><X size={16} /></button>
+                : <SidebarLayoutSwitcher />}
             </div>
           </div>
         </div>}
