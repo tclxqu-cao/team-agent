@@ -150,6 +150,8 @@ bun run dev:desktop  # 构建依赖并启动桌面界面，需要已有网关
 bun run dev:webapp   # 启用 WebApp 热更新，默认使用 5175 端口并连接 3000 网关
 ```
 
+需要用静态前端启动桌面端时，运行 `bun run --cwd packages/desktop start`。它会先构建桌面前端再打开 Electron。直接打开已生成的 macOS 开发版 App 时，如果静态前端缺失，App 会启动本机 Vite 来加载界面。
+
 从其他设备或经局域网、公网入口访问开发网关时，在仓库根目录生成配对码，再按页面和终端提示完成授权。
 
 ```bash

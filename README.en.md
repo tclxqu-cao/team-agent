@@ -75,6 +75,8 @@ bun run dev:desktop  # Desktop UI, using an existing gateway
 bun run dev:webapp   # WebApp hot reload, defaulting to port 5175 and the gateway on port 3000
 ```
 
+To start the desktop app with a static renderer, run `bun run --cwd packages/desktop start`. This builds the renderer before opening Electron. Opening an existing macOS development app without a static renderer starts a local Vite server to load the interface.
+
 To access the development gateway from another device or through a LAN or public address, generate a pairing code from the repository root and follow the prompts.
 
 ```bash

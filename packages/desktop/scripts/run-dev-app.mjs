@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { startDesktopVite } from './start-desktop-vite.mjs';
 
 const require = createRequire(import.meta.url);
 const args = process.argv.slice(2);
@@ -11,15 +12,9 @@ let vite;
 try {
   if (withVite) {
     args.shift();
-    delete process.env.NODE_ENV;
-    process.env.VITE_PORT ||= '5173';
-    const { createServer } = await import('vite');
-    vite = await createServer({
-      root: fileURLToPath(new URL('../renderer/', import.meta.url)),
-      configFile: fileURLToPath(new URL('../vite.config.ts', import.meta.url)),
-      server: { port: Number(process.env.VITE_PORT), strictPort: true },
-    });
-    await vite.listen();
+    const { server, port } = await startDesktopVite({ port: Number(process.env.VITE_PORT || '5173') });
+    vite = server;
+    process.env.VITE_PORT = String(port);
     vite.printUrls();
   }
 
