@@ -7,13 +7,13 @@
 **Mac（M 系列芯片）**
 
 ```bash
-curl -fsSL https://gitee.com/caoqu/team-agent/raw/master/packages/cli/install/install-agentroam.sh | sh
+curl -fsSL https://raw.githubusercontent.com/tclxqu-cao/team-agent/main/packages/cli/install/install-agentroam.sh | sh
 ```
 
 **Windows（x64，PowerShell）**
 
 ```powershell
-irm https://gitee.com/caoqu/team-agent/raw/master/packages/cli/install/install-agentroam.ps1 | iex
+irm https://raw.githubusercontent.com/tclxqu-cao/team-agent/main/packages/cli/install/install-agentroam.ps1 | iex
 ```
 
 ## 日常使用

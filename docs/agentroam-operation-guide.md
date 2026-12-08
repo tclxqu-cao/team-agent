@@ -20,7 +20,7 @@
 3. 复制下面这一整行到终端，按回车：
 
    ```bash
-   curl -fsSL https://gitee.com/caoqu/team-agent/raw/master/packages/cli/install/install-agentroam.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/tclxqu-cao/team-agent/55243338/packages/cli/install/install-agentroam.sh | sh
    ```
 
 4. 等待安装和后台服务启动完成。安装器会自动检查或准备 Node 环境。
@@ -43,7 +43,7 @@
 3. 粘贴并执行：
 
    ```powershell
-   irm https://gitee.com/caoqu/team-agent/raw/master/packages/cli/install/install-agentroam.ps1 | iex
+   irm https://raw.githubusercontent.com/tclxqu-cao/team-agent/55243338/packages/cli/install/install-agentroam.ps1 | iex
    ```
 
 4. 等待后台服务启动。若提示是否下载桌面 App，按自己的需要选择；下载后仍需打开安装文件。

@@ -15,7 +15,6 @@ import {
   moveReleaseTag,
   publishPreviewRelease,
   redactReleaseError,
-  syncGiteeRelease,
   syncGithubRelease,
   verifyRegistryArtifacts,
   writeReleaseManifest,
@@ -157,51 +156,23 @@ test("compensates dist-tags when an intermediate promotion fails", async () => {
   assert.deepEqual(new Set(Object.values(client.tags.latest)), new Set(["0.2.0-preview.10"]));
 });
 
-test("treats a null Gitee release as absent and uploads missing assets", async () => {
-  const { releaseSet } = await releaseFixture();
-  const calls = [];
-  const result = await syncGiteeRelease(releaseSet, {
-    sourceCommit: "a".repeat(40),
-    sourceBranch: "master",
-    gitClient: {
-      pushBranch: async (...args) => calls.push(["branch", ...args]),
-      pushTag: async (...args) => calls.push(["tag", ...args]),
-    },
-    giteeClient: {
-      getReleaseByTag: async () => null,
-      createRelease: async () => ({ id: 42 }),
-      updateRelease: async () => { throw new Error("unexpected update"); },
-      listAssets: async () => [],
-      deleteAsset: async () => undefined,
-      uploadAsset: async (_id, _path, name) => calls.push(["upload", name]),
-    },
-  });
-  assert.equal(result.releaseId, 42);
-  assert.equal(result.branch, "master");
-  assert.deepEqual(result.uploaded, ["install-agentroam.sh", "install-agentroam.ps1", "SHA256SUMS"]);
-  assert.deepEqual(calls.slice(0, 2), [
-    ["branch", "gitee", "a".repeat(40), "master"],
-    ["tag", "gitee", "a".repeat(40), "v0.2.0-preview.11"],
-  ]);
-});
-
-test("pushes the exact source commit to a safe Gitee branch without force", async () => {
+test("pushes the exact source commit to a safe GitHub branch without force", async () => {
   const calls = [];
   const client = createGitClient({ run: async (...args) => calls.push(args) });
-  await client.pushBranch("gitee", "c".repeat(40), "master");
-  assert.deepEqual(calls, [["git", ["push", "gitee", `${"c".repeat(40)}:refs/heads/master`], {}]]);
-  await assert.rejects(client.pushBranch("gitee", "c".repeat(40), "../main"), /invalid git branch/);
-  await assert.rejects(client.pushBranch("gitee", "c".repeat(40), "release//next"), /invalid git branch/);
+  await client.pushBranch("origin", "c".repeat(40), "main");
+  assert.deepEqual(calls, [["git", ["push", "origin", `${"c".repeat(40)}:refs/heads/main`], {}]]);
+  await assert.rejects(client.pushBranch("origin", "c".repeat(40), "../main"), /invalid git branch/);
+  await assert.rejects(client.pushBranch("origin", "c".repeat(40), "release//next"), /invalid git branch/);
 });
 
 test("preserves retryable synchronization failures and redacts secrets", async () => {
   const { releaseSet } = await releaseFixture();
-  const failure = new Error("token=gitee_supersecret");
+  const failure = new Error("token=github_supersecret");
   failure.retryable = true;
-  await assert.rejects(syncGiteeRelease(releaseSet, {
+  await assert.rejects(syncGithubRelease(releaseSet, {
     sourceCommit: "b".repeat(40),
     gitClient: { pushBranch: async () => undefined, pushTag: async () => undefined },
-    giteeClient: { getReleaseByTag: async () => { throw failure; } },
+    githubClient: { getReleaseByTag: async () => { throw failure; } },
   }), (error) => {
     assert.equal(error.retryable, true);
     return true;
@@ -319,6 +290,46 @@ test("marks a stable GitHub release as non-prerelease and reuses an existing rel
   assert.equal(updated[0][1].prerelease, false);
   // 未显式给 body 时沿用远端已有的说明。
   assert.equal(updated[0][1].body, "旧说明");
+});
+
+test("publishes assets from the merge tag without pushing the default branch", async () => {
+  const { root, releaseSet: { artifactDirectory, version, checksumPath } } = await releaseFixture();
+  const desktopFiles = [`AgentRoam-${version}-arm64.dmg`, `AgentRoam-Setup-${version}-x64.exe`];
+  for (const fileName of desktopFiles) {
+    await writeFile(resolve(artifactDirectory, fileName), fileName);
+    await appendFile(checksumPath, `${hash(fileName)}  ${fileName}\n`);
+  }
+  const releaseSet = await loadReleaseSet(root);
+  const manifestPath = resolve(artifactDirectory, "release-manifest.json");
+  await writeReleaseManifest(releaseSet, manifestPath);
+  const sourceCommit = "b".repeat(40);
+  const gitCalls = [];
+  const assets = new Map();
+  const downloaded = [];
+  const result = await syncGithubRelease(await loadReleaseManifest(manifestPath), {
+    sourceCommit,
+    tagOnly: true,
+    gitClient: createGitClient({ run: async (...args) => gitCalls.push(args) }),
+    githubClient: {
+      getReleaseByTag: async () => null,
+      createRelease: async (value) => {
+        assert.equal(value.targetCommitish, sourceCommit);
+        return { id: 5 };
+      },
+      listAssets: async () => [...assets].map(([name, bytes]) => ({ name, size: bytes.length })),
+      uploadAsset: async (_id, path, name) => { assets.set(name, await readFile(path)); },
+      downloadAsset: async ({ name }) => {
+        downloaded.push(name);
+        return assets.get(name);
+      },
+    },
+  });
+  assert.equal(result.branch, null);
+  assert.deepEqual(gitCalls, [["git", ["push", "origin", `${sourceCommit}:refs/tags/${result.tag}`], {}]]);
+  assert.deepEqual(result.uploaded, [
+    "install-agentroam.sh", "install-agentroam.ps1", ...desktopFiles, "release-manifest.json", "SHA256SUMS",
+  ]);
+  assert.deepEqual(downloaded, result.uploaded);
 });
 
 test("refuses to sync a stable release when remote asset verification is unavailable", async () => {

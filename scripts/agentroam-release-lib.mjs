@@ -346,30 +346,14 @@ async function restoreTags(releaseSet, npmClient, tag, previous) {
   return errors;
 }
 
-export async function syncGiteeRelease(releaseSet, options) {
-  const tag = `v${releaseSet.version}`;
-  const branch = options.sourceBranch ?? "master";
-  const git = options.gitClient;
-  const api = options.giteeClient;
-  if (!/^[0-9a-f]{40}$/i.test(options.sourceCommit)) throw new Error("sourceCommit must be a full 40-character SHA");
-  await git.pushBranch(options.remote ?? "gitee", options.sourceCommit, branch);
-  await git.pushTag(options.remote ?? "gitee", options.sourceCommit, tag);
-
-  const release = await upsertRelease(api, releaseSet, { tag, body: options.body, targetCommitish: options.sourceCommit }, "Gitee");
-  const uploaded = await reconcileReleaseAssets(api, releaseSet, release, "Gitee");
-  return { branch, tag, releaseId: release.id, uploaded };
-}
-
-// GitHub 是当前唯一分发仓库：CLI 走分支 raw，桌面端 dmg/exe 走 release 资产。
-// 与 gitee 版共用同一套「建/更新 release + 对齐资产 + 远端校验」逻辑。
 export async function syncGithubRelease(releaseSet, options) {
   const tag = `v${releaseSet.version}`;
-  const branch = options.sourceBranch ?? "main";
+  const branch = options.tagOnly ? null : (options.sourceBranch ?? "main");
   const remote = options.remote ?? "origin";
   const git = options.gitClient;
   const api = options.githubClient;
   if (!/^[0-9a-f]{40}$/i.test(options.sourceCommit)) throw new Error("sourceCommit must be a full 40-character SHA");
-  await git.pushBranch(remote, options.sourceCommit, branch);
+  if (branch) await git.pushBranch(remote, options.sourceCommit, branch);
   await git.pushTag(remote, options.sourceCommit, tag);
 
   const release = await upsertRelease(api, releaseSet, {
@@ -378,12 +362,12 @@ export async function syncGithubRelease(releaseSet, options) {
     targetCommitish: options.sourceCommit,
     // preview 线在 GitHub 上标成 prerelease —— 客户端据此区分预览/正式。
     prerelease: releaseSet.version.includes("-preview."),
-  }, "GitHub");
-  const uploaded = await reconcileReleaseAssets(api, releaseSet, release, "GitHub");
+  });
+  const uploaded = await reconcileReleaseAssets(api, releaseSet, release);
   return { branch, remote, tag, releaseId: release.id, htmlUrl: release.html_url ?? null, uploaded };
 }
 
-async function upsertRelease(client, releaseSet, { tag, body, targetCommitish, prerelease }, label) {
+async function upsertRelease(client, releaseSet, { tag, body, targetCommitish, prerelease }) {
   const name = `AgentRoam ${releaseSet.version}`;
   let release = await client.getReleaseByTag(tag);
   if (!release?.id) {
@@ -391,11 +375,11 @@ async function upsertRelease(client, releaseSet, { tag, body, targetCommitish, p
   } else {
     release = await client.updateRelease(release.id, { name, body: body ?? release.body ?? name, targetCommitish, prerelease });
   }
-  if (!release?.id) throw new Error(`${label} release response is missing id`);
+  if (!release?.id) throw new Error("GitHub release response is missing id");
   return release;
 }
 
-async function reconcileReleaseAssets(client, releaseSet, release, label) {
+async function reconcileReleaseAssets(client, releaseSet, release) {
   const assets = await client.listAssets(release.id);
   const desired = await desiredReleaseAssets(releaseSet);
   const uploaded = [];
@@ -410,13 +394,13 @@ async function reconcileReleaseAssets(client, releaseSet, release, label) {
     const currentAssets = await client.listAssets(release.id);
     for (const item of desired) {
       const remote = currentAssets.find((asset) => asset.name === item.fileName);
-      if (!remote || Number(remote.size) !== item.size) throw new Error(`${label} asset metadata mismatch for ${item.fileName}`);
+      if (!remote || Number(remote.size) !== item.size) throw new Error(`GitHub asset metadata mismatch for ${item.fileName}`);
       const remoteBytes = await client.downloadAsset(remote);
       const localHash = sha256(await readFile(item.path));
-      if (sha256(remoteBytes) !== localHash) throw new Error(`${label} asset checksum mismatch for ${item.fileName}`);
+      if (sha256(remoteBytes) !== localHash) throw new Error(`GitHub asset checksum mismatch for ${item.fileName}`);
     }
   } else if (!releaseSet.version.includes("-preview.")) {
-    throw new Error(`stable ${label} synchronization requires remote asset verification`);
+    throw new Error("stable GitHub synchronization requires remote asset verification");
   }
   return uploaded;
 }
@@ -509,61 +493,6 @@ function isSafeBranch(branch) {
     && !branch.endsWith("/");
 }
 
-export function createGiteeClient(options) {
-  const base = `https://gitee.com/api/v5/repos/${encodeURIComponent(options.owner)}/${encodeURIComponent(options.repo)}`;
-  const request = options.request ?? fetch;
-  const headers = { Authorization: `token ${options.token}`, Accept: "application/json" };
-  const call = async (path, init = {}, allowMissing = false) => {
-    let response;
-    try {
-      response = await request(`${base}${path}`, { ...init, headers: { ...headers, ...init.headers } });
-    } catch (error) {
-      const wrapped = sanitizedError(error);
-      wrapped.retryable = true;
-      throw wrapped;
-    }
-    if (allowMissing && response.status === 404) return null;
-    if (!response.ok) {
-      const error = new Error(`Gitee API HTTP ${response.status}`);
-      error.retryable = response.status >= 500 || response.status === 429;
-      throw error;
-    }
-    if (response.status === 204) return null;
-    return response.json();
-  };
-  return {
-    getReleaseByTag: (tag) => call(`/releases/tags/${encodeURIComponent(tag)}`, {}, true),
-    createRelease: (value) => call("/releases", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ tag_name: value.tagName, name: value.name, body: value.body, target_commitish: value.targetCommitish }),
-    }),
-    updateRelease: (id, value) => call(`/releases/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: value.name, body: value.body, target_commitish: value.targetCommitish }),
-    }),
-    listAssets: (id) => call(`/releases/${encodeURIComponent(id)}/attach_files`),
-    deleteAsset: (id, assetId) => call(`/releases/${encodeURIComponent(id)}/attach_files/${encodeURIComponent(assetId)}`, { method: "DELETE" }),
-    uploadAsset: async (id, path, fileName) => {
-      const form = new FormData();
-      form.append("file", new Blob([await readFile(path)]), fileName);
-      return call(`/releases/${encodeURIComponent(id)}/attach_files`, { method: "POST", body: form });
-    },
-    downloadAsset: async (asset) => {
-      const value = asset.browser_download_url ?? asset.download_url;
-      if (typeof value !== "string") throw new Error("Gitee asset has no download URL");
-      const url = new URL(value);
-      if (url.protocol !== "https:" || url.hostname !== "gitee.com" || !url.pathname.startsWith(`/${options.owner}/${options.repo}/`)) {
-        throw new Error("Gitee asset download URL is outside the configured repository");
-      }
-      const response = await request(url, { headers });
-      if (!response.ok) throw new Error(`Gitee asset download HTTP ${response.status}`);
-      return Buffer.from(await response.arrayBuffer());
-    },
-  };
-}
-
 export function createGithubClient(options) {
   const owner = encodeURIComponent(options.owner);
   const repo = encodeURIComponent(options.repo);
@@ -637,7 +566,7 @@ export function createGithubClient(options) {
 
 export function redactReleaseError(value) {
   return String(value)
-    .replace(/\b(?:npm_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9_]+|gitee_[A-Za-z0-9_]+)\b/g, "[REDACTED]")
+    .replace(/\b(?:npm_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|ghs_[A-Za-z0-9_]+)\b/g, "[REDACTED]")
     .replace(/(Authorization:\s*(?:Bearer|token)\s+)[^\s]+/gi, "$1[REDACTED]")
     .replace(/((?:token|password|secret)\s*[=:]\s*)[^\s,;]+/gi, "$1[REDACTED]");
 }
