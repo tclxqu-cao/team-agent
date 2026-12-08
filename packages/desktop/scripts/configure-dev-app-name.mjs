@@ -5,6 +5,11 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+// Electron downloads its platform binary on first use.
+if (process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy) {
+  process.env.ELECTRON_GET_USE_PROXY ??= '1';
+}
+
 if (process.platform === 'darwin') {
   const require = createRequire(import.meta.url);
   const original = require('electron');

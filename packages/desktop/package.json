@@ -5,7 +5,8 @@
   "type": "module",
   "main": "./dist/main/index.js",
   "scripts": {
-    "dev": "node scripts/configure-dev-app-name.mjs && lsof -ti:5173 | xargs kill -9 2>/dev/null; bun run compile && bunx concurrently --kill-others -n vite,electron 'VITE_PORT=5173 bunx --bun vite --port 5173' 'sleep 2 && VITE_PORT=5173 node scripts/run-dev-app.mjs'",
+    "dev": "bun run --cwd ../.. build:workspaces && bun run run:dev",
+    "run:dev": "bun run compile && node scripts/run-dev-app.mjs --with-vite",
     "build": "bun run build:helper && bun run build:bootstrap && bunx --bun vite build && bun run compile",
     "build:bootstrap": "tsc -p tsconfig.bootstrap.json && bun build scripts/runtime-bootstrap-worker.ts --target=node --outfile=assets/bootstrap/runtime-bootstrap.mjs",
     "build:helper": "bash scripts/build-desktop-input.sh",

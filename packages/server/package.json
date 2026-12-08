@@ -7,7 +7,9 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "bun run --cwd ../cli build && NEXT_DIST_DIR=.next-dev node ws-server.mjs",
+    "dev": "bun run --cwd ../.. build:workspaces && bun run prepare:dev && bun run run:dev",
+    "prepare:dev": "bun run --cwd ../cli build && bun run --cwd ../webapp build",
+    "run:dev": "NEXT_DIST_DIR=.next-dev node ws-server.mjs",
     "build": "NEXT_DIST_DIR=.next next build",
     "start": "NEXT_DIST_DIR=.next NODE_ENV=production node ws-server.mjs",
     "gateway": "node ws-server.mjs"

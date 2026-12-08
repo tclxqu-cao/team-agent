@@ -1,8 +1,8 @@
-# Team Agent - Multimodal Intelligent Agent Runtime Platform
+# AgentRoam
 
-## Project Introduction
+[简体中文](README.md) · [Quick start](#quick-start) · [Develop from source](#develop-from-source)
 
-Team Agent is an enterprise-grade multimodal intelligent Agent runtime platform. It supports Customer Agent, Codex, Claude Code, OpenCode, and DeepSeek Harness, providing unified session management, local/remote runtime support, voice interaction, and terminal/Web/desktop multi-end adaptation capabilities. The platform adopts a modular architecture design, supports cross-platform deployment, and can meet AI Agent application needs in various scenarios.
+AgentRoam brings local AI agents, terminal sessions, files, and remote desktop control into one workspace. Start a task on your desktop and pick it up from a browser, phone, or tablet.
 
 ## Main Features
 
@@ -14,8 +14,14 @@ Team Agent is an enterprise-grade multimodal intelligent Agent runtime platform.
 
 ### Interaction Capabilities
 - **Voice Interaction**: Integrates capabilities such as ASR speech recognition, wake word detection, and voice commands.
-- **Multi-End Adaptation**: Provides three interaction entry points: Web, TUI Terminal, and Electron Desktop, with unified session state synchronization.
+- **Multiple clients**: Continue sessions from the Electron desktop app, Web/PWA, or terminal UI.
 - **Goal Queue**: Supports queuing, sorting, and status tracking of session goals, enabling multi-round iteration for complex tasks.
+- **Remote access**: Use the host's terminal, files, and desktop from a paired browser or phone.
+- **AIHub**: Compare responses from signed-in AI websites and use them as model providers for Customer Agent.
+
+### My Bots
+
+Open **我的 Bot** (My Bots) in the Web console to create a Bot with its own model, instructions, memory, and skills. Each Bot can keep multiple conversations and delegate work to configured agents in a selected project. Its settings control which engines it can use and how delegation is approved. Progress and results appear in the conversation.
 
 ### Agent Group Chat
 
@@ -34,125 +40,74 @@ To get started:
 2. Click **新增群聊** (Add group), choose a working directory, configure the coordinator and members, and set the maximum parallel tasks if needed. Selected Agents must be configured and available.
 3. Send a goal in the group and follow execution and results. Reopen the group from the dashboard or the sidebar group list to continue later.
 
-### Operations Capabilities
-- **Agent Runtime Hosting**: Automated runtime version management, health checks, and fault recovery.
-- **Cross-Platform Runtime**: Provides local Agent runtime packages for macOS/Windows platforms, supporting runtime hosting for Node.js 22, Codex, etc.
-- **Cloud Tunnel Service**: Integrates Cloudflared/Pinggy tunnels, supporting intranet penetration and public network access.
-- **Local Service Persistence**: macOS LaunchAgent, Windows Task Scheduler service-based support.
-
-## Project Structure
-
-```
-team-agent/
-├── packages/
-│   ├── core/              # Core Engine (Agent Loop, Tool System, Context Assembly, etc.)
-│   ├── desktop/           # Electron Desktop (Main Process, Renderer Process, Voice Module)
-│   ├── server/            # Next.js Server (API Routes, Session Management, Web Console)
-│   ├── sdk/               # Embedded SDK (Web Component Chat Component)
-│   ├── cli/               # CLI Tools (AgentRoam Tunnel Client)
-│   ├── cloudflared-*/     # Cloudflared Platform Artifacts
-│   └── runtime-*/         # Platform Runtime Packages
-├── deploy/
-│   └── frp/               # FRP Intranet Penetration Configuration
-├── docs/
-│   ├── core-technology.md # Core Technology Documentation
-│   └── superpowers/       # Feature Design Documents (specs) and Implementation Plans (plans)
-├── outputs/
-│   └── architecture-diagrams/  # Architecture Diagrams
-└── .workbuddy/            # Work Logs
-```
-
-### Core Module Description
-
-| Module | Responsibility |
-|------|------|
-| `packages/core/src/domain/agent/` | Agent Loop, Context Compression, Token Estimation |
-| `packages/core/src/domain/tool/` | Tool System (Built-in tools like File, Search, Web, etc.) |
-| `packages/core/src/domain/session/` | Session Storage, History Management, Goal Queue |
-| `packages/core/src/domain/model/` | Model Abstraction, Multi-Provider Support |
-| `packages/desktop/main/` | Electron Main Process, Voice Service, Native Runtime Broker |
-| `packages/desktop/renderer/` | React Rendering Layer, ChatView, Sidebar |
-| `packages/server/app/api/` | Next.js API Routes (Agent Session, Model, Web Console) |
-
 ## Quick Start
 
-### Environment Requirements
-
-- Node.js 22+
-- Bun 1.0+
-- SQLite 3.35+
-- TypeScript 5.0+
-
-### Install Dependencies
+The published npm preview supports macOS on Apple silicon and Windows 10/11 x64 with Node.js 22.22.0 or later.
 
 ```bash
-# Install all dependencies
-bun install
-
-# Install platform artifact packages
-bun run setup
+npx agentroam@preview
 ```
 
-### Local Development
+AgentRoam attempts a Cloudflare HTTPS tunnel and falls back to LAN access if the tunnel fails or times out. Open the address shown in the terminal or scan the QR code, then pair your device. For local or LAN access, run `npx agentroam@preview --local-only`.
+
+[AgentRoam operations guide](docs/agentroam-operation-guide.md) covers background service installation, device pairing, and remote desktop permissions.
+
+## Develop from source
+
+Install Git, Node.js 22.22.0 or a newer supported version, and Bun 1.3.10.
 
 ```bash
-# Start Desktop Development Server
-cd packages/desktop && bun dev
-
-# Start Web Service
-cd packages/server && bun dev
-
-# Start TUI Terminal
-cd packages/cli && bun run agent-tui
+git clone https://github.com/tclxqu-cao/team-agent.git
+cd team-agent
+bun install --frozen-lockfile
+bun run dev
 ```
 
-### Build & Release
+The Bun lockfile resolves dependencies from the public npm registry. On first launch, the desktop app downloads the platform binary from Electron's GitHub Releases. Set `HTTPS_PROXY` if your network uses a proxy for GitHub.
+
+`bun run dev` builds workspace dependencies, the CLI, and the WebApp before starting the gateway and desktop. The browser entry point is `http://127.0.0.1:3000/web`.
+
+Run individual components from the repository root as needed:
 
 ```bash
-# Build all packages
-bun run build
-
-# Build CLI and Publish
-cd packages/cli && npm publish
+bun run dev:server   # Build dependencies and WebApp, then start the gateway
+bun run dev:desktop  # Desktop UI, using an existing gateway
+bun run dev:webapp   # WebApp hot reload, defaulting to port 5175 and the gateway on port 3000
 ```
 
-## Development Guide
-
-### Code Standards
-
-- TypeScript Strict Mode
-- Run `bun run typecheck` and `bun run test` before committing
-- Follow Conventional Commits standards
-
-### Documentation Links
-
-- [Core Technology Documentation](docs/core-technology.md)
-- [Feature Design Documents](docs/superpowers/specs/)
-- [Implementation Plans](docs/superpowers/plans/)
-- [Work Logs](.workbuddy/memory/)
-
-### Common Commands
+For your first browser visit, generate a pairing code from the repository root in a second terminal and follow the pairing prompts.
 
 ```bash
-# Type Checking
-bun run typecheck
-
-# Run Tests
-bun run test
-
-# Code Formatting
-bun run format
-
-# Lint Check
-bun run lint
-
-# Build All Packages
-bun run build
-
-# Clean Build Artifacts
-bun run clean
+node packages/cli/bin/agentroam.mjs pair --data-dir ./packages/server --no-qr
 ```
 
-## License
+If you set `AGENT_DATA_DIR`, use that directory for `--data-dir`. Install and sign in to agent engines such as Codex as needed.
 
-This project is open-sourced under the license declared in [LICENSE](LICENSE).
+### Checks and build
+
+```bash
+bun run test   # Vitest
+bun run lint   # TypeScript checks
+bun run build  # Workspace dependencies, WebApp, gateway, and desktop
+```
+
+## Project structure
+
+| Workspace | Responsibility |
+| --- | --- |
+| `packages/core` | Agent loop, model providers, tools, sessions, and domain logic |
+| `packages/native-runtime` | Native agent adapters, session discovery, and the runtime broker |
+| `packages/server` | Next.js APIs, SSE, WebSocket gateway, and device pairing |
+| `packages/desktop` | Electron desktop app, AIHub browser, voice, and OS integrations |
+| `packages/webapp` | Browser and PWA clients |
+| `packages/shared` | Contracts and UI shared by the desktop and Web clients |
+| `packages/computer-use` | Computer-use adapters and native capabilities |
+| `packages/cli` | CLI launcher, services, tunnels, and platform runtime management |
+| `packages/tui` | Terminal agent UI |
+
+## Further reading
+
+- [Installation, pairing, and remote access](docs/agentroam-operation-guide.md)
+- [Agent integration and remote desktop architecture](docs/agent-integration-and-remote-control.md)
+- [Core technology](docs/core-technology.md)
+- [CLI usage and releases](packages/cli/README.md)

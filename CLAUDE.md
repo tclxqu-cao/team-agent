@@ -1,45 +1,43 @@
-# Customer Agent
+# AgentRoam
 
-A general-purpose AI agent supporting tool calling, MCP, skills, plugins, model adaptation, and ReAct loop.
+AgentRoam is a Bun monorepo for a local agent gateway, Electron desktop app, browser and mobile clients, and the `agentroam` CLI.
 
-## Project Structure
+## Workspace boundaries
 
-```
-packages/
-├── core/        # Framework-agnostic domain logic (DDD)
-├── server/      # Next.js API server
-└── desktop/     # Electron + React desktop app
-```
-
-## Core Architecture (8 Domains)
-
-| Domain    | Responsibility                        |
-|-----------|---------------------------------------|
-| agent     | ReAct loop, AgentBuilder, events      |
-| model     | LLM provider abstraction (Anthropic/OpenAI/DeepSeek) |
-| tool      | Tool definitions, registry, executor  |
-| mcp       | MCP client, stdio transport           |
-| skill     | SKILL.md loading, trigger matching    |
-| plugin    | Plugin lifecycle, PluginAPI           |
-| context   | Project file loading, prompt assembly |
-| memory    | Filesystem memory in `memory/` folder |
-| session   | Session management                    |
+| Workspace | Responsibility |
+| --- | --- |
+| `packages/core` | Customer Agent domain logic, model providers, tool execution, and persistence |
+| `packages/native-runtime` | Native engine adapters, session discovery, and the runtime broker |
+| `packages/server` | Next.js routes and the HTTP/SSE/WebSocket gateway in `ws-server.mjs` |
+| `packages/desktop` | Electron main, preload, and the React renderer |
+| `packages/webapp` | Browser/PWA entry point, served by the gateway at `/app/` |
+| `packages/shared` | Cross-client contracts and UI |
+| `packages/computer-use` | Platform adapters for computer use |
+| `packages/cli` | CLI launcher, background services, pairing, and remote access |
+| `packages/tui` | Terminal agent UI |
 
 ## Key Patterns
 
-- All domains depend on interfaces, not implementations
-- AgentBuilder is the main entry point for wiring
-- AgentLoop follows ReAct: observe → think → act → observe
-- Model providers all implement `IModelProvider` with streaming
+- Keep domain dependencies behind interfaces. `AgentBuilder` assembles Customer Agent, `AgentLoop` drives tool execution, and providers implement the streaming `IModelProvider` interface.
+- Import cross-workspace types and runtime APIs through the package's declared entry points. Place shared client contracts in `packages/shared/src/contracts/`.
+- Route browser and desktop access through the gateway's existing pairing and service-discovery mechanisms. Desktop UI changes can also affect the WebApp, which reuses renderer components.
 
-## Getting Started
+## Local development
+
+Run commands from the repository root. Use Node.js 22.22.0 or a newer supported version and Bun 1.3.10. The Bun lockfile uses the public npm registry.
 
 ```bash
-bun install
-bun run dev:server   # Next.js API on port 3000
-bun run dev:desktop  # Electron + React
-bun test             # Run tests
+bun install --frozen-lockfile
+bun run dev           # Gateway and desktop with workspace and WebApp builds
+bun run dev:server    # Gateway at http://127.0.0.1:3000/web
+bun run dev:desktop   # Desktop with an existing gateway
+bun run dev:webapp    # Browser hot reload against the local gateway
+bun run lint
+bun run test
+bun run build
 ```
+
+Verify changes through the affected entry point. Use the [source setup and pairing instructions](README.en.md#develop-from-source) when checking a fresh checkout.
 
 ## Git Push Policy
 

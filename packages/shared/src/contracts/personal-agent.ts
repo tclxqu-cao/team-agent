@@ -1,4 +1,4 @@
-import type { NativeAgentType } from "../../../core/src/shared-kernel/agent-type";
+import type { NativeAgentType } from "@agent/core";
 
 export const PERSONAL_AGENT_SESSION_ID = "personal-agent";
 export const PERSONAL_AGENT_SESSION_PREFIX = "personal-agent:";
