@@ -314,6 +314,35 @@ describe("personal agent", () => {
     expect(await personalAgentJobs()).toEqual([recovered]);
   });
 
+  it("keeps a terminal receipt when a duplicate request reconciles before enqueue responds", async () => {
+    let acknowledgeQueue!: (value: { started: boolean }) => void;
+    const queueAcknowledgement = new Promise<{ started: boolean }>(resolve => { acknowledgeQueue = resolve; });
+    let signalEnqueue!: () => void;
+    const enqueueCalled = new Promise<void>(resolve => { signalEnqueue = resolve; });
+    fixtures.runtime.create.mockResolvedValue({ id: "runtime:codex:child" });
+    fixtures.runtime.enqueueMessage.mockImplementationOnce(() => {
+      signalEnqueue();
+      return queueAcknowledgement;
+    });
+    fixtures.runtime.messageSnapshot.mockResolvedValue({ events: [{ event: { type: "done", finalText: "执行完成" } }] });
+
+    const input = { runId: "same-turn", projectId: "refund", task: "查看项目" };
+    const first = dispatchPersonalAgentJob(input);
+    await Promise.race([enqueueCalled, first.then(() => { throw new Error("dispatch returned before enqueue"); })]);
+    try {
+      const duplicate = await dispatchPersonalAgentJob(input);
+      expect(duplicate).toMatchObject({ status: "completed", result: "执行完成" });
+    } finally {
+      acknowledgeQueue({ started: true });
+    }
+
+    const receipt = await first;
+    expect(receipt).toMatchObject({ status: "completed", result: "执行完成" });
+    expect(fixtures.runtime.create).toHaveBeenCalledTimes(1);
+    expect(fixtures.runtime.enqueueMessage).toHaveBeenCalledTimes(1);
+    expect(await personalAgentJobs()).toEqual([receipt]);
+  });
+
   it("rejects out-of-scope dispatch and excludes internal collaboration sessions", async () => {
     await expect(dispatchPersonalAgentJob({ runId: "turn-1", projectId: "unknown", task: "查询" })).rejects.toThrow("请选择现有项目");
     await savePersonalAgentProfile(profile, readPersonalAgentProfile());

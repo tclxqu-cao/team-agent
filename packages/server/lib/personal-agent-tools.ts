@@ -5,7 +5,7 @@ import { PERSONAL_AGENT_SESSION_ID, type PersonalAgentProfile } from "../../shar
 import { collaborationSessionIds } from "./collaboration/visibility";
 import { delegatePersonalAgentTask, inspectPersonalAgentDelegation, type PersonalAgentDelegationHost } from "./personal-agent-delegation";
 import { dispatchPersonalAgentJob, inspectPersonalAgentSession, isPathInPersonalAgentProject, personalAgentJobs, personalAgentProjects, rememberPersonalAgentWatch, resolvePersonalAgentProject, resolvePersonalAgentType } from "./personal-agent";
-import { listPersonalAgentDelegates, personalAgentBotForSession, personalAgentComputerEnabled, personalAgentTypes, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
+import { listPersonalAgentDelegates, personalAgentBotForSession, personalAgentComputerEnabled, personalAgentDelegationRepository, personalAgentTypes, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
 import { todoServices } from "./todo/todo-service";
 import { validateExecutionTarget } from "./todo/scheduled-todo-runner";
 import { anonymousPrincipal } from "./web-auth/anonymous";
@@ -85,11 +85,11 @@ export function personalAgentTools(runId: string, botSessionId: string, askUser?
         task: { description: "用户交办的任务、执行所需背景和验收条件", max: 12000 },
       }, ({ botId, task }, signal) => {
         signal?.throwIfAborted();
-        return delegatePersonalAgentTask({ runId, sourceSessionId: botSessionId, botId, task }, delegationHost);
+        return delegatePersonalAgentTask({ runId, sourceSessionId: botSessionId, botId, task }, delegationHost, personalAgentDelegationRepository);
       }),
       personalTool("personal_agent_delegate_status", "查询当前对话派发给其他 Bot 的任务状态和回复", {
         sessionId: { description: "personal_agent_delegate 返回的执行会话 ID", max: 200 },
-      }, ({ sessionId }) => inspectPersonalAgentDelegation(botSessionId, sessionId, delegationHost)),
+      }, ({ sessionId }) => inspectPersonalAgentDelegation(botSessionId, sessionId, delegationHost, personalAgentDelegationRepository)),
     ] : []),
     personalTool("personal_agent_projects", "列出当前电脑上 AgentRoam 中可用的目录及其路径", {}, personalAgentProjects),
     personalTool("personal_agent_sessions", "查看一个已授权项目中的原生会话及状态", { projectId: projectField }, async ({ projectId }) => {
