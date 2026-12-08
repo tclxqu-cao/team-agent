@@ -1,0 +1,539 @@
+.github/agent-runtime-upgrade.md
+  s_704492c9d52d0f::t_f55f74cccb4a60 11,14-15,52-59,68-69
+.github/workflows/agent-runtime-publish.yml
+  s_704492c9d52d0f::t_e534d7b4f79a30 253-254,306-309,324,326,328-329,331-336,338,341,442-444
+.github/workflows/cli-release-verify.yml
+  s_704492c9d52d0f::t_8e8357960789d1 8
+.github/workflows/cli-release.yml
+  s_704492c9d52d0f::t_c1f49d1be481fb 7
+.npmrc
+  s_704492c9d52d0f::t_e4300a3307ef62 1
+.nvmrc
+  s_704492c9d52d0f::t_9188e09296cdb5 1
+AGENTS.md
+  s_704492c9d52d0f::t_09bb67dd0d7d23 1-6
+CLAUDE.md
+  s_704492c9d52d0f::t_5c60a1d815c4c7 1,3,5,7-17,21-25,27,30-37,40-41
+README.en.md
+  s_704492c9d52d0f::t_a87688aa26f2a4 1,3,5,10,17,19-24,28,43,45,47-48,51,53,55,57,60-63,66,68,70,73-75,78,80,82,84,87-88,90,92,94-97,100-119
+README.md
+  s_704492c9d52d0f::t_3e9726ef194bb4 3-4,7,13,19-22,25,89,98,100,125,132,135-137,141-159,162,165-167,170-172,180,184-185
+bun.lock
+  s_704492c9d52d0f::t_b1e8af28d12832 16-36,39,57-60,67,71,103,150,161,165,190,277,301,303,305,307,309,311,313,315,317,319,321,323,325,327,329,331,333,335,337,339,341,343,345,347,349,351,353,355,357,359,361,363,365,367,369,371,373,375,377,379,381,383,385,387,389,391,393,395,397,399,401,403,405,407,409,411,413,415,417,419,421,423,425,427,429,431,433,435,437,439,441,443,445,447,449,451,453,455,457,459,461,463,465,467,469,471,473,475,477,479,481,483,485,487,489,491,493,495,497,499,501,503,505,507,509,511,513,515,517,519,521,523,525,527,529,531,533,535,537,539,541,543,545,547,549,551,553,555,557,559,561,563,565,567,569,571,573,575,577,579,581,583,585,587,589,591,593,595,597,599,601,603,605,607,609,611,613,615,617,619,621,623,625,627,629,631,633,635,637,639,641,643,645,647,649,651,653,655,657,659,661,663,665,667,669,671,673,675,677,679,681,683,685,687,689,691,693,695,697,699,701,703,705,707,709,711,713,715,717,719,721,723,725,727,729,731,733,735,737,739,741,743,745,747,749,751,753,755,757,759,761,763,765,767,769,771,773,775,777,779,795,797,799,801,803,805,807,809,811,813,815,817,819,821,823,825,827,829,831,833,835,837,839,841,843,845,847,849,851,853,855,857,859,861,863,865,867,869,871,873,875,877,879,881,883,885,887,889,891,893,895,897,899,901,903,905,907,909,911,913,915,917,919,921,923,925,927,929,931,933,935,937,939,941,943,945,947,949,951,953,955,957,959,961,963,965,967,969,971,973,975,977,979,981,983,985,987,989,991,993,995,997,999,1001,1003,1005,1007,1009,1011,1013,1015,1017,1019,1021,1023,1025,1027,1029,1031,1033,1035,1037,1039,1041,1043,1045,1047,1049,1051,1053,1055,1057,1059,1061,1063,1065,1067,1069,1071,1073,1075,1077,1079,1081,1083,1085,1087,1089,1091,1093,1095,1097,1099,1101,1103,1105,1107,1109,1111,1113,1115,1117,1119,1121,1123,1125,1127,1129,1131,1133,1135,1137,1139,1141,1143,1145,1147,1149,1151,1153,1155,1157,1159,1161,1163,1165,1167,1169,1171,1173,1175,1177,1179,1181,1183,1185,1187,1189,1191,1193,1195,1197,1199,1201,1203,1205,1207,1209,1211,1213,1215,1217,1219,1221,1223,1225,1227,1229,1231,1233,1235,1237,1239,1241,1243,1245,1247,1249,1251,1253,1255,1257,1259,1261,1263,1265,1267,1269,1271,1273,1275,1277,1279,1281,1283,1285,1287,1289,1291,1293,1295,1297,1299,1301,1303,1305,1307,1309,1311,1313,1315,1317,1319,1321,1323,1325,1327,1329,1331,1333,1335,1337,1339,1341,1343,1345,1347,1349,1351,1353,1355,1357,1359,1361,1363,1365,1367,1369,1371,1373,1375,1377,1379,1381,1383,1385,1387,1389,1391,1393,1395,1397,1399,1401,1403,1405,1407,1409,1411,1413,1415,1417,1419,1421,1423,1425,1427,1429,1431,1433,1435,1437,1439,1441,1443,1445,1447,1449,1451,1453,1455,1457,1459,1461,1463,1465,1467,1469,1471,1473,1475,1477,1479,1481,1483,1485,1487,1489,1491,1493,1495,1497,1499,1501,1503,1505,1507,1509,1511,1513,1515,1517,1519,1521,1523,1525,1527,1529,1531,1533,1535,1537,1539,1541,1543,1545,1547,1549,1551,1553,1555,1557,1559,1561,1563,1565,1567,1569,1571,1573,1575,1577,1579,1581,1583,1585,1587,1589,1591,1593,1595,1597,1599,1601,1603,1605,1607,1609,1611,1613,1615,1617,1619,1621,1623,1625,1627,1629,1631,1633,1635,1637,1639,1641,1643,1645,1647,1649,1651,1653,1655,1657,1659,1661,1663,1665,1667,1669,1671,1673,1675,1677,1679,1681,1683,1685,1687,1689,1691,1693,1695,1697,1699,1701,1703,1705,1707,1709,1711,1713,1715,1717,1719,1721,1723,1725,1727,1729,1731,1733,1735,1737,1739,1741,1743,1745,1747,1749,1751,1753,1755,1757,1759,1761,1763,1765,1767,1769,1771,1773,1775,1777,1779,1781,1783,1785,1787,1789,1791,1793,1795,1797,1799,1801,1803,1805,1807,1809,1811,1813,1815,1817,1819,1821,1823,1825,1827,1829,1831,1833,1835,1837,1839,1841,1843,1845,1847,1849,1851,1853,1855,1857,1859,1861,1863,1865,1867,1869,1871,1873,1875,1877,1879,1881,1883,1885,1887,1889,1891,1893,1895,1897,1899,1901,1903,1905,1907,1909,1911,1913,1915,1917,1919,1921,1923,1925,1927,1929,1931,1933,1935,1937,1939,1941,1943,1945,1947,1949,1951,1953,1955,1957,1959,1961,1963,1965,1967,1969,1971,1973,1975,1977,1979,1981,1983,1985,1987,1989,1991,1993,1995,1997,1999,2001,2003,2005,2007,2009,2011,2013,2015,2017,2019,2021,2023,2025,2027,2029,2031,2033,2035,2037,2039,2041,2043,2045,2047,2049,2051,2053,2055,2057,2059,2061,2063,2065,2067,2069,2071,2073,2075,2077,2079,2081,2083,2085,2087,2089,2091,2093,2095,2097,2099,2101,2103,2105,2107,2109,2111,2113,2115,2117,2119,2121,2123,2125,2127,2129,2131,2133,2135,2137,2139,2141,2143,2145,2147,2149,2151,2153,2155,2157,2159,2161,2163,2165,2167,2169,2171,2173,2175,2177,2179,2181,2183,2185,2187,2189,2191,2193,2195,2197,2199,2201,2203,2205,2207,2209,2211,2213,2215,2217,2219,2221,2223,2225,2227,2229,2231,2233,2235,2237,2239,2241,2243,2245,2247,2249,2251,2253,2255,2257,2259,2261,2263,2265,2267,2269,2271,2273,2275,2277,2279,2281,2283,2285,2287,2289,2291,2293,2295,2297,2299,2301,2303,2305,2307,2309,2311,2313,2315,2317,2319,2321,2323,2325,2327,2329,2331,2333,2335,2337,2339,2341,2343,2345,2347,2349,2351,2353,2355,2357,2359,2361,2363,2365,2367
+deploy/frp/README.md
+  s_704492c9d52d0f::t_b1259fc07f7da0 63,67,81
+deploy/https-relay/README.md
+  s_704492c9d52d0f::t_95eab8b9f37039 10
+docs/agent-integration-and-remote-control.md
+  s_704492c9d52d0f::t_19923a44c6f5c6 106-108
+docs/agentroam-operation-guide.md
+  s_704492c9d52d0f::t_cfbecaaec066cf 23,46,65,70-71,98,120,132,136,167,234,245
+docs/agentroam-quick-commands.md
+  s_704492c9d52d0f::t_00f13bdf21e398 10,16,24-25,32,34
+docs/global-logging.md
+  s_704492c9d52d0f::t_45e34ef03bf56b 38
+package.json
+  s_704492c9d52d0f::t_d38dd0aaddc514 5,11,35,47-49,52,65
+packages/ca-agent/package.json
+  s_704492c9d52d0f::t_2c829d12ed1871 2,5-7,9-19,21-23,25,28,35-36,38-39
+packages/ca-agent/scripts/build-terminal.mjs
+  s_704492c9d52d0f::t_b56781d2c17f71 6-8,34
+packages/ca-agent/src/application/run/AgentBuilder.test.ts
+  s_704492c9d52d0f::t_fffd00cd2a8197 2-5
+packages/ca-agent/src/application/run/AgentFactory.ts
+  s_704492c9d52d0f::t_45ec4b91dc1f40 1
+packages/ca-agent/src/application/run/AgentLoop.test.ts
+  s_704492c9d52d0f::t_cb64e58484fcff 2-8
+packages/ca-agent/src/application/run/AgentLoop.ts
+  s_704492c9d52d0f::t_7eb3a54814cc12 6-9,17-20,22,66,669,700
+packages/ca-agent/src/application/run/ContextCompactor.test.ts
+  s_704492c9d52d0f::t_f905b5caf04a4a 2-3
+packages/ca-agent/src/application/run/ContextCompactor.ts
+  s_704492c9d52d0f::t_09655ce7dff849 1-3
+packages/ca-agent/src/application/run/ContextUsageEstimator.test.ts
+  s_704492c9d52d0f::t_a2b6da74b20e28 2-3,7-8
+packages/ca-agent/src/application/run/ContextUsageEstimator.ts
+  s_704492c9d52d0f::t_22cffc69eaef0e 1-2,6
+packages/ca-agent/src/application/run/run-usage.ts
+  s_704492c9d52d0f::t_a7f6a6391fa906 1-2
+packages/ca-agent/src/application/run/service.ts
+  s_704492c9d52d0f::t_a9209dabba5b3e 1,3-4,6-7,9-11,13-63,67-69,72-76,78,81-84,87-90,93-98,101-103,106-108,111-119,121,124-144,146-155,157-162,164-167,169-174,176,179-194,196-231,233-243
+packages/ca-agent/src/bootstrap/AgentBuilder.test.ts
+  s_704492c9d52d0f::t_dc57b3210096ac 3
+packages/ca-agent/src/bootstrap/AgentBuilder.ts
+  s_704492c9d52d0f::t_b1943fd51e28bd 2-13,15,17-22,28,40,42,53,61,77-78,147,157,252,257
+packages/ca-agent/src/bootstrap/ModelRegistry.ts
+  s_704492c9d52d0f::t_88dd7eea8677dc 1
+packages/ca-agent/src/bootstrap/runtime.ts
+  s_704492c9d52d0f::t_ca6d5af1e4633e 1-68
+packages/ca-agent/src/domain/context/ContextAssembler.ts
+  s_704492c9d52d0f::t_592f5beac75adf 1,8
+packages/ca-agent/src/domain/context/__tests__/ContextAssembler.test.ts
+  s_704492c9d52d0f::t_882817ef1b70dc 4
+packages/ca-agent/src/domain/run-checkpoint.ts
+  s_704492c9d52d0f::t_5d22be2b0f57ae 1-16
+packages/ca-agent/src/domain/run/fault.ts
+  s_704492c9d52d0f::t_f2dcb5cc1dc60a 1-7
+packages/ca-agent/src/domain/run/input.ts
+  s_704492c9d52d0f::t_3a49d8c511ff55 1-14
+packages/ca-agent/src/domain/session/SessionPermission.test.ts
+  s_704492c9d52d0f::t_c966d6f2bbecfa 3
+packages/ca-agent/src/domain/session/SessionPermission.ts
+  s_704492c9d52d0f::t_d83b5a9193775e 1-2
+packages/ca-agent/src/domain/session/summary.ts
+  s_704492c9d52d0f::t_9b965b20ae19d7 1-10
+packages/ca-agent/src/domain/skill/SkillRegistry.test.ts
+  s_704492c9d52d0f::t_60855d4fb3567f 2-4
+packages/ca-agent/src/domain/skill/SkillRegistry.ts
+  s_704492c9d52d0f::t_7245b2fd10e1c5 1-2
+packages/ca-agent/src/domain/tool/ToolPermissionGate.test.ts
+  s_704492c9d52d0f::t_b6a7ac33f7303d 2,6
+packages/ca-agent/src/domain/tool/ToolPermissionGate.ts
+  s_704492c9d52d0f::t_f1c9f5d32ce216 2-10,13-16,18-22,24-26,28,30-32,34-63,65-67,70-76,78,80-81,84,86-97,100-117
+packages/ca-agent/src/domain/tool/ToolRegistry.ts
+  s_704492c9d52d0f::t_50a0297a0a3173 1
+packages/ca-agent/src/engine.ts
+  s_704492c9d52d0f::t_7310316b703f7b 1-24
+packages/ca-agent/src/infrastructure/RunCheckpointStore.test.ts
+  s_704492c9d52d0f::t_66eedfe140320d 8-9
+packages/ca-agent/src/infrastructure/RunCheckpointStore.ts
+  s_704492c9d52d0f::t_ad44e8fe30bcb3 4-5
+packages/ca-agent/src/infrastructure/filesystem/ContextLoader.ts
+  s_704492c9d52d0f::t_5324d85f0b3b67 1
+packages/ca-agent/src/infrastructure/models/AiHubProvider.ts
+  s_704492c9d52d0f::t_5040f19fe97a38 6-9
+packages/ca-agent/src/infrastructure/models/AnthropicProvider.ts
+  s_704492c9d52d0f::t_b6191b2dfd8a9c 1
+packages/ca-agent/src/infrastructure/models/DeepSeekProvider.ts
+  s_704492c9d52d0f::t_12d8668c57a146 1
+packages/ca-agent/src/infrastructure/models/OpenAIProvider.ts
+  s_704492c9d52d0f::t_aa265026a52c4e 1-2,4
+packages/ca-agent/src/infrastructure/models/__tests__/AiHubProvider.test.ts
+  s_704492c9d52d0f::t_7206808f15fece 2-3,12
+packages/ca-agent/src/infrastructure/models/__tests__/AnthropicProvider.test.ts
+  s_704492c9d52d0f::t_27055ffab46d42 2
+packages/ca-agent/src/infrastructure/models/__tests__/OpenAIProvider.test.ts
+  s_704492c9d52d0f::t_c39a90d521d0cf 2-4
+packages/ca-agent/src/infrastructure/models/__tests__/usage-fixtures.ts
+  s_704492c9d52d0f::t_6cc48cc9598b45 1
+packages/ca-agent/src/infrastructure/models/__tests__/usage.test.ts
+  s_704492c9d52d0f::t_af900e1096ed77 2
+packages/ca-agent/src/infrastructure/models/requestTimeout.ts
+  s_704492c9d52d0f::t_caf5c79d2720ae 1
+packages/ca-agent/src/infrastructure/models/usage.ts
+  s_704492c9d52d0f::t_3af55667ecfe02 1-2
+packages/ca-agent/src/infrastructure/persistence/FileSystemMemoryStore.test.ts
+  s_704492c9d52d0f::t_bbf7bb5dfb7e86 2
+packages/ca-agent/src/infrastructure/persistence/FileSystemMemoryStore.ts
+  s_704492c9d52d0f::t_80fa4b4eb1888c 1
+packages/ca-agent/src/infrastructure/persistence/FileSystemSessionStore.ts
+  s_704492c9d52d0f::t_73c7b749981ff0 1-85
+packages/ca-agent/src/infrastructure/persistence/FileThreadGoalStore.test.ts
+  s_704492c9d52d0f::t_7dca6291ec568f 6
+packages/ca-agent/src/infrastructure/persistence/FileThreadGoalStore.ts
+  s_704492c9d52d0f::t_203ec7c71e002f 6-7
+packages/ca-agent/src/infrastructure/persistence/SessionStore.test.ts
+  s_704492c9d52d0f::t_611fa47be18bd4 5-6
+packages/ca-agent/src/infrastructure/persistence/import-legacy.ts
+  s_704492c9d52d0f::t_69ef89d4542b02 1-119
+packages/ca-agent/src/infrastructure/persistence/settings.ts
+  s_704492c9d52d0f::t_b8b5dbb3d81b3f 1-5,7-8,10-22,26-36,38,41-44
+packages/ca-agent/src/infrastructure/persistence/sqlite.ts
+  s_704492c9d52d0f::t_431adb7d512e50 1-159
+packages/ca-agent/src/infrastructure/tools/builtin/ApplyPatchTool.ts
+  s_704492c9d52d0f::t_3ac23d5c2cb115 2
+packages/ca-agent/src/infrastructure/tools/builtin/AskUserTool.ts
+  s_704492c9d52d0f::t_80dc0443718e3b 2
+packages/ca-agent/src/infrastructure/tools/builtin/BashTool.ts
+  s_704492c9d52d0f::t_1d8af43f4222ad 2
+packages/ca-agent/src/infrastructure/tools/builtin/CronTools.ts
+  s_704492c9d52d0f::t_d14722302c1482 2-5
+packages/ca-agent/src/infrastructure/tools/builtin/DispatchAgentTool.ts
+  s_704492c9d52d0f::t_01bc606eea6d11 2
+packages/ca-agent/src/infrastructure/tools/builtin/GlobTool.ts
+  s_704492c9d52d0f::t_c99357b5b5b5c1 2
+packages/ca-agent/src/infrastructure/tools/builtin/GrepTool.ts
+  s_704492c9d52d0f::t_f238686a8f4498 2
+packages/ca-agent/src/infrastructure/tools/builtin/LspTools.ts
+  s_704492c9d52d0f::t_1e745775732e63 6-8
+packages/ca-agent/src/infrastructure/tools/builtin/ReadFileTool.ts
+  s_704492c9d52d0f::t_7e696128b61ee5 2
+packages/ca-agent/src/infrastructure/tools/builtin/RemoteProjectActionTool.test.ts
+  s_704492c9d52d0f::t_998b32dcd0a30a 3-4
+packages/ca-agent/src/infrastructure/tools/builtin/RemoteProjectActionTool.ts
+  s_704492c9d52d0f::t_78f127043a3331 2-3
+packages/ca-agent/src/infrastructure/tools/builtin/ShowWidgetTool.ts
+  s_704492c9d52d0f::t_32c5f0b57c7afd 2
+packages/ca-agent/src/infrastructure/tools/builtin/SkillTools.test.ts
+  s_704492c9d52d0f::t_4a798878901bb0 3
+packages/ca-agent/src/infrastructure/tools/builtin/SkillTools.ts
+  s_704492c9d52d0f::t_b7349bbf6c78f8 3
+packages/ca-agent/src/infrastructure/tools/builtin/SpawnAgentTool.ts
+  s_704492c9d52d0f::t_d2db3d37f29953 2
+packages/ca-agent/src/infrastructure/tools/builtin/StrReplaceTool.ts
+  s_704492c9d52d0f::t_3d4b52bbf98995 2
+packages/ca-agent/src/infrastructure/tools/builtin/TodoTool.ts
+  s_704492c9d52d0f::t_841eedbf584bb0 2-3
+packages/ca-agent/src/infrastructure/tools/builtin/WaitAgentTool.ts
+  s_704492c9d52d0f::t_bd041a055a07c1 2
+packages/ca-agent/src/infrastructure/tools/builtin/WebFetchTool.ts
+  s_704492c9d52d0f::t_98d3e35829f321 2
+packages/ca-agent/src/infrastructure/tools/builtin/WebSearchTool.ts
+  s_704492c9d52d0f::t_16d2db02de9ced 2
+packages/ca-agent/src/infrastructure/tools/builtin/WriteFileTool.ts
+  s_704492c9d52d0f::t_235f3bd742ed2d 2
+packages/ca-agent/src/infrastructure/tools/builtin/__tests__/RemoteProjectActionTool.test.ts
+  s_704492c9d52d0f::t_038349b7070e19 2
+packages/ca-agent/src/infrastructure/tools/builtin/__tests__/ShowWidgetTool.test.ts
+  s_704492c9d52d0f::t_fa27ad53431232 2
+packages/ca-agent/src/infrastructure/tools/builtin/index.ts
+  s_704492c9d52d0f::t_019ba949bc9718 31
+packages/ca-agent/src/infrastructure/tools/checkpoints.test.ts
+  s_704492c9d52d0f::t_af9c5e40df5c87 7
+packages/ca-agent/src/infrastructure/tools/checkpoints.ts
+  s_704492c9d52d0f::t_df8be837bda74c 3-4
+packages/ca-agent/src/infrastructure/tools/policy-executor.test.ts
+  s_704492c9d52d0f::t_47db29f2941e0f 5-7
+packages/ca-agent/src/infrastructure/tools/policy-executor.ts
+  s_704492c9d52d0f::t_4e720a6c931a34 5-7
+packages/ca-agent/src/interfaces/app-server/host-run.ts
+  s_704492c9d52d0f::t_91bb4c3aae2579 1-128
+packages/ca-agent/src/interfaces/app-server/http.test.ts
+  s_704492c9d52d0f::t_04f9da7608dcc3 1-219
+packages/ca-agent/src/interfaces/app-server/http.ts
+  s_704492c9d52d0f::t_2cd79334ec272d 1-156
+packages/ca-agent/src/interfaces/app-server/tool-catalog.ts
+  s_704492c9d52d0f::t_a849a8c535e069 1-21
+packages/ca-agent/src/interfaces/cli/cli.ts
+  s_704492c9d52d0f::t_81a971e6718743 2-101
+packages/ca-agent/src/interfaces/host/client.ts
+  s_704492c9d52d0f::t_79104a2a92ba68 1-105
+packages/ca-agent/src/interfaces/host/index.ts
+  s_704492c9d52d0f::t_1f197dfbf0cee1 1-14
+packages/ca-agent/src/interfaces/host/run-plan.ts
+  s_704492c9d52d0f::t_436bc59c6f94ef 1-157
+packages/ca-agent/src/interfaces/protocol/contract.ts
+  s_704492c9d52d0f::t_fbde43af249db9 1-31
+packages/ca-agent/src/interfaces/protocol/host-run.ts
+  s_704492c9d52d0f::t_17c1d204185adf 1-81
+packages/ca-agent/src/interfaces/protocol/local-address.ts
+  s_704492c9d52d0f::t_9d8d981a7fcb0c 1-14
+packages/ca-agent/src/interfaces/protocol/local-auth.ts
+  s_704492c9d52d0f::t_1db511e5dc120e 1-24
+packages/ca-agent/src/interfaces/sdk/index.ts
+  s_704492c9d52d0f::t_7f19baedbbb26a 1-136
+packages/ca-agent/src/interfaces/tui/legacy/App.test.tsx
+  s_704492c9d52d0f::t_0b098eb2ccccf1 8-9
+packages/ca-agent/src/interfaces/tui/legacy/App.tsx
+  s_704492c9d52d0f::t_67bf7fdc8712b5 15-18
+packages/ca-agent/src/interfaces/tui/legacy/agent-tui.mjs
+  s_704492c9d52d0f::t_169f01ee21bd03 2
+packages/ca-agent/src/interfaces/tui/legacy/components/InlineQuestion.tsx
+  s_704492c9d52d0f::t_31056747676210 3
+packages/ca-agent/src/interfaces/tui/legacy/main.tsx
+  s_704492c9d52d0f::t_c59ccd6ec83600 56
+packages/ca-agent/src/interfaces/tui/legacy/runtime.ts
+  s_704492c9d52d0f::t_0a2c071f1d3369 4-26,33,38-39
+packages/ca-agent/src/interfaces/tui/tui.ts
+  s_704492c9d52d0f::t_522848ae8e2e1f 1-47
+packages/ca-agent/test/host-process.test.mjs
+  s_704492c9d52d0f::t_bf2e32716ab938 1-3,5,8-12,14-28,30-34,36-71,73-77,79-80,82-87,89-97,99-103,105,107-121
+packages/ca-agent/test/standalone.test.mjs
+  s_704492c9d52d0f::t_752dc926eb22d6 1-160
+packages/ca-agent/tsconfig.json
+  s_704492c9d52d0f::t_d38e310e0063e6 4-7,9-10
+packages/cli/README.md
+  s_704492c9d52d0f::t_6c56fd767248ef 39-41,43-48,125
+packages/cli/RELEASE.md
+  s_704492c9d52d0f::t_22b1ab75174eb3 5,9,24,90-95,105-106,108
+packages/cli/bin/agent-tui.mjs
+  s_704492c9d52d0f::t_6713d1f0f651f5 2-3,11-20
+packages/cli/package.json
+  s_704492c9d52d0f::t_33fea3f83451c8 3,30-33,35
+packages/cli/src/cli.ts
+  s_704492c9d52d0f::t_acc6ed3447ba89 387
+packages/cli/src/platform-packages.test.ts
+  s_704492c9d52d0f::t_b413e19031bdbb 71-78
+packages/cli/src/platform-packages.ts
+  s_704492c9d52d0f::t_1e4f6355fc9a6b 3,104,106-107,110
+packages/cloudflared-darwin-arm64/manifest.json
+  s_704492c9d52d0f::t_e6bfa183f5432b 2
+packages/cloudflared-darwin-arm64/package.json
+  s_704492c9d52d0f::t_5c499565bff3cd 3
+packages/cloudflared-win32-x64/manifest.json
+  s_704492c9d52d0f::t_8ce8db5791be50 2
+packages/cloudflared-win32-x64/package.json
+  s_704492c9d52d0f::t_e9de328994c41c 3
+packages/core/src/domain/agent/entities.ts
+  s_704492c9d52d0f::t_2dd3b80666f65e 164-168
+packages/core/src/domain/agent/run-result.test.ts
+  s_704492c9d52d0f::t_de5a336b6804cc 3
+packages/core/src/index.ts
+  s_704492c9d52d0f::t_e5910b637f7aac 34,40,95-102
+packages/core/src/infrastructure/filesystem/PluginManager.ts
+  s_704492c9d52d0f::t_db40ccdb3e76f2 17-18
+packages/core/tsconfig.json
+  s_704492c9d52d0f::t_acc2d2e1c4efaf 8
+packages/desktop/main/index.ts
+  s_704492c9d52d0f::t_05b49e809f7363 114-117,387,389,424,504,1332-1352,1378,1399,1448,1460
+packages/desktop/package.json
+  s_704492c9d52d0f::t_30aba30bd0418e 8-9,18-19,27
+packages/desktop/renderer/App.tsx
+  s_704492c9d52d0f::t_99f92e4f1713c8 23-24,107,906-913
+packages/desktop/renderer/components/AskUserCard.tsx
+  s_704492c9d52d0f::t_7c3fd7c8e122b8 2
+packages/desktop/renderer/components/ChatView.tsx
+  s_704492c9d52d0f::t_acbb9722f12d90 564,800-802,810,812-813,6490
+packages/desktop/renderer/components/collaboration/CollaborationDashboard.tsx
+  s_704492c9d52d0f::t_f3a7b12cf0ca27 27
+packages/desktop/renderer/components/collaboration/GroupSupervisionSummary.tsx
+  s_704492c9d52d0f::t_d8632a5b669ca8 3
+packages/desktop/renderer/components/collaboration/SessionDashboard.tsx
+  s_704492c9d52d0f::t_00f5edc58956ad 5
+packages/desktop/renderer/lib/dashboard-navigation-delivery.test.ts
+  s_704492c9d52d0f::t_15b695561c5389 7
+packages/desktop/renderer/lib/dashboard-navigation-delivery.ts
+  s_704492c9d52d0f::t_170a45a00ee40a 1,6
+packages/desktop/renderer/stores/agentStore.ts
+  s_704492c9d52d0f::t_6723c11bd50dcf 12-14
+packages/desktop/renderer/styles/global.css
+  s_704492c9d52d0f::t_659d66b6826dfb 4775,5005-5006,5016-5020
+packages/desktop/scripts/configure-dev-app-name.mjs
+  s_704492c9d52d0f::t_e845ac5e436596 8-12
+packages/desktop/scripts/run-dev-app.mjs
+  s_704492c9d52d0f::t_666d826d3d4072 3,6-7,9-34
+packages/desktop/scripts/start-desktop-vite.mjs
+  s_704492c9d52d0f::t_3406b6c44e46da 1-20
+packages/native-runtime/package.json
+  s_704492c9d52d0f::t_4a445c098b4d0b 11-12,19
+packages/native-runtime/src/agent-runtime/ca-runtime-adapter.ts
+  s_704492c9d52d0f::t_6fae09c16f637b 1-129
+packages/native-runtime/src/agent-runtime/copilot-todo-tools.ts
+  s_704492c9d52d0f::t_c10e235df162b7 2-3
+packages/native-runtime/src/agent-runtime/index.ts
+  s_704492c9d52d0f::t_447176c31f0a65 1
+packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts
+  s_704492c9d52d0f::t_5df10e85aa4e72 30
+packages/native-runtime/src/agent-runtime/native-runtime-broker.ts
+  s_704492c9d52d0f::t_7ce0f5de5916fc 1,195,246,1028,1820,1831,1834,2532,2865,3086,3577,3631,3639-3640
+packages/native-runtime/src/agent-runtime/opencode-v2-transport.test.ts
+  s_704492c9d52d0f::t_ee96ce6cd72c67 11-41
+packages/native-runtime/src/agent-runtime/opencode-v2-transport.ts
+  s_704492c9d52d0f::t_073d2fc5964443 1,8-10,61,63,70-71,115-138
+packages/native-runtime/src/agent-runtime/runtime-notification-outbox.ts
+  s_704492c9d52d0f::t_045e82ed6610fe 4
+packages/native-runtime/src/agent-runtime/runtime-tool-injection.ts
+  s_704492c9d52d0f::t_43ae58155303aa 4
+packages/native-runtime/src/index.ts
+  s_704492c9d52d0f::t_a7557e415e5eb4 18-19,22
+packages/native-runtime/src/sub-agent-dispatcher.test.ts
+  s_704492c9d52d0f::t_b2456a0d760ce0 16,23-29,100-101
+packages/native-runtime/src/sub-agent-dispatcher.ts
+  s_704492c9d52d0f::t_45370c07d7377d 12-17,21,40,390,464
+packages/native-runtime/src/todo-mcp/command-bridge.ts
+  s_704492c9d52d0f::t_9da8344722b98a 5-6
+packages/native-runtime/src/todo-mcp/stdio.ts
+  s_704492c9d52d0f::t_bb71da12ed4093 4-5
+packages/native-runtime/tsconfig.json
+  s_704492c9d52d0f::t_784fe94755d217 16
+packages/runtime-darwin-arm64/manifest.json
+  s_704492c9d52d0f::t_f97e10cda23ccc 2,10
+packages/runtime-darwin-arm64/package.json
+  s_704492c9d52d0f::t_4b55b5a64a2ee6 3
+packages/runtime-win32-x64/manifest.json
+  s_704492c9d52d0f::t_cafcfcfbfa6d46 2,10-11
+packages/runtime-win32-x64/package.json
+  s_704492c9d52d0f::t_fd9dfe72820cd5 3
+packages/server/app/api/agent-host.test.ts
+  s_704492c9d52d0f::t_22441251fc8b37 3-12,15-21,29-34,41,43-44,60-61,138-140,171,200,223,243,263,278,304,326,380,422-491,599,611,662,783,815,862,902,928,996,1037,1073,1104,1146,1165,1189,1226,1263,1299,1330,1369,1396,1414,1432,1448,1451,1458,1654,1665
+packages/server/app/api/agent/runtime-health/route.ts
+  s_704492c9d52d0f::t_15d173697fae78 8-10,12-13
+packages/server/app/api/agent/stream/route.ts
+  s_704492c9d52d0f::t_f6727c8d69f2b8 7,17
+packages/server/app/api/plugins/load/route.ts
+  s_704492c9d52d0f::t_ef6b19905f5ada 6-7
+packages/server/app/api/projects/project-http.ts
+  s_704492c9d52d0f::t_93a2351356e499 8,16-17,20-22
+packages/server/app/api/sessions/[id]/route.ts
+  s_704492c9d52d0f::t_e9240cbecfaae3 24,30,138
+packages/server/app/api/sessions/route.ts
+  s_704492c9d52d0f::t_ae2a5810570ec6 27,29,33
+packages/server/app/api/tool-policies/[policyId]/route.ts
+  s_704492c9d52d0f::t_64972454163f8f 26
+packages/server/app/api/tool-policies/route.test.ts
+  s_704492c9d52d0f::t_d2f6754cd28ce0 12-15
+packages/server/app/api/tool-policies/route.ts
+  s_704492c9d52d0f::t_6033fe68d5290b 13,27
+packages/server/app/api/tools/route.ts
+  s_704492c9d52d0f::t_26f27e783cba25 2,5
+packages/server/app/api/workspace-changes/route.ts
+  s_704492c9d52d0f::t_f1d28b94b29df5 3,11
+packages/server/app/web/CollaborationPane.tsx
+  s_704492c9d52d0f::t_9bf66a08cf7d59 6
+packages/server/app/web/PwaInstallButton.tsx
+  s_704492c9d52d0f::t_069ea24126f6b3 12,22-23,26
+packages/server/app/web/compact-toolbar.test.tsx
+  s_704492c9d52d0f::t_6ee8e291690616 77-79
+packages/server/app/web/drawerLayout.test.ts
+  s_704492c9d52d0f::t_5bb8faacc063b4 22,31,52
+packages/server/app/web/fileTreeReveal.test.ts
+  s_704492c9d52d0f::t_5795a95e075a08 36-41
+packages/server/app/web/glass-mobile-toolbar.test.ts
+  s_704492c9d52d0f::t_f4bdad5b2a497e 61,64-67
+packages/server/app/web/page.tsx
+  s_509246c313716d::t_adeba2e470e5e9 18,51-53,308-323,423-427,561-563,617,658,786,1019-1035,1097-1098,1173-1174,1178,1182-1183,1185-1188
+packages/server/app/web/terminalSurfaceStyle.test.ts
+  s_704492c9d52d0f::t_795bae44374f44 10-14
+packages/server/lib/bot-conversation-engine.ts
+  s_704492c9d52d0f::t_cb696a6c036eca 1-130
+packages/server/lib/collaboration/visibility.ts
+  s_704492c9d52d0f::t_cb013cbb0e0e11 2,11
+packages/server/lib/computer-use.test.ts
+  s_704492c9d52d0f::t_bd1f40d71354eb 11-15
+packages/server/lib/computer-use.ts
+  s_704492c9d52d0f::t_86e0ae3df7f4ed 1-5,29,35
+packages/server/lib/device-pairing.test.ts
+  s_704492c9d52d0f::t_06841b93bebccd 5,101-106,120,124-186
+packages/server/lib/flow-protocol.ts
+  s_704492c9d52d0f::t_a101813c29eb62 7,126
+packages/server/lib/native-runtime-service.ts
+  s_704492c9d52d0f::t_0a4e1677dfd4bc 727-729
+packages/server/lib/personal-agent-access.ts
+  s_704492c9d52d0f::t_fe6cc192838659 1-3,12-18
+packages/server/lib/personal-agent-jobs.ts
+  s_704492c9d52d0f::t_277ca6600100bc 1-144
+packages/server/lib/project-picker-directory.mjs
+  s_704492c9d52d0f::t_a47bcf48f824f4 4,18-22
+packages/server/lib/project-picker-directory.test.ts
+  s_704492c9d52d0f::t_3dd43cfa6bad8d 1,5-6,22-34
+packages/server/lib/runtime-tool-catalog.ts
+  s_704492c9d52d0f::t_a3fd20dbe4b2af 1,4-11,14-15
+packages/server/lib/session-catalog.ts
+  s_704492c9d52d0f::t_2528c21a572fbe 127
+packages/server/lib/shared-run-config.ts
+  s_704492c9d52d0f::t_a45df2d9ab445c 1-16,126
+packages/server/lib/todo/completed-work.test.ts
+  s_704492c9d52d0f::t_2bdcb3ab7a1118 8
+packages/server/lib/tool-execution-policies.ts
+  s_704492c9d52d0f::t_958f6108705466 49
+packages/server/lib/web-project-service.test.ts
+  s_704492c9d52d0f::t_e41a90c1c98135 3,53-55,58-59,62,65,75,77,83,95,98-99,101-102,105
+packages/server/native/remote-helper-windows/README.md
+  s_704492c9d52d0f::t_192b3f7529267b 4
+packages/server/next.config.js
+  s_704492c9d52d0f::t_927080d2a11768 30
+packages/server/package.json
+  s_704492c9d52d0f::t_27f0b132857b5c 10-12,21
+packages/server/run-dev-gateway.mjs
+  s_704492c9d52d0f::t_ab5dd3243178f0 1-117
+packages/server/tsconfig.json
+  s_704492c9d52d0f::t_be07ea38d3c19e 28-32
+packages/server/ws-server.mjs
+  s_704492c9d52d0f::t_59c953a15d3dd3 63,109-110,992,1209-1212
+packages/shared/src/browser/session-dashboard-bridge.test.ts
+  s_704492c9d52d0f::t_19cac2b93c3157 1-5,29-42
+packages/shared/src/browser/session-dashboard-bridge.ts
+  s_704492c9d52d0f::t_0b289b5b6bce43 1-2
+packages/shared/src/browser/session-directory-bridge.test.ts
+  s_704492c9d52d0f::t_1840a2701ca093 1-9,12-15,18-21,24-28
+packages/shared/src/browser/session-directory-bridge.ts
+  s_704492c9d52d0f::t_e64c358f4df391 1-22
+packages/shared/src/console/ResponsiveToolbar.tsx
+  s_704492c9d52d0f::t_2a452bc52568ae 9,22,30,157-161,171-172
+packages/shared/src/console/console-styles.ts
+  s_704492c9d52d0f::t_ff039f91432213 35-38,138,217-231
+packages/shared/src/contracts/session-dashboard-navigation.ts
+  s_704492c9d52d0f::t_5b47b183528e00 1-15
+packages/shared/src/file-workspace/FileTree.tsx
+  s_704492c9d52d0f::t_83f8e8f3123568 2-3,16,54,56,100,127,139-140,142,148-149,153,155-156,158,171,173,175-183,188-190,194,196-199,352,358-359,363-365,380,382-385
+packages/shared/src/file-workspace/fileTreeReveal.ts
+  s_704492c9d52d0f::t_7183ce3ddea400 17
+packages/webapp/README.md
+  s_704492c9d52d0f::t_99253ab25fdb1b 20,33-34,40,56,59-60
+packages/webapp/index.html
+  s_704492c9d52d0f::t_7a98d21c7b3fb2 13,16-18,31-62,90,97-99,124-127
+scripts/agent-navigation-architecture.test.ts
+  s_704492c9d52d0f::t_74265812f273a0 108,113-115
+scripts/agent-runtime-github-setup-lib.mjs
+  s_704492c9d52d0f::t_42a2c847ee1678 35,97
+scripts/agent-runtime-github-setup.test.mjs
+  s_704492c9d52d0f::t_d3b8cbe344c9c9 14,33-34,36-37
+scripts/agent-runtime-workflow-contract.test.mjs
+  s_704492c9d52d0f::t_ecd6172d062f66 23,25-29,54
+scripts/agentroam-release-lib.mjs
+  s_704492c9d52d0f::t_42d8bcef355ecd 347,352,361-362,366,374,378,393,396,399,565
+scripts/audit-runtime-tarball.mjs
+  s_704492c9d52d0f::t_d3fc0b3d5dba0b 45-48
+scripts/cli-release-artifacts.mjs
+  s_704492c9d52d0f::t_37d4f063c2f99f 32
+scripts/collect-cli-artifacts.mjs
+  s_704492c9d52d0f::t_efa35e99449f31 42
+scripts/computer-use-smoke.mjs
+  s_704492c9d52d0f::t_a5b3756b63a8bd 215
+scripts/configure-agent-runtime-github.mjs
+  s_704492c9d52d0f::t_fa6a62e9c6babd 17,28
+scripts/generate-node-runtime-policy.mjs
+  s_704492c9d52d0f::t_f53c7ed74b485e 23
+scripts/harness/README.md
+  s_704492c9d52d0f::t_e16194f17f9a80 79
+scripts/harness/daemon.ts
+  s_704492c9d52d0f::t_613a0be7d314e4 22
+scripts/harness/proposer.ts
+  s_704492c9d52d0f::t_8c976c5f1288b1 3,26
+scripts/harness/quality-store.ts
+  s_704492c9d52d0f::t_30cbc599a1b889 1,9-11,13
+scripts/harness/run.ts
+  s_704492c9d52d0f::t_7d6f0a0f12fb83 9,38
+scripts/harness/supervisor.test.ts
+  s_704492c9d52d0f::t_a249627eba5927 16,26,29,31,36,38,56
+scripts/harness/supervisor.ts
+  s_704492c9d52d0f::t_6d34b267019868 38,175-181,192
+scripts/harness/versions.ts
+  s_704492c9d52d0f::t_c7f900cc619a5e 11-13,33-36,38-39,54
+scripts/harness/worker.ts
+  s_704492c9d52d0f::t_94a9830bd24e97 4,13,15-18
+scripts/incremental-cli-release.mjs
+  s_704492c9d52d0f::t_5dc204b3a71f5b 15,34-35,41,125,132
+scripts/incremental-cli-release.test.mjs
+  s_704492c9d52d0f::t_cbbcc2d2d0ff17 14,21,40,43,57-58,61,143,149,151-153
+scripts/publish-agentroam-release.mjs
+  s_704492c9d52d0f::t_ce2f37e89ed942 63-64,74,80
+scripts/publish-agentroam-release.test.mjs
+  s_704492c9d52d0f::t_3ab5d3dd4efce0 23,25,159,162-165,170,172,175,295-334,451
+scripts/stage-agent-packages-for-packaging.mjs
+  s_704492c9d52d0f::t_1c04bc1955bf11 19,54-55
+scripts/stage-agent-packages-for-packaging.test.mjs
+  s_704492c9d52d0f::t_3d4490cfd7da93 23-27,39
+scripts/stage-cli-runtime.mjs
+  s_704492c9d52d0f::t_60e14b1f4ec6a7 12,93,165-170
+scripts/verify-cli-install.mjs
+  s_704492c9d52d0f::t_ed28b27a07646b 15,118-133,137,143-147,154,197
+vitest.config.ts
+  s_704492c9d52d0f::t_204b1cf774a05f 1,5-7
+packages/server/app/api/agent-host.ts
+  s_509246c313716d::t_c8c918ea1c8fa9 1-2,19-20,43-61,175-176,222,231,239-241,243,246-247,252,377-380,687-693,753,805-806,808-835,855,871-872,993,1180-1181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9fdd70c05a4c07dadb458013119a6b5af804ff0",
+  "prompts": {},
+  "sessions": {
+    "s_509246c313716d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25621-a0e4-7171-bc73-4a07709ab6ad",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_704492c9d52d0f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25557-667d-7742-b9b5-44dca23ef56c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
