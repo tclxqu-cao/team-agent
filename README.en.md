@@ -7,7 +7,7 @@ AgentRoam brings local AI agents, terminal sessions, files, and remote desktop c
 ## Main Features
 
 ### Core Capabilities
-- **Multi-Agent Runtime Support**: Integrates Customer Agent, Codex, Claude Code, OpenCode, and DeepSeek Harness, providing a unified access layer and session management.
+- **Multi-Agent Runtime Support**: Integrates Customer Agent, Codex, Claude Code, OpenCode, DeepSeek Harness, Qoder, ZCode, WorkBuddy, VS Code Copilot, Grok CLI, and Antigravity CLI (AGY), providing a unified access layer and session management.
 - **Smart Context Management**: Supports context compression, token estimation, and pagination retrieval of conversation history to improve model response quality in long conversation scenarios.
 - **Tool System**: Built-in tools for file operations, search, code editing, web scraping, etc., supporting remote MCP tool extensions.
 - **Session Persistence**: SQLite persistent storage, supporting session history recovery and cross-session context inheritance.
@@ -25,7 +25,7 @@ Open **我的 Bot** (My Bots) in the Web console to create a Bot with its own mo
 
 ### Agent Group Chat
 
-Create a group for a project with one coordinator and multiple members. Send a goal to the group, and the coordinator breaks it into tasks, assigns members, manages dependencies and parallel work, and organizes delivery. Mix Customer Agent, Codex, Claude Code, OpenCode, and DeepSeek Harness, or add the same Agent type more than once with different models and roles, such as implementation, review, and testing.
+Create a group for a project with one coordinator and multiple members. Send a goal to the group, and the coordinator breaks it into tasks, assigns members, manages dependencies and parallel work, and organizes delivery. Mix Customer Agent, Codex, Claude Code, OpenCode, DeepSeek Harness, Qoder, ZCode, WorkBuddy, VS Code Copilot, Grok CLI, and Antigravity CLI (AGY), or add the same Agent type more than once with different models and roles, such as implementation, review, and testing.
 
 - **Member configuration**: Choose each member's Agent, model, name, and role. Leave roles blank for the coordinator to assign.
 - **Visible progress**: View member replies, task status, and results, including queue reasons when tasks wait for dependencies or an available working directory.
