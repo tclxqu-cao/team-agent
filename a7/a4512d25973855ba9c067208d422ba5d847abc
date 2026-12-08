@@ -1,0 +1,36 @@
+packages/server/lib/personal-agent.ts
+  s_e8bdfbc5f0f660::t_25d026b3f92712 98-101
+  s_e8bdfbc5f0f660::t_028688506a26da 5,13,55,95
+  s_e8bdfbc5f0f660::t_df526ff34eba58 7,11,19-31,94,123,134,152,154,156,161,191-192
+packages/server/lib/personal-agent-store.ts
+  s_e8bdfbc5f0f660::t_25d026b3f92712 20-21,65,104-132,137-165
+  s_e8bdfbc5f0f660::t_028688506a26da 2,133-136
+  s_e8bdfbc5f0f660::t_7cbc3dae568c8e 166
+packages/server/lib/personal-agent-delegation.ts
+  s_e8bdfbc5f0f660::t_25d026b3f92712 2-3,10-12,14-20,38,40,44-45
+  s_e8bdfbc5f0f660::t_79f594e093940b 13
+packages/server/lib/personal-agent-tools.ts
+  s_e8bdfbc5f0f660::t_25d026b3f92712 8,88,92
+packages/server/lib/personal-agent-jobs.ts
+  s_e8bdfbc5f0f660::t_df526ff34eba58 1-13,15,17-81,83-102,104-144
+  s_e8bdfbc5f0f660::t_79f594e093940b 14,16,82
+  s_e8bdfbc5f0f660::t_25d026b3f92712 103
+packages/server/lib/personal-agent.test.ts
+  s_e8bdfbc5f0f660::t_028688506a26da 317-345
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a7a4512d25973855ba9c067208d422ba5d847abc",
+  "prompts": {},
+  "sessions": {
+    "s_e8bdfbc5f0f660": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536a-1c04-7e01-a0c8-7c75aa6e878b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
