@@ -14,8 +14,8 @@ export class PluginManager implements IPluginManager, IPluginLoader {
   private readonly plugins = new Map<string, IPlugin>();
 
   constructor(
-    private readonly toolRegistry?: IToolRegistry,
-    private readonly skillRegistry?: ISkillRegistry,
+    private readonly toolRegistry?: Pick<IToolRegistry, "register">,
+    private readonly skillRegistry?: Pick<ISkillRegistry, "register">,
     private readonly workingDirectory?: string,
   ) {}
 

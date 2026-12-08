@@ -17,8 +17,6 @@ export const RELEASE_PACKAGE_DIRECTORIES = [
   "packages/runtime-win32-x64",
   "packages/cloudflared-darwin-arm64",
   "packages/cloudflared-win32-x64",
-  "packages/tui-darwin-arm64",
-  "packages/tui-win32-x64",
   "packages/cli",
 ];
 
@@ -27,8 +25,6 @@ export const RELEASE_PACKAGE_NAMES = [
   "agentroam-runtime-win32-x64",
   "agentroam-cloudflared-darwin-arm64",
   "agentroam-cloudflared-win32-x64",
-  "agentroam-tui-darwin-arm64",
-  "@caoqu/agentroam-tui-win32-x64",
   "agentroam",
 ];
 

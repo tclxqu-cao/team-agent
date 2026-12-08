@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { AgentEvent } from "@agent/core";
 import type { RuntimeTodoContext } from "./runtime-tool-injection";
-import { TodoServiceClient, todoServiceRegistrationReplaced } from "../todo-mcp/todo-service-client";
+import { TodoServiceClient, todoServiceRegistrationReplaced } from "@agent/core";
 /** This database is the Broker's, not the service's. Delivery is at-least-once,
  * and the destination service persists the stable source event before ACK. */
 export class RuntimeNotificationOutbox {

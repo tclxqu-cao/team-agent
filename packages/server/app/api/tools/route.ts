@@ -1,13 +1,6 @@
 import { NextResponse } from "next/server";
-import { agentHost } from "../agent-host";
+import { runtimeToolCatalog } from "../../../lib/runtime-tool-catalog";
 
 export async function GET() {
-  const tools = agentHost.getBuilder().getToolRegistry().getAll();
-  return NextResponse.json(
-    tools.map((t) => ({
-      name: t.name,
-      description: t.description,
-      parameters: t.parameters,
-    })),
-  );
+  return NextResponse.json(await runtimeToolCatalog());
 }

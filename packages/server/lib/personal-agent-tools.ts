@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { AskUserCallback, ITool } from "@agent/core";
+import type { AskUserCallback } from "ca-agent/host";
+import type { ITool } from "@agent/core";
 import { z } from "zod";
 import { PERSONAL_AGENT_SESSION_ID, type PersonalAgentProfile } from "../../shared/src/contracts/personal-agent";
 import { collaborationSessionIds } from "./collaboration/visibility";

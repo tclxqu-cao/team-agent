@@ -20,6 +20,11 @@ for (const staleKind of ["directory", "symlink"]) {
       await writeFile(resolve(source, "dist/index.js.map"), "private sourcemap");
       await writeFile(resolve(source, "source-only.ts"), "not a runtime artifact");
     }
+    const ca = resolve(root, "packages/ca-agent");
+    await mkdir(resolve(ca, "dist"), { recursive: true });
+    await writeFile(resolve(ca, "package.json"), JSON.stringify({ name: "ca-agent", files: ["dist"] }));
+    await writeFile(resolve(ca, "dist/cli.js"), "export const cli = true;");
+    await writeFile(resolve(ca, "dist/sdk.js"), "export const sdk = true;");
     const output = resolve(root, "output");
     const scope = resolve(output, "node_modules/@agent");
     await mkdir(scope, { recursive: true });
@@ -31,6 +36,7 @@ for (const staleKind of ["directory", "symlink"]) {
 
     execFileSync(process.execPath, [script, "--desktop-root", output], { stdio: "pipe" });
 
+    assert.match(await readFile(resolve(output, "node_modules/ca-agent/dist/sdk.js"), "utf8"), /sdk = true/);
     await assert.rejects(lstat(resolve(scope, "messaging")), { code: "ENOENT" });
     assert.equal(await readFile(resolve(legacy, "keep"), "utf8"), "archived source");
     for (const name of ["core", "computer-use", "native-runtime"]) {

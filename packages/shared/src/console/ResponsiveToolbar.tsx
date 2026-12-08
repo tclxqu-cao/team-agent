@@ -6,7 +6,7 @@ import { MoreHorizontal } from "lucide-react";
 import SortableToolbarAction from "./SortableToolbarAction";
 
 export interface ToolbarAction { id: string; content: ReactNode; label?: string }
-interface ToolbarItem extends ToolbarAction { compactItems?: ToolbarAction[] }
+export interface ToolbarItem extends ToolbarAction { compactItems?: ToolbarAction[]; mobilePinnedContent?: ReactNode }
 const labels: Record<string, string> = { refresh: "刷新页面", dashboard: "进行中的会话", collaboration: "群聊看板", install: "安装应用", remote: "远程桌面", "ai-hub": "AI Hub", flow: "数字人", theme: "皮肤", files: "我的文件", calendar: "日历" };
 
 export function compactToolbarGroups(items: ToolbarItem[]): ToolbarAction[][] {
@@ -19,6 +19,7 @@ export function glassMobileToolbarActions(items: ToolbarItem[]): ToolbarAction[]
 
 interface Props {
   items: ToolbarItem[];
+  mobileMenuItems?: ToolbarItem[];
   overflowActions?: ToolbarAction[];
   overflowOrderKey?: string;
   avatar: ReactNode;
@@ -26,7 +27,7 @@ interface Props {
   sortingDisabled?: boolean;
 }
 
-export default function ResponsiveToolbar({ items, overflowActions = [], overflowOrderKey, avatar, onReorder, sortingDisabled = false }: Props) {
+export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActions = [], overflowOrderKey, avatar, onReorder, sortingDisabled = false }: Props) {
   const [mobile, setMobile] = useState(false);
   useEffect(() => { setOverflowOpen(false); }, [mobile]);
   useEffect(() => {
@@ -153,7 +154,11 @@ export default function ResponsiveToolbar({ items, overflowActions = [], overflo
   }
 
   {
-    const controls = <div className="glass-mobile-actions" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+    const mobileActions = glassMobileToolbarActions(mobileMenuItems ?? items);
+    const controls = <div className="glass-mobile-actions">
+      {mobileMenuItems && items.length > 0 && <div className="glass-mobile-pins" role="group" aria-label="顶部工具">
+        {items.map(item => renderItem({ ...item, content: item.mobilePinnedContent ?? item.content }))}
+      </div>}
       <button ref={overflowButton} type="button" className="file-drawer-toggle ui-icon-button" aria-haspopup="dialog" aria-label="更多功能" aria-expanded={overflowOpen} onClick={() => setOverflowOpen(value => !value)}><MoreHorizontal size={20} /></button>
     </div>;
     return <div ref={root} className="responsive-toolbar glass-mobile-toolbar">
@@ -163,8 +168,8 @@ export default function ResponsiveToolbar({ items, overflowActions = [], overflo
         <section ref={overflow} className="glass-tools-sheet" role="dialog" aria-label="更多功能" data-toolbar-overlay onClick={event => event.stopPropagation()}>
           <header><div><strong>更多功能</strong><small>拖动排序，也可先长按</small></div><button type="button" aria-label="关闭更多功能" onClick={() => { setOverflowOpen(false); overflowButton.current?.focus(); }}>×</button></header>
           <div className="glass-tools-grid">
-            {overflowOrderKey ? renderOrderedOverflow([...overflowActions, ...glassMobileToolbarActions(items)], "glass-tool-cell")
-              : <>{renderOverflowActions("glass-tool-cell")}{glassMobileToolbarActions(items).map(item => sortableItem(item, "glass-tool-cell"))}</>}
+            {overflowOrderKey ? renderOrderedOverflow([...overflowActions, ...mobileActions], "glass-tool-cell")
+              : <>{renderOverflowActions("glass-tool-cell")}{mobileActions.map(item => sortableItem(item, "glass-tool-cell"))}</>}
           </div>
           {sortError && <p className="toolbar-sort-error" role="alert">{sortError}</p>}
 

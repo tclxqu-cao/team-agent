@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { readFile, access } from 'node:fs/promises';
 import { supervise, type HarnessConfig, type HarnessTask } from './supervisor.js';
 import { writeJson, readJson, lockRun } from './state.js';
-import { FileRunCheckpointStore } from '../../packages/core/src/infrastructure/RunCheckpointStore.js';
+import { FileRunCheckpointStore } from '../../packages/ca-agent/src/infrastructure/RunCheckpointStore.js';
 
 const argv = process.argv.slice(2);
 const value = (name: string) => { const index = argv.indexOf(name); return index < 0 ? undefined : argv[index + 1]; };
@@ -35,7 +35,7 @@ async function main() {
     await access(node22);
     const config: HarnessConfig = {
       sourceRoot, stateDirectory: join(homedir(), '.customer-agent-harness'),
-      allowedFiles: ['packages/core/src/domain/agent/AgentLoop.ts', 'packages/core/src/domain/agent/ContextCompactor.ts'],
+      allowedFiles: ['packages/ca-agent/src/application/run/AgentLoop.ts', 'packages/ca-agent/src/application/run/ContextCompactor.ts'],
       bunExecutable: process.execPath, nodeExecutable: node22, maxRepairAttempts: 2,
       runTimeoutMs: 1_800_000, idleTimeoutMs: 180_000, repairTimeoutMs: 300_000, verificationTimeoutMs: 120_000,
     };

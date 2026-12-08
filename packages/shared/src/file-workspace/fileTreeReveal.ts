@@ -14,6 +14,7 @@ export function normalizeFileTreePath(path: string): string {
 
 export function parentDirectory(path: string): string {
   const normalized = normalizeFileTreePath(path);
+  if (/^\/\/[^/]+\/[^/]+$/.test(normalized)) return normalized;
   const slash = normalized.lastIndexOf("/");
   if (slash === 2 && /^[A-Za-z]:\//.test(normalized)) return normalized.slice(0, 3);
   return slash <= 0 ? "/" : normalized.slice(0, slash);

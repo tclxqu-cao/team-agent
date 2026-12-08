@@ -4772,6 +4772,7 @@ body:not([data-web-shell="1"]) .query-navigation-rail__marker {
 .tree-location input, .tree-filter input { min-width: 0; height: 27px; flex: 1; border: 1px solid var(--border-default); border-radius: 6px; outline: 0; padding: 0 8px; background: var(--bg-deep); color: var(--text-primary); font: inherit; font-size: 11px; }
 .tree-location input:focus, .tree-filter input:focus { border-color: var(--accent); }
 .tree-location button, .tree-filter button { display: inline-grid; width: 27px; height: 27px; place-items: center; border: 0; border-radius: 6px; background: var(--control-bg); color: var(--text-secondary); cursor: pointer; }
+.tree-location button:disabled { opacity: .45; cursor: default; }
 .tree-location button[data-active="1"] { color: var(--accent); background: var(--accent-soft); }
 .tree-row { display: flex; min-height: 31px; align-items: center; gap: 5px; padding: 4px 8px; cursor: pointer; user-select: none; }
 .tree-row:hover { background: var(--control-hover); }

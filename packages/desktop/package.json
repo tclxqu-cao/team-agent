@@ -24,6 +24,7 @@
     "@agent/computer-use": "*",
     "@agent/core": "*",
     "@agent/native-runtime": "*",
+    "ca-agent": "*",
     "@anthropic-ai/claude-agent-sdk": "^0.3.259",
     "@opencode-ai/sdk": "1.18.27",
     "highlight.js": "11.11.1",

@@ -13,7 +13,7 @@ import { businessCatalog } from "../../../../lib/business-catalog";
 import { sharedSettings } from "../../../../lib/shared-settings";
 import { toolExecutionPolicies } from "../../../../lib/tool-execution-policies";
 import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
-import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
+import { hasPersonalAgentDevice, needsPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
 import { personalAgentBotForSession } from "../../../../lib/personal-agent-store";
 
 export async function POST(request: Request) {
@@ -43,8 +43,8 @@ export async function POST(request: Request) {
       attachments?: unknown;
     };
 
+    if (!hasPersonalAgentDevice(request) && needsPersonalAgentDevice(body.sessionId)) return personalAgentAccessDenied();
     if (isPersonalAgentSessionId(body.sessionId)) {
-      if (!hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
       try {
         personalAgentBotForSession(body.sessionId);
       } catch {

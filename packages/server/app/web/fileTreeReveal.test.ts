@@ -33,4 +33,10 @@ describe("file tree reveal paths", () => {
     expect(parentDirectory("\\\\host\\share\\report.pdf")).toBe("//host/share");
     expect(isPathInsideRoot("\\\\host\\share-old\\report.pdf", "//host/share")).toBe(false);
   });
+
+  it("stops upward navigation at the host filesystem root", () => {
+    expect(parentDirectory("/")).toBe("/");
+    expect(parentDirectory("C:/")).toBe("C:/");
+    expect(parentDirectory("//host/share")).toBe("//host/share");
+  });
 });

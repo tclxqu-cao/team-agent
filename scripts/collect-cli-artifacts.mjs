@@ -12,8 +12,6 @@ const packageDirectories = [
   "packages/runtime-win32-x64",
   "packages/cloudflared-darwin-arm64",
   "packages/cloudflared-win32-x64",
-  "packages/tui-darwin-arm64",
-  "packages/tui-win32-x64",
 ];
 
 await rm(output, { recursive: true, force: true });

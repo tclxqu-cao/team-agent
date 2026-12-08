@@ -724,7 +724,9 @@ function filterByProject<T extends UnifiedSessionSummary>(sessions: T[], project
 /** True for unified IDs that belong to an external native runtime. */
 export function isNativeSessionId(id: string): boolean {
   try {
-    return decodeUnifiedSessionId(id).agentType !== "customer-agent";
+    if (!id.startsWith("runtime:")) return false;
+    decodeUnifiedSessionId(id);
+    return true;
   } catch {
     return false;
   }

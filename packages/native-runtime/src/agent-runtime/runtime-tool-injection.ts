@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { NativeAgentType } from "@agent/core";
-import { TodoServiceClient } from "../todo-mcp/todo-service-client";
+import { TodoServiceClient } from "@agent/core";
 export interface NativeTodoMcpConfiguration {
   command: string;
   args: string[];

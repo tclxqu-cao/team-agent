@@ -15,13 +15,11 @@ describe("platform packages", () => {
       runtime: "agentroam-runtime-darwin-arm64",
       cloudflared: "agentroam-cloudflared-darwin-arm64",
       tailscale: "agentroam-tailscale-darwin-arm64",
-      tui: "agentroam-tui-darwin-arm64",
     });
     expect(requirePlatformPackages("windows-amd64")).toEqual({
       runtime: "agentroam-runtime-win32-x64",
       cloudflared: "agentroam-cloudflared-win32-x64",
       tailscale: "agentroam-tailscale-win32-x64",
-      tui: "@caoqu/agentroam-tui-win32-x64",
     });
   });
 
@@ -70,9 +68,14 @@ describe("platform packages", () => {
     }))).toThrow("invalid AgentRoam runtime manifest");
   });
 
-  it("resolves the target TUI entry", () => {
-    const entry = resolvePlatformTui("windows-amd64", fakeRequire({ "/entry": "C:\\agentroam\\agent-tui.js" }));
-    expect(entry).toBe("C:\\agentroam\\agent-tui.js");
+  it("resolves the CA terminal within the target runtime", () => {
+    const runtime = resolve(tmpdir(), "agentroam", "runtime");
+    const terminal = resolve(runtime, "node_modules", "ca-agent", "dist", "terminal.js");
+    const entry = resolvePlatformTui("windows-amd64", fakeRequire({
+      "agentroam-runtime-win32-x64/runtime": resolve(runtime, "package.json"),
+      [terminal]: terminal,
+    }));
+    expect(entry).toBe(terminal);
   });
 
   it("rejects legacy ABI manifests even when their release version matches", () => {

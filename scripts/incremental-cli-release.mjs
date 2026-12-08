@@ -12,7 +12,7 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const exactVersion = /^\d+\.\d+\.\d+(?:-preview\.\d+)?$/;
 const shared = ["package.json", "bun.lock", "package-lock.json", "tsconfig.json", "config/", "patches/"];
 
-// Include source imported from Desktop by Server/WebApp and TUI. Unknown build
+// Include source imported from Desktop by Server/WebApp. Unknown build
 // helpers conservatively invalidate bundles; generated output is git-ignored.
 // packages/computer-use and packages/native-runtime are bundled into the
 // standalone runtime artifacts by stage-cli-runtime.mjs, so either invalidates
@@ -31,14 +31,14 @@ export function affectedPackages(path) {
   const own = directories.findIndex((directory) => path.startsWith(`${directory}/`));
   if (own >= 0) return [names[own]];
   if (shared.some((prefix) => path === prefix || (prefix.endsWith("/") && path.startsWith(prefix)))) return names.slice();
-  if (path.startsWith("packages/tui/")) return names.slice(4, 6);
-  if (["packages/core/", "packages/desktop/", "packages/sdk/"].some((prefix) => path.startsWith(prefix))) return [names[0], names[1], names[4], names[5]];
+  if (/^packages\/tui(?:\/|-)/.test(path)) return names.slice(0, 2);
+  if (["packages/ca-agent/", "packages/core/", "packages/desktop/", "packages/sdk/"].some((prefix) => path.startsWith(prefix))) return names.slice(0, 2);
   if (path.startsWith("packages/computer-use/")) return [names[0], names[1]];
   if (path.startsWith("packages/native-runtime/")) return [names[0], names[1]];
   if (["packages/server/", "packages/webapp/", "packages/shared/"].some((prefix) => path.startsWith(prefix))) return names.slice(0, 2);
   if (path === "scripts/build-cli-remote-helper.mjs") return [names[0]];
   if (path === "scripts/stage-cli-runtime.mjs") return names.slice(0, 2);
-  if (path === "scripts/build-tui-package.mjs") return names.slice(4, 6);
+  if (path === "scripts/build-tui-package.mjs") return names.slice(0, 2);
   if (path === "scripts/fetch-cloudflared-package.mjs") return names.slice(2, 4);
   if (path.startsWith("scripts/") && !/\.(?:test|spec)\./.test(path)) return names.slice();
   return [];
@@ -118,22 +118,18 @@ export function buildCommands(plan) {
   const commands = [];
   const changed = new Set(plan.packages.filter((item) => item.changed).map((item) => item.name));
   const runtime = names.slice(0, 2).some((name) => changed.has(name));
-  const tui = names.slice(4, 6).some((name) => changed.has(name));
   if (runtime) commands.push(
     ["bun", ["run", "--cwd", "packages/webapp", "build"]],
     // Workspace packages type-check against built declarations in dependency order.
     ["bun", ["run", "--cwd", "packages/core", "build"]],
+    ["bun", ["run", "--cwd", "packages/ca-agent", "build"]],
     ["bun", ["run", "--cwd", "packages/computer-use", "build"]],
     ["bun", ["run", "--cwd", "packages/native-runtime", "build"]],
     ["bun", ["run", "--cwd", "packages/server", "build"], { NEXT_STANDALONE: "1" }],
   );
-  if (tui) {
-    const targets = names.slice(4, 6).filter((name) => changed.has(name)).map((name) => name.endsWith("darwin-arm64") ? "darwin-arm64" : "windows-amd64");
-    commands.push(["bun", ["scripts/build-tui-package.mjs", "--targets", targets.join(",")]]);
-  }
   if (changed.has("agentroam")) commands.push(["bun", ["run", "--cwd", "packages/cli", "build"]]);
   for (const item of plan.packages.filter((item) => item.changed)) {
-    const kind = item.name === "agentroam" ? "cli" : item.name.includes("runtime-") ? "runtime" : item.name.includes("cloudflared-") ? "cloudflared" : "tui";
+    const kind = item.name === "agentroam" ? "cli" : item.name.includes("runtime-") ? "runtime" : "cloudflared";
     if (kind === "runtime") commands.push([process.execPath, ["scripts/stage-cli-runtime.mjs", "--target", item.name.endsWith("darwin-arm64") ? "darwin-arm64" : "windows-amd64"]]);
     if (kind === "cloudflared") commands.push([process.execPath, ["scripts/fetch-cloudflared-package.mjs", item.directory]]);
     commands.push([process.execPath, ["scripts/pack-package.mjs", item.directory, `scripts/audit-${kind}-tarball.mjs`]]);

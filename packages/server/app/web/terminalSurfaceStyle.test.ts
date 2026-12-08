@@ -7,7 +7,11 @@ describe("web terminal surface styling", () => {
   it("prevents command and search input focus zoom while preserving compact row heights", () => {
     const mobileInputs = pageSource.match(/@media \(max-width:768px\), \(pointer:coarse\)\s*\{([\s\S]*?)\n  \}/)?.[1];
     expect(mobileInputs).toContain(".pinned-command-editor input, .history-search input, .tree-filter input { font-size:16px; }");
-    expect(mobileInputs).not.toContain(".tree-location input");
+    const mobilePath = mobileInputs?.match(/\.tree-location input\s*\{([^}]+)\}/)?.[1];
+    expect(mobilePath).toContain("font-size: 16px;");
+    expect(mobilePath).toContain("--path-scale: .75;");
+    expect(mobilePath).toContain("transform: scale(var(--path-scale));");
+    expect(mobilePath).toContain("height: calc(30px / var(--path-scale));");
     expect(mobileInputs).not.toContain("min-height");
     expect(pageSource).toMatch(/\.tree-location input\s*\{[^}]*height: 28px;[^}]*font-size: 10\.5px;/);
     expect(pageSource).toMatch(/\.tree-filter input\s*\{[^}]*height: 27px;[^}]*font-size: 11px;/);

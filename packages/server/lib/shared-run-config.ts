@@ -1,4 +1,19 @@
-import { AgentBuilder, MCPManager, SkillLoader, ToolRegistry, LSPManager, LspDiagnosticsTool, LspHoverTool, LspDefinitionTool, LspReferencesTool, type IMemoryStore, type SettingsData, type ToolExecutionPolicy } from "@agent/core";
+import {
+  MCPManager,
+  SkillLoader,
+  LSPManager,
+  type IMemoryStore,
+  type SettingsData,
+  type ToolExecutionPolicy,
+} from "@agent/core";
+import {
+  CaRunPlan,
+  ToolRegistry,
+  LspDiagnosticsTool,
+  LspHoverTool,
+  LspDefinitionTool,
+  LspReferencesTool,
+} from "ca-agent/host";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import { businessCatalog } from "./business-catalog";
 import type { SharedSettings } from "./shared-settings";
@@ -108,7 +123,7 @@ export function resolveSharedRunModel(
 }
 
 /** Each admitted run receives its own builder/config snapshot and MCP clients. */
-export async function configureSharedRun(builder: AgentBuilder, settings: SharedSettings, options: SharedRunOptions) {
+export async function configureSharedRun(builder: CaRunPlan, settings: SharedSettings, options: SharedRunOptions) {
   const catalog = businessCatalog();
   const definitionId = options.agentIds === undefined
     ? settings.activeAgentIds[0]

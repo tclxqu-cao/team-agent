@@ -21,13 +21,13 @@ import { loadEngineThreadHistory } from "../../../../lib/engine-switch/history";
 import { getSessionImageStore } from "../../../../lib/session-images";
 import { observeSessionSearchHistory } from "../../../../lib/session-search/observe";
 import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
-import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
+import { hasPersonalAgentDevice, needsPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
 
 export async function GET(
   request: Request,
   { params }: { params: { id: string } },
 ) {
-  if (isPersonalAgentSessionId(params.id) && !hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
+  if (!hasPersonalAgentDevice(request) && needsPersonalAgentDevice(params.id)) return personalAgentAccessDenied();
   const url = new URL(request.url);
   const before = url.searchParams.get("before");
   const after = url.searchParams.get("after");
@@ -135,7 +135,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: { id: string } },
 ) {
-  if (isPersonalAgentSessionId(params.id) && !hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
+  if (!hasPersonalAgentDevice(request) && needsPersonalAgentDevice(params.id)) return personalAgentAccessDenied();
   const body = await request.json() as { permissionMode?: unknown; nativePermissionPreset?: unknown; nativeMode?: unknown };
   if (body.nativeMode !== undefined) {
     if (!isNativeSessionId(params.id) || body.permissionMode !== undefined || body.nativePermissionPreset !== undefined

@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Database, Layers, MessagesSquare, Monitor, Plus, UserRound, X } from "lucide-react";
 import type { MonitoredSession } from "../../../core/src/domain/supervision/types";
-import { NATIVE_AGENT_TYPES } from "../../../core/src/domain/agent/agent-type";
+import { AGENT_TYPES, isAgentType, NATIVE_AGENT_TYPES } from "../../../core/src/domain/agent/agent-type";
 import { blobToDataUrl, cropSquareImage } from "../../../shared/src/browser/browser-image-normalization";
-import { DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../shared/src/contracts/personal-agent";
+import { DEFAULT_BOT_CONVERSATION_ENGINE, DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../shared/src/contracts/personal-agent";
 import { AGENT_LABELS } from "../lib/agent-catalog";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import SessionLoading from "./SessionLoading";
@@ -109,7 +109,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
         const { profile } = await window.agentApi.configurePersonalAgent(draft, overview.profile, view.botId);
         if (!alive.current) return;
         const bot = { ...overview.bot, name: profile.name, projectIds: profile.projectIds, avatarDataUrl: profile.avatarDataUrl,
-          modelProfileId: profile.modelProfileId };
+          modelProfileId: profile.modelProfileId, conversationEngine: profile.conversationEngine };
         setOverview({ ...overview, bot, profile });
         setDraft(profile);
         onSaveBot?.(bot, false);
@@ -193,6 +193,15 @@ function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelect
       <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
         checked={draft.computerEnabled ?? draft.skills.includes("computer-use")}
         onChange={event => setDraft({ ...draft, computerEnabled: event.currentTarget.checked })} />
+    </label>
+    <label className="personal-agent-setting-row">
+      <span>对话引擎</span>
+      <select disabled={busy} value={draft.conversationEngine ?? DEFAULT_BOT_CONVERSATION_ENGINE} onChange={event => {
+        const engine = event.currentTarget.value;
+        if (isAgentType(engine)) setDraft({ ...draft, conversationEngine: engine });
+      }}>
+        {AGENT_TYPES.map(type => <option key={type} value={type}>{AGENT_LABELS[type]}</option>)}
+      </select>
     </label>
     <details className="personal-agent-setting-group">
       <summary className="personal-agent-setting-row personal-agent-agent-summary"><Layers size={17} aria-hidden="true" /><span>可调用 Agent</span>

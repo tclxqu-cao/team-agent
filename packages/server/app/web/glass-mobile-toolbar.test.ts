@@ -58,8 +58,12 @@ describe("shared glass toolbar layout", () => {
   it("places updates in the same sortable overflow as files", () => {
     expect(page).toContain('{ id: "update", label: "检查更新", content: <UpdateCheckButton iconOnly /> }');
     expect(page).toContain('overflowOrderKey={`${workspaceStorageKey}:bot-more-order`}');
-    expect(toolbar).toContain('renderOrderedOverflow([...overflowActions, ...glassMobileToolbarActions(items)], "glass-tool-cell")');
+    expect(toolbar).toContain('renderOrderedOverflow([...overflowActions, ...mobileActions], "glass-tool-cell")');
     expect(toolbar).not.toContain('items.filter(item => item.id === "files")');
+  });
+  it("shows selected icons before More while keeping every action in the phone menu", () => {
+    expect(toolbar).toContain('const mobileActions = glassMobileToolbarActions(mobileMenuItems ?? items)');
+    expect(toolbar).toMatch(/className="glass-mobile-pins"[\s\S]*?items.map\(item => renderItem\([\s\S]*?aria-label="更多功能"/);
   });
   it("starts sorting on movement for touch as well as after a long press", () => {
     const movement = sortable.slice(sortable.indexOf("onPointerMove="), sortable.indexOf("onPointerUp="));

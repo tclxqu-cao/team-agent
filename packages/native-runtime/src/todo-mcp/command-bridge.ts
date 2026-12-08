@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { NativeTodoMcpConfiguration } from "../agent-runtime/runtime-tool-injection";
-import { TodoServiceClient, type TodoClientOptions } from "./todo-service-client";
-import { TODO_TOOLS, todoToolOperation } from "./tool-definitions";
+import { TodoServiceClient, type TodoClientOptions } from "@agent/core";
+import { TODO_TOOLS, todoToolOperation } from "@agent/core";
 
 type TodoCaller = Pick<TodoServiceClient, "call">;
 type ClientFactory = (options: TodoClientOptions) => TodoCaller;

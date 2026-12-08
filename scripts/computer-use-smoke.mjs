@@ -212,7 +212,7 @@ export function createComputerSmokeModel() {
 
 export async function runComputerAgentLoop(options = {}) {
   const [{ AgentBuilder, ToolPermissionGate }, { registerCustomerComputerTool }] = await Promise.all([
-    import("../packages/core/src/index.ts"),
+    import("../packages/ca-agent/src/engine.ts"),
     import("../packages/server/lib/computer-use.ts"),
   ]);
   const { provider, state } = createComputerSmokeModel();

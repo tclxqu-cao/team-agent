@@ -23,8 +23,6 @@ const COMMON_EXACT = new Set([
   "packages/cloudflared-darwin-arm64/manifest.json",
   "packages/cloudflared-win32-x64/package.json",
   "packages/cloudflared-win32-x64/manifest.json",
-  "packages/tui-darwin-arm64/package.json",
-  "packages/tui-win32-x64/package.json",
 ]);
 
 const SHARED_EXACT = new Set([

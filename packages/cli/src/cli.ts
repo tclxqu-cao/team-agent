@@ -365,7 +365,7 @@ async function doctor(target: PlatformTarget, dataDir: string): Promise<void> {
 
   try {
     resolvePlatformTui(target);
-    console.log("✓ agent-tui optional package");
+    console.log("✓ CA Agent terminal");
   } catch (error) {
     reportDoctorFailure(error, "agent-tui: ");
   }

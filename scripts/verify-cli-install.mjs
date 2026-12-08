@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const nodeBin = args.includes("--node") ? resolve(args[args.indexOf("--node") + 1]) : process.execPath;
 const verifyBootstrap = args.includes("--bootstrap-script");
 const nodeArchive = args.includes("--node-archive") ? resolve(args[args.indexOf("--node-archive") + 1]) : null;
-const artifacts = resolveReleaseArtifacts(args, { includeTui: true });
+const artifacts = resolveReleaseArtifacts(args);
 const packageSet = releasePackageNames(artifacts.target);
 const commandEnv = { ...process.env, PATH: `${dirname(nodeBin)}${delimiter}${process.env.PATH ?? ""}` };
 const npmCommand = process.platform === "win32"
@@ -39,7 +39,6 @@ try {
     "--no-fund",
     artifacts.runtime,
     artifacts.cloudflared,
-    artifacts.tui,
     artifacts.launcher,
   ], {
     cwd: workdir,
@@ -195,7 +194,7 @@ function runBootstrapSmoke(artifacts, parentWorkdir, archivePath) {
     AGENTROAM_FORCE_PRIVATE_NODE: "1",
     AGENTROAM_VERSION: bootstrapVersion,
     AGENTROAM_PACKAGE_SPEC: artifacts.launcher,
-    AGENTROAM_BOOTSTRAP_EXTRA_SPECS: [artifacts.runtime, artifacts.cloudflared, artifacts.tui].join(extraSeparator),
+    AGENTROAM_BOOTSTRAP_EXTRA_SPECS: [artifacts.runtime, artifacts.cloudflared].join(extraSeparator),
     ...(archivePath ? { AGENTROAM_NODE_ARCHIVE_FILE: archivePath } : {}),
   };
   if (process.platform === "win32") {

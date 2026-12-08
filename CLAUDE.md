@@ -6,7 +6,8 @@ AgentRoam is a Bun monorepo for a local agent gateway, Electron desktop app, bro
 
 | Workspace | Responsibility |
 | --- | --- |
-| `packages/core` | Customer Agent domain logic, model providers, tool execution, and persistence |
+| `packages/core` | Shared contracts, platform policies, and platform persistence |
+| `packages/ca-agent` | CA domain and engine, model providers and tools, session storage, App Server, CLI, TUI, and SDK |
 | `packages/native-runtime` | Native engine adapters, session discovery, and the runtime broker |
 | `packages/server` | Next.js routes and the HTTP/SSE/WebSocket gateway in `ws-server.mjs` |
 | `packages/desktop` | Electron main, preload, and the React renderer |
@@ -14,11 +15,10 @@ AgentRoam is a Bun monorepo for a local agent gateway, Electron desktop app, bro
 | `packages/shared` | Cross-client contracts and UI |
 | `packages/computer-use` | Platform adapters for computer use |
 | `packages/cli` | CLI launcher, background services, pairing, and remote access |
-| `packages/tui` | Terminal agent UI |
 
 ## Key Patterns
 
-- Keep domain dependencies behind interfaces. `AgentBuilder` assembles Customer Agent, `AgentLoop` drives tool execution, and providers implement the streaming `IModelProvider` interface.
+- Keep domain dependencies behind interfaces. The CA App Server assembles `AgentBuilder` and executes `AgentLoop` in its own process. AgentRoam calls the CA local protocol and supplies platform tools through its host adapter.
 - Import cross-workspace types and runtime APIs through the package's declared entry points. Place shared client contracts in `packages/shared/src/contracts/`.
 - Use the gateway's local browser authorization for direct loopback access, device pairing for LAN and public access, and service discovery for desktop and CLI credentials. The WebApp reuses desktop renderer components.
 

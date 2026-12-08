@@ -32,9 +32,7 @@
     "agentroam-cloudflared-darwin-arm64": "0.2.0-preview.88",
     "agentroam-cloudflared-win32-x64": "0.2.0-preview.88",
     "agentroam-tailscale-darwin-arm64": "0.2.0-preview.77",
-    "agentroam-tailscale-win32-x64": "0.2.0-preview.77",
-    "agentroam-tui-darwin-arm64": "0.2.0-preview.88",
-    "@caoqu/agentroam-tui-win32-x64": "0.2.0-preview.88"
+    "agentroam-tailscale-win32-x64": "0.2.0-preview.77"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -129,8 +129,6 @@ const AGENTROAM_PLATFORM_NAMES = [
   "agentroam-runtime-win32-x64",
   "agentroam-cloudflared-darwin-arm64",
   "agentroam-cloudflared-win32-x64",
-  "agentroam-tui-darwin-arm64",
-  "@caoqu/agentroam-tui-win32-x64",
 ];
 
 function launcherPackage(version) {

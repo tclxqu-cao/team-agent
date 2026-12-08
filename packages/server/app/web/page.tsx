@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import { CONSOLE_CSS } from "../../../shared/src/console/console-styles";
 import { consoleFrameUrl, consoleOrigin, nativeConsole } from "../../../shared/src/console/console-environment";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, Globe, House, SlidersHorizontal, PanelRight, X, LayoutGrid, MonitorUp, Plus, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
+import { Activity, ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, Globe, House, SlidersHorizontal, X, LayoutGrid, MonitorUp, Plus, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 import PwaInstallButton from "./PwaInstallButton";
 import ComputerSwitcher, { type ComputerToolbarPanel } from "./ComputerSwitcher";
@@ -15,7 +15,7 @@ import ComputerPagePane from "./ComputerPagePane";
 import DefaultHomeDialog from "./DefaultHomeDialog";
 import { DEFAULT_WEB_CONSOLE_HOME, readWebConsoleHome, type WebConsoleHome } from "../../../core/src/domain/web-console/default-home";
 import type { ComputerPage } from "./ComputerPageDialog";
-import ResponsiveToolbar, { type ToolbarAction } from "../../../shared/src/console/ResponsiveToolbar";
+import ResponsiveToolbar, { type ToolbarAction, type ToolbarItem } from "../../../shared/src/console/ResponsiveToolbar";
 import UpdateNotice, { UpdateCheckButton, useUpdateCheck } from "../../../desktop/renderer/components/UpdateNotice";
 import { MOBILE_BOT_HOME, MOBILE_BOT_MORE, MOBILE_BOT_SETTINGS } from "../../../shared/src/console/mobile-bot-home";
 import { HttpClient } from "../../../shared/src/infrastructure/http/http-client";
@@ -49,6 +49,7 @@ import { readWebappTabSwipeMessage } from "./webappTabSwipe";
 import { readWebappReadyMessage } from "./webappReady";
 import { readCollaborationChanged, readCollaborationOpen } from "../../../core/src/domain/web-console/CollaborationTabBridge";
 import { readSessionDashboardIntent } from "../../../shared/src/browser/session-dashboard-bridge";
+import { readSessionDirectoryChanged, type SessionDirectory } from "../../../shared/src/browser/session-directory-bridge";
 import { SESSION_DASHBOARD_NAVIGATE, type SessionDashboardIntent } from "../../../shared/src/contracts/session-dashboard-navigation";
 
 import FlowStudioLoading from "./FlowStudioLoading";
@@ -260,7 +261,22 @@ function AuthenticatedConsole({
   const [drawerTab, setDrawerTab] = useState<"files"|"history">("files");
   const [fileTreeRoot,setFileTreeRoot]=useState<string|null>(null);
   const [fileTreeFollow,setFileTreeFollow]=useState(true);
-  const [fileTreeRevealRequest,setFileTreeRevealRequest]=useState<FileTreeRevealRequest|null>(null);
+  const [webappSessionDirectory, setWebappSessionDirectory] = useState<SessionDirectory | null>(null);
+  const sessionDirectory = activeTerminalId === WEBAPP_TAB.id ? webappSessionDirectory : null;
+  const fileTreeScope = sessionDirectory ? `session:${sessionDirectory.id}` : "console";
+  const [fileTreeReveal, setFileTreeReveal] = useState<{ scope: string; request: FileTreeRevealRequest } | null>(null);
+  const fileTreeRevealRequest = fileTreeReveal?.scope === fileTreeScope ? fileTreeReveal.request : null;
+  useEffect(() => {
+    setFileTreeReveal(current => current?.scope === fileTreeScope ? current : null);
+  }, [fileTreeScope]);
+  const toggleFileDrawer = () => {
+    setSelectedPage(null);
+    if (!drawerOpen && sessionDirectory) {
+      setDrawerTab("files");
+      setFileTreeReveal(null);
+    }
+    setDrawerOpen(!drawerOpen);
+  };
   const [keybarHidden,setKeybarHidden]=useState(false);
   const [keyOrder,setKeyOrder]=useState<string[]>([]);
   const [pinnedCommands,setPinnedCommands]=useState<PinnedCommand[]>(defaultPinnedCommands());
@@ -348,6 +364,11 @@ function AuthenticatedConsole({
   }, [activeTheme]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
+      const directory = readSessionDirectoryChanged(event, window.location.origin, webappFrameRef.current?.contentWindow ?? null);
+      if (directory) {
+        setWebappSessionDirectory(directory.session);
+        return;
+      }
       const dashboardSource = collaborationDashboardFrame.current?.contentWindow ?? null;
       const botsSource = botsFrameRef.current?.contentWindow;
       if (mobileBotHome && botsSource && event.source === botsSource && event.origin === window.location.origin && event.data?.type === MOBILE_BOT_MORE) {
@@ -474,10 +495,9 @@ function AuthenticatedConsole({
           setDrawerTab("files");
           setDrawerOpen(!isWebMediaUrl(path));
           setPreviewPath(artifactRequest.revealOnly ? null : path);
-          setFileTreeRevealRequest(isWebMediaUrl(path) ? null : {
-            path,
-            requestId: artifactRequest.requestId,
-            rootAtParent: artifactRequest.revealOnly,
+          setFileTreeReveal(isWebMediaUrl(path) ? null : {
+            scope: fileTreeScope,
+            request: { path, requestId: artifactRequest.requestId, rootAtParent: artifactRequest.revealOnly },
           });
         };
         if (artifactRequest.path.startsWith("~/")) {
@@ -531,7 +551,7 @@ function AuthenticatedConsole({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [addTerminal, onWorkspaceReady, rpc, postAppearanceToWebapp, postBotHome, openBotsTab, mobileBotHome, phoneUi]);
+  }, [addTerminal, onWorkspaceReady, rpc, postAppearanceToWebapp, postBotHome, openBotsTab, mobileBotHome, phoneUi, fileTreeScope]);
   useEffect(() => {
     const forward = (event: Record<string, unknown>) => {
       for (const ref of [webappFrameRef, botsFrameRef, remoteDesktopFrameRef]) ref.current?.contentWindow?.postMessage({
@@ -572,7 +592,7 @@ function AuthenticatedConsole({
     }, window.location.origin);
   }, [state.connected, epoch, remoteDesktopReadyEpoch]);
   const prevTabCount = useRef(0);
-  const cwdHint = activeTerminalId ? cwdByTerminal[activeTerminalId] ?? null : null;
+  const cwdHint = sessionDirectory ? sessionDirectory.cwd : activeTerminalId ? cwdByTerminal[activeTerminalId] ?? null : null;
 
   useEffect(() => {
     const vv = window.visualViewport;
@@ -687,7 +707,7 @@ function AuthenticatedConsole({
   useEffect(()=>{if(!auth.csrfToken||!workspaceRestored||!deviceStateLoaded)return;const flush=()=>persistDeviceState({activeTerminalId,drawerOpen,drawerTab,fileTreeRoot,fileTreeFollowMode:fileTreeFollow,selectedFile:previewPath,terminalScroll});window.addEventListener("pagehide",flush);return()=>window.removeEventListener("pagehide",flush);},[activeTerminalId,drawerOpen,drawerTab,fileTreeRoot,fileTreeFollow,previewPath,terminalScroll,auth.csrfToken,persistDeviceState,workspaceRestored,deviceStateLoaded]);
 
   const openFile = useCallback((p: string) => {
-    setFileTreeRevealRequest(null);
+    setFileTreeReveal(null);
     setPreviewPath(p);
     setDrawerOpen(false); // picking a file dismisses the drawer on phones
   }, []);
@@ -920,6 +940,23 @@ function AuthenticatedConsole({
     || (sessionDesktopFullscreenTab !== null && activeTerminalId === sessionDesktopFullscreenTab)
   );
   const hasUpdateCheck = Boolean(useUpdateCheck());
+  const toolbarTools: ToolbarItem[] = [
+    { id: "refresh", content: <button type="button" className="file-drawer-toggle" aria-label="刷新页面" title="刷新页面" onClick={() => selectedPage ? setPageReloadKey(key => key + 1) : window.location.reload()}><RefreshCw size={17} aria-hidden="true" /></button> },
+    { id: "dashboard", content: <button type="button" className="file-drawer-toggle" aria-label="打开进行中的 Agent 会话" title="进行中的 Agent 会话" onClick={() => { setSelectedPage(null); setTabs(withSessionDashboard); setActiveTerminalId(SESSION_DASHBOARD_TAB.id); }}><RunningSessionsIcon size={17} aria-hidden="true"/></button> },
+    { id: "collaboration", content: <button type="button" className="file-drawer-toggle" aria-label="打开群聊列表" title="群聊列表" onClick={() => {
+      setSelectedPage(null);
+      setTabs(withCollaborationDashboard);
+      setActiveTerminalId(COLLABORATION_DASHBOARD_TAB.id);
+    }}><UsersRound size={17} aria-hidden="true" /></button> },
+    { id: "install", content: <PwaInstallButton />, mobilePinnedContent: <PwaInstallButton listenForGuide={false} /> },
+    { id: "remote", content: <button type="button" className="file-drawer-toggle" aria-label="打开远程桌面" title="远程桌面 · 浏览器直播" onClick={() => { setSelectedPage(null); openRemoteDesktopTab(); }}><MonitorUp size={17} aria-hidden="true" /></button> },
+    { id: "ai-hub", content: <button type="button" className="file-drawer-toggle" aria-label="打开 AI Hub" title="AI Hub · 多模型对比" onClick={() => { setSelectedPage(null); openAiHubTab(); }}><LayoutGrid size={17} aria-hidden="true" /></button> },
+    { id: "flow", content: <button type="button" className="file-drawer-toggle" aria-label="打开数字人" title="数字人 · Flow Studio" onClick={() => { setSelectedPage(null); openFlowStudioTab(); }}><Bot size={17} aria-hidden="true" /></button> },
+    { id: "theme", content: <ThemePicker themeId={themeId} onThemeChange={setThemeId} /> },
+    { id: "files", content: <button type="button" className="file-drawer-toggle" aria-label={drawerOpen ? "关闭我的文件" : "打开我的文件"} title="我的文件" aria-expanded={drawerOpen} onClick={toggleFileDrawer}><FolderOpen size={17} aria-hidden="true" /></button> },
+    { id: "calendar", content: <button type="button" className="file-drawer-toggle" aria-label="打开智能体日历" title="日历 · 定时任务与待办" onClick={() => { setSelectedPage(null); openCalendarTab(); }}><CalendarDays size={17} aria-hidden="true" /></button> },
+  ];
+  const pinnedTools = computerConfiguration.settings.visibleTools.flatMap(id => toolbarTools.find(item => item.id === id) ?? []);
   const agentsOverflowActions: ToolbarAction[] = agentsTabActive ? [
     { id: "default-home", label: "默认首页", content:
       <button type="button" className="file-drawer-toggle" aria-label="默认首页" title="默认首页"
@@ -979,22 +1016,8 @@ function AuthenticatedConsole({
                 anchor: botMenuAnchor, close: closeBotMenu,
                 onOpenBotSettings: () => botsFrameRef.current?.contentWindow?.postMessage({ type: MOBILE_BOT_SETTINGS }, window.location.origin),
               } : undefined} />}
-            items={[
-              { id: "refresh", content: <button type="button" className="file-drawer-toggle" aria-label="刷新页面" title="刷新页面" onClick={() => selectedPage ? setPageReloadKey(key => key + 1) : window.location.reload()}><RefreshCw size={17} aria-hidden="true" /></button> },
-              { id: "dashboard", content: <button type="button" className="file-drawer-toggle" aria-label="打开进行中的 Agent 会话" title="进行中的 Agent 会话" onClick={() => { setSelectedPage(null); setTabs(withSessionDashboard); setActiveTerminalId(SESSION_DASHBOARD_TAB.id); }}><RunningSessionsIcon size={17} aria-hidden="true"/></button> },
-              { id: "collaboration", content: <button type="button" className="file-drawer-toggle" aria-label="打开群聊列表" title="群聊列表" onClick={() => {
-                setSelectedPage(null);
-                setTabs(withCollaborationDashboard);
-                setActiveTerminalId(COLLABORATION_DASHBOARD_TAB.id);
-              }}><UsersRound size={17} aria-hidden="true" /></button> },
-              { id: "install", content: <PwaInstallButton /> },
-              { id: "remote", content: <button type="button" className="file-drawer-toggle" aria-label="打开远程桌面" title="远程桌面 · 浏览器直播" onClick={() => { setSelectedPage(null); openRemoteDesktopTab(); }}><MonitorUp size={17} aria-hidden="true" /></button> },
-              { id: "ai-hub", content: <button type="button" className="file-drawer-toggle" aria-label="打开 AI Hub" title="AI Hub · 多模型对比" onClick={() => { setSelectedPage(null); openAiHubTab(); }}><LayoutGrid size={17} aria-hidden="true" /></button> },
-              { id: "flow", content: <button type="button" className="file-drawer-toggle" aria-label="打开数字人" title="数字人 · Flow Studio" onClick={() => { setSelectedPage(null); openFlowStudioTab(); }}><Bot size={17} aria-hidden="true" /></button> },
-              { id: "theme", content: <ThemePicker themeId={themeId} onThemeChange={setThemeId} /> },
-              { id: "files", content: <button type="button" className="file-drawer-toggle" aria-label={drawerOpen ? "关闭我的文件" : "打开我的文件"} title="我的文件" aria-expanded={drawerOpen} onClick={() => { setSelectedPage(null); setDrawerOpen((open) => !open); }}><FolderOpen size={17} aria-hidden="true" /></button> },
-              { id: "calendar", content: <button type="button" className="file-drawer-toggle" aria-label="打开智能体日历" title="日历 · 定时任务与待办" onClick={() => { setSelectedPage(null); openCalendarTab(); }}><CalendarDays size={17} aria-hidden="true" /></button> },
-            ].filter(item => computerConfiguration.settings.visibleTools.some(id => id === item.id)).sort((left, right) => computerConfiguration.settings.visibleTools.findIndex(id => id === left.id) - computerConfiguration.settings.visibleTools.findIndex(id => id === right.id))}
+            items={pinnedTools}
+            mobileMenuItems={toolbarTools}
           />
         </div>
       </div>
@@ -1069,17 +1092,22 @@ function AuthenticatedConsole({
               <X size={15} aria-hidden="true" />
             </button>
           </div>
-          {drawerTab==="files" ? <FileTree
+          {drawerTab==="files" ? (!sessionDirectory || drawerOpen) && <FileTree
+            key={fileTreeScope}
             ready={epoch > 0}
             followCwd={true}
             cwd={cwdHint}
+            cwdSource={sessionDirectory ? "session" : "terminal"}
             gateway={fileWorkspaceGateway}
             onOpenFile={openFile}
             selectedPath={previewPath ?? fileTreeRevealRequest?.path ?? null}
-            initialRoot={fileTreeRoot}
-            initialFollow={fileTreeFollow}
+            initialRoot={sessionDirectory ? null : fileTreeRoot}
+            initialFollow={sessionDirectory ? true : fileTreeFollow}
             revealRequest={fileTreeRevealRequest}
-            onTreeStateChange={(root,following)=>{setFileTreeRoot(root);setFileTreeFollow(following);}}
+            onTreeStateChange={sessionDirectory ? undefined : (root, following) => {
+              setFileTreeRoot(root);
+              setFileTreeFollow(following);
+            }}
           /> : <HistoryPanel
             csrfToken={auth.csrfToken}
             terminalId={tabs.find((tab) => tab.id === activeTerminalId)?.kind === "webapp" ? null : activeTerminalId}

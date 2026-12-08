@@ -23,7 +23,6 @@ may each reuse an older version, so use the actual file names from `dist/cli-rel
 ```bash
 npm install ./agentroam-cloudflared-darwin-arm64-<version>.tgz \
   ./agentroam-runtime-darwin-arm64-<version>.tgz \
-  ./agentroam-tui-darwin-arm64-<version>.tgz \
   ./agentroam-<version>.tgz
 npx agentroam
 ```
@@ -33,7 +32,6 @@ Windows PowerShell:
 ```powershell
 npm install ./agentroam-cloudflared-win32-x64-<version>.tgz `
   ./agentroam-runtime-win32-x64-<version>.tgz `
-  ./caoqu-agentroam-tui-win32-x64-<version>.tgz `
   ./agentroam-<version>.tgz
 npx agentroam
 ```
@@ -124,7 +122,7 @@ Startup reuses a compatible installed Codex CLI. Only when none is found does it
 - Next.js **standalone** web gateway + WebSocket PTY server
 - `@agent/core` bundled runtime
 - Optional platform **cloudflared** package (verified size + SHA-256 before execution)
-- Optional platform **agent-tui** package (Node >=22.22.0 bundle; Bun is not required)
+- **agent-tui** from the CA Agent bundle shipped in the platform runtime (Node ≥22.22.0)
 - **Pairing token** + secure cookies behind HTTPS tunnel
 
 Not included: Electron desktop app, SDK, dev `.env`, session caches.

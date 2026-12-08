@@ -152,7 +152,11 @@ bun run dev:webapp   # 启用 WebApp 热更新，默认使用 5175 端口并连�
 
 需要用静态前端启动桌面端时，运行 `bun run --cwd packages/desktop start`。它会先构建桌面前端再打开 Electron。直接打开已生成的 macOS 开发版 App 时，如果静态前端缺失，App 会启动本机 Vite 来加载界面。
 
-从其他设备或经局域网、公网入口访问开发网关时，在仓库根目录生成配对码，再按页面和终端提示完成授权。
+源码启动会加载可选的配对线路。点击桌面端「开启公网连接」或选择公网线路后，才建立中继。开发网关默认监听回环地址。要允许同一局域网的设备直接连接，可运行 `HOST=0.0.0.0 bun run dev:server`，远程设备仍需配对。
+
+Cloudflare 线路可使用平台包自带的二进制或 PATH 中的 `cloudflared`。使用自建 HTTPS 中继时，设置 `AGENTROAM_HTTPS_RELAY_URL`。
+
+也可以在仓库根目录生成数字配对码，再按页面和终端提示完成授权。
 
 ```bash
 node packages/cli/bin/agentroam.mjs pair --data-dir ./packages/server --no-qr

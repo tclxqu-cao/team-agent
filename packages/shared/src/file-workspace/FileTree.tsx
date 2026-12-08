@@ -1,7 +1,6 @@
 "use client";
-// FileTree — pure lazy-loading tree. NOTHING is listed until the user taps to
-// expand (each tap = one fs:list for that directory only). Optionally follows
-// the terminal's cwd: when the shell changes directory, the tree re-roots.
+// FileTree lists one directory at a time. A session opens at its working
+// directory, while nested directories load when expanded.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -14,6 +13,7 @@ import type {
 } from "../../../core/src/domain/file-workspace/entities";
 import type { FileWorkspaceGateway } from "../../../core/src/application/file-workspace/FileWorkspaceGateway";
 import {
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   CornerDownLeft,
@@ -51,8 +51,9 @@ interface Props {
   onOpenFile: (path: string) => void;
   selectedPath: string | null;
   ready: boolean;
-  /** terminal cwd; tree roots here and re-roots when it changes */
+  /** The active session or terminal working directory. */
   cwd?: string | null;
+  cwdSource?: "session" | "terminal";
   followCwd?: boolean;
   initialRoot?: string | null;
   initialFollow?: boolean;
@@ -96,7 +97,7 @@ interface DirState {
   error?: string;
 }
 
-export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd, followCwd, initialRoot, initialFollow = true, onTreeStateChange, revealRequest }: Props) {
+export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd, cwdSource = "terminal", followCwd, initialRoot, initialFollow = true, onTreeStateChange, revealRequest }: Props) {
   const rpc = gateway.request;
   const onEvent = gateway.subscribe;
   const [root, setRoot] = useState<DirState | null>(null);
@@ -123,7 +124,7 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
         st.children = res.entries;
         // Watch exactly this loaded level. Claude/Codex/TUI edits then push an
         // fs:event and refresh the visible listing without recursive prefetch.
-        rpc("fs:watch", { path: dirPath }).catch(() => {});
+        if (dirsRef.current.get(dirPath) === st) void rpc("fs:watch", { path: dirPath }).catch(() => {});
       } catch (err: any) {
         st.children = [];
         st.error = err?.message ?? "read failed";
@@ -135,23 +136,26 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
     [rpc],
   );
 
-  const followingTerminal = Boolean(followCwd) && !manualRoot;
+  const followingCwd = Boolean(followCwd) && !manualRoot;
+  const sessionTree = cwdSource === "session";
 
-  const applyRoot = useCallback((nextPath: string) => {
+  const applyRoot = useCallback((nextPath: string, expand = false) => {
     const normalized = normalizeFileTreePath(nextPath);
     lastRootRef.current = normalized;
     dirsRef.current.clear();
     setRoot({ path: normalized, depth: 0, expanded: false, children: null, loading: false });
     setPathInput(normalized);
-  }, []);
+    if (expand) void fetchDir(normalized, 0);
+  }, [fetchDir]);
 
   // (re-)root the tree when cwd becomes known or changes
   useEffect(() => {
-    if (!ready || !cwd || !followingTerminal) return;
+    if (!ready || !cwd || !followingCwd) return;
     if (lastRootRef.current === normalizeFileTreePath(cwd)) return;
-    applyRoot(cwd);
+    latestRevealRequestRef.current = 0;
+    applyRoot(cwd, sessionTree);
     onTreeStateChange?.(cwd, true);
-  }, [ready, cwd, followingTerminal, applyRoot]);
+  }, [ready, cwd, followingCwd, applyRoot, sessionTree]);
 
   useEffect(() => {
     if (!ready || !initialRoot || initialFollow || lastRootRef.current) return;
@@ -164,25 +168,35 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
     if (!ready) return;
     rpc<{ home: string }>("hello").then((res) => {
       setHome(res.home);
-      if (followingTerminal && !cwd && !lastRootRef.current) applyRoot(res.home);
+      if (!sessionTree && followingCwd && !cwd && !lastRootRef.current) applyRoot(res.home);
     }).catch(() => {});
-  }, [ready, cwd, followingTerminal, rpc, applyRoot]);
+  }, [ready, cwd, followingCwd, rpc, applyRoot, sessionTree]);
 
+  const browseDirectory = (target: string) => {
+    latestRevealRequestRef.current = 0;
+    setManualRoot(true);
+    setFilter("");
+    applyRoot(target, true);
+    onTreeStateChange?.(target, false);
+  };
+
+  const join = (dir: string, name: string) => (dir.endsWith("/") ? dir + name : `${dir}/${name}`);
   const locatePath = () => {
     let target = pathInput.trim();
     if (!target) return;
     if (target === "~") target = home || cwd || "/";
-    else if (target.startsWith("~/")) target = `${home || cwd || ""}${target.slice(1)}`;
-    else if (!target.startsWith("/")) target = `${cwd || root?.path || home || "/"}/${target}`;
-    target = target.replace(/\/+/g, "/");
-    setManualRoot(true);
-    applyRoot(target);
-    onTreeStateChange?.(target, false);
+    else if (target.startsWith("~/")) target = join(home || cwd || "/", target.slice(2));
+    else if (!/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(target)) target = join(root?.path || cwd || home || "/", target);
+    browseDirectory(normalizeFileTreePath(target));
   };
 
   const resumeFollowing = () => {
+    latestRevealRequestRef.current = 0;
     setManualRoot(false);
-    if (cwd) { applyRoot(cwd); onTreeStateChange?.(cwd, true); }
+    if (!cwd) return;
+    setFilter("");
+    applyRoot(cwd, sessionTree);
+    onTreeStateChange?.(cwd, true);
   };
 
   const toggleDir = useCallback(
@@ -267,7 +281,6 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
     });
   }, [onEvent, fetchDir]);
 
-  const join = (dir: string, name: string) => (dir.endsWith("/") ? dir + name : `${dir}/${name}`);
   const selectedFile = selectedPath && normalizeFileTreePath(selectedPath);
 
   const normalizedFilter = filter.trim().toLowerCase();
@@ -336,15 +349,20 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
   if (!root) {
     return (
       <div style={{ padding: 14, fontSize: 12, color: "#556" }}>
-        {followingTerminal ? (ready ? "等待终端目录…" : "连接中…") : "…"}
+        {followingCwd ? (ready ? (sessionTree ? "会话目录暂不可用" : "等待终端目录…") : "连接中…") : "…"}
       </div>
     );
   }
 
   const rootSt = dirsRef.current.get(root.path);
+  const parent = parentDirectory(root.path);
+  const followLabel = sessionTree ? "返回会话目录" : "跟随终端目录";
   return (
     <div className="tree-scroll" ref={treeScrollRef}>
       <div className="tree-location">
+        <button type="button" onClick={() => browseDirectory(parent)} disabled={parent === root.path} title="返回上级目录" aria-label="返回上级目录">
+          <ArrowUp size={14} aria-hidden="true" />
+        </button>
         <input
           value={pathInput}
           onChange={(e) => setPathInput(e.target.value)}
@@ -359,11 +377,12 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
           <CornerDownLeft size={14} aria-hidden="true" />
         </button>
         <button
-          tabIndex={-1}
+          type="button"
           onClick={resumeFollowing}
-          title="跟随终端目录"
-          aria-label="跟随终端目录"
-          data-active={followingTerminal ? "1" : undefined}
+          disabled={sessionTree && !cwd}
+          title={followLabel}
+          aria-label={followLabel}
+          data-active={followingCwd ? "1" : undefined}
         >
           <LocateFixed size={14} aria-hidden="true" />
         </button>

@@ -21,7 +21,7 @@ PATH=/path/to/node-v22/bin:$PATH npm run pack:cli:all
 最终目录 `dist/cli-release` 包含：
 
 - 通用启动包 `agentroam-0.2.0-preview.18.tgz`
-- macOS / Windows 各自的 runtime、cloudflared 和 TUI 包
+- macOS / Windows 各自的 runtime 和 cloudflared 包，CA 终端随 runtime 打包
 - 校验文件 `SHA256SUMS`
 
 runtime tarball 在打包时静态校验 native 文件格式和架构：macOS 必须为
@@ -126,8 +126,6 @@ npm publish dist/cli-release/agentroam-runtime-darwin-arm64-0.2.0-preview.18.tgz
 npm publish dist/cli-release/agentroam-runtime-win32-x64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
 npm publish dist/cli-release/agentroam-cloudflared-darwin-arm64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
 npm publish dist/cli-release/agentroam-cloudflared-win32-x64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
-npm publish dist/cli-release/agentroam-tui-darwin-arm64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
-npm publish dist/cli-release/caoqu-agentroam-tui-win32-x64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
 npm publish dist/cli-release/agentroam-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
 ```
 

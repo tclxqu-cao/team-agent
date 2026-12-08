@@ -1,6 +1,6 @@
 import { ActionType, ToolResultContentType, type ActiveTurn, type SessionActiveClient, type ToolDefinition } from "@microsoft/agent-host-protocol";
-import { provisionedTodoTools } from "../todo-mcp/provisioned-todo-tools.js";
-import { TODO_TOOLS } from "../todo-mcp/tool-definitions.js";
+import { provisionedTodoTools } from "@agent/core";
+import { TODO_TOOLS } from "@agent/core";
 import type { CopilotAhpConnection } from "./copilot-ahp-connection.js";
 import type { NativeTodoMcpConfiguration } from "./runtime-tool-injection.js";
 import { RuntimeSessionError } from "./types.js";

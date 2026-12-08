@@ -14,13 +14,10 @@ export {
   isToolPermissionMode,
   toolApprovalDecisionFromAnswer,
   classifyToolPermission,
-  ToolPermissionGate,
-  PermissionAwareToolExecutor,
   type ToolPermissionMode,
   type ToolApprovalDecision,
   type ToolPermissionRequest,
   type ToolPermissionClassification,
-  type ToolPermissionGateOptions,
 } from './permissions.js';
 export {
   ToolExecutionPolicyError,

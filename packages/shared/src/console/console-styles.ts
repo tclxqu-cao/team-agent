@@ -32,7 +32,10 @@ export const CONSOLE_CSS = `
   .theme-avatar-status[data-connected="true"] { background:var(--ui-success); }
   .theme-picker { position:relative; display:flex; align-items:center; flex-shrink:0; }
   .responsive-toolbar { --toolbar-avatar-gap:clamp(0.75rem, 2vi, 2rem); position:relative; display:flex; align-items:center; flex-shrink:0; gap:0; z-index:6; }
-  .glass-mobile-toolbar { column-gap:var(--toolbar-avatar-gap); }
+  .glass-mobile-toolbar { column-gap:var(--toolbar-avatar-gap); min-width:0; flex-shrink:1; }
+  .terminal-connection:has(.glass-mobile-pins) { min-width:0; max-width:52%; }
+  .glass-mobile-actions { display:flex; align-items:center; gap:4px; min-width:0; }
+  .glass-mobile-pins { display:flex; align-items:center; min-width:0; overflow-x:auto; scrollbar-width:none; touch-action:pan-x; overscroll-behavior-x:contain; }
   .glass-desktop-menu[hidden], .glass-tools-backdrop[hidden] { display:none; }
   .glass-tool-cell .toolbar-slot > * { width:100%; min-width:0; border-radius:inherit; }
   .agents-overflow-label { display:none; }
@@ -132,6 +135,7 @@ export const CONSOLE_CSS = `
     color: var(--ui-tab-text, #aaaab8);
     font-size: 12px;
   }
+  .tree-location button:disabled { opacity: .45; }
   .tree-location button[data-active="1"] {
     border-color: var(--ui-success, #4f6f58);
     color: var(--ui-success, #9ece6a);
@@ -210,6 +214,21 @@ export const CONSOLE_CSS = `
   .tree-filter input:focus { border-color: var(--ui-tab-accent, #536b9e); }
   @media (max-width:768px), (pointer:coarse) {
     .pinned-command-editor input, .history-search input, .tree-filter input { font-size:16px; }
+    .tree-location {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) repeat(2, 28px);
+      grid-template-rows: 30px;
+    }
+    .tree-location input {
+      /* iOS checks the 16px font size on focus. Scale the field to display 12px text. */
+      --path-scale: .75;
+      box-sizing: border-box;
+      width: calc(100% / var(--path-scale));
+      height: calc(30px / var(--path-scale));
+      font-size: 16px;
+      transform: scale(var(--path-scale));
+      transform-origin: left center;
+    }
     .terminal-screen .xterm-helper-textarea { font-size:16px !important; }
   }
   .tree-filter button {

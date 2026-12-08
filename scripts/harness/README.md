@@ -76,7 +76,7 @@ Unknown outcomes must remain pending. A schema/identity mismatch also fails clos
 
 ```sh
 node_modules/.bin/vitest run packages/core/src/domain/agent \
-  packages/core/src/infrastructure/RunCheckpointStore.test.ts scripts/harness \
+  packages/ca-agent/src/application/run packages/ca-agent/src/infrastructure/RunCheckpointStore.test.ts scripts/harness \
   --pool=forks --maxWorkers=1 --minWorkers=1 --no-file-parallelism
 node_modules/.bin/tsc --noEmit -p packages/core/tsconfig.json
 ```

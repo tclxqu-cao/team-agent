@@ -77,7 +77,11 @@ bun run dev:webapp   # WebApp hot reload, defaulting to port 5175 and the gatewa
 
 To start the desktop app with a static renderer, run `bun run --cwd packages/desktop start`. This builds the renderer before opening Electron. Opening an existing macOS development app without a static renderer starts a local Vite server to load the interface.
 
-To access the development gateway from another device or through a LAN or public address, generate a pairing code from the repository root and follow the prompts.
+The source launcher lists pairing routes at startup and connects a public tunnel when you choose a public route or click **Enable public connection**. It binds to loopback by default. To allow direct LAN access, run `HOST=0.0.0.0 bun run dev:server`. Remote devices still need to pair.
+
+Cloudflare uses the binary from its platform package or `cloudflared` on PATH. To select a self-hosted HTTPS relay, set `AGENTROAM_HTTPS_RELAY_URL`.
+
+To pair by entering a numeric code, generate one from the repository root and follow the prompts.
 
 ```bash
 node packages/cli/bin/agentroam.mjs pair --data-dir ./packages/server --no-qr

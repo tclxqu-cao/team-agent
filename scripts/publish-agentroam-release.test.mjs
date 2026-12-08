@@ -20,9 +20,9 @@ import {
   writeReleaseManifest,
 } from "./agentroam-release-lib.mjs";
 
-test("loads one ordered seven-package release set with launcher last", async () => {
+test("loads one ordered five-package release set with launcher last", async () => {
   const fixture = await releaseFixture();
-  assert.equal(fixture.releaseSet.packages.length, 7);
+  assert.equal(fixture.releaseSet.packages.length, 5);
   assert.equal(fixture.releaseSet.packages.at(-1).name, "agentroam");
   assert.equal(fixture.releaseSet.installers.length, 2);
 });
@@ -358,8 +358,6 @@ async function releaseFixture(versionByName = {}) {
     "agentroam-runtime-win32-x64",
     "agentroam-cloudflared-darwin-arm64",
     "agentroam-cloudflared-win32-x64",
-    "agentroam-tui-darwin-arm64",
-    "@caoqu/agentroam-tui-win32-x64",
     "agentroam",
   ];
   const checksumLines = [];
@@ -450,7 +448,7 @@ test("mixed versions survive collection and artifact manifest round-trip", async
 });
 
 test("only launcher is uploaded; reused exact versions are verified without tag changes", async () => {
-  const versions = Object.fromEntries(RELEASE_PACKAGE_DIRECTORIES.slice(0, -1).map((directory) => [directory.replace("packages/", "agentroam-").replace("agentroam-tui-win32-x64", "@caoqu/agentroam-tui-win32-x64"), "0.2.0-preview.10"]));
+  const versions = Object.fromEntries(RELEASE_PACKAGE_DIRECTORIES.slice(0, -1).map((directory) => [directory.replace("packages/", "agentroam-"), "0.2.0-preview.10"]));
   const { releaseSet, contents } = await releaseFixture(versions);
   const client = fakeNpm(contents);
   const queried = [];

@@ -9,6 +9,7 @@ import { RUNTIME_TARGETS } from "./runtime-native-files.mjs";
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const server = resolve(root, "packages/server");
 const core = resolve(root, "packages/core");
+const caAgent = resolve(root, "packages/ca-agent");
 const computerUse = resolve(root, "packages/computer-use");
 const nativeRuntime = resolve(root, "packages/native-runtime");
 const targetName = readRequiredOption("--target");
@@ -86,7 +87,7 @@ const {
 // Every @agent/* workspace package is copied from dist further down, so npm must
 // never try to resolve one from the registry (it does not exist there).
 for (const name of Object.keys(runtimeDeps)) {
-  if (name.startsWith("@agent/")) delete runtimeDeps[name];
+  if (name.startsWith("@agent/") || name === "ca-agent") delete runtimeDeps[name];
 }
 const runtimePkg = {
   name: "@agent/server-runtime",
@@ -157,6 +158,12 @@ for (const { dir, dist } of [
     `${JSON.stringify({ name, version: "0.2.0", type: "module", main: "./dist/index.js", exports: "./dist/index.js" }, null, 2)}\n`,
   );
 }
+
+const stagedCaAgent = resolve(target, "node_modules/ca-agent");
+for (const entry of ["cli.js", "host.js", "sdk.js", "terminal.js"]) await mustExist(resolve(caAgent, "dist", entry));
+await mkdir(stagedCaAgent, { recursive: true });
+await cp(resolve(caAgent, "dist"), resolve(stagedCaAgent, "dist"), { recursive: true });
+await cp(resolve(caAgent, "package.json"), resolve(stagedCaAgent, "package.json"));
 
 // The @agent dist copies above land after the first cleanup pass, so their
 // emitted .map/.d.ts/.pdb files must be stripped here or they ship in the package.

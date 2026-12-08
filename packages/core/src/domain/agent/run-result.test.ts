@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { classifyRunError, createRunResult, normalizeTokenUsage, runResultLabel } from './run-result.js';
-import { RunUsageAccumulator } from './run-usage.js';
+import { RunUsageAccumulator } from '../../../../ca-agent/src/application/run/run-usage.js';
 
 const usage = (inputTokens: number, outputTokens: number) => ({
   inputTokens, outputTokens, totalTokens: inputTokens + outputTokens,

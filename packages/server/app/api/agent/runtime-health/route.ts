@@ -5,8 +5,11 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const native = await getNativeRuntimeService().health();
+  const external = native.filter(runtime => runtime.agentType !== "customer-agent");
+  const standalone = native.find(runtime => runtime.agentType === "customer-agent");
+  const legacy = { agentType: "customer-agent", available: true, label: "Customer Agent" };
   return NextResponse.json([
-    { agentType: "customer-agent", available: true, label: "Customer Agent" },
-    ...native,
+    process.env.AGENTROAM_CA_RUNTIME === "standalone" && standalone ? standalone : legacy,
+    ...external,
   ]);
 }

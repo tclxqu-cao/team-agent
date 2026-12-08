@@ -9,7 +9,7 @@ const primary: CSSProperties = {
   color: "var(--ui-primary-text)",
 };
 
-export default function PwaInstallButton() {
+export default function PwaInstallButton({ listenForGuide = true }: { listenForGuide?: boolean }) {
   const [installed, setInstalled] = useState(false);
   const [guide, setGuide] = useState(false);
   const [portalNode, setPortalNode] = useState<HTMLElement | null>(null);
@@ -19,10 +19,11 @@ export default function PwaInstallButton() {
     const state = (event: Event) => setInstalled(Boolean((event as CustomEvent).detail?.installed));
     const showGuide = () => setGuide(true);
     window.addEventListener("agentroam:pwa-state", state);
-    window.addEventListener("agentroam:pwa-guide", showGuide);
+    // The More menu owns the shared guide when this button is also pinned.
+    if (listenForGuide) window.addEventListener("agentroam:pwa-guide", showGuide);
     window.dispatchEvent(new Event("agentroam:pwa-query"));
     return () => { window.removeEventListener("agentroam:pwa-state", state); window.removeEventListener("agentroam:pwa-guide", showGuide); };
-  }, []);
+  }, [listenForGuide]);
   useEffect(() => { if (guide && !dialog.current?.open) dialog.current?.showModal(); }, [guide]);
   return <>
     <button type="button" className="file-drawer-toggle pwa-install-button"

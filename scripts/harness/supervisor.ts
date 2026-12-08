@@ -35,7 +35,7 @@ const defaults: SupervisorDependencies = { run: runCommand, verify: sandboxComma
 
 export function validateConfig(config: HarnessConfig): void {
   if (!Array.isArray(config.allowedFiles) || !config.allowedFiles.length || config.allowedFiles.length > 12) {
-    throw new Error('allowedFiles must contain 1–12 explicit core source paths');
+    throw new Error('allowedFiles must contain 1–12 explicit runtime source paths');
   }
   for (const file of config.allowedFiles) validateEditablePath(file);
   for (const key of ['maxRepairAttempts', 'runTimeoutMs', 'idleTimeoutMs', 'repairTimeoutMs', 'verificationTimeoutMs'] as const) {
@@ -172,7 +172,13 @@ export async function supervise(config: HarnessConfig, task: HarnessTask, signal
         const reproduction = join(scratch, 'reproduction.ts');
         await writeFile(reproduction, proposal.reproduction, { mode: 0o600 });
         const testConfig = join(scratch, 'vitest.config.cjs');
-        await writeFile(testConfig, 'module.exports = { test: { globals: true, environment: \"node\", include: [\"packages/**/*.test.ts\"] } };', { mode: 0o600 });
+        await writeFile(testConfig, `const path = require("node:path");
+module.exports = {
+  resolve: { alias: [
+    { find: new RegExp("^@agent/core$"), replacement: path.resolve("packages/core/src/index.ts") }
+  ] },
+  test: { globals: true, environment: "node", include: ["packages/**/*.test.ts"] }
+};`, { mode: 0o600 });
         const verificationEnv = {
           HARNESS_STABLE_ROOT: stable,
           HARNESS_DEPENDENCIES: await realpath(join(source, 'node_modules')),
@@ -183,7 +189,7 @@ export async function supervise(config: HarnessConfig, task: HarnessTask, signal
           { ...verificationEnv, HARNESS_CANDIDATE_ROOT: root }, config.verificationTimeoutMs, signal);
         // Fixed command and tests come from the baseline snapshot; source edits cannot touch tests.
         const regressionCommand = [config.nodeExecutable, join(stable, 'node_modules/vitest/vitest.mjs'),
-          'run', '--config', testConfig, 'packages/core/src/domain/agent', 'packages/core/src/infrastructure/RunCheckpointStore.test.ts',
+          'run', '--config', testConfig, 'packages/core/src/domain/agent', 'packages/ca-agent/src/application/run', 'packages/ca-agent/src/infrastructure/RunCheckpointStore.test.ts',
           '--pool=forks', '--maxWorkers=1', '--minWorkers=1', '--no-file-parallelism', '--no-cache'];
         const oldRegression = await verify(regressionCommand, stable);
         if (oldRegression.code !== 0) throw new Error(`Baseline regressions fail; cannot assess candidate: ${oldRegression.output.slice(-6000)}`);

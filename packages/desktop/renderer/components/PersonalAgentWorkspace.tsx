@@ -275,7 +275,11 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
       {current ? <ChatView agentStore={agentStore} selectedSessionId={current.session.id} sessionTitle={current.session.title}
         sessionSummary={current.session} initialSessionHistory={current.initialHistory}
         assistantAvatar={activeBot?.avatarDataUrl ? <PersonalAgentAvatar src={activeBot.avatarDataUrl} /> : undefined}
-        personalAgentModel={{ onOpenSettings: () => setGlobalSettingsOpen(true) }}
+        personalAgentModel={{
+          conversationEngine: activeBot?.conversationEngine,
+          onOpenSettings: () => activeBot?.conversationEngine && activeBot.conversationEngine !== "customer-agent"
+            ? setPanel({ kind: "settings", botId: current.botId }) : setGlobalSettingsOpen(true),
+        }}
         sessionDesktopEnabled={visible}
         sessionNavigationPending={opening} onOpenArtifact={onOpenArtifact ?? postWebArtifactOpen}
         chatHeaderLeading={mobileHome ? undefined : openListButton}

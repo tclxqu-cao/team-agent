@@ -18,9 +18,8 @@ describe("web console file drawer layout", () => {
     expect(pageSource).toMatch(/\.workspace\.has-preview:not\(\.show-tree\)\s*\{\s*grid-template-columns:\s*66% 34%;/);
     expect(pageSource).not.toMatch(/grid-template-columns:\s*1fr minmax\(220px, 264px\)/);
     expect(pageSource).toContain('className="file-drawer-toggle"');
-    expect(pageSource).toContain('<PanelRight size={17} aria-hidden="true" />');
     expect(pageSource).toContain('aria-label={drawerOpen ? "关闭我的文件" : "打开我的文件"}');
-    expect(pageSource).toContain('onClick={() => setDrawerOpen((open) => !open)}');
+    expect(pageSource).toContain('aria-expanded={drawerOpen} onClick={toggleFileDrawer}');
     expect(pageSource).not.toContain('className="fab-files"');
     expect(pageSource).not.toContain("fileButtonPosition");
     expect(pageSource).toContain('connected={state.connected}');
@@ -29,7 +28,7 @@ describe("web console file drawer layout", () => {
     expect(computerSwitcherSource).toContain('aria-label={connected ? "已连接" : "未连接"}');
     expect(pageSource).toContain('.theme-avatar-status[data-connected="true"]');
     expect(pageSource).toMatch(/\.theme-avatar \{[^}]*width:18px; height:18px;/);
-    expect(pageSource).toMatch(/@media \(pointer: coarse\)[\s\S]*\.theme-avatar::after \{ inset:-13px; \}/);
+    expect(pageSource).toMatch(/@media \(pointer: coarse\)[\s\S]*\.theme-avatar::after \{ inset:-13px -9px; \}/);
   });
 
   it("only casts the mobile drawer shadow while the drawer is open", () => {
@@ -50,6 +49,7 @@ describe("web console file drawer layout", () => {
     expect(pageSource).toContain("selectedPath={previewPath ?? fileTreeRevealRequest?.path ?? null}");
     expect(pageSource).toContain("revealRequest={fileTreeRevealRequest}");
     expect(pageSource).toContain("webappFrameRef.current?.contentWindow ?? null");
+    expect(pageSource).toMatch(/const openFile = useCallback\(\(p: string\) => \{\s*setFileTreeReveal\(null\);/);
     expect(pageSource).toContain("setDrawerOpen(false); // picking a file dismisses the drawer on phones");
   });
 });
