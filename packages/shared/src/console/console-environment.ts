@@ -4,7 +4,8 @@ export interface NativeConsoleEnvironment {
   frameUrl(path: string): string;
   pair(raw: string): Promise<void>;
   scan(): Promise<void>;
-  switchComputer(origin: string): Promise<void>;
+  switchComputer(origin: string, view?: "agents"): Promise<void>;
+  forgetComputer?(origin: string): Promise<void>;
 }
 
 let nativeEnvironment: NativeConsoleEnvironment | null = null;

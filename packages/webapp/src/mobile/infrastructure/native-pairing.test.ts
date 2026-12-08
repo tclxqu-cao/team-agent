@@ -27,6 +27,19 @@ describe("App QR pairing", () => {
     expect(store.remove).toHaveBeenCalledWith("https://computer.example"); expect(revoked).toHaveBeenCalledOnce();
     expect(fetcher.mock.calls[0][0]).not.toContain("g".repeat(43));
   });
+  it("forgets the removed computer and revokes its pairing if it answers", async () => {
+    const store = storage();
+    store.get.mockResolvedValueOnce("t".repeat(43));
+    const logout = vi.fn().mockRejectedValue(new Error("computer is offline"));
+    const client = new NativePairingClient(store, logout);
+    const endpoint = parsePairingQr(qr).endpoint;
+    await client.forget(endpoint);
+    expect(store.remove).toHaveBeenCalledWith(endpoint.url);
+    expect(logout).toHaveBeenCalledWith(endpoint.api("/api/pairing/logout"), expect.objectContaining({
+      method: "POST", redirect: "error", headers: { authorization: `Bearer ${"t".repeat(43)}` },
+    }));
+  });
+
   it("does not persist or navigate on an expired QR", async () => {
     const store = storage(); const client = new NativePairingClient(store, vi.fn(async () => new Response(null, { status: 410 })));
     await expect(client.pair(qr)).rejects.toThrow(/已过期/); expect(store.set).not.toHaveBeenCalled();

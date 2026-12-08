@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { sessionHistoryMessageId, type ISessionStore, type SessionForkPoint } from "@agent/core";
+import { sessionHistoryMessageId, type ISessionStore, type Session, type SessionForkPoint } from "@agent/core";
+import { isPersonalAgentSessionId } from "../../shared/src/contracts/personal-agent";
+import { insertPersonalAgentFork } from "./personal-agent-store";
 import { completedForkMessageIndex, RuntimeSessionError, type UnifiedSessionSummary } from "@agent/native-runtime";
 
 export async function forkCustomerSession(
@@ -20,23 +22,29 @@ export async function forkCustomerSession(
   }));
   const end = completedForkMessageIndex(messages, point.messageId, isRunning || source.status === "failed" || source.status === "aborted");
   const now = new Date().toISOString();
-  const forked = await store.create({
-    id: randomUUID(),
-    projectId: source.projectId,
-    title: `${source.title}（副本）`,
-    status: "idle",
-    messages: [],
-    events: [],
-    metadata: { permissionMode: source.metadata.permissionMode, forkedFrom: id },
-    created: now,
-    updated: now,
-  });
-  try {
-    // SQLiteSessionStore.create persists the header only; write the transcript explicitly.
-    await store.replaceMessages(forked.id, structuredClone(source.messages.slice(0, end + 1)));
-  } catch (error) {
-    await store.delete(forked.id).catch(() => undefined);
-    throw error;
+  const transcript = structuredClone(source.messages.slice(0, end + 1));
+  const isBot = isPersonalAgentSessionId(id);
+  let forked: Session;
+  if (isBot) {
+    forked = insertPersonalAgentFork(source, transcript, now);
+  } else {
+    forked = await store.create({
+      id: randomUUID(),
+      projectId: source.projectId,
+      title: `${source.title}（副本）`,
+      status: "idle",
+      messages: [],
+      events: [],
+      metadata: { permissionMode: source.metadata.permissionMode, forkedFrom: id },
+      created: now,
+      updated: now,
+    });
+    try {
+      await store.replaceMessages(forked.id, transcript);
+    } catch (error) {
+      await store.delete(forked.id).catch(() => undefined);
+      throw error;
+    }
   }
   return {
     id: forked.id,
@@ -49,7 +57,7 @@ export async function forkCustomerSession(
     occupancy: "available",
     sourceLabel: "Customer Agent",
     canResume: true,
-    canDelete: true,
+    canDelete: !isBot,
     created: forked.created,
     updated: forked.updated,
   };

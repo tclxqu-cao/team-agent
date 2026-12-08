@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getDatabase, SQLiteSessionStore } from "@agent/core";
+import { getDatabase, SQLiteSessionStore, type Session } from "@agent/core";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import { z } from "zod";
 import { withPendingAutoTitle } from "../../core/src/domain/session/SessionTitle";
@@ -40,6 +40,7 @@ export const personalAgentProfileSchema = z.object({
   computerEnabled: z.boolean().optional(),
   agentTypes: z.array(z.custom<NativeAgentType>(isNativeAgentType)).max(20)
     .transform(types => [...new Set(types)]).optional(),
+  dispatchPermissionMode: z.enum(["request-approval", "full-access"]).optional(),
   projectIds: z.array(z.string().min(1).max(300)).max(100).transform(ids => [...new Set(ids)]),
   skills: z.array(z.string().min(1).max(300)).max(100).transform(names => [...new Set(names)]),
 }).strict();
@@ -65,7 +66,8 @@ export function personalAgentDatabase() {
   db.transaction(() => {
     db.exec(`
       CREATE TABLE IF NOT EXISTS personal_agent_bots (
-        id TEXT PRIMARY KEY NOT NULL, main_session_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, created_at INTEGER NOT NULL
+        id TEXT PRIMARY KEY NOT NULL, main_session_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, created_at INTEGER NOT NULL,
+        deleted_at INTEGER
       );
       CREATE TABLE IF NOT EXISTS personal_agent_memories (
         id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id TEXT NOT NULL REFERENCES personal_agent_bots(id),
@@ -78,6 +80,8 @@ export function personalAgentDatabase() {
       );
       CREATE TABLE IF NOT EXISTS personal_agent_watches (todo_id TEXT PRIMARY KEY NOT NULL, session_id TEXT NOT NULL);
     `);
+    const botColumns = db.prepare("PRAGMA table_info(personal_agent_bots)").all() as { name: string }[];
+    if (!botColumns.some(column => column.name === "deleted_at")) db.exec("ALTER TABLE personal_agent_bots ADD COLUMN deleted_at INTEGER");
     const columns = new Set((db.prepare("PRAGMA table_info(personal_agent_jobs)").all() as { name: string }[]).map(row => row.name));
     if (!columns.has("bot_id")) db.exec("ALTER TABLE personal_agent_jobs ADD COLUMN bot_id TEXT NOT NULL DEFAULT 'personal-agent'");
     if (!columns.has("source_session_id")) db.exec("ALTER TABLE personal_agent_jobs ADD COLUMN source_session_id TEXT NOT NULL DEFAULT 'personal-agent'");
@@ -105,7 +109,7 @@ function insertMemory(db: ReturnType<typeof personalAgentDatabase>, botId: strin
 }
 
 function botRow(botId: string): BotRow {
-  const row = personalAgentDatabase().prepare("SELECT id, main_session_id, payload FROM personal_agent_bots WHERE id = ?").get(botId) as BotRow | undefined;
+  const row = personalAgentDatabase().prepare(`SELECT id, main_session_id, payload FROM personal_agent_bots WHERE id = ? AND deleted_at IS NULL`).get(botId) as BotRow | undefined;
   if (!row) throw new Error("Bot 不存在");
   return row;
 }
@@ -120,8 +124,24 @@ export function readPersonalAgentBot(botId: string): PersonalAgentBot {
 }
 
 export function listPersonalAgentBots(): PersonalAgentBot[] {
-  const rows = personalAgentDatabase().prepare("SELECT id, main_session_id, payload FROM personal_agent_bots ORDER BY created_at, rowid").all() as BotRow[];
+  const rows = personalAgentDatabase().prepare(`SELECT id, main_session_id, payload FROM personal_agent_bots WHERE deleted_at IS NULL
+    ORDER BY id = ? DESC, created_at, rowid`).all(PERSONAL_AGENT_SESSION_ID) as BotRow[];
   return rows.map(summary);
+}
+
+export function listPersonalAgentDelegates() {
+  const rows = personalAgentDatabase().prepare(`SELECT id, main_session_id, payload FROM personal_agent_bots
+    WHERE id != ? AND deleted_at IS NULL ORDER BY created_at, rowid`).all(PERSONAL_AGENT_SESSION_ID) as BotRow[];
+  return rows.map(row => {
+    const { name, instructions } = personalAgentProfileSchema.parse(JSON.parse(row.payload));
+    return { botId: row.id, name, role: instructions };
+  });
+}
+
+export function deletePersonalAgentBot(botId: string): void {
+  if (botId === PERSONAL_AGENT_SESSION_ID) throw new Error("默认 Bot 无法删除");
+  personalAgentDatabase().prepare(`UPDATE personal_agent_bots SET deleted_at = ?
+    WHERE id = ? AND deleted_at IS NULL`).run(Date.now(), botId);
 }
 
 export function readPersonalAgentProfile(botId = PERSONAL_AGENT_SESSION_ID): PersonalAgentProfile {
@@ -132,10 +152,11 @@ export function readPersonalAgentProfile(botId = PERSONAL_AGENT_SESSION_ID): Per
 
 export function personalAgentBotForSession(sessionId: string): string {
   const db = personalAgentDatabase();
-  const main = db.prepare("SELECT id FROM personal_agent_bots WHERE main_session_id = ?").get(sessionId) as { id: string } | undefined;
+  const main = db.prepare(`SELECT id FROM personal_agent_bots WHERE main_session_id = ? AND deleted_at IS NULL`).get(sessionId) as { id: string } | undefined;
   if (main) return main.id;
   const row = isPersonalAgentSessionId(sessionId) ? db.prepare(`
-    SELECT b.id FROM sessions s JOIN personal_agent_bots b ON b.id = json_extract(s.metadata, '$.personalAgentBotId') WHERE s.id = ?
+    SELECT b.id FROM sessions s JOIN personal_agent_bots b ON b.id = json_extract(s.metadata, '$.personalAgentBotId')
+    WHERE s.id = ? AND b.deleted_at IS NULL
   `).get(sessionId) as { id: string } | undefined : undefined;
   if (!row) throw new Error("Bot 会话不存在");
   return row.id;
@@ -152,6 +173,20 @@ export function insertPersonalAgentBot(profile: PersonalAgentProfile): PersonalA
     if (profile.memory) insertMemory(db, id, profile.memory);
   })();
   return summary({ id, main_session_id: mainSessionId, payload });
+}
+
+export function insertPersonalAgentFork(source: Session, messages: Session["messages"], now: string): Session {
+  const db = personalAgentDatabase();
+  const store = new SQLiteSessionStore(getServerBaseDir());
+  return db.transaction(() => {
+    const sourceProfile = readPersonalAgentProfile(personalAgentBotForSession(source.id));
+    const bot = insertPersonalAgentBot({ ...sourceProfile, name: sourceProfile.name.slice(0, 76) + "（分叉）" });
+    return store.createWithMessages({
+      id: bot.mainSessionId, title: bot.name, projectId: "",
+      metadata: { personalAgentBotId: bot.id, permissionMode: source.metadata.permissionMode, forkedFrom: source.id },
+      status: "idle", messages, events: [], created: now, updated: now,
+    });
+  }).immediate();
 }
 
 export function updatePersonalAgentProfile(botId: string, profile: PersonalAgentProfile, previous: PersonalAgentProfile): boolean {

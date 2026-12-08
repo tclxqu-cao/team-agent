@@ -696,7 +696,9 @@ export function associateLocalProject<T extends UnifiedSessionSummary>(
     .filter((project) => project.description)
     .map((project) => ({ project, path: normalizeProjectPath(project.description, platform) }))
     .filter(({ path }) => cwd === path || cwd.startsWith(`${path}${separator}`))
-    .sort((left, right) => right.path.length - left.path.length)[0];
+    // Supervision workspaces can share the exact root of the visible project.
+    .sort((left, right) => right.path.length - left.path.length
+      || Number(left.project.id.startsWith("collaboration-")) - Number(right.project.id.startsWith("collaboration-")))[0];
   return (match ? { ...unassociated, projectId: match.project.id } : unassociated) as T;
 }
 

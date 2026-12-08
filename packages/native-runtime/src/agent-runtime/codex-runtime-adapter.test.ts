@@ -2253,11 +2253,11 @@ describe("Codex native goal lifecycle", () => {
 describe("Codex native permissions", () => {
   it("maps every permission mode to the exact turn/start policy", () => {
     expect(codexTurnPermissionOptions("request-approval", "/repo")).toEqual({
-      approvalPolicy: "onRequest",
+      approvalPolicy: "on-request",
       sandboxPolicy: { type: "readOnly" },
     });
     expect(codexTurnPermissionOptions("auto-approval", "/repo")).toEqual({
-      approvalPolicy: "onRequest",
+      approvalPolicy: "on-request",
       sandboxPolicy: {
         type: "workspaceWrite",
         writableRoots: ["/repo"],

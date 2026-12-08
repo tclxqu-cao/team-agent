@@ -28,7 +28,12 @@ export async function mountNativeConsole(root: Root, endpoint: ServerEndpoint, p
     frameUrl: path => nativeWorkspaceFrameUrl(path, location.href),
     pair,
     scan: async () => { const raw = await scanPairingQr(); if (raw) await pair(raw); },
-    switchComputer: async origin => {
+    forgetComputer: async origin => {
+      const computer = ServerEndpoint.parse(origin);
+      if (!computer || computer.url === endpoint.url) throw new Error("不能删除当前连接的电脑。");
+      await pairing.forget(computer);
+    },
+    switchComputer: async (origin, view) => {
       const next = ServerEndpoint.parse(origin);
       if (!next) throw new Error("电脑地址无效，请重新扫码。");
       // Validate the saved identity before switching; never borrow another origin's token.
@@ -38,6 +43,11 @@ export async function mountNativeConsole(root: Root, endpoint: ServerEndpoint, p
       const status = response.ok ? await response.json() : null;
       if (!status?.authenticated || status.locked) throw new Error("这台电脑需要重新授权，请点击扫码添加电脑。");
       rememberNativeEndpoint(next);
+      if (view) {
+        const url = new URL(location.href);
+        url.searchParams.set("view", view);
+        history.replaceState(null, "", url);
+      }
       location.reload();
     },
   });

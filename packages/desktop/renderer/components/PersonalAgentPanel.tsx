@@ -1,25 +1,19 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ArrowUpRight, ChevronDown, Database, Layers, MessagesSquare, Monitor, Plus, RotateCw, UserRound, X } from "lucide-react";
+import { ChevronDown, Database, Layers, MessagesSquare, Monitor, Plus, UserRound, X } from "lucide-react";
 import type { MonitoredSession } from "../../../core/src/domain/supervision/types";
-import { isAgentType, NATIVE_AGENT_TYPES } from "../../../core/src/domain/agent/agent-type";
+import { NATIVE_AGENT_TYPES } from "../../../core/src/domain/agent/agent-type";
 import { blobToDataUrl, cropSquareImage } from "../../../shared/src/browser/browser-image-normalization";
-import { DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, type PersonalAgentBot, type PersonalAgentJob, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../shared/src/contracts/personal-agent";
+import { DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../shared/src/contracts/personal-agent";
 import { AGENT_LABELS } from "../lib/agent-catalog";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import SessionLoading from "./SessionLoading";
 
 export type PersonalAgentPanelView =
   | { kind: "settings"; botId?: string }
-  | { kind: "conversations"; botId: string }
-  | { kind: "receipts"; sessionId: string; jobId?: string };
+  | { kind: "conversations"; botId: string };
 
 const emptyProfile: PersonalAgentProfile = { name: "", instructions: "", memory: "", projectIds: [], skills: [] };
 const avatarTypes = ["image/png", "image/jpeg", "image/webp"];
-const statusLabels: Record<PersonalAgentJob["status"], string> = {
-  pending: "核对投递", queued: "排队中", running: "执行中", waiting_for_human: "等待你确认",
-  completed: "执行已结束", failed: "失败", cancelled: "已取消", needs_review: "待核对",
-};
-
 export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSession, onSaveBot }: {
   view: PersonalAgentPanelView;
   mobileHome?: boolean;
@@ -52,27 +46,16 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    let loading = false;
-    async function load() {
-      if (loading) return;
-      loading = true;
-      try {
-        if (view.kind !== "settings" || view.botId) {
-          const input = view.kind === "receipts" ? { sessionId: view.sessionId } : { botId: view.botId };
-          const data = await window.agentApi.getPersonalAgent({ ...input, signal });
-          if (signal.aborted) return;
-          setOverview(data);
-          if (view.kind === "settings") setDraft(data.profile);
-        }
-      } catch (error) {
+    if (view.botId) {
+      void window.agentApi.getPersonalAgent({ botId: view.botId, signal }).then(data => {
+        if (signal.aborted) return;
+        setOverview(data);
+        if (view.kind === "settings") setDraft(data.profile);
+      }).catch(error => {
         if (!signal.aborted) setNotice({ message: error instanceof Error ? error.message : "无法加载 Bot", error: true });
-      } finally {
-        loading = false;
-      }
+      });
     }
-    void load();
-    const interval = view.kind === "receipts" ? setInterval(() => void load(), 4000) : undefined;
-    return () => { controller.abort(); clearInterval(interval); };
+    return () => controller.abort();
   }, [view, refresh]);
 
   async function act(operation: () => Promise<void>) {
@@ -135,17 +118,9 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
     });
   }
 
-  function openJob(job: PersonalAgentJob) {
-    if (!job.sessionId) return;
-    const agentType = job.sessionId.split(":")[1];
-    if (!isAgentType(agentType)) return;
-    const project = overview?.projects.find(item => item.id === job.projectId);
-    onOpenSession({ id: job.sessionId, title: job.task, cwd: project?.path ?? "", projectId: job.projectId, agentType });
-  }
-
   const creating = view.kind === "settings" && !view.botId;
   const title = view.kind === "settings" ? (creating ? "新建 Bot" : "编辑 Bot")
-    : view.kind === "receipts" ? "任务回执" : overview?.bot.name ?? "Bot 会话";
+    : overview?.bot.name ?? "Bot 会话";
   const ready = view.kind === "settings" ? Boolean(draft) : Boolean(overview);
 
   return <dialog ref={dialog} className="personal-agent-panel" data-mobile-home={mobileHome || undefined} data-page={view.kind} data-task-page-overlay="" aria-labelledby={titleId}
@@ -160,9 +135,6 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
       <h2 id={titleId}>{title}</h2>
       {view.kind === "conversations" && overview && <button type="button" className="ui-quiet-button" disabled={busy}
         onClick={() => void newChat(overview.bot.id)}><Plus size={15} aria-hidden="true" />新建会话</button>}
-      {view.kind === "receipts" && <button type="button" className="ui-icon-button" onClick={() => { setNotice(undefined); setRefresh(value => value + 1); }} title="刷新回执" aria-label="刷新回执">
-        <RotateCw size={15} aria-hidden="true" />
-      </button>}
       <button type="button" className="ui-icon-button ui-icon-button--close ui-icon-button--danger" autoFocus onClick={onClose} title="关闭" aria-label="关闭 Bot 面板">
         <X size={16} aria-hidden="true" />
       </button>
@@ -179,20 +151,6 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
       </ul>}
       {view.kind === "settings" && draft && <PersonalAgentSettings draft={draft} setDraft={setDraft}
         busy={busy} formId={formId} onSave={save} onSelectAvatar={selectAvatar} />}
-      {view.kind === "receipts" && overview && <div className="personal-agent-jobs">
-        {!overview.jobs.length && <p className="personal-agent-empty">这条会话还没有任务回执。</p>}
-        {(view.jobId ? [...overview.jobs].sort((left, right) => Number(right.id === view.jobId) - Number(left.id === view.jobId)) : overview.jobs).map(job => <article key={job.id}>
-          <div className="personal-agent-job-meta">
-            <span>{overview.projects.find(project => project.id === job.projectId)?.name ?? job.projectId}</span>
-            <span data-status={job.status}>{statusLabels[job.status]}</span>
-          </div>
-          <p className="personal-agent-task">{job.task}</p>
-          {job.result && <p className="personal-agent-result">{job.result}</p>}
-          {job.sessionId && <button className="ui-quiet-button" type="button" onClick={() => openJob(job)}>
-            <ArrowUpRight size={14} aria-hidden="true" />打开执行会话
-          </button>}
-        </article>)}
-      </div>}
     </div>
     {(notice || view.kind === "settings" && draft) && <footer className="personal-agent-footer">
       {notice && <p className="personal-agent-notice" data-error={notice.error} role={notice.error ? "alert" : "status"}>{notice.message}</p>}
@@ -237,7 +195,7 @@ function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelect
         onChange={event => setDraft({ ...draft, computerEnabled: event.currentTarget.checked })} />
     </label>
     <details className="personal-agent-setting-group">
-      <summary className="personal-agent-setting-row"><Layers size={17} aria-hidden="true" /><span>可调用 Agent</span>
+      <summary className="personal-agent-setting-row personal-agent-agent-summary"><Layers size={17} aria-hidden="true" /><span>可调用 Agent</span>
         <small>{selectedAgents.map(type => AGENT_LABELS[type]).join("、") || "未启用"}</small><ChevronDown size={15} aria-hidden="true" />
       </summary>
       {NATIVE_AGENT_TYPES.map(type => <label className="personal-agent-choice sidebar-row" key={type}>
@@ -247,6 +205,15 @@ function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelect
         })} />
       </label>)}
     </details>
+    <label className="personal-agent-setting-row">
+      <span>派发权限</span>
+      <select disabled={busy} value={draft.dispatchPermissionMode ?? DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION} onChange={event => setDraft({
+        ...draft, dispatchPermissionMode: event.currentTarget.value === "full-access" ? "full-access" : "request-approval",
+      })}>
+        <option value="request-approval">请求审批</option>
+        <option value="full-access">完全访问</option>
+      </select>
+    </label>
     <details className="personal-agent-setting-group">
       <summary className="personal-agent-setting-row"><Database size={17} aria-hidden="true" /><span>长期记忆</span><ChevronDown size={15} aria-hidden="true" /></summary>
       <textarea className="personal-agent-setting-text" aria-label="长期记忆" maxLength={8000} rows={3} disabled={busy}

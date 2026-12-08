@@ -128,8 +128,10 @@ export function pairingNavigation(raw, computers, name = "") {
 }
 
 /** /pair makes a same-origin auth check after a cross-site Strict-cookie navigation. */
-export function computerNavigation(origin, computers) {
+export function computerNavigation(origin, computers, view) {
   const normalized = computerOrigin(origin);
   if (!normalized) throw new Error("电脑地址无效。");
-  return attachDirectory(new URL(normalized + "/pair"), computers);
+  const url = new URL(normalized + "/pair");
+  if (view === "agents") url.searchParams.set("view", view);
+  return attachDirectory(url, computers);
 }

@@ -25,7 +25,7 @@ export default function SortableToolbarAction({ id, label, className, disabled, 
   useEffect(() => () => { clearTimeout(timer.current); }, []);
 
   return <div className={`${className} sortable-toolbar-action${drag ? " is-dragging" : ""}`}
-    data-toolbar-sort-id={id} title={`${label} · 长按拖动排序`} aria-description="长按拖动排序，也可按 Alt 加方向键调整顺序"
+    data-toolbar-sort-id={id} title={`${label} · 拖动排序`} aria-description="拖动排序，也可按 Alt 加方向键调整顺序"
     style={drag ? { transform: `translate(${drag.x}px, ${drag.y}px)` } : undefined}
     onContextMenu={event => event.preventDefault()}
     onKeyDown={event => {
@@ -51,19 +51,17 @@ export default function SortableToolbarAction({ id, label, className, disabled, 
       const state = gesture.current;
       if (!state || state.pointer !== event.pointerId) return;
       const x = event.clientX - state.x, y = event.clientY - state.y;
-      if (!state.active && event.pointerType === "mouse" && Math.hypot(x, y) >= 6) {
+      if (!state.active && Math.hypot(x, y) >= 6) {
+        clearTimeout(timer.current);
         state.active = true;
         state.node.setPointerCapture(state.pointer);
       }
-      if (!state.active) {
-        if (Math.hypot(x, y) >= 10) clear();
-        return;
-      }
+      if (!state.active) return;
       event.preventDefault();
       setDrag({ x, y });
       const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-toolbar-sort-id]");
       document.querySelectorAll(".toolbar-sort-target").forEach(node => node.classList.remove("toolbar-sort-target"));
-      state.target = target?.dataset.toolbarSortId ?? id;
+      state.target = target && target.parentElement === state.node.parentElement ? target.dataset.toolbarSortId ?? id : id;
       if (state.target !== id) target?.classList.add("toolbar-sort-target");
     }}
     onPointerUp={event => {

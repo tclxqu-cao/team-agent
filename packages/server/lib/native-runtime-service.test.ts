@@ -420,6 +420,18 @@ describe("NativeRuntimeService", () => {
     await expect(service.list("local-other")).resolves.toEqual([]);
   });
 
+  it("keeps a project session in its visible workspace when a supervision group shares the directory", async () => {
+    const runtime = new FakeRuntime();
+    runtime.discovered = [{ ...summary("bot-dispatch", undefined, "/repo/app"), projectId: "collaboration-group" }];
+    const service = new NativeRuntimeService(runtime, async () => [
+      { id: "collaboration-group", description: "/repo/app" },
+      { id: "app", description: "/repo/app" },
+    ]);
+
+    await expect(service.get("bot-dispatch")).resolves.toMatchObject({ id: "bot-dispatch", projectId: "app" });
+    await expect(service.list("app")).resolves.toEqual([expect.objectContaining({ id: "bot-dispatch", projectId: "app" })]);
+  });
+
   it("associates Windows sessions across drive-letter and directory casing", async () => {
     const runtime = new FakeRuntime();
     runtime.discovered = [summary("windows", undefined, "d:\\REPO\\packages\\app")];

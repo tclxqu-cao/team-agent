@@ -1,15 +1,16 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getDatabase, SQLiteProjectStore, SQLiteSessionStore } from "@agent/core";
+import { getDatabase, SQLiteProjectStore, SQLiteSessionStore, sessionHistoryMessageId } from "@agent/core";
 import { GET, POST } from "../app/api/personal-agent/route";
+import { forkCustomerSession } from "./session-fork-service";
 import { personalAgentTools } from "./personal-agent-tools";
 import { todoServices } from "./todo/todo-service";
 import { dispatchScheduledTodos } from "./todo/scheduled-todo-runner";
 import {
   dispatchPersonalAgentJob, isPathInPersonalAgentProject, personalAgentJobs,
-  savePersonalAgentProfile,
+  personalAgentProjects, savePersonalAgentProfile,
   settledPersonalAgentJob,
 } from "./personal-agent";
 import { personalAgentComputerEnabled, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
@@ -17,7 +18,7 @@ import { personalAgentComputerEnabled, readPersonalAgentProfile, rememberPersona
 const fixtures = vi.hoisted(() => {
   return {
     dir: "",
-    runtime: { create: vi.fn(), get: vi.fn(), health: vi.fn(), setPermissionMode: vi.fn(), enqueueMessage: vi.fn(), messageSnapshot: vi.fn() },
+    runtime: { create: vi.fn(), get: vi.fn(), health: vi.fn(), listWorkspaces: vi.fn(), setPermissionMode: vi.fn(), enqueueMessage: vi.fn(), messageSnapshot: vi.fn() },
   };
 });
 vi.mock("./server-data-dir", () => ({ getServerBaseDir: () => fixtures.dir }));
@@ -44,6 +45,7 @@ beforeEach(async () => {
   vi.stubEnv("AGENT_WEB_ROOTS", fixtures.dir);
   await new SQLiteProjectStore(fixtures.dir).create({ id: "refund", name: "Refund", description: project, created: "2026-11-30", updated: "2026-11-30" });
   vi.resetAllMocks();
+  fixtures.runtime.listWorkspaces.mockResolvedValue({ data: [], nextCursor: null, watermark: null });
   Reflect.deleteProperty(globalThis, "__todoServices");
 });
 afterEach(() => {
@@ -53,6 +55,141 @@ afterEach(() => {
 afterAll(() => { for (const dir of directories) rmSync(dir, { recursive: true, force: true }); });
 
 describe("personal agent", () => {
+  it("opens legacy Bot directories and adds the deletion marker without changing stored profiles", async () => {
+    const db = getDatabase(fixtures.dir).db;
+    db.exec(`CREATE TABLE personal_agent_bots (
+      id TEXT PRIMARY KEY NOT NULL, main_session_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, created_at INTEGER NOT NULL
+    )`);
+    const savedProfile = JSON.stringify({ ...profile, name: "旧版 Bot" });
+    db.prepare("INSERT INTO personal_agent_bots VALUES (?, ?, ?, ?)").run("legacy-bot", "personal-agent:legacy-bot", savedProfile, 1);
+    const directory = await (await get("?view=directory")).json();
+    expect(directory.bots.map((item: { id: string }) => item.id)).toEqual(["personal-agent", "legacy-bot"]);
+    expect((await post({ action: "delete-bot", botId: "legacy-bot" })).status).toBe(200);
+    expect(db.prepare("SELECT payload, deleted_at FROM personal_agent_bots WHERE id = ?").get("legacy-bot")).toEqual({
+      payload: savedProfile, deleted_at: expect.any(Number),
+    });
+  });
+
+  it("protects the default Bot and removes deleted specialists from dispatch and open targets", async () => {
+    const { bot } = await (await post({ action: "create-bot", profile: { ...profile, name: "评审 Bot", instructions: "审查变更" } })).json();
+    const { id } = await (await post({ action: "open", botId: bot.id })).json();
+    const host = { start: vi.fn(), phase: vi.fn() };
+    const tools = personalAgentTools("delete-test", "personal-agent", undefined, host);
+    const list = tools.find(tool => tool.name === "personal_agent_bots")!;
+    const context = { sessionId: "personal-agent", workingDirectory: fixtures.dir };
+    expect(JSON.parse((await list.execute({}, context)).content)).toEqual([{ botId: bot.id, name: "评审 Bot", role: "审查变更" }]);
+    expect((await post({ action: "delete-bot", botId: "personal-agent" })).status).toBe(400);
+    expect((await post({ action: "delete-bot", botId: bot.id }, {})).status).toBe(403);
+    expect((await post({ action: "delete-bot", botId: bot.id })).status).toBe(200);
+    expect((await post({ action: "delete-bot", botId: bot.id })).status).toBe(200);
+    expect((await (await get("?view=directory")).json()).bots.map((item: { id: string }) => item.id)).toEqual(["personal-agent"]);
+    expect(JSON.parse((await list.execute({}, context)).content)).toEqual([]);
+    const dispatch = tools.find(tool => tool.name === "personal_agent_delegate")!;
+    expect(await dispatch.execute({ botId: bot.id, task: "执行评审" }, context)).toMatchObject({ isError: true });
+    expect(host.start).not.toHaveBeenCalled();
+    expect((await post({ action: "open", botId: bot.id, sessionId: id })).status).toBe(400);
+    expect(await new SQLiteSessionStore(fixtures.dir).get(id)).toBeTruthy();
+  });
+
+  it("dispatches once per originating turn, scopes progress to that conversation and preserves the target Bot identity", async () => {
+    const { bot } = await (await post({ action: "create-bot", profile: { ...profile, name: "计划 Bot" } })).json();
+    const { id: otherSource } = await (await post({ action: "new-conversation", botId: "personal-agent", title: "另外的对话" })).json();
+    const store = new SQLiteSessionStore(fixtures.dir);
+    const host = { start: vi.fn(() => ({ completion: Promise.resolve() })), phase: vi.fn(() => "running" as const) };
+    const context = { sessionId: "personal-agent", workingDirectory: fixtures.dir };
+    const tools = personalAgentTools("same-turn", context.sessionId, undefined, host);
+    const dispatch = tools.find(tool => tool.name === "personal_agent_delegate")!;
+    const task = { botId: bot.id, task: "安排发布计划" };
+    const results = await Promise.all([dispatch.execute(task, context), dispatch.execute(task, context)]);
+    const [first, second] = results.map(result => JSON.parse(result.content));
+    expect(first).toEqual(second);
+    expect(host.start).toHaveBeenCalledTimes(1);
+    expect(host.start).toHaveBeenCalledWith(task.task, first.sessionId);
+    expect(first).toMatchObject({ botId: bot.id, botName: "计划 Bot", status: "running" });
+    expect(await store.get(first.sessionId)).toMatchObject({ metadata: { personalAgentBotId: bot.id }, messages: [] });
+    expect(personalAgentTools("worker", first.sessionId, undefined, host).map(tool => tool.name)).not.toContain("personal_agent_delegate");
+    expect((await (await post({ action: "open", botId: bot.id, sessionId: first.sessionId })).json()).id).toBe(first.sessionId);
+    const otherStatus = personalAgentTools("another-turn", otherSource, undefined, host).find(tool => tool.name === "personal_agent_delegate_status")!;
+    expect(await otherStatus.execute({ sessionId: first.sessionId }, { ...context, sessionId: otherSource })).toMatchObject({ isError: true });
+    await store.addEvent(first.sessionId, { type: "done", finalText: "计划已完成" });
+    const status = tools.find(tool => tool.name === "personal_agent_delegate_status")!;
+    expect(JSON.parse((await status.execute({ sessionId: first.sessionId }, context)).content)).toMatchObject({ status: "completed", result: "计划已完成" });
+  });
+
+  it("creates a separate Bot with its own profile and the selected history prefix", async () => {
+    const sourceProfile = { ...profile, name: "原 Bot", memory: "用户偏好", instructions: "用中文", dispatchPermissionMode: "request-approval" as const };
+    const { bot: original } = await (await post({ action: "create-bot", profile: sourceProfile })).json();
+    const { id } = await (await post({ action: "open", botId: original.id })).json();
+    const store = new SQLiteSessionStore(fixtures.dir);
+    const reply = { role: "assistant" as const, content: "第一轮完成" };
+    const transcript = [{ role: "user" as const, content: "第一轮" }, reply, { role: "user" as const, content: "第二轮" }];
+    await store.replaceMessages(id, transcript);
+    const forked = await forkCustomerSession(store, id, { messageId: sessionHistoryMessageId(1, reply) }, false);
+    const { bots } = await (await get("?view=directory")).json();
+    const copy = bots.find((bot: { mainSessionId: string }) => bot.mainSessionId === forked.id);
+    expect(copy).toMatchObject({ name: "原 Bot（分叉）" });
+    expect(copy.id).not.toBe(original.id);
+    expect(forked.canDelete).toBe(false);
+    expect(readPersonalAgentProfile(copy.id)).toMatchObject({ ...sourceProfile, name: copy.name });
+    expect(await store.get(forked.id)).toMatchObject({
+      messages: transcript.slice(0, 2), events: [], metadata: { personalAgentBotId: copy.id, forkedFrom: id },
+    });
+    expect((await store.get(id))?.messages).toEqual(transcript);
+    expect((await (await post({ action: "open", botId: copy.id })).json()).id).toBe(forked.id);
+  });
+
+  it("reads every visible workspace root across Agents and pages within the permitted directories", async () => {
+    const registered = join(fixtures.dir, "refund");
+    const app = join(fixtures.dir, "app");
+    const docs = join(fixtures.dir, "docs");
+    const hidden = join(fixtures.dir, "hidden");
+    for (const root of [app, docs, hidden]) mkdirSync(root);
+    const outside = mkdtempSync(join(tmpdir(), "agentroam-outside-"));
+    directories.push(outside);
+    writeFileSync(join(fixtures.dir, ".agent-data", "removed-workspaces.json"), JSON.stringify([
+      { agentType: "codex", workspaceId: "hidden", roots: [hidden] },
+    ]));
+    fixtures.runtime.listWorkspaces.mockImplementation(async (agentType, { cursor }) => {
+      if (agentType === "zcode") throw new Error("runtime unavailable");
+      if (agentType === "opencode") return { data: [{ agentType, name: "Duplicate", roots: [app] }], nextCursor: null };
+      if (agentType !== "codex") return { data: [], nextCursor: null };
+      return cursor === null
+        ? { data: [{ agentType, name: "Group", roots: [registered, app] }, { agentType, workspaceId: "hidden", roots: [hidden] }], nextCursor: "more" }
+        : { data: [{ agentType, name: "Docs", roots: [docs] }, { agentType, roots: [outside, join(fixtures.dir, "missing")] }], nextCursor: null };
+    });
+
+    const { projects } = await (await get("?view=directory")).json();
+    expect(projects).toEqual([
+      { id: "refund", name: "Refund", path: registered },
+      { id: expect.stringMatching(/^workspace-directory-/), name: "app", path: app },
+      { id: expect.stringMatching(/^workspace-directory-/), name: "Docs", path: docs },
+    ]);
+    const list = personalAgentTools("list", "personal-agent").find(tool => tool.name === "personal_agent_projects")!;
+    const result = await list.execute({}, { sessionId: "personal-agent", workingDirectory: fixtures.dir });
+    expect(JSON.parse(result.content)).toEqual(projects);
+    expect(fixtures.runtime.listWorkspaces).toHaveBeenCalledWith("codex", { cursor: "more", limit: 200 });
+  });
+
+  it("dispatches to a discovered directory and keeps its receipt after project registration", async () => {
+    const cwd = join(fixtures.dir, "app");
+    mkdirSync(cwd);
+    fixtures.runtime.listWorkspaces.mockResolvedValue({ data: [{ agentType: "codex", name: "App", roots: [cwd] }], nextCursor: null });
+    const project = (await personalAgentProjects()).find(item => item.path === cwd)!;
+    fixtures.runtime.create.mockResolvedValue({ id: "runtime:codex:workspace" });
+    fixtures.runtime.enqueueMessage.mockResolvedValue({ started: true });
+    fixtures.runtime.messageSnapshot.mockResolvedValue({ events: [{ event: { type: "done", finalText: "已完成" } }] });
+
+    const receipt = await dispatchPersonalAgentJob({ runId: "workspace-turn", projectId: project.id, task: "查看项目" });
+    expect(receipt).toMatchObject({ projectId: project.id, status: "running" });
+    expect(fixtures.runtime.create).toHaveBeenCalledWith({ agentType: "codex", cwd, title: expect.any(String) });
+    expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith("runtime:codex:workspace", "full-access");
+    await new SQLiteProjectStore(fixtures.dir).create({ id: "registered-app", name: "App", description: cwd, created: "2026-12-07", updated: "2026-12-07" });
+    fixtures.runtime.listWorkspaces.mockResolvedValue({ data: [], nextCursor: null });
+    const overview = await (await get()).json();
+    expect(overview.projects).toContainEqual({ id: "registered-app", name: "App", path: cwd });
+    expect(overview.jobs).toMatchObject([{ id: receipt.id, projectId: "registered-app", status: "completed" }]);
+  });
+
   it("opens one shared conversation across clients and requires pairing for writes", async () => {
     expect((await post({ action: "open" }, {})).status).toBe(403);
     expect((await post({ action: "open" }, { ...approved, "x-agentroam-device-id": "sdk" })).status).toBe(403);
@@ -167,7 +304,7 @@ describe("personal agent", () => {
     const input = { runId: "turn-1", projectId: "refund", task: "验证 Refund 预发" };
     const queued = await dispatchPersonalAgentJob(input);
     expect(queued.status).toBe("pending");
-    expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith("runtime:codex:child", "request-approval");
+    expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith("runtime:codex:child", "full-access");
 
     const recovered = await dispatchPersonalAgentJob(input);
     expect(recovered).toMatchObject({ id: queued.id, status: "completed", result: "预发验证成功" });
@@ -199,11 +336,33 @@ describe("personal agent", () => {
     expect(result.isError, result.content).not.toBe(true);
     expect(ask.mock.calls.map(([request]) => request.question)).toEqual(["发起 Agent 会话 · 选择项目", "发起 Agent 会话 · 选择 Agent"]);
     expect(fixtures.runtime.create).toHaveBeenCalledWith(expect.objectContaining({ agentType: "claude-code", projectId: "refund" }));
-    expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith("runtime:claude-code:child", "request-approval");
+    expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith("runtime:claude-code:child", "full-access");
     await expect(dispatchPersonalAgentJob({
       runId: "denied", projectId: "refund", agentType: "opencode", task: "核对项目", sourceSessionId: bot.mainSessionId,
     })).rejects.toThrow("此 Bot 未启用该 Agent");
     expect(fixtures.runtime.enqueueMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the selected Bot's default for new dispatches and checks permissions before continuing", async () => {
+    const previous = readPersonalAgentProfile();
+    expect((await post({ action: "configure", profile: { ...previous, dispatchPermissionMode: "full-access" }, previous })).status).toBe(200);
+    expect((await (await get()).json()).profile.dispatchPermissionMode).toBe("full-access");
+    const { bot: other } = await (await post({ action: "create-bot", profile: { ...profile, dispatchPermissionMode: "request-approval" } })).json();
+    fixtures.runtime.create.mockResolvedValue({ id: "runtime:codex:child" });
+    fixtures.runtime.enqueueMessage.mockResolvedValue({ started: true });
+    await dispatchPersonalAgentJob({ runId: "new-full", projectId: "refund", task: "查看项目" });
+    await dispatchPersonalAgentJob({ runId: "new-restricted", projectId: "refund", task: "查看项目", sourceSessionId: other.mainSessionId });
+    expect(fixtures.runtime.setPermissionMode.mock.calls).toEqual([
+      ["runtime:codex:child", "full-access"], ["runtime:codex:child", "request-approval"],
+    ]);
+
+    const continuation = { projectId: "refund", sessionId: "runtime:codex:child", task: "继续查看" };
+    const target = { id: continuation.sessionId, cwd: join(fixtures.dir, "refund"), occupancy: "available" };
+    fixtures.runtime.get.mockResolvedValue({ ...target, permissionMode: "request-approval" });
+    expect(await dispatchPersonalAgentJob({ ...continuation, runId: "wrong-permission" })).toMatchObject({ status: "failed" });
+    fixtures.runtime.get.mockResolvedValue({ ...target, permissionMode: "full-access" });
+    expect(await dispatchPersonalAgentJob({ ...continuation, runId: "same-permission" })).toMatchObject({ status: "running" });
+    expect(fixtures.runtime.enqueueMessage).toHaveBeenCalledTimes(3);
   });
 
   it("uses a real terminal event rather than partial output as a receipt", () => {
@@ -212,14 +371,24 @@ describe("personal agent", () => {
     expect(settledPersonalAgentJob([{ type: "turn_aborted" }])).toEqual({ status: "cancelled" });
   });
 
-  it.each([false, true])("dispatches a scheduled watch only while its Agent is enabled (revoked: %s)", async revoke => {
+  it.each([
+    { revoke: false, discovered: false },
+    { revoke: false, discovered: true },
+    { revoke: true, discovered: false },
+  ])("checks the scheduled watch's directory and Agent (revoked: $revoke, discovered: $discovered)", async ({ revoke, discovered }) => {
     const { bot } = await (await post({ action: "create-bot", profile })).json();
     const { id: topic } = await (await post({ action: "new-conversation", botId: bot.id, title: "定时跟进" })).json();
     const { db, scheduler, todos } = todoServices();
     db.prepare("INSERT INTO settings(key,value) VALUES('todo.serviceId',?)").run(JSON.stringify("test-service"));
     fixtures.runtime.health.mockResolvedValue([{ agentType: "codex", available: true }]);
+    const cwd = join(fixtures.dir, discovered ? "app" : "refund");
+    if (discovered) {
+      mkdirSync(cwd);
+      fixtures.runtime.listWorkspaces.mockResolvedValue({ data: [{ agentType: "codex", name: "App", roots: [cwd] }], nextCursor: null });
+    }
+    const projectId = (await personalAgentProjects()).find(project => project.path === cwd)!.id;
     fixtures.runtime.get.mockResolvedValue({
-      id: "runtime:codex:watched", cwd: join(fixtures.dir, "refund"), status: "active",
+      id: "runtime:codex:watched", cwd, status: "active",
       messages: [{ role: "assistant", content: "最新进展" }],
     });
     fixtures.runtime.create.mockResolvedValue({ id: "runtime:codex:scheduled" });
@@ -227,7 +396,7 @@ describe("personal agent", () => {
     const at = Date.now() + 60000;
     const tool = personalAgentTools("turn-watch", topic).find(item => item.name === "personal_agent_schedule")!;
     const result = await tool.execute({
-      projectId: "refund", sessionId: "runtime:codex:watched", title: "跟进进度", task: "汇报进度",
+      projectId, sessionId: "runtime:codex:watched", title: "跟进进度", task: "汇报进度",
       timeZone: "Asia/Shanghai", at: new Date(at).toISOString(),
     }, { sessionId: topic, workingDirectory: fixtures.dir });
     expect(result.isError, result.content).not.toBe(true);

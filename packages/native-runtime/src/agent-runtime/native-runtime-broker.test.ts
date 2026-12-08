@@ -457,6 +457,12 @@ describe("NativeRuntimeBrokerHost", () => {
       completedAt = catalogRow.completedAt;
       runtime.workspaceSessions = [summary()];
       expect((await host.listWorkspaceSessions("codex", "workspace")).data[0]).toMatchObject({ status: "idle", completedAt });
+      live.mockResolvedValue({ sessions: [summary("owned-by-customer-agent", "running")], agentTypes: ["codex"] });
+      expect((await host.liveSessions()).sessions.find(row => row.id === sessionId)?.status).toBe("completed");
+      live.mockResolvedValue({ sessions: [summary("available", "running")], agentTypes: ["codex"] });
+      expect((await host.liveSessions()).sessions.find(row => row.id === sessionId)?.status).toBe("running");
+      live.mockResolvedValue({ sessions: [summary()], agentTypes: ["codex"] });
+      expect((await host.liveSessions()).sessions.find(row => row.id === sessionId)?.status).toBe("completed");
       live.mockResolvedValue({ sessions: [summary("owned-externally", "running")], agentTypes: ["codex"] });
       expect((await host.liveSessions()).sessions.find(row => row.id === sessionId)?.status).toBe("running");
     } finally { await host.stop(); }
