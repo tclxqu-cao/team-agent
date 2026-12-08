@@ -1,0 +1,31 @@
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.ts
+  s_fb132318d76682::t_6a9a59ab21590f 3164
+packages/desktop/renderer/lib/session-execution-trace.ts
+  s_fb132318d76682::t_6a9a59ab21590f 42-79,82,85
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.test.ts
+  s_fb132318d76682::t_95a92b7c9154e2 822
+  s_fb132318d76682::t_6a9a59ab21590f 6,1625-1636
+packages/desktop/renderer/lib/session-execution-trace.test.ts
+  s_fb132318d76682::t_6a9a59ab21590f 5,148-166
+  s_fb132318d76682::t_bb2f1f9b22ec34 167-168
+packages/native-runtime/src/agent-runtime/native-runtime-registration.test.ts
+  s_fb132318d76682::t_0682eaacedbca2 2-3,16-17,27
+packages/server/lib/remote-control/remote-authorization.test.ts
+  s_fb132318d76682::t_23746060130483 428,459-460,472,476
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cf5040ce8e2eebbe1bab6c771546ea934c2b84dc",
+  "prompts": {},
+  "sessions": {
+    "s_fb132318d76682": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255f5-b9f7-7731-ba28-e40cf95ad941",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
