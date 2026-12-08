@@ -1,0 +1,190 @@
+packages/core/src/infrastructure/SQLiteSessionStore.ts
+  s_4c44dda4b56137::t_e5b2c106f86eca 32-43,180-183
+packages/server/lib/personal-agent-store.ts
+  s_4c44dda4b56137::t_e5b2c106f86eca 2,178-189
+  s_4c44dda4b56137::t_c3447c9b5d7d32 69-70,83-84,112,127,134,143-144,155,159
+  s_4c44dda4b56137::t_b6788aadf57661 128,132-133,135-142,145-146,158,190
+  s_4c44dda4b56137::t_ba25c8427a6f3d 43
+  s_4c44dda4b56137::t_97e972c520dd9d 191
+packages/desktop/renderer/components/PersonalAgentWorkspace.tsx
+  s_0a0a1663433b9b::t_e843789137dc87 237
+  s_4c44dda4b56137::t_9281bf3ada37d2 2,5,12,54-57,105,113-146,187-197,232-233,235,262-263,265,291-302,308-347
+  s_4c44dda4b56137::t_bcac9ef1130ca9 198
+  s_4c44dda4b56137::t_e5b2c106f86eca 171-183,282
+  s_4c44dda4b56137::t_930640b460da4e 199-207
+  s_4c44dda4b56137::t_bf70bc15b4fd97 348
+packages/native-runtime/src/agent-runtime/native-runtime-broker.ts
+  s_4c44dda4b56137::t_42585d7dbb5043 1728-1730,1732
+packages/desktop/renderer/components/PersonalAgentPanel.tsx
+  s_4c44dda4b56137::t_930640b460da4e 2,4,13,49-54,56,58,123
+  s_4c44dda4b56137::t_d45cb8da7f1b66 6,210
+  s_4c44dda4b56137::t_ba25c8427a6f3d 208-209,211-216
+  s_4c44dda4b56137::t_16500d9b946dd0 198
+packages/server/app/web/page.tsx
+  s_4c44dda4b56137::t_b7a0b2bb9bb89a 897-898
+  s_4c44dda4b56137::t_086ceba9a7815b 10,204,844,848,887-896,900-901,909-910
+  s_0a0a1663433b9b::t_7270a8ccac9bab 193,661,665
+  s_4c44dda4b56137::t_6e8afd0cef87a8 869,905-908,911-913
+  s_0a0a1663433b9b::t_96e4360d005cce 13,16,110-114,268,915,917
+  s_0a0a1663433b9b::t_736bcd84021c78 870-876,880
+  s_0a0a1663433b9b::t_a93a1bfdd72a15 877-879
+packages/server/lib/shared-write-request.ts
+  s_4c44dda4b56137::t_781a00efae913c 10-13,15,20
+packages/shared/src/console/neural-boot.css
+  s_4c44dda4b56137::t_c8a792ad403bb8 410,449
+  s_4c44dda4b56137::t_086ceba9a7815b 408,447,454
+packages/server/lib/personal-agent.test.ts
+  s_4c44dda4b56137::t_66756ec3d47e89 1,13,21,48,141-184,186-192
+  s_4c44dda4b56137::t_d45cb8da7f1b66 185,307,339,350
+  s_4c44dda4b56137::t_ee4333e9fcbd38 73-105,108-118
+  s_4c44dda4b56137::t_f9be8efafd2aa4 58-72
+  s_4c44dda4b56137::t_a8bb5a24b1582f 374-378,384-389,391,399
+  s_4c44dda4b56137::t_ca64149cbe7d21 5,7,119-140
+  s_4c44dda4b56137::t_64a849637956d7 346-349,351-367
+  s_4c44dda4b56137::t_c1502b3bd949ea 106-107
+packages/server/lib/personal-agent.ts
+  s_4c44dda4b56137::t_7207c75e3915c9 4,6-7,12,19-20,33-52,54-58,66-78,96-104,191,193-199,204-209,212,216,237-238,272-274
+  s_4c44dda4b56137::t_d45cb8da7f1b66 8,247,283
+  s_4c44dda4b56137::t_ba25c8427a6f3d 268,277
+packages/server/public/pwa/computer-directory.js
+  s_0a0a1663433b9b::t_7270a8ccac9bab 131,134-136
+packages/server/app/web/compact-toolbar.test.tsx
+  s_4c44dda4b56137::t_6e8afd0cef87a8 9,18-19,42,45,55-56
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.test.ts
+  s_4c44dda4b56137::t_ab27f17114e106 2256,2260
+packages/server/lib/pairing-page.mjs
+  s_0a0a1663433b9b::t_7270a8ccac9bab 30-31
+packages/server/lib/session-fork-service.ts
+  s_4c44dda4b56137::t_e5b2c106f86eca 2-4,25-47,60
+packages/server/app/web/glass-mobile-toolbar.test.ts
+  s_4c44dda4b56137::t_6e8afd0cef87a8 29-30,58-62
+  s_4c44dda4b56137::t_13075001e45e43 63,70
+  s_4c44dda4b56137::t_4024381b04e523 4,64-69
+  s_4c44dda4b56137::t_086ceba9a7815b 71-75
+packages/shared/src/console/ResponsiveToolbar.tsx
+  s_4c44dda4b56137::t_4024381b04e523 46-55,108,110,115-131,164
+  s_0a0a1663433b9b::t_67b1271ae5a217 8,23,29,106-107,109,111-112,132,134-136,148-149,165-168
+  s_0a0a1663433b9b::t_736bcd84021c78 10,113-114,133
+  s_4c44dda4b56137::t_6e8afd0cef87a8 17,102,139-140
+  s_4c44dda4b56137::t_dbd72989256a7b 137
+packages/server/app/web/CodexSharingStatus.tsx
+  s_0a0a1663433b9b::t_a93a1bfdd72a15 8,11,29,33,40,45-60
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_4c44dda4b56137::t_b6788aadf57661 233-236
+packages/shared/src/console/console-environment.ts
+  s_4c44dda4b56137::t_e0d3c399271ec7 8
+  s_0a0a1663433b9b::t_7270a8ccac9bab 7
+packages/desktop/renderer/lib/personal-agent-dispatch.test.ts
+  s_4c44dda4b56137::t_64a849637956d7 1-2,4-28,37
+  s_4c44dda4b56137::t_ca64149cbe7d21 3,29-36
+packages/server/app/api/sessions/[id]/fork/route.ts
+  s_4c44dda4b56137::t_e5b2c106f86eca 1-3,18-22
+packages/server/lib/native-runtime-service.ts
+  s_4c44dda4b56137::t_990be393cc49de 699-701
+packages/server/lib/personal-agent-delegation.ts
+  s_4c44dda4b56137::t_257a21efd9e989 1-55
+packages/desktop/renderer/components/ChatView.tsx
+  s_4c44dda4b56137::t_ca64149cbe7d21 5498-5499
+  s_4c44dda4b56137::t_930640b460da4e 15,4857
+  s_4c44dda4b56137::t_e5b2c106f86eca 526,650,3637-3641,3666
+  s_4c44dda4b56137::t_64a849637956d7 769,775-776
+  s_4c44dda4b56137::t_bcac9ef1130ca9 46,527,649,770-771,774,5099,5101,5110,5246
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.ts
+  s_4c44dda4b56137::t_990be393cc49de 2571,2577
+packages/server/app/api/update/check/route.ts
+  s_4c44dda4b56137::t_781a00efae913c 3,19
+packages/server/app/web/ComputerSwitcher.tsx
+  s_4c44dda4b56137::t_4046b81f5b70b1 279
+  s_0a0a1663433b9b::t_7270a8ccac9bab 50,54,76,106,121,142-145,184-198,249-250,252-253,264,276,294-295,314,317,338
+  s_4c44dda4b56137::t_3893ea2093208e 211-225,300
+  s_0a0a1663433b9b::t_38873fb6e285ea 199-201,226,228-239,242-248,321-322,324-325,327
+  s_4c44dda4b56137::t_4024381b04e523 280-282,284-285
+  s_0a0a1663433b9b::t_736bcd84021c78 78-79,84-85,169-170,227,273,318-320,323,326,328-332,334,343-344
+  s_4c44dda4b56137::t_95122f982ab678 75,202-210
+  s_0a0a1663433b9b::t_a93a1bfdd72a15 18,270,275,336
+  s_0a0a1663433b9b::t_f6cdabf95849b2 62
+  s_0a0a1663433b9b::t_96e4360d005cce 39,51-52,81-82,167-168
+  s_0a0a1663433b9b::t_e843789137dc87 68,83,86-88,96,98,150,164,272,278,296-298,303-304
+  s_0a0a1663433b9b::t_e01da68f64ff76 93-95,240-241
+  s_0a0a1663433b9b::t_d30ffdbd8aec5a 72-74,290,462
+packages/webapp/src/mobile/presentation/native-console.tsx
+  s_0a0a1663433b9b::t_7270a8ccac9bab 36,46-50
+  s_4c44dda4b56137::t_e0d3c399271ec7 31-35
+packages/server/lib/computer-directory.test.ts
+  s_0a0a1663433b9b::t_73167bd33ce86d 22-25
+packages/shared/src/contracts/personal-agent.ts
+  s_4c44dda4b56137::t_ba25c8427a6f3d 21
+  s_4c44dda4b56137::t_d45cb8da7f1b66 27-28
+packages/server/app/api/update/update-routes.test.ts
+  s_4c44dda4b56137::t_832c77a219f8de 4,16-21
+  s_4c44dda4b56137::t_798ce10343d3c1 22-23
+packages/server/app/api/agent-host.ts
+  s_4c44dda4b56137::t_83f7ba8ce8258d 672-674
+  s_4c44dda4b56137::t_257a21efd9e989 671,675-677,692
+packages/server/app/api/agent-host.test.ts
+  s_4c44dda4b56137::t_a547f702f4e2d1 37,423-436,438-454,469-470,473-477,479-480
+  s_4c44dda4b56137::t_8850c82d775cc7 455-463,465-468
+  s_4c44dda4b56137::t_ad6115bdb8febf 437,464,471-472,478,484
+  s_4c44dda4b56137::t_02382bf29bfc19 481-483,485
+packages/desktop/renderer/lib/personal-agent-dispatch.ts
+  s_4c44dda4b56137::t_bcac9ef1130ca9 4-7,24-26,31-32,40-55,58-61,63-66,71-78
+  s_4c44dda4b56137::t_930640b460da4e 1-3,8-9,23,27-30,33-39
+  s_4c44dda4b56137::t_3541f35fc716f7 10-22,56-57,62,67-70
+packages/webapp/src/mobile/infrastructure/native-pairing.test.ts
+  s_4c44dda4b56137::t_2a0f0ade3de21c 30-42
+packages/webapp/src/mobile/infrastructure/native-pairing.ts
+  s_4c44dda4b56137::t_e0d3c399271ec7 89-99
+packages/shared/src/console/SortableToolbarAction.tsx
+  s_4c44dda4b56137::t_4046b81f5b70b1 64
+  s_4c44dda4b56137::t_4024381b04e523 28,54-55,59
+packages/server/lib/personal-agent-tools.ts
+  s_4c44dda4b56137::t_7207c75e3915c9 70,75,94,120
+  s_4c44dda4b56137::t_257a21efd9e989 6,8,50,55,68,81-93
+  s_4c44dda4b56137::t_f9be8efafd2aa4 54
+  s_4c44dda4b56137::t_ba25c8427a6f3d 59
+packages/desktop/renderer/styles/personal-agent.css
+  s_4c44dda4b56137::t_930640b460da4e 254
+  s_4c44dda4b56137::t_9281bf3ada37d2 25-30
+  s_4c44dda4b56137::t_16500d9b946dd0 534-557
+packages/desktop/renderer/lib/occupied-session-fork.test.ts
+  s_4c44dda4b56137::t_6c4fcd762754c0 212-213,225,229
+packages/shared/src/contracts/agent-api.d.ts
+  s_4c44dda4b56137::t_b6788aadf57661 310
+packages/server/app/api/update/install/route.ts
+  s_4c44dda4b56137::t_781a00efae913c 3,24
+packages/server/app/api/agent/run/route.ts
+  s_4c44dda4b56137::t_4e97fe867f6736 17,46-58
+packages/shared/src/console/console-styles.ts
+  s_4c44dda4b56137::t_086ceba9a7815b 11,15,22-25
+  s_0a0a1663433b9b::t_736bcd84021c78 38-40
+packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts
+  s_4c44dda4b56137::t_8e2e1b6486a10c 460-465
+packages/server/lib/native-runtime-service.test.ts
+  s_4c44dda4b56137::t_ab27f17114e106 423-434
+packages/server/app/api/personal-agent/route.ts
+  s_4c44dda4b56137::t_b6788aadf57661 4,13,39-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "55243338b6754dae6646fcd797744f50996ecba2",
+  "prompts": {},
+  "sessions": {
+    "s_0a0a1663433b9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23fa2-e170-7fa2-a52c-51cbb08ac7a5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_4c44dda4b56137": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2506b-1cf5-75d0-9fc6-b1301ca9bbd5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
