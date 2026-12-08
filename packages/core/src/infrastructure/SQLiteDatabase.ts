@@ -293,6 +293,7 @@ export class SQLiteDatabase {
         keybar_hidden INTEGER NOT NULL DEFAULT 0,
         key_order_json TEXT NOT NULL DEFAULT '[]',
         pinned_commands_json TEXT DEFAULT NULL,
+        default_home TEXT NOT NULL DEFAULT 'agents' CHECK (default_home IN ('agents', 'bots')),
         updated_at TEXT NOT NULL
       );
 
@@ -363,7 +364,7 @@ export class SQLiteDatabase {
     this.migrateMessagePresentation();
     this.migrateMessageIsError();
     this.migrateLSPServers();
-    this.migratePinnedCommands();
+    this.migrateUserPreferences();
     this.migrateCommandHistoryExitCode();
     this.migrateEngineSwitch();
     this.migrateUserAdmin();
@@ -397,10 +398,13 @@ export class SQLiteDatabase {
     }
   }
 
-  private migratePinnedCommands(): void {
+  private migrateUserPreferences(): void {
     const cols = this.db.prepare("PRAGMA table_info(user_preferences)").all() as Array<{ name: string }>;
     if (!cols.some((column) => column.name === "pinned_commands_json")) {
       this.db.exec("ALTER TABLE user_preferences ADD COLUMN pinned_commands_json TEXT DEFAULT NULL");
+    }
+    if (!cols.some((column) => column.name === "default_home")) {
+      this.db.exec("ALTER TABLE user_preferences ADD COLUMN default_home TEXT NOT NULL DEFAULT 'agents' CHECK (default_home IN ('agents', 'bots'))");
     }
   }
 

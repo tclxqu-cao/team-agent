@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { defaultPinnedCommands, validatePinnedCommands } from "@agent/core";
+import { DEFAULT_WEB_CONSOLE_HOME, defaultPinnedCommands, isWebConsoleHome, readWebConsoleHome, validatePinnedCommands } from "@agent/core";
 import { requestPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
 
 const defaults = (userId: string) => ({
@@ -12,6 +12,7 @@ const defaults = (userId: string) => ({
   keybarHidden: false,
   keyOrder: [],
   pinnedCommands: defaultPinnedCommands(),
+  defaultHome: DEFAULT_WEB_CONSOLE_HOME,
   updatedAt: new Date().toISOString(),
 });
 
@@ -25,7 +26,13 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const { userId } = requestPrincipal(request);
   const current = webConsoleStore.getPreferences(userId) ?? defaults(userId);
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: { message: "偏好格式不正确" } }, { status: 400 });
+  }
+  if (Object.hasOwn(body, "defaultHome") && !isWebConsoleHome(body.defaultHome)) {
+    return NextResponse.json({ error: { message: "请选择有效的默认首页" } }, { status: 400 });
+  }
   let pinnedCommands = current.pinnedCommands;
   if (Object.prototype.hasOwnProperty.call(body, "pinnedCommands")) {
     try {
@@ -41,6 +48,7 @@ export async function PATCH(request: Request) {
     ...current,
     ...body,
     pinnedCommands,
+    defaultHome: readWebConsoleHome(body.defaultHome ?? current.defaultHome),
     userId,
     revision: current.revision + 1,
     updatedAt: new Date().toISOString(),

@@ -24,6 +24,16 @@ async function requestCloudGateway(): Promise<boolean> {
   }
 }
 
+function readAccountConsoleOrigin(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    if (url.origin !== value) return null;
+    if (url.protocol === "https:" || url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return url.origin;
+  } catch { /* Ignore an invalid account origin. */ }
+  return null;
+}
+
 /** The outer gateway owns local pairing or cloud account authentication. */
 export function useWebAuth() {
   const [status, setStatus] = useState<AuthStatus>("loading");
@@ -32,6 +42,7 @@ export function useWebAuth() {
   const authModeRef = useRef<WebAuthMode>("local");
   authModeRef.current = authMode;
   const [csrfToken, setCsrfToken] = useState("same-origin");
+  const [accountConsoleOrigin, setAccountConsoleOrigin] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const handleUnauthorized = useCallback(async () => {
     const cloud = authModeRef.current === "cloud" || await requestCloudGateway();
@@ -51,6 +62,7 @@ export function useWebAuth() {
       const body = await response.json();
       setUser(body.user);
       setAuthMode(body.authMode === "cloud" ? "cloud" : "local");
+      setAccountConsoleOrigin(readAccountConsoleOrigin(body.accountConsoleOrigin));
       if (typeof body.csrfToken === "string" && body.csrfToken) setCsrfToken(body.csrfToken);
       setStatus("authenticated");
     } catch {
@@ -74,6 +86,7 @@ export function useWebAuth() {
     const body = await response.json();
     setUser(body.user);
     setAuthMode(body.authMode === "cloud" ? "cloud" : "local");
+    setAccountConsoleOrigin(readAccountConsoleOrigin(body.accountConsoleOrigin));
     if (typeof body.csrfToken === "string" && body.csrfToken) setCsrfToken(body.csrfToken);
     setStatus("authenticated");
     return body.wsNonce;
@@ -93,6 +106,7 @@ export function useWebAuth() {
     status,
     user,
     authMode,
+    accountConsoleOrigin,
     error,
     csrfToken,
     setup: pairRequired,

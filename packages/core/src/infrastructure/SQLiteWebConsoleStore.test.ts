@@ -20,6 +20,12 @@ describe("SQLiteWebConsoleStore", () => {
     expect(store.savePreferences(preferences,null)).toBe(true);
     expect(store.getPreferences("u1")?.keybarHidden).toBe(true);
     expect(store.getPreferences("u1")?.pinnedCommands).toEqual([{id:"codex",command:"codex"}]);
+    expect(store.getPreferences("u1")?.defaultHome).toBe("agents");
+    const updated = { ...preferences, revision: 2, defaultHome: "bots" as const };
+    expect(store.savePreferences(updated, 1)).toBe(true);
+    expect(store.savePreferences({ ...updated, defaultHome: "agents" }, 1)).toBe(false);
+    expect(new SQLiteWebConsoleStore(base).getPreferences("u1")).toEqual(updated);
+    expect(store.getPreferences("another-account")).toBeNull();
 
     const device={userId:"u1",deviceId:"phone",activeTerminalId:"t1",drawerOpen:true,drawerTab:"history" as const,fileTreeRoot:"/tmp",fileTreeFollowMode:false,expandedPaths:["/tmp"],selectedFile:null,terminalScroll:{t1:12},updatedAt:now};
     store.saveDeviceState(device);

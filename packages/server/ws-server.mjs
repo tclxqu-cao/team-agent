@@ -5,7 +5,7 @@ import { createDevicePairingGateway } from "./lib/device-pairing-gateway.mjs";
 import { createCloudAuthGateway } from "./lib/cloud-auth-gateway.mjs";
 import { createCloudBrowserAccess } from "./lib/cloud-browser-access.mjs";
 import { createCloudNodeDirectory } from "./lib/cloud-node-directory.mjs";
-import { createCloudNodeHeartbeat } from "./lib/cloud-node-heartbeat.mjs";
+import { createCloudNodeHeartbeat, readCloudNodeAccount } from "./lib/cloud-node-heartbeat.mjs";
 import { cloudWorkspaceIdentity, createCloudWorkspaces, isCloudWorkspaceProbe } from "./lib/cloud-workspaces.mjs";
 import { createMeshGateway, createMeshRuntimeBridge } from "./lib/mesh/mesh-gateway.mjs";
 import { createDesktopDiscovery } from "./lib/desktop-discovery.mjs";
@@ -1327,8 +1327,13 @@ async function serveTicketedFilePreview(req, res) {
 
 const desktopDiscovery = createDesktopDiscovery({ dataDir: serverBaseDir });
 const tunnelControl = createTunnelControlGateway({ desktop: desktopDiscovery });
+const cloudNodeDataDir = process.env.AGENTROAM_DATA_DIR?.trim() || path.dirname(serverBaseDir);
 const pairingGateway = createDevicePairingGateway({ dataDir: serverBaseDir, desktop: desktopDiscovery, owner: anonymousWebStore.getOrCreatePrincipal(), consoleStore,
-  verifyCloudBrowser: createCloudBrowserAccess(process.env.AGENTROAM_DATA_DIR?.trim() || path.dirname(serverBaseDir)),
+  verifyCloudBrowser: createCloudBrowserAccess(cloudNodeDataDir),
+  accountConsoleOrigin: async ({ accountId, nodeId }) => {
+    const account = await readCloudNodeAccount(cloudNodeDataDir);
+    return account?.accountId === accountId && account.nodeId === nodeId ? account.serverUrl : null;
+  },
   testNoPairing: process.argv.includes("--test-no-pairing"), resolveNativePreviewDevice: pathname => previewTickets.resolve(pathname.split("/")[4])?.nativeDeviceId ?? null });
 const cloudMode = ["1", "true", "yes"].includes(String(process.env.AGENTROAM_CLOUD_MODE || "").toLowerCase());
 const workspaceAccount = process.env.AGENTROAM_CLOUD_WORKSPACE_ACCOUNT;
@@ -1374,7 +1379,7 @@ const cloudAuthGateway = cloudAuthService ? createCloudAuthGateway({
   },
 }) : null;
 const cloudNodeHeartbeat = cloudMode ? null : createCloudNodeHeartbeat({
-  dataDir: process.env.AGENTROAM_DATA_DIR?.trim() || path.dirname(serverBaseDir),
+  dataDir: cloudNodeDataDir,
   loadCatalog: async () => {
     const response = await fetch(`http://127.0.0.1:${port}/api/cloud-node/action`, {
       headers: desktopDiscovery.headers(),

@@ -58,7 +58,7 @@ describe("SQLite computer settings", () => {
     expect(migrated.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='computer_settings'").get()).toBeTruthy();
     migrated.close();
     expect(store.saveComputerSettings({ ...defaultComputerSettings("owner"), revision: 1, updatedAt: now }, null)).toBe(true);
-    expect(store.getPreferences("owner")).toEqual(preferences);
+    expect(store.getPreferences("owner")).toEqual({ ...preferences, defaultHome: "agents" });
     expect(store.getComputerSettings("owner")?.savedPages).toBeNull();
   });
 });

@@ -8,3 +8,4 @@ export * from "./WebProjectBridge.js";
 export * from "./WebShellLiveBridge.js";
 export * from "./WebShellTerminalBridge.js";
 export * from "./navigation-layout.js";
+export * from "./default-home.js";

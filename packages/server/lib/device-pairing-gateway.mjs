@@ -31,7 +31,7 @@ async function readJson(req) {
 }
 
 /** The only public operations are readiness, the pairing page, and code exchange. */
-export function createDevicePairingGateway({ dataDir, desktop, owner, consoleStore, resolveNativePreviewDevice = () => null, store = new DevicePairingStore(dataDir), trustProxy = process.env.AGENT_TRUST_TUNNEL_PROXY === "1", allowedOrigins = process.env.AGENT_WEB_ALLOWED_ORIGINS || "", sdkToken = process.env.AGENT_SDK_TOKEN, runServiceToken = process.env.AGENT_RUN_TOKEN || process.env.PORTFOLIO_SKILL_TOKEN, testNoPairing = false, verifyCloudBrowser = async () => false }) {
+export function createDevicePairingGateway({ dataDir, desktop, owner, consoleStore, resolveNativePreviewDevice = () => null, store = new DevicePairingStore(dataDir), trustProxy = process.env.AGENT_TRUST_TUNNEL_PROXY === "1", allowedOrigins = process.env.AGENT_WEB_ALLOWED_ORIGINS || "", sdkToken = process.env.AGENT_SDK_TOKEN, runServiceToken = process.env.AGENT_RUN_TOKEN || process.env.PORTFOLIO_SKILL_TOKEN, testNoPairing = false, verifyCloudBrowser = async () => false, accountConsoleOrigin = async () => null }) {
   const testId = "test-browser";
   const activeDevice = (id) => id === testId ? testNoPairing && !store.isLocked() : store.active(id);
   const sockets = new Map();
@@ -239,7 +239,8 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
             res.setHeader("set-cookie", cookie(req, token));
           }
           const deviceId = local ? "desktop" : test ? testId : device.id;
-          json(res, 200, { authMode: "local", user: { id: owner.userId, username: owner.username }, deviceId, wsNonce, wsNonceExpiresAt: Date.now() + 60_000, tabs: consoleStore.listTabs(owner.userId), preferences: consoleStore.getPreferences(owner.userId), deviceState: consoleStore.getDeviceState(owner.userId, deviceId) }); return true;
+          const accountOrigin = device && cloudBrowser ? await accountConsoleOrigin(cloudBrowser).catch(() => null) : null;
+          json(res, 200, { authMode: "local", ...(accountOrigin ? { accountConsoleOrigin: accountOrigin } : {}), user: { id: owner.userId, username: owner.username }, deviceId, wsNonce, wsNonceExpiresAt: Date.now() + 60_000, tabs: consoleStore.listTabs(owner.userId), preferences: consoleStore.getPreferences(owner.userId), deviceState: consoleStore.getDeviceState(owner.userId, deviceId) }); return true;
         }
         return false;
       } catch (cause) { json(res, cause.status || 500, { error: cause.status ? cause.message : "Authentication service unavailable" }); return true; }
