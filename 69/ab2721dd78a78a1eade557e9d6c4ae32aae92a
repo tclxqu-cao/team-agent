@@ -1,0 +1,50 @@
+packages/core/src/infrastructure/SQLiteDatabase.ts
+  s_4c44dda4b56137::t_942388ed82d651 270,339,357,362-363
+  s_4c44dda4b56137::t_34983c177400df 364
+packages/core/src/infrastructure/SQLiteComputerSettings.test.ts
+  s_4c44dda4b56137::t_fb4c1741122a44 61
+packages/core/src/domain/web-console/entities.ts
+  s_4c44dda4b56137::t_942388ed82d651 1,6
+packages/server/app/web/page.tsx
+  s_4c44dda4b56137::t_cfa9b7ba8d706a 10,15-16,167,173-179,184,188-203,209,375,622-626,631,640-641,643-681,723,736,923-925,939,946-949,974-975,1021-1026
+packages/core/src/domain/web-console/SessionDashboardBridge.ts
+  s_4c44dda4b56137::t_e6d7e024a54935 15-16,26,48
+packages/core/src/infrastructure/SQLiteWebConsoleStore.test.ts
+  s_4c44dda4b56137::t_fb4c1741122a44 23-28
+packages/shared/src/console/console-styles.ts
+  s_4c44dda4b56137::t_cfa9b7ba8d706a 47-48
+packages/server/app/api/web-console/preferences/route.ts
+  s_4c44dda4b56137::t_942388ed82d651 2,15,29-35,51
+packages/core/src/domain/web-console/default-home.ts
+  s_4c44dda4b56137::t_942388ed82d651 1-11
+packages/core/src/domain/web-console/SessionDashboardBridge.test.ts
+  s_4c44dda4b56137::t_f888c5bd00c2d6 18-20
+packages/core/src/infrastructure/SQLiteWebConsoleStore.ts
+  s_4c44dda4b56137::t_942388ed82d651 1,75-90,117
+packages/core/src/domain/web-console/index.ts
+  s_4c44dda4b56137::t_942388ed82d651 11
+packages/server/app/web/DefaultHomeDialog.tsx
+  s_4c44dda4b56137::t_e6d7e024a54935 1-93
+packages/desktop/renderer/App.tsx
+  s_4c44dda4b56137::t_f888c5bd00c2d6 4
+  s_4c44dda4b56137::t_fb4c1741122a44 1097
+  s_4c44dda4b56137::t_e6d7e024a54935 493-495,573-576,1041,1074,1090-1096,1098-1100,1113,1833,1872,1979,2048,2063,2072,2074-2077
+packages/server/app/web/ComputerSwitcher.tsx
+  s_4c44dda4b56137::t_9315988302f237 38,48-49,69-70,75,79,81,85,89,116,134,184,194,200-201,206,209-214,269,273,282,301,304,307-311,460-461
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "69ab2721dd78a78a1eade557e9d6c4ae32aae92a",
+  "prompts": {},
+  "sessions": {
+    "s_4c44dda4b56137": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2506b-1cf5-75d0-9fc6-b1301ca9bbd5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
