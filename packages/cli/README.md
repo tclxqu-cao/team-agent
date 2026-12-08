@@ -38,12 +38,16 @@ npm install ./agentroam-cloudflared-win32-x64-<version>.tgz `
 npx agentroam
 ```
 
-On first run:
+On the computer running AgentRoam, open its `127.0.0.1` address using the port
+shown in the terminal or in `agentroam service status`. The local console opens
+without device pairing.
 
-1. AgentRoam tries a bundled **Cloudflare Quick Tunnel** for up to 30 seconds, then uses **LAN access** if that attempt fails or times out.
-2. A **QR code** prints in the terminal — scan it on your phone.
-3. Complete **one-time pairing** (5-minute token) and create the admin account.
-4. Use the web terminal + file tree remotely.
+LAN and public addresses require device pairing on first visit. AgentRoam tries a
+bundled **Cloudflare Quick Tunnel** for up to 30 seconds and falls back to LAN
+access if it fails or times out. Run `agentroam pair` for a one-time authorization
+QR code, or `agentroam pair --no-qr` for an eight-digit code. Both expire after
+five minutes. Scan the QR code, or enter the digits in the browser and approve
+the matching phrase in the terminal.
 
 ## Commands
 

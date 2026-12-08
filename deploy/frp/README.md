@@ -60,11 +60,11 @@ bash deploy/frp/mac/install-frpc.sh <服务器IP> <上一步的TOKEN>
 ### 5. 验证
 
 ```bash
-curl -I https://caoquagent.duckdns.org      # 期望 200/30x，证书有效
+curl -fsS -H 'Accept: text/html' -o /dev/null https://caoquagent.duckdns.org
 tail -f ~/Library/Logs/frpc.log             # Mac 端看到 "login to server success"
 ```
 
-浏览器和手机分别打开 `https://caoquagent.duckdns.org`，登录 AgentRoam 并发一条消息确认 `wss` 正常。
+在 Mac 上直接打开 `http://127.0.0.1:3000` 即可进入控制台。Caddy 应保留客户端访问的 Host 和转发标记。通过公网域名首次访问时，用 `agentroam pair` 完成配对，再发一条消息确认 `wss` 正常。
 
 ## 维护
 
@@ -78,7 +78,7 @@ tail -f ~/Library/Logs/frpc.log             # Mac 端看到 "login to server suc
 | 现象 | 处理 |
 | :--- | :--- |
 | 证书签发失败 | 检查控制台防火墙 80/443 是否放行；`journalctl -u caddy -f` 看原因 |
-| 打不开但 Mac 日志显示在线 | 服务器 `curl -I http://127.0.0.1:13000` 确认数据面通；再看 Caddy 日志 |
+| 打不开但 Mac 日志显示在线 | 在服务器执行 `curl -I http://127.0.0.1:13000` 查看是否有 HTTP 响应。未授权时返回 `401` 表示请求已到网关。再看 Caddy 日志。 |
 | AgentRoam 返回 403/Origin 校验失败 | web 网关有 Origin 校验，需把 `https://<域名>` 加入允许列表（见 `packages/core/src/domain/web-console/WebArtifactBridge.ts`） |
 | DuckDNS 登录不上 | 先开 Clash 全局再登录；登录成功后可关 |
 | 30M 带宽首屏慢 | 升级锐驰型（200Mbps 无限流量，~¥40/月） |

@@ -1201,6 +1201,10 @@ const WEB_APP_MIME = {
 
 async function serveWebApp(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  if (url.pathname === "/" && ["GET", "HEAD"].includes(req.method)) {
+    res.writeHead(302, { location: "/web" + url.search, "cache-control": "no-store" }).end();
+    return true;
+  }
   if (url.pathname !== "/app" && !url.pathname.startsWith("/app/")) return false;
   const remoteAddr = req.socket.remoteAddress;
   // The build uses relative asset URLs — redirect to the trailing-slash form
@@ -1590,6 +1594,6 @@ server.listen(port, process.env.HOST || "127.0.0.1", async () => {
   console.log(`▲ AgentRoam web gateway`);
   console.log(`   local    http://localhost:${port}/web`);
   for (const u of (process.env.HOST === "0.0.0.0" ? urls : [])) console.log(`   network  ${u}`);
-  console.log(`   auth     device pairing required (agentroam pair)`);
+  console.log(`   auth     direct loopback web access; pair remote devices with agentroam pair`);
   console.log(`   roots    ${roots.join(" : ")}`);
 });

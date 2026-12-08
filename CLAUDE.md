@@ -20,7 +20,7 @@ AgentRoam is a Bun monorepo for a local agent gateway, Electron desktop app, bro
 
 - Keep domain dependencies behind interfaces. `AgentBuilder` assembles Customer Agent, `AgentLoop` drives tool execution, and providers implement the streaming `IModelProvider` interface.
 - Import cross-workspace types and runtime APIs through the package's declared entry points. Place shared client contracts in `packages/shared/src/contracts/`.
-- Route browser and desktop access through the gateway's existing pairing and service-discovery mechanisms. Desktop UI changes can also affect the WebApp, which reuses renderer components.
+- Use the gateway's local browser authorization for direct loopback access, device pairing for LAN and public access, and service discovery for desktop and CLI credentials. The WebApp reuses desktop renderer components.
 
 ## Local development
 
@@ -29,7 +29,7 @@ Run commands from the repository root. Use Node.js 22.22.0 or a newer supported 
 ```bash
 bun install --frozen-lockfile
 bun run dev           # Gateway and desktop with workspace and WebApp builds
-bun run dev:server    # Gateway at http://127.0.0.1:3000/web
+bun run dev:server    # Open http://127.0.0.1:3000 directly on this computer
 bun run dev:desktop   # Desktop with an existing gateway
 bun run dev:webapp    # Browser hot reload against the local gateway
 bun run lint
@@ -37,7 +37,7 @@ bun run test
 bun run build
 ```
 
-Verify changes through the affected entry point. Use the [source setup and pairing instructions](README.en.md#develop-from-source) when checking a fresh checkout.
+Verify changes through the affected entry point. Use the [source setup instructions](README.en.md#develop-from-source) when checking a fresh checkout.
 
 ## Git Push Policy
 

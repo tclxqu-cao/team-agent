@@ -95,7 +95,7 @@ AIHub 的自动注入、回复抓取和 Agent Provider 能力需要桌面 App �
 npx agentroam@preview
 ```
 
-默认尝试 Cloudflare HTTPS 隧道，失败或超时后回退到局域网访问。打开终端显示的地址或扫描二维码，完成设备配对后进入 Web 控制台。只需在本机或局域网使用时，运行 `npx agentroam@preview --local-only`。
+在运行 AgentRoam 的电脑上，通过 `http://127.0.0.1:<端口>` 直接进入 Web 控制台。局域网和公网入口需要配对。默认尝试 Cloudflare HTTPS 隧道，失败或超时后回退到局域网访问。只需在本机或局域网使用时，运行 `npx agentroam@preview --local-only`。
 
 安装 CLI 后，可用以下命令管理后台服务和已授权设备：
 
@@ -140,7 +140,7 @@ bun run dev
 
 依赖通过 `bun.lock` 从 npm 官方源安装。桌面端首次启动会从 Electron 的 GitHub Releases 下载当前平台的二进制。通过代理访问 GitHub 时，可在启动前设置 `HTTPS_PROXY`。
 
-`bun run dev` 会先构建工作区依赖、CLI 和 WebApp，再启动网关和桌面端。开发网关默认监听本机 3000 端口，浏览器入口为 `http://127.0.0.1:3000/web`。
+`bun run dev` 会先构建工作区依赖、CLI 和 WebApp，再启动网关和桌面端。在同一台电脑上打开 `http://127.0.0.1:3000`，即可直接进入 Web 控制台。
 
 也可以从仓库根目录分别运行：
 
@@ -150,7 +150,7 @@ bun run dev:desktop  # 构建依赖并启动桌面界面，需要已有网关
 bun run dev:webapp   # 启用 WebApp 热更新，默认使用 5175 端口并连接 3000 网关
 ```
 
-首次从浏览器进入网关时，在另一终端从仓库根目录生成配对码，再按页面和终端提示完成授权。
+从其他设备或经局域网、公网入口访问开发网关时，在仓库根目录生成配对码，再按页面和终端提示完成授权。
 
 ```bash
 node packages/cli/bin/agentroam.mjs pair --data-dir ./packages/server --no-qr

@@ -48,7 +48,7 @@ The published npm preview supports macOS on Apple silicon and Windows 10/11 x64 
 npx agentroam@preview
 ```
 
-AgentRoam attempts a Cloudflare HTTPS tunnel and falls back to LAN access if the tunnel fails or times out. Open the address shown in the terminal or scan the QR code, then pair your device. For local or LAN access, run `npx agentroam@preview --local-only`.
+On the computer running AgentRoam, open `http://127.0.0.1:<port>` to enter the Web console directly. LAN and public addresses require device pairing. AgentRoam attempts a Cloudflare HTTPS tunnel and falls back to LAN access if the tunnel fails or times out. For local or LAN access, run `npx agentroam@preview --local-only`.
 
 [AgentRoam operations guide](docs/agentroam-operation-guide.md) covers background service installation, device pairing, and remote desktop permissions.
 
@@ -65,7 +65,7 @@ bun run dev
 
 The Bun lockfile resolves dependencies from the public npm registry. On first launch, the desktop app downloads the platform binary from Electron's GitHub Releases. Set `HTTPS_PROXY` if your network uses a proxy for GitHub.
 
-`bun run dev` builds workspace dependencies, the CLI, and the WebApp before starting the gateway and desktop. The browser entry point is `http://127.0.0.1:3000/web`.
+`bun run dev` builds workspace dependencies, the CLI, and the WebApp before starting the gateway and desktop. Open `http://127.0.0.1:3000` on the same computer to enter the Web console directly.
 
 Run individual components from the repository root as needed:
 
@@ -75,7 +75,7 @@ bun run dev:desktop  # Desktop UI, using an existing gateway
 bun run dev:webapp   # WebApp hot reload, defaulting to port 5175 and the gateway on port 3000
 ```
 
-For your first browser visit, generate a pairing code from the repository root in a second terminal and follow the pairing prompts.
+To access the development gateway from another device or through a LAN or public address, generate a pairing code from the repository root and follow the prompts.
 
 ```bash
 node packages/cli/bin/agentroam.mjs pair --data-dir ./packages/server --no-qr

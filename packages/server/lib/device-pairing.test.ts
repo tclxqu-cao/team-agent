@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { DevicePairingStore, DEVICE_SESSION_MS } from "./device-pairing-store.mjs";
@@ -98,7 +98,12 @@ async function serverFixture(sdkToken?: string, testNoPairing = false, runServic
   const port = (http.address() as { port: number }).port;
   await desktop.publish(port);
   const origin = `http://127.0.0.1:${port}`;
-  const request = (path: string, init: RequestInit = {}) => fetch(origin + path, init);
+  const localRequest = (path: string, init: RequestInit = {}) => fetch(origin + path, init);
+  const request = (path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    headers.set("forwarded", "for=192.0.2.10");
+    return localRequest(path, { ...init, headers });
+  };
   const pair = async (name: string) => {
     const { code } = await pairingAdmin<{ code: string }>(dir, "code", {}, { registry });
     const response = await request("/api/pairing/exchange", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ code, name }) });
@@ -112,10 +117,73 @@ async function serverFixture(sdkToken?: string, testNoPairing = false, runServic
     return { cookie: claimed.headers.getSetCookie()[0].split(";")[0], device: (await claimed.json()).device, code };
   };
   cleanups.push(async () => { auth.close(); wss.close(); http.closeAllConnections(); await new Promise<void>((r) => http.close(() => r())); await desktop.close(); rmSync(dir, { recursive: true, force: true }); });
-  return { dir, auth, request, origin, pair, registry, desktop };
+  return { dir, auth, request, localRequest, origin, pair, registry, desktop };
 }
 
 describe("gateway pairing integration", () => {
+  it("opens the local web console and allows same-origin writes without granting CLI access", async () => {
+    const f = await serverFixture();
+    const page = await f.localRequest("/web", { headers: { accept: "text/html", "sec-fetch-site": "none" } });
+    expect(await page.json()).toMatchObject({ deviceId: "local-browser" });
+    const status = await f.localRequest("/api/web-auth/status");
+    expect(await status.json()).toMatchObject({ authenticated: true, pairingRequired: false });
+    const write = { method: "POST", body: "{}", headers: { "content-type": "application/json" } };
+    expect((await f.localRequest("/api/settings", write)).status).toBe(403);
+    expect((await f.localRequest("/api/settings", { ...write, headers: { ...write.headers, origin: f.origin } })).status).toBe(200);
+    expect((await f.localRequest("/api/pairing/admin/devices")).status).toBe(401);
+    expect((await f.localRequest("/api/desktop/identity")).status).toBe(401);
+  });
+
+  it("requires pairing for proxied requests, other hosts and cross-origin browser requests", async () => {
+    const f = await serverFixture();
+    const requests: Record<string, string>[] = [
+      { host: "office.example" },
+      { host: "127.0.0.1:80" },
+      { "x-forwarded-host": new URL(f.origin).host },
+      { "cf-connecting-ip": "192.0.2.10" },
+      { origin: "https://elsewhere.example" },
+      { "sec-fetch-site": "same-site" },
+    ];
+    for (const headers of requests) {
+      const status = await new Promise<number | undefined>((resolve, reject) => {
+        const request = httpRequest(`${f.origin}/api/settings`, { headers }, (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        });
+        request.on("error", reject);
+        request.end();
+      });
+      expect(status, JSON.stringify(headers)).toBe(401);
+    }
+  });
+
+  it("uses a one-use loopback WebSocket nonce and keeps local access during a remote lock", async () => {
+    const f = await serverFixture();
+    const bootstrap = await f.localRequest("/api/web-console/bootstrap");
+    const { wsNonce, deviceId } = await bootstrap.json();
+    expect(deviceId).toBe("local-browser");
+    expect(bootstrap.headers.has("set-cookie")).toBe(false);
+
+    const url = f.origin.replace("http:", "ws:") + "/ws?nonce=" + wsNonce;
+    const proxy = new WebSocket(url, { headers: { origin: f.origin, forwarded: "for=192.0.2.10" } });
+    proxy.on("error", () => {});
+    expect((await once(proxy, "unexpected-response"))[1].statusCode).toBe(401);
+    proxy.terminate();
+
+    await pairingAdmin(f.dir, "lock", {}, { registry: f.registry });
+    expect((await f.request("/api/settings")).status).toBe(423);
+    expect((await f.localRequest("/api/settings")).status).toBe(200);
+    const ws = new WebSocket(url, { headers: { origin: f.origin } });
+    await once(ws, "open");
+    ws.close();
+    await once(ws, "close");
+
+    const replay = new WebSocket(url, { headers: { origin: f.origin } });
+    replay.on("error", () => {});
+    expect((await once(replay, "unexpected-response"))[1].statusCode).toBe(401);
+    replay.terminate();
+  });
+
   it("protects every business path, files, bootstrap and old login routes; serves only a pairing page", async () => {
     const f = await serverFixture();
     for (const path of ["/api/settings", "/api/sessions", "/api/web-console/bootstrap", "/api/web-console/file-preview/ticket", "/api/web-auth/setup", "/api/pairing/admin/devices"]) {

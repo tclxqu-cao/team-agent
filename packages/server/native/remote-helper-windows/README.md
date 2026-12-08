@@ -1,7 +1,7 @@
 # Windows CLI desktop helper
 
 Supports Windows 10/11 x64 in the current user's interactive default desktop.
-The existing local pairing/authorization endpoint enables sharing. The helper
+The local desktop authorization endpoint enables sharing. The helper
 uses inherited stdin/stdout JSON lines, DXGI Desktop Duplication, WIC previews,
 synchronous Media Foundation H264 and SendInput. It opens no network listener.
 
