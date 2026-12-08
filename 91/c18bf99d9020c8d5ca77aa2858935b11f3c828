@@ -1,0 +1,32 @@
+packages/server/ws-server.mjs
+  s_f1461778efca1a::t_3ea5a19dbd5961 58,104-105,987
+packages/server/lib/project-picker-directory.mjs
+  s_f1461778efca1a::t_3ea5a19dbd5961 4,18-21
+  s_f1461778efca1a::t_c5458bc1af6d45 22
+packages/server/app/api/workspace-changes/route.ts
+  s_f1461778efca1a::t_3ea5a19dbd5961 3,11
+packages/server/app/api/projects/project-http.ts
+  s_f1461778efca1a::t_3ea5a19dbd5961 8,16-17,20-22
+packages/server/lib/web-project-service.test.ts
+  s_f1461778efca1a::t_cf16e775902d2d 3,53-55,58-59,62,75,77,83,95,98-99,101-102,105
+  s_f1461778efca1a::t_3dece392d2e901 65
+packages/server/lib/project-picker-directory.test.ts
+  s_f1461778efca1a::t_cf16e775902d2d 1,5-6,22-33
+  s_f1461778efca1a::t_d025a4cd10431e 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "91c18bf99d9020c8d5ca77aa2858935b11f3c828",
+  "prompts": {},
+  "sessions": {
+    "s_f1461778efca1a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2537c-180f-7f13-9388-5127202444e4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
