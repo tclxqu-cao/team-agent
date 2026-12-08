@@ -307,6 +307,7 @@ export interface AgentApi {
   newPersonalAgentConversation(botId: string, title: string): Promise<import("@agent/core/domain/supervision/types").MonitoredSession>;
   getPersonalAgent(options?: { botId?: string; sessionId?: string; signal?: AbortSignal }): Promise<import("./personal-agent").PersonalAgentOverview>;
   createPersonalAgent(profile: import("./personal-agent").PersonalAgentProfile): Promise<{ bot: import("./personal-agent").PersonalAgentBot }>;
+  deletePersonalAgent(botId: string): Promise<{ deleted: true }>;
   configurePersonalAgent(profile: import("./personal-agent").PersonalAgentProfile, previous: import("./personal-agent").PersonalAgentProfile, botId?: string): Promise<{ profile: import("./personal-agent").PersonalAgentProfile }>;
   calendarOverview?(input: { from: string; to: string }): Promise<import("@agent/core").CalendarOverview>;
   todoList?(query?: import("@agent/core").TodoListQuery): Promise<{ items: import("@agent/core").TodoDetail[]; cursor?: string }>;

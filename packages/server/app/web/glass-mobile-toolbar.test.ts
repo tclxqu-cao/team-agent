@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+const sortable = readFileSync(new URL("../../../shared/src/console/SortableToolbarAction.tsx", import.meta.url), "utf8");
 const toolbar = readFileSync(new URL("../../../shared/src/console/ResponsiveToolbar.tsx", import.meta.url), "utf8");
 const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../../../shared/src/console/neural-boot.css", import.meta.url), "utf8");
@@ -25,8 +26,8 @@ describe("shared glass toolbar layout", () => {
   });
   it("keeps desktop glass tools together at the right and tabs at the left", () => {
     expect(toolbar).toContain("if (!mobile)");
-    expect(toolbar).toContain('const primary = ["files", "remote"]');
-    expect(toolbar).toContain('const secondary = items.filter(item => !["files", "remote"].includes(item.id))');
+    expect(toolbar).toContain('const primary = items.filter(item => item.id === "remote")');
+    expect(toolbar).toContain('const secondary = items.filter(item => item.id !== "remote")');
     const desktop = css.slice(css.indexOf("@media (min-width: 900px)"));
     expect(desktop).toContain('.terminal-connection { flex: 0 0 auto; min-width: 0; margin-left: auto;');
     expect(desktop).toContain('.glass-desktop-toolbar > .toolbar-avatar { margin-left: 0;');
@@ -54,10 +55,24 @@ describe("shared glass toolbar layout", () => {
     expect(toolbar).toContain("{controls}\n      <div className=\"toolbar-avatar\">");
     expect(toolbar).toContain("<SortableToolbarAction");
   });
-  it("keeps global files in the shell toolbar instead of the session header portal", () => {
-    const controls = toolbar.slice(toolbar.indexOf("const controls ="), toolbar.indexOf('return <div ref={root} className="responsive-toolbar glass-mobile-toolbar"'));
-    expect(controls).not.toContain('item.id === "files"');
-    expect(toolbar).toContain('className="responsive-toolbar glass-mobile-toolbar">\n      {items.filter(item => item.id === "files").map(renderItem)}');
+  it("places updates in the same sortable overflow as files", () => {
+    expect(page).toContain('{ id: "update", label: "检查更新", content: <UpdateCheckButton iconOnly /> }');
+    expect(page).toContain('overflowOrderKey={`${workspaceStorageKey}:bot-more-order`}');
+    expect(toolbar).toContain('renderOrderedOverflow([...overflowActions, ...glassMobileToolbarActions(items)], "glass-tool-cell")');
+    expect(toolbar).not.toContain('items.filter(item => item.id === "files")');
+  });
+  it("starts sorting on movement for touch as well as after a long press", () => {
+    const movement = sortable.slice(sortable.indexOf("onPointerMove="), sortable.indexOf("onPointerUp="));
+    expect(movement).toContain("Math.hypot(x, y) >= 6");
+    expect(movement).not.toContain("event.pointerType");
+    expect(sortable).toContain('if (event.pointerType !== "mouse") timer.current = setTimeout');
+    expect(toolbar).toContain("拖动排序，也可先长按");
+  });
+  it("offers the same terminal creation action from More and beside the scrollable titles", () => {
+    const titleGroup = page.slice(page.indexOf('className="terminal-tab-group"'), page.indexOf('className="terminal-connection"'));
+    expect(titleGroup).toMatch(/<\/div>\s*<button type="button" className="terminal-add"[\s\S]*onClick=\{addTerminal\}><Plus/);
+    expect(titleGroup).toContain('className="terminal-tab-list" ref={tabBarRef}');
+    expect(page).toMatch(/id: "terminal", label: "终端"[\s\S]*onClick=\{addTerminal\}><SquareTerminal/);
   });
   it("centers tabs and removes legacy active decoration on mobile glass", () => {
     const mobile = css.slice(css.indexOf("@media (max-width: 899px)"));

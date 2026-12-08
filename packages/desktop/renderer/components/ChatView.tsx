@@ -12,7 +12,7 @@ import {
   type SessionToolResultRef,
 } from "@agent/core";
 import { createTaskCompletionNotification } from "../../../core/src/application/notification/task-completion";
-import { ArrowDownToLine, AlarmClock, Check, CircleAlert, ClipboardList, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Play, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
+import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Play, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
 import AgentBrandIcon from "./AgentBrandIcon";
 import SessionLoading from "./SessionLoading";
 import SessionTaskPanel, { SessionTaskPanelToggle } from "./SessionTaskPanel";
@@ -43,6 +43,7 @@ import MessageMedia, { MessageMediaWorkspace } from "./MessageMedia";
 import { messageMediaKind } from "../lib/message-media";
 import MermaidBlock from "./MermaidBlock";
 import StructuredAgentMessage from "./StructuredAgentMessage";
+import { presentPersonalAgentDispatches } from "../lib/personal-agent-dispatch";
 import {
   groupOpenCodeModels,
   isNativeAgentType,
@@ -521,8 +522,9 @@ export interface ChatViewProps {
   chatHeaderLeading?: React.ReactNode;
   mobileBot?: {
     header: React.ReactNode;
-    renderDispatch(tool: NonNullable<import("../stores/agentStore").ChatMessage["toolCalls"]>[number]): React.ReactNode;
   };
+  onBotForked?: (session: UnifiedSessionSummary) => Promise<void>;
+  renderBotDispatch?: (tool: NonNullable<ChatMessage["toolCalls"]>[number]) => React.ReactNode;
   assistantAvatar?: React.ReactNode;
   activeAgentType?: AgentType;
   selectedProjectId?: string | null;
@@ -559,7 +561,6 @@ export interface ChatViewProps {
   onOpenHub?: () => void;
   onOpenBots?: () => void;
   onOpenCalendar?: () => void;
-  onOpenPersonalAgentJobs?: () => void;
   personalAgentModel?: { profileId?: string; onOpenSettings: () => void };
   onOpenDesktopLive?: () => void;
   desktopLiveOpen?: boolean;
@@ -645,6 +646,8 @@ export default function ChatView({
   paneControls,
   chatHeaderLeading,
   mobileBot,
+  renderBotDispatch,
+  onBotForked,
   assistantAvatar,
   activeAgentType = "customer-agent",
   selectedProjectId = null,
@@ -674,7 +677,6 @@ export default function ChatView({
   onOpenHub,
   onOpenBots,
   onOpenCalendar,
-  onOpenPersonalAgentJobs,
   personalAgentModel,
   onOpenDesktopLive,
   desktopLiveOpen = false,
@@ -764,13 +766,14 @@ export default function ChatView({
     () => resolveVisibleSessionMessages(messages, messagesBySession, sessionId, selectedSessionId),
     [messages, messagesBySession, sessionId, selectedSessionId],
   );
-  const ungroupedMessages = useMemo(
-    () => coalesceAdjacentToolCallMessages(presentQuestionAnswers(hideQueuedGoalMessages(
+  const presentsBotDispatch = Boolean(renderBotDispatch);
+  const ungroupedMessages = useMemo(() => {
+    const presented = coalesceAdjacentToolCallMessages(presentQuestionAnswers(hideQueuedGoalMessages(
       visibleMessages.filter((message) => !message.isQueued),
       goalState.queued,
-    ), (sessionSummary?.agentType ?? activeAgentType) === "codex"), { preserveReasoning: true }),
-    [activeAgentType, sessionSummary?.agentType, goalState.queued, visibleMessages],
-  );
+    ), (sessionSummary?.agentType ?? activeAgentType) === "codex"), { preserveReasoning: true });
+    return presentsBotDispatch ? presentPersonalAgentDispatches(presented) : presented;
+  }, [activeAgentType, sessionSummary?.agentType, goalState.queued, visibleMessages, presentsBotDispatch]);
   const pendingQuestionMessages = ungroupedMessages.filter((message) => (
     message.askUser && !message.askUser.answered && !message.askUser.cancelled
   ));
@@ -3631,6 +3634,11 @@ export default function ChatView({
           throw new Error("轮次正在同步，请刷新会话后重试 Fork");
         }
       }
+      if (onBotForked) {
+        const forked = await window.agentApi.forkSession(sourceSessionId, point);
+        if (sessionIdRef.current === sourceSessionId && sessionLoadGenerationRef.current === loadGeneration) await onBotForked(forked);
+        return;
+      }
       const forkPoint = point;
       await forkOccupiedCodexSession({
         sourceSessionId,
@@ -3655,7 +3663,7 @@ export default function ChatView({
       completedForkInFlightRef.current = false;
       setForkingMessageId(null);
     }
-  }, [isForkingSession, onSessionCreated, onSelectSession, refreshLatestHistory, setSessionId]);
+  }, [isForkingSession, onBotForked, onSessionCreated, onSelectSession, refreshLatestHistory, setSessionId]);
 
   const handleForkOccupiedSession = async () => {
     const recovery = occupiedRecovery;
@@ -4768,12 +4776,6 @@ export default function ChatView({
     />
   );
 
-  const receiptsAction = onOpenPersonalAgentJobs && <button type="button"
-    className="ui-icon-button chat-header-action personal-agent-receipts-action" title="任务回执"
-    aria-label="任务回执" aria-haspopup="dialog" onClick={onOpenPersonalAgentJobs}>
-    <ClipboardList size={16} aria-hidden="true" />
-    {desktopHeader && <span className="desktop-header-action-label">任务回执</span>}
-  </button>;
   const goalAction = hasGoalDetails && <button type="button" className="ui-icon-button" title="会话目标"
     aria-label="查看会话目标" aria-controls={goalDetailsId} aria-expanded={showGoalDetails}
     style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
@@ -4799,7 +4801,6 @@ export default function ChatView({
   const sessionHeaderActions: DesktopHeaderAction[] = [
     { id: "changes", label: "变更与计划", group: "workspace", control: changesAction },
     { id: "replace-task", label: "更换任务", group: "workspace", control: replaceAction },
-    { id: "receipts", label: "任务回执", group: "workspace", control: receiptsAction },
     { id: "goal", label: "会话目标", group: "workspace", control: goalAction },
     { id: "session-desktop", label: "会话桌面", group: "workspace", control: sessionDesktopAction },
   ];
@@ -4853,7 +4854,7 @@ export default function ChatView({
             {turnWorkspace && !sessionNavigationPending && <DesktopSessionGitHead key={turnWorkspace} path={turnWorkspace} running={isRunning} />}
           </> : sessionTitle || "会话"}
         </span>}
-        {!desktopHeader && <>{receiptsAction}{goalAction}{sessionDesktopAction}{changesAction}{replaceAction}</>}
+        {!desktopHeader && <>{goalAction}{sessionDesktopAction}{changesAction}{replaceAction}</>}
         {desktopHeader && desktopTaskPane && <DesktopHeaderActions actions={sessionHeaderActions} />}
         {paneControls}
         {!desktopTaskPane && (desktopHeader || (onOpenSettings && onHideToBackground && onToggleAppearance)) && (
@@ -5095,9 +5096,9 @@ export default function ChatView({
           if (msg.executionGroup) {
             const dispatchNotices: React.ReactNode[] = [];
             const group = msg.executionGroup;
-            const executionMessages = mobileBot ? group.messages.flatMap(message => {
+            const executionMessages = renderBotDispatch ? group.messages.flatMap(message => {
               const toolCalls = message.toolCalls?.filter(tool => {
-                const notice = mobileBot.renderDispatch(tool);
+                const notice = renderBotDispatch(tool);
                 if (notice) dispatchNotices.push(notice);
                 return !notice;
               });
@@ -5106,7 +5107,7 @@ export default function ChatView({
             return (
               <Fragment key={msg.id}>
               {executionMessages.length > 0 && <SessionExecutionTrace
-                group={mobileBot || historyWindowMode !== "latest"
+                group={renderBotDispatch || historyWindowMode !== "latest"
                   ? { ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning } : group}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
                 renderContent={renderMessageContent}
@@ -5242,7 +5243,7 @@ export default function ChatView({
           const isTurnBoundary = nextMsg && nextMsg.role !== msg.role && !nextMsg.isCompactionSummary;
           const dispatchNotices: React.ReactNode[] = [];
           const toolCallEntries = (msg.toolCalls ?? []).flatMap((toolCall, toolCallIndex) => {
-            const notice = mobileBot?.renderDispatch(toolCall);
+            const notice = renderBotDispatch?.(toolCall);
             if (notice) {
               dispatchNotices.push(notice);
               return [];
@@ -5494,8 +5495,8 @@ export default function ChatView({
                         type="button"
                         onClick={() => { void handleForkCompletedTurn(msg); }}
                         disabled={Boolean(forkingMessageId) || isForkingSession}
-                        title="从此轮 Fork 为新会话"
-                        aria-label="从此轮 Fork 为新会话"
+                        title={onBotForked ? "从此轮分叉为新 Bot" : "从此轮 Fork 为新会话"}
+                        aria-label={onBotForked ? "从此轮分叉为新 Bot" : "从此轮 Fork 为新会话"}
                         className="ui-icon-button ui-icon-button--small msg-action-button"
                       >
                         {forkingMessageId === msg.id

@@ -1725,9 +1725,11 @@ export class NativeRuntimeBrokerHost {
     for (const [id, remembered] of this.recentRunSessions) {
       const activity = this.state.sessionRunActivity(id);
       const row = rows.get(id) ?? remembered;
-      const external = live.sessions.some(session => session.id === id && session.status === "running" && session.occupancy === "owned-externally");
+      // Another client of the shared Codex app-server can run a turn without an external writer lock.
+      const nativeRunning = live.sessions.some(session => session.id === id && session.status === "running"
+        && (session.occupancy === "owned-externally" || (session.agentType === "codex" && session.occupancy === "available")));
       if (activity) rows.set(id, { ...row, updated: activity.updated > row.updated ? activity.updated : row.updated,
-        status: activity.active || external ? "running" : remembered.status === "running" ? "idle" : remembered.status });
+        status: activity.active || nativeRunning ? "running" : remembered.status === "running" ? "idle" : remembered.status });
     }
     const recent = Date.now() - 60_000;
     const sessions = this.state.filterHiddenSessions([...rows.values()].filter(session => session.status === "running"

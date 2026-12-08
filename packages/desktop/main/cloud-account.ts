@@ -55,6 +55,7 @@ function isStoredCloudAccount(value: unknown): value is StoredCloudAccount {
 
 interface DesktopCloudAccountOptions {
   configPath?: string;
+  request?: typeof fetch;
   runCli?: (config: ManagedServiceConfig, args: string[], timeoutMs: number) => Promise<void>;
 }
 
@@ -80,6 +81,7 @@ export function normalizeCloudServer(value: string): string {
 /** Desktop account operations stay in the main process. Tokens never cross IPC. */
 export class DesktopCloudAccount {
   private readonly configPath: string;
+  private readonly request: typeof fetch;
   private readonly runCli: DesktopCloudAccountOptions["runCli"];
 
   constructor(
@@ -88,13 +90,14 @@ export class DesktopCloudAccount {
   ) {
     this.configPath = options.configPath ?? join(homedir(), ".agentroam", "service", "config.json");
     this.runCli = options.runCli ?? runManagedCli;
+    this.request = options.request ?? fetch;
   }
 
   async status(): Promise<CloudAccountStatus> {
     const config = await this.readManagedService();
     await this.runCli!(config, ["account", "status", "--data-dir", config.dataDir], 20_000)
       .catch(error => { throw new Error(safeCliError(error, "读取云端账号状态失败")); });
-    return this.readStatus(config);
+    return this.readStatus(config, true);
   }
 
   async login(serverUrl: string): Promise<CloudAccountStatus> {
@@ -139,18 +142,19 @@ export class DesktopCloudAccount {
     return { dataDir: value.dataDir, nodePath: value.nodePath, cliPath: value.cliPath };
   }
 
-  private async readStatus(config: ManagedServiceConfig): Promise<CloudAccountStatus> {
+  private async readStatus(config: ManagedServiceConfig, verifyDevice = false): Promise<CloudAccountStatus> {
     const cloudDir = join(config.dataDir, "cloud");
     const tokenPath = join(cloudDir, "device-token");
-    let tokenPresent = false;
+    let token = "";
     try {
-      tokenPresent = /^[A-Za-z0-9_-]{43}$/.test((await readFile(tokenPath, "utf8")).trim());
+      token = (await readFile(tokenPath, "utf8")).trim();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
         return { serviceConfigured: true, loggedIn: false, tokenPresent: false, error: "本机设备凭证无法读取" };
       }
     }
 
+    const tokenPresent = /^[A-Za-z0-9_-]{43}$/.test(token);
     let raw: unknown;
     try {
       raw = JSON.parse(await readFile(join(cloudDir, "account.json"), "utf8")) as unknown;
@@ -170,7 +174,7 @@ export class DesktopCloudAccount {
     } catch {
       return { serviceConfigured: true, loggedIn: false, tokenPresent, error: "本机账号配置损坏，请退出后重新登录" };
     }
-    return {
+    const status: CloudAccountStatus = {
       serviceConfigured: true,
       loggedIn: tokenPresent,
       tokenPresent,
@@ -182,6 +186,14 @@ export class DesktopCloudAccount {
       platform: account.platform,
       loggedInAt: account.loggedInAt,
     };
+    if (!verifyDevice || !tokenPresent) return status;
+    const response = await this.request(new URL("/api/cloud-auth/devices/self", serverUrl), {
+      headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(4000),
+    }).catch(() => null);
+    if (response?.status === 401 || response?.status === 403) {
+      return { ...status, loggedIn: false, error: "这台电脑的服务器授权已失效，请重新登录。" };
+    }
+    return status;
   }
 }
 

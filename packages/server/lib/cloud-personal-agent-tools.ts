@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { ComputerTool, computerActionSchema, type ComputerObservation } from "@agent/computer-use";
 import type { ITool } from "@agent/core";
 import { z } from "zod";
-import type { PersonalAgentJob } from "../../shared/src/contracts/personal-agent";
+import { DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, type PersonalAgentJob } from "../../shared/src/contracts/personal-agent";
 import { workspaceCloudDevices, callCloudDevice } from "./cloud-device-runtime";
 import { personalAgentBotForSession, personalAgentComputerEnabled, personalAgentDatabase, personalAgentTypes, readPersonalAgentProfile } from "./personal-agent-store";
 
@@ -32,9 +32,12 @@ export function cloudPersonalAgentTools(userId: string, botId: string, sessionId
       (await allowedDevices()).map(({ id, name, online, catalog }) => ({
         id, name, online, agents: catalog?.agents.filter(type => personalAgentTypes(profile()).some(value => value === type)) ?? [],
       }))),
-    makeTool("personal_agent_projects", "查看授权电脑的项目和 Agent 目录", { deviceId }, async ({ deviceId }) =>
-      ((await resolveDevice(deviceId)).catalog?.projects ?? []).filter(project => !project.agentType
-        || personalAgentTypes(profile()).some(type => type === project.agentType))),
+    makeTool("personal_agent_projects", "查看授权电脑的项目和 Agent 目录", { deviceId }, async ({ deviceId }, signal) => {
+      const device = await resolveDevice(deviceId);
+      if (device.online) return invoke(deviceId, { action: "projects" }, signal);
+      return (device.catalog?.projects ?? []).filter(project => !project.agentType
+        || personalAgentTypes(profile()).some(type => type === project.agentType));
+    }),
     makeTool("personal_agent_sessions", "查看指定电脑的项目会话", { deviceId, projectId }, async ({ deviceId, projectId }, signal) => {
       const device = await resolveDevice(deviceId);
       const sessions = device.online
@@ -57,15 +60,24 @@ export function cloudPersonalAgentTools(userId: string, botId: string, sessionId
       const type = agentType ?? target?.split(":")[1];
       if (!personalAgentTypes(profile()).some(allowed => allowed === type)) throw new Error("请选择此 Bot 已启用的 Agent");
       if (target && target.split(":")[1] !== type) throw new Error("选择的 Agent 与原会话的 Agent 不一致");
+      const permissionMode = profile().dispatchPermissionMode ?? DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION;
       const device = await resolveDevice(deviceId);
       if (!device.online) throw new Error("目标电脑离线");
       const id = "cloud-" + createHash("sha256").update(JSON.stringify([userId, runId, deviceId, projectId, target, type, task])).digest("hex");
       const pending = { id, deviceId, projectId, task, sessionId: target, status: "pending" as const };
       const db = personalAgentDatabase();
-      db.prepare("INSERT OR IGNORE INTO personal_agent_jobs (id, payload, updated_at, bot_id, source_session_id) VALUES (?, ?, ?, ?, ?)")
+      const admission = db.prepare("INSERT OR IGNORE INTO personal_agent_jobs (id, payload, updated_at, bot_id, source_session_id) VALUES (?, ?, ?, ?, ?)")
         .run(id, JSON.stringify(pending), Date.now(), botId, sessionId);
+      if (!admission.changes) {
+        const saved = db.prepare("SELECT payload FROM personal_agent_jobs WHERE id = ? AND bot_id = ? AND source_session_id = ?")
+          .get(id, botId, sessionId) as { payload: string } | undefined;
+        if (!saved) throw new Error("任务回执身份不匹配");
+        const job = JSON.parse(saved.payload) as PersonalAgentJob;
+        if (job.status !== "pending") return job;
+      }
       const result = await invoke<{ sessionId: string; status: PersonalAgentJob["status"] }>(
-        deviceId, { action: "dispatch", requestId: id, projectId, sessionId: target, agentType: type, task }, signal);
+        deviceId, { action: "dispatch", requestId: id, projectId, sessionId: target, agentType: type, task,
+          ...(permissionMode === "full-access" ? { permissionMode } : {}) }, signal);
       const job = { ...pending, ...result };
       db.prepare("UPDATE personal_agent_jobs SET payload=?, updated_at=? WHERE id=?").run(JSON.stringify(job), Date.now(), id);
       return job;

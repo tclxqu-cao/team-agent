@@ -117,7 +117,6 @@ import { useSessionDisclosure } from "./lib/use-session-disclosure";
 
 const CollaborationDashboard = lazy(() => import("./components/collaboration/CollaborationDashboard"));
 const SessionDashboard = lazy(() => import("./components/collaboration/SessionDashboard"));
-const PersonalAgentPanel = lazy(() => import("./components/PersonalAgentPanel"));
 const PersonalAgentWorkspace = lazy(() => import("./components/PersonalAgentWorkspace"));
 const CollaborationPage = lazy(() => import("./components/collaboration/CollaborationPage"));
 const AIHubView = lazy(() => import("./components/AIHubView"));
@@ -426,7 +425,6 @@ export default function App() {
   const [collaborationDashboardOpen, setCollaborationDashboardOpen] = useState(false);
   const [collaborationDashboardVisible, setCollaborationDashboardVisible] = useState(false);
   const [sessionDashboardOpen, setSessionDashboardOpen] = useState(false);
-  const [personalAgentReceipt, setPersonalAgentReceipt] = useState<string | null>(null);
   const [botsTab, setBotsTab] = useState<"closed" | "inactive" | "active">("closed");
   const botsTabActive = botsTab === "active";
   const [sessionDashboardVisible, setSessionDashboardVisible] = useState(false);
@@ -2631,7 +2629,6 @@ export default function App() {
             selectedSessionId={selectedSessionId}
             sessionTitle={selectedSessionTitle}
             sessionDesktopEnabled={!botsTabActive}
-            onOpenPersonalAgentJobs={isPersonalAgentSessionId(selectedSessionId) ? () => setPersonalAgentReceipt(selectedSessionId) : undefined}
             sessionSummary={selectedSession}
             initialSessionHistory={initialSessionHistory}
             sessionNavigationPending={Boolean(pendingSessionNavigation)}
@@ -2776,14 +2773,6 @@ export default function App() {
 
         {/* modal moved to portal below */}
       </main>
-
-      {personalAgentReceipt && createPortal(<Suspense fallback={null}>
-        <PersonalAgentPanel key={personalAgentReceipt} view={{ kind: "receipts", sessionId: personalAgentReceipt }} onClose={() => setPersonalAgentReceipt(null)} onOpenSession={session => {
-          setPersonalAgentReceipt(null);
-          setCalendarOpen(false);
-          dashboardNavigation.current({ kind: "session", session });
-        }} />
-      </Suspense>, document.body)}
 
       {showDesktopLive && <DesktopLiveDialog onClose={() => setShowDesktopLive(false)} />}
 

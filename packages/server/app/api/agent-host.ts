@@ -668,7 +668,13 @@ class AgentHost {
     });
     this.manuallyStopped.delete(sessionId);
     const personal = personalBotId ? readPersonalAgentProfile(personalBotId) : null;
-    const personalTools = personal ? personalAgentTools(runId, sessionId, request => this.createQuestion(request, sessionId)) : [];
+    const personalTools = personal ? personalAgentTools(runId, sessionId, request => this.createQuestion(request, sessionId), {
+      start: (task, targetSessionId) => this.startRun(task, targetSessionId, undefined, {
+        profileId: readPersonalAgentProfile(personalAgentBotForSession(targetSessionId)).modelProfileId,
+      }),
+      phase: targetSessionId => this.pendingQuestionIds(targetSessionId).size ? "waiting_for_human"
+        : this.isSessionRunning(targetSessionId) ? "running" : "idle",
+    }) : [];
     const computerEnabled = !personal || personalAgentComputerEnabled(personal);
     const allowedPersonalTools = personal ? [
       "ask_user", "skill_load", "skill_discover", ...personalTools.map(tool => tool.name), ...(computerEnabled ? ["computer"] : []),
@@ -683,7 +689,7 @@ class AgentHost {
       ],
       skillsProjectDir: settings.workingDirectory,
       memoryEnabled: false,
-      instructions: personalAgentInstructions(personal),
+      instructions: personalAgentInstructions(personal, personalTools.some(tool => tool.name === "personal_agent_delegate")),
     };
     const runWorkingDirectory = personalBotId ? join(this.baseDir, ".agent-data", "personal-agent", personalBotId)
       : await this.resolveProjectWorkingDirectory(session.projectId, false, settings.workingDirectory || this.workingDirectory);

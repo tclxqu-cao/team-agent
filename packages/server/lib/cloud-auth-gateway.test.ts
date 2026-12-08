@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SQLiteAuthStore } from "../../core/src/infrastructure/SQLiteAuthStore.ts";
 import { WebAuthService } from "../../core/src/domain/auth/WebAuthService.ts";
+import { createCloudNodeDirectory } from "./cloud-node-directory.mjs";
 import { CLOUD_AUTH_COOKIE, CLOUD_CSRF_COOKIE, createCloudAuthGateway } from "./cloud-auth-gateway.mjs";
 
 const temporaryDirectories = [];
@@ -31,8 +32,10 @@ async function fixture(options: { now?: () => number; publicRateLimits?: Record<
     getPreferences: userId => ({ userId, theme: "glass" }),
     getDeviceState: (userId, deviceId) => ({ userId, deviceId }),
   };
+  const nodeDirectory = createCloudNodeDirectory(directory);
   const gateway = createCloudAuthGateway({
     service,
+    nodeDirectory,
     consoleStore,
     setupToken: "setup-secret",
     internalToken: "internal-gateway-secret",
@@ -60,7 +63,7 @@ async function fixture(options: { now?: () => number; publicRateLimits?: Record<
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   const base = `http://127.0.0.1:${address.port}`;
-  return { base, gateway, service };
+  return { base, gateway, service, nodeDirectory };
 }
 
 function cookieJar() {
@@ -337,12 +340,42 @@ describe("cloud auth gateway", () => {
       csrf: guest.csrfToken,
     });
     expect(denied.status).toBe(404);
-    const revoked = await request(f.base, `/api/cloud-auth/devices/${registration.deviceId}`, {
-      method: "DELETE",
-      jar: adminJar,
-      csrf: admin.csrfToken,
+    const socket = Object.assign(new EventEmitter(), { close: vi.fn(), terminate: vi.fn() });
+    f.gateway.track(socket, { userId: admin.user.id, username: "admin", sessionId: "browser-session", deviceId: registration.deviceId });
+    const grant = f.nodeDirectory.issue(admin.user.id, registration.deviceId, { action: "status" });
+    const authorizeAgain = () => request(f.base, `/auth/device?callback=${encodeURIComponent(callback)}&code_challenge=${validChallenge}&state=${"t".repeat(32)}&installation_id=installation-0001&device_name=Mac%20mini&platform=macOS`, { jar: adminJar });
+    const abandoned = new URL((await authorizeAgain()).headers.get("location")).searchParams.get("code");
+    const revoked = await request(f.base, `/api/cloud-devices/${registration.deviceId}`, {
+      method: "DELETE", jar: adminJar, csrf: admin.csrfToken,
     });
     expect(revoked.status).toBe(200);
+    expect(socket.close).toHaveBeenCalledWith(4003, "device authorization expired");
+    expect(f.nodeDirectory.read(admin.user.id, registration.deviceId)).toBeNull();
+    expect(await (await request(f.base, "/api/cloud-auth/devices", { jar: adminJar })).json()).toEqual({ devices: [] });
+
+    const oldAuthorization = { authorization: `Bearer ${registration.deviceToken}` };
+    expect((await request(f.base, "/api/cloud-auth/devices/self/heartbeat", {
+      method: "POST", headers: oldAuthorization, body: {},
+    })).status).toBe(401);
+    const installation = { installationId: "installation-0001", deviceName: "Mac mini", platform: "macOS" };
+    expect((await request(f.base, "/api/cloud-auth/devices", {
+      method: "POST", jar: adminJar, csrf: admin.csrfToken, body: installation,
+    })).status).toBe(405);
+    const exchange = (code: string | null) => request(f.base, "/api/cloud-auth/oauth/exchange", {
+      method: "POST", body: { ...installation, code, codeVerifier: verifier },
+    });
+    expect((await exchange(abandoned)).status).toBe(403);
+
+    const newCode = new URL((await authorizeAgain()).headers.get("location")).searchParams.get("code");
+    const recovered = await exchange(newCode);
+    expect(recovered.status).toBe(201);
+    const device = await recovered.json();
+    expect(device.deviceId).toBe(registration.deviceId);
+    expect(device.deviceToken).not.toBe(registration.deviceToken);
+    expect((await request(f.base, "/api/cloud-auth/devices/self/claim", {
+      method: "POST", headers: { authorization: `Bearer ${device.deviceToken}` }, body: { grant },
+    })).status).toBe(404);
+    expect(await (await request(f.base, "/api/cloud-auth/devices", { jar: adminJar })).json()).toMatchObject({ devices: [{ id: device.deviceId }] });
   });
 
   it("binds PKCE codes to one installation and consumes them exactly once", async () => {

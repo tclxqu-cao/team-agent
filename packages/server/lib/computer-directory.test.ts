@@ -19,7 +19,10 @@ describe("browser computer directory", () => {
     const page = { id: "old-b", name: "旧页面", url: "https://example.com/", openMode: "current" as const };
     const localA = [{ ...a, pagesMigrated: true }, { ...b, pages: [page] }];
     const localB = [{ ...a, pagesMigrated: true }, { ...b, pagesMigrated: true }];
-    const incoming = readComputerHandoff(new URL(computerNavigation(a.origin, localB)).hash);
+    const destination = new URL(computerNavigation(a.origin, localB, "agents"));
+    expect(destination.pathname).toBe("/pair");
+    expect(destination.searchParams.get("view")).toBe("agents");
+    const incoming = readComputerHandoff(destination.hash);
     const merged = mergeComputers(localA, incoming.computers);
     expect(merged).toEqual(localB);
     expect(readComputerHandoff(new URL(computerNavigation(b.origin, merged)).hash).computers).toEqual(localB);

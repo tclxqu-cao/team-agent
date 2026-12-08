@@ -209,8 +209,8 @@ describe("occupied Codex session fork recovery", () => {
     expect(source).toContain("restoreForkRecoveryToComposer(targetSessionId, recovery)");
     expect(source).toContain('sessionSummary.agentType !== "codex"');
     expect(source).toContain("loadSessionWithRetry");
-    expect(source).toContain("CODEX_LATEST_HISTORY_PAGE_SIZE = 1");
-    expect(source).toContain('? CODEX_LATEST_HISTORY_PAGE_SIZE\n                : SESSION_HISTORY_PAGE_SIZE');
+    expect(source).toContain("await loadProgressiveSessionHistoryPage(");
+    expect(source).toContain("limit: LATEST_SESSION_HISTORY_PAGE_SIZE");
     expect(source).toContain("setSessionReloadGeneration((generation) => generation + 1)");
     expect(source).toContain("重新加载会话");
   });
@@ -222,11 +222,11 @@ describe("occupied Codex session fork recovery", () => {
     ), "utf8");
     const gateway = readFileSync(resolve(
       process.cwd(),
-      "packages/webapp/src/infrastructure/http/agent-http-gateway.ts",
+      "packages/shared/src/infrastructure/http/agent-http-gateway.ts",
     ), "utf8");
     const globalTypes = readFileSync(resolve(
       process.cwd(),
-      "packages/desktop/renderer/global.d.ts",
+      "packages/shared/src/contracts/agent-api.d.ts",
     ), "utf8");
 
     expect(sharedService).toContain("const gateway = new AgentHttpGateway");

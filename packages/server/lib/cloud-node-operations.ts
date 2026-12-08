@@ -7,7 +7,7 @@ import { z } from "zod";
 import { collaborationSessionIds } from "./collaboration/visibility";
 import { isNativeAgentType } from "../../core/src/shared-kernel/agent-type";
 import { getNativeRuntimeService, isNativeSessionId } from "./native-runtime-service";
-import { isPathInPersonalAgentProject, personalAgentProjects, resolvePersonalAgentProject, settledPersonalAgentJob } from "./personal-agent";
+import { isPathInPersonalAgentProject, personalAgentProjects, resolvePersonalAgentProject, settledPersonalAgentJob, workspaceProjectPrefix } from "./personal-agent";
 import { getServerBaseDir } from "./server-data-dir";
 import { removedWorkspaceStore } from "./removed-workspace-store";
 
@@ -17,11 +17,13 @@ const projectId = id;
 const sessionId = id.refine(isNativeSessionId);
 const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("catalog") }).strict(),
+  z.object({ action: z.literal("projects") }).strict(),
   z.object({ action: z.literal("status") }).strict(),
   z.object({ action: z.literal("sessions"), projectId }).strict(),
   z.object({ action: z.literal("history"), projectId, sessionId, before: z.string().min(1).max(1000).optional() }).strict(),
   z.object({ action: z.literal("dispatch"), projectId, sessionId: sessionId.optional(), agentType: agent,
-    task: z.string().trim().min(1).max(12_000), requestId: id }).strict(),
+    task: z.string().trim().min(1).max(12_000), requestId: id,
+    permissionMode: z.enum(["request-approval", "full-access"]).optional() }).strict(),
   z.object({ action: z.literal("job"), projectId, requestId: id }).strict(),
   z.object({ action: z.literal("computer"), runId: id, input: computerActionSchema }).strict(),
 ]);
@@ -103,6 +105,7 @@ export async function executeCloudNodeCommand(raw: unknown) {
   const command = commandSchema.parse(raw);
   if (command.action === "status") return { connected: true };
   if (command.action === "catalog") return loadCloudNodeCatalog();
+  if (command.action === "projects") return personalAgentProjects();
   if (command.action === "sessions") {
     const project = await cloudNodeProject(command.projectId);
     const runtime = getNativeRuntimeService();
@@ -159,6 +162,7 @@ export async function executeCloudNodeCommand(raw: unknown) {
     }) };
   }
 
+  const permissionMode = command.permissionMode ?? "request-approval";
   const project = await cloudNodeProject(command.projectId);
   if (project.agentType && project.agentType !== command.agentType) throw new Error("选择的 Agent 与目录不匹配");
   const fingerprint = createHash("sha256").update(JSON.stringify(command)).digest("hex");
@@ -172,14 +176,15 @@ export async function executeCloudNodeCommand(raw: unknown) {
       if (command.sessionId) {
         const existing = await checkedSession(command.projectId, command.sessionId);
         if (existing.agentType !== command.agentType || existing.readOnly || existing.occupancy === "owned-externally"
-            || normalizeToolPermissionMode(existing.permissionMode) !== "request-approval") {
+            || normalizeToolPermissionMode(existing.permissionMode) !== permissionMode) {
           throw new Error("目标会话当前不可接续，请在原会话核对权限或新建会话");
         }
         targetId = existing.id;
       } else {
         if (!project.canCreateSession) throw new Error("此目录只支持查看和继续已有会话");
-        const created = await runtime.create({ agentType: command.agentType, cwd: project.path, projectId: project.workspaceId ?? project.id,
-          title: command.task.slice(0, 48) });
+        const projectId = project.workspaceId ?? (project.id.startsWith(workspaceProjectPrefix) ? undefined : project.id);
+        const created = await runtime.create({ agentType: command.agentType, cwd: project.path,
+          ...(projectId ? { projectId } : {}), title: command.task.slice(0, 48) });
         targetId = created.id;
       }
       db.prepare("UPDATE cloud_node_dispatches SET session_id=? WHERE id=?").run(targetId, command.requestId);
@@ -192,9 +197,9 @@ export async function executeCloudNodeCommand(raw: unknown) {
   if (existing.agentType !== command.agentType || existing.readOnly || existing.occupancy === "owned-externally") {
     throw new Error("目标会话当前不可接续");
   }
-  if (normalizeToolPermissionMode(existing.permissionMode) !== "request-approval") {
-    if (command.sessionId) throw new Error("请在原会话切换到请求审批模式");
-    await runtime.setPermissionMode(targetId, "request-approval");
+  if (normalizeToolPermissionMode(existing.permissionMode) !== permissionMode) {
+    if (command.sessionId) throw new Error("原会话权限与 Bot 派发设置不一致");
+    await runtime.setPermissionMode(targetId, permissionMode);
   }
   const queued = await runtime.enqueueMessage(targetId, { sourceMessageId: command.requestId, content: command.task });
   return { sessionId: targetId, status: queued.started ? "running" : "queued" };

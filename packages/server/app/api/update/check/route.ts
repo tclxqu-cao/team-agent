@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUpdateService } from "../../../../lib/update-service";
+import { isSharedRequestOrigin } from "../../../../lib/shared-write-request";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +16,5 @@ function isCrossSite(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (origin && NATIVE_SHELL_ORIGINS.has(origin)) return false;
   if (request.headers.get("sec-fetch-site") === "cross-site") return true;
-  return Boolean(origin && origin !== new URL(request.url).origin);
+  return !isSharedRequestOrigin(request);
 }

@@ -52,6 +52,9 @@ describe("desktop cloud account", () => {
     const account = new DesktopCloudAccount(async () => f.serviceDataDir, {
       configPath: f.configPath,
       runCli,
+      request: vi.fn()
+        .mockResolvedValueOnce(new Response(null, { status: 200 }))
+        .mockResolvedValueOnce(new Response(null, { status: 401 })),
     });
 
     const status = await account.status();
@@ -63,6 +66,9 @@ describe("desktop cloud account", () => {
       nodeId: "node-1",
     });
     expect(JSON.stringify(status)).not.toContain("t".repeat(43));
+    expect(await account.status()).toMatchObject({
+      loggedIn: false, serverUrl: "https://dots.example.com", error: expect.stringContaining("请重新登录"),
+    });
     expect(runCli).toHaveBeenCalledWith(
       {
         dataDir: f.dataDir,

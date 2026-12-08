@@ -31,9 +31,10 @@ export function useCloudDevices(enabled: boolean, csrfToken: string) {
   const mounted = useRef(true);
   const generation = useRef(0);
   const busy = useRef(false);
+  const revoking = useRef(false);
 
   const reload = useCallback(async () => {
-    if (!enabled || busy.current) return;
+    if (!enabled || busy.current || revoking.current) return;
     const attempt = ++generation.current;
     busy.current = true;
     setRefreshing(true);
@@ -82,7 +83,10 @@ export function useCloudDevices(enabled: boolean, csrfToken: string) {
   }, [enabled, reload]);
 
   const revoke = useCallback(async (deviceId: string) => {
-    if (!enabled || revokingId) return;
+    if (!enabled || revoking.current) return;
+    revoking.current = true;
+    generation.current++;
+    setRefreshing(false);
     setRevokingId(deviceId);
     setError("");
     try {
@@ -93,9 +97,10 @@ export function useCloudDevices(enabled: boolean, csrfToken: string) {
       if (mounted.current) setError(message);
       throw new Error(message);
     } finally {
+      revoking.current = false;
       if (mounted.current) setRevokingId(null);
     }
-  }, [csrfToken, enabled, revokingId]);
+  }, [csrfToken, enabled]);
 
   return { devices, loaded, directoryFailed, refreshing, revokingId, error, reload, revoke };
 }

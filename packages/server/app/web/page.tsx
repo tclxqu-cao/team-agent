@@ -7,23 +7,21 @@ import dynamic from "next/dynamic";
 import { CONSOLE_CSS } from "../../../shared/src/console/console-styles";
 import { consoleFrameUrl, consoleOrigin, nativeConsole } from "../../../shared/src/console/console-environment";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ExternalLink, Bot, CalendarDays, Download, FolderOpen, PanelRight, X, LayoutGrid, MonitorUp, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
+import { Activity, ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, Globe, SlidersHorizontal, PanelRight, X, LayoutGrid, MonitorUp, Plus, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 import PwaInstallButton from "./PwaInstallButton";
-import ComputerSwitcher from "./ComputerSwitcher";
+import ComputerSwitcher, { type ComputerToolbarPanel } from "./ComputerSwitcher";
 import ComputerPagePane from "./ComputerPagePane";
 import type { ComputerPage } from "./ComputerPageDialog";
-import ResponsiveToolbar from "../../../shared/src/console/ResponsiveToolbar";
+import ResponsiveToolbar, { type ToolbarAction } from "../../../shared/src/console/ResponsiveToolbar";
 import UpdateNotice, { UpdateCheckButton, useUpdateCheck } from "../../../desktop/renderer/components/UpdateNotice";
 import { MOBILE_BOT_HOME, MOBILE_BOT_MORE, MOBILE_BOT_SETTINGS } from "../../../shared/src/console/mobile-bot-home";
 import { HttpClient } from "../../../shared/src/infrastructure/http/http-client";
 import { createHttpUpdateApi } from "../../../shared/src/infrastructure/http/http-update-api";
-import { moveToolbarAction } from "./toolbar-order";
 import { useComputerSettings } from "./useComputerSettings";
 import type { FileWorkspaceGateway } from "../../../core/src/application/file-workspace/FileWorkspaceGateway";
 import type { PinnedCommand } from "../../../core/src/domain/web-console/entities";
 import { defaultPinnedCommands } from "../../../core/src/domain/web-console/pinned-commands";
-import { validateComputerTools, type ComputerToolId } from "../../../core/src/domain/web-console/computer-settings";
 import { forwardWebProjectRequest } from "./projectFrameBridge";
 import {
   WEBAPP_BROWSER_EVENT_TYPE,
@@ -63,21 +61,28 @@ const FileTree = dynamic(() => import("./FileTree"), { ssr: false });
 const FilePreview = dynamic(() => import("./FilePreview"), { ssr: false });
 const AiHubPane = dynamic(() => import("./AiHubPane"), { ssr: false });
 const FlowStudioPane = dynamic(() => import("./FlowStudioPane"), { ssr: false, loading: () => <FlowStudioLoading /> });
-const computerUpdates = createHttpUpdateApi(new HttpClient());
 
 export default function WebConsolePage() {
   return (
     <AuthGate>
-      {(auth, onWorkspaceReady) => nativeConsole() ? (
-        <AuthenticatedConsole auth={auth} onWorkspaceReady={onWorkspaceReady} />
-      ) : (
-        <UpdateNotice api={computerUpdates} product="电脑上的 AgentRoam CLI" scope="cli"
-          hint="更新期间当前连接的电脑服务会短暂重启。此页面会继续检查更新结果。" installLabel="更新这台电脑">
-          <AuthenticatedConsole auth={auth} onWorkspaceReady={onWorkspaceReady} />
-        </UpdateNotice>
-      )}
+      {(auth, onWorkspaceReady) => nativeConsole()
+        ? <AuthenticatedConsole auth={auth} onWorkspaceReady={onWorkspaceReady} />
+        : <BrowserConsole auth={auth} onWorkspaceReady={onWorkspaceReady} />}
     </AuthGate>
   );
+}
+
+function BrowserConsole(props: Parameters<typeof AuthenticatedConsole>[0]) {
+  const { csrfToken } = props.auth;
+  const computerUpdates = useMemo(() => {
+    const http = new HttpClient();
+    http.setCsrfToken(csrfToken);
+    return createHttpUpdateApi(http);
+  }, [csrfToken]);
+  return <UpdateNotice api={computerUpdates} product="电脑上的 AgentRoam CLI" scope="cli"
+    hint="更新期间当前连接的电脑服务会短暂重启。此页面会继续检查更新结果。" installLabel="更新这台电脑">
+    <AuthenticatedConsole {...props} />
+  </UpdateNotice>;
 }
 
 // Built-in webapp agent tab (@agent/webapp at /app) — always present, never
@@ -110,6 +115,11 @@ function AuthenticatedConsole({
   onWorkspaceReady: () => void;
 }) {
   const [selectedPage, setSelectedPage] = useState<ComputerPage | null>(null);
+  const [computerToolbarPanel, setComputerToolbarPanel] = useState<ComputerToolbarPanel | null>(null);
+  const closeComputerToolbarPanel = useCallback(() => {
+    setComputerToolbarPanel(null);
+    document.querySelector<HTMLButtonElement>('button[aria-label="更多功能"]')?.focus();
+  }, []);
   const activityTrackRef = useRef<HTMLDivElement>(null);
   const [pageReloadKey, setPageReloadKey] = useState(0);
   const selectComputerPage = useCallback((page: ComputerPage | null) => {
@@ -185,7 +195,6 @@ function AuthenticatedConsole({
   const [phoneUi, setPhoneUi] = useState(false);
   const [botMenuAnchor, setBotMenuAnchor] = useState<{ left: number; centerY: number } | null>(null);
   const closeBotMenu = useCallback(() => setBotMenuAnchor(null), []);
-  const updateCheck = useUpdateCheck();
   const openBotsTab = useCallback(() => {
     setSelectedPage(null);
     setTabs(withBotsTab);
@@ -211,7 +220,7 @@ function AuthenticatedConsole({
     }
     mobileHomeOpened.current = true;
     setTabs(putBotsFirst);
-    setActiveTerminalId(BOTS_TAB.id);
+    setActiveTerminalId(new URLSearchParams(location.search).get("view") === "agents" ? WEBAPP_TAB.id : BOTS_TAB.id);
     setDrawerOpen(false);
     setPreviewPath(null);
   }, [phoneUi]);
@@ -222,6 +231,7 @@ function AuthenticatedConsole({
       if (current.length >= 8) return current;
       return [...current, { id: addedId, title: `Terminal ${current.length + 1}` }];
     });
+    setSelectedPage(null);
     setActiveTerminalId(addedId);
   }, [tabs.length]);
   useFrameActivity(activityTrackRef, activeTerminalId, !selectedPage);
@@ -307,25 +317,9 @@ function AuthenticatedConsole({
   }, []);
   const [preferencesLoaded,setPreferencesLoaded]=useState(false);
   const computerConfiguration = useComputerSettings(auth.csrfToken);
-  const mobileToolsKey = `${workspaceStorageKey}:mobile-bot-tools`;
-  const [mobileTools, setMobileTools] = useState<ComputerToolId[] | null>(null);
-  useEffect(() => {
-    if (!phoneUi) return;
-    try {
-      const saved = localStorage.getItem(mobileToolsKey);
-      setMobileTools(saved === null ? null : validateComputerTools(JSON.parse(saved)));
-    } catch {
-      setMobileTools(null);
-    }
-  }, [phoneUi, mobileToolsKey]);
-  const visibleMobileTools = mobileTools ?? computerConfiguration.settings.visibleTools;
-  function toggleMobileTool(id: ComputerToolId, enabled: boolean) {
-    const next = enabled ? [...new Set([...visibleMobileTools, id])] : visibleMobileTools.filter(tool => tool !== id);
-    setMobileTools(next);
-    try { localStorage.setItem(mobileToolsKey, JSON.stringify(next)); } catch { /* Keep the current selection in this tab. */ }
-  }
   const [webappReady, setWebappReady] = useState(false);
   const activeTheme = resolveWebTheme(themeId);
+  const agentsTabActive = activeTerminalId === WEBAPP_TAB.id;
   const mobileBotHome = phoneUi && !selectedPage && activeTerminalId === BOTS_TAB.id;
   const postBotHome = useCallback(() => {
     botsFrameRef.current?.contentWindow?.postMessage({
@@ -738,7 +732,7 @@ function AuthenticatedConsole({
       try { saved = parseWorkspaceSnapshot(localStorage.getItem(workspaceStorageKey)); } catch {}
       const restoredTabs = restoreWorkspaceTabs(saved, result.tabs, tabsRef.current);
       const agentsEntry = new URLSearchParams(window.location.search).get("view") === "agents";
-      const restorable = mobileHomeOpened.current && !agentsEntry ? putBotsFirst(restoredTabs) : restoredTabs;
+      const restorable = mobileHomeOpened.current ? putBotsFirst(restoredTabs) : restoredTabs;
       setTabs(restorable);
       setActiveTerminalId((value) => {
         if (agentsEntry) return WEBAPP_TAB.id;
@@ -916,17 +910,15 @@ function AuthenticatedConsole({
       resetHorizontalScroll(bar);
       return;
     }
-    const connection = bar.querySelector<HTMLElement>(".terminal-connection");
-    const rightInset = connection?.offsetWidth ?? 0;
     const margin = 8;
     const tabStart = tab.offsetLeft;
     const tabEnd = tabStart + tab.offsetWidth;
     const viewStart = bar.scrollLeft;
-    const viewEnd = viewStart + bar.clientWidth - rightInset;
+    const viewEnd = viewStart + bar.clientWidth;
     if (tabStart < viewStart + margin) {
       bar.scrollTo({ left: Math.max(0, tabStart - margin), behavior });
     } else if (tabEnd > viewEnd - margin) {
-      bar.scrollTo({ left: tabEnd - bar.clientWidth + rightInset + margin, behavior });
+      bar.scrollTo({ left: tabEnd - bar.clientWidth + margin, behavior });
     }
   }, [activeTerminalId]);
 
@@ -947,61 +939,62 @@ function AuthenticatedConsole({
     (remoteDesktopFullscreen && activeTerminalId === REMOTE_DESKTOP_TAB.id)
     || (sessionDesktopFullscreenTab !== null && activeTerminalId === sessionDesktopFullscreenTab)
   );
-  const mobileToolActions = [
-    { id: "files", label: "我的文件", Icon: FolderOpen, run: () => { setDrawerTab("files"); setDrawerOpen(true); } },
-    ...(updateCheck ? [{ id: "update", label: "下载与更新", Icon: Download, run: updateCheck.check, disabled: updateCheck.disabled }] : []),
-    { id: "remote", label: "远程桌面", Icon: MonitorUp, run: openRemoteDesktopTab },
-    { id: "terminal", label: "新建终端", Icon: SquareTerminal, run: addTerminal, disabled: tabs.length >= 8 },
-    { id: "calendar", label: "日历", Icon: CalendarDays, run: openCalendarTab },
-    { id: "collaboration", label: "群聊", Icon: UsersRound, run: () => { setTabs(withCollaborationDashboard); setActiveTerminalId(COLLABORATION_DASHBOARD_TAB.id); } },
-    { id: "dashboard", label: "进行中", Icon: RunningSessionsIcon, run: () => { setTabs(withSessionDashboard); setActiveTerminalId(SESSION_DASHBOARD_TAB.id); } },
-    { id: "ai-hub", label: "AI Hub", Icon: LayoutGrid, run: openAiHubTab },
-    { id: "flow", label: "数字人", Icon: Bot, run: openFlowStudioTab },
-    { id: "install", label: "添加到主屏幕", Icon: Smartphone, run: () => window.dispatchEvent(new Event("agentroam:pwa-install")) },
-    { id: "refresh", label: "刷新", Icon: RefreshCw, run: () => window.location.reload() },
-  ];
+  const hasUpdateCheck = Boolean(useUpdateCheck());
+  const agentsOverflowActions: ToolbarAction[] = agentsTabActive ? [
+    { id: "shortcuts", label: "快捷链接", content:
+      <button type="button" className="file-drawer-toggle" aria-label="快捷链接" title="快捷链接"
+        onClick={() => setComputerToolbarPanel("shortcuts")}><Globe size={17} aria-hidden="true" /></button> },
+    { id: "top-tools", label: "配置顶部工具", content:
+      <button type="button" className="file-drawer-toggle" aria-label="配置顶部工具" title="配置顶部工具"
+        onClick={() => setComputerToolbarPanel("tools")}><SlidersHorizontal size={17} aria-hidden="true" /></button> },
+    { id: "codex-check", label: "检测 Codex", content:
+      <button type="button" className="file-drawer-toggle" aria-label="检测 Codex" title="检测 Codex"
+        onClick={() => setComputerToolbarPanel("codex")}><Activity size={17} aria-hidden="true" /></button> },
+  ] : [];
   return (
     <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}`} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
 
       <div className="terminal-tabs">
         {selectedPage && <div className="computer-page-heading"><button type="button" className="file-drawer-toggle" aria-label="返回电脑会话" title="返回电脑会话" onClick={() => setSelectedPage(null)}><ArrowLeft size={18} /></button><span>{selectedPage.name}</span><a className="file-drawer-toggle" href={selectedPage.url} target="_blank" rel="noopener noreferrer" aria-label="在新页面打开当前页面" title="打开原页面"><ExternalLink size={16} /></a></div>}
-        <div className="terminal-tab-list" ref={tabBarRef} hidden={Boolean(selectedPage)}>
-          {tabs.map((tab) => (
-            <div key={tab.id} data-terminal-id={tab.id} draggable className={`terminal-tab ${tab.id === activeTerminalId ? "active" : ""}`} onDragStart={()=>{draggedTab.current=tab.id;}} onDragOver={(event)=>event.preventDefault()} onDrop={(event)=>{event.preventDefault();const source=draggedTab.current;draggedTab.current=null;if(!source||source===tab.id)return;setTabs((current)=>{const from=current.findIndex(item=>item.id===source),to=current.findIndex(item=>item.id===tab.id);if(from<0||to<0)return current;const next=[...current];const [moved]=next.splice(from,1);next.splice(to,0,moved);rpc("term:reorder",{ids:next.filter(item=>!item.kind).map(item=>item.id)}).catch(()=>{});return next;});}} onClick={() => setActiveTerminalId(tab.id)} onDoubleClick={() => {
-              if (tab.kind) return;
-              const title = window.prompt("页签名称", tab.title)?.trim();
-              if (!title) return;
-              rpc("term:rename", { id: tab.id, title }).then(() => setTabs((items) => items.map((item) => item.id === tab.id ? { ...item, title } : item))).catch(() => {});
-            }}>
-              <span>{phoneUi && tab.kind === "webapp" ? "Agents 会话" : tab.title}</span>{tab.kind !== "webapp" && !(phoneUi && tab.kind === "bots") && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
+        <div className="terminal-tab-group" hidden={Boolean(selectedPage)}>
+          <div className="terminal-tab-list" ref={tabBarRef}>
+            {tabs.map((tab) => (
+              <div key={tab.id} data-terminal-id={tab.id} draggable className={`terminal-tab ${tab.id === activeTerminalId ? "active" : ""}`} onDragStart={()=>{draggedTab.current=tab.id;}} onDragOver={(event)=>event.preventDefault()} onDrop={(event)=>{event.preventDefault();const source=draggedTab.current;draggedTab.current=null;if(!source||source===tab.id)return;setTabs((current)=>{const from=current.findIndex(item=>item.id===source),to=current.findIndex(item=>item.id===tab.id);if(from<0||to<0)return current;const next=[...current];const [moved]=next.splice(from,1);next.splice(to,0,moved);rpc("term:reorder",{ids:next.filter(item=>!item.kind).map(item=>item.id)}).catch(()=>{});return next;});}} onClick={() => setActiveTerminalId(tab.id)} onDoubleClick={() => {
+                if (tab.kind) return;
+                const title = window.prompt("页签名称", tab.title)?.trim();
+                if (!title) return;
+                rpc("term:rename", { id: tab.id, title }).then(() => setTabs((items) => items.map((item) => item.id === tab.id ? { ...item, title } : item))).catch(() => {});
+              }}>
+                <span>{phoneUi && tab.kind === "webapp" ? "Agents 会话" : tab.title}</span>{tab.kind !== "webapp" && !(phoneUi && tab.kind === "bots") && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
+              </div>
+            ))}
           </div>
-        ))}
+          <button type="button" className="terminal-add" aria-label="新建终端页签" title="新建终端页签"
+            disabled={tabs.length >= 8} onClick={addTerminal}><Plus size={16} aria-hidden="true" /></button>
         </div>
-        <button className="terminal-add" aria-label="新建终端页签" hidden={Boolean(selectedPage)} disabled={tabs.length >= 8} onClick={addTerminal}>＋</button>
         <div className="terminal-connection">
-          <UpdateCheckButton iconOnly={!nativeConsole()} />
           <ResponsiveToolbar
-            sortingDisabled={!computerConfiguration.loaded || computerConfiguration.saving}
-            overflowActions={[{ id: "bots", content: <button type="button" className="file-drawer-toggle" aria-label="我的 Bot" title="我的 Bot"
-              onClick={openBotsTab}><Bot size={17} aria-hidden="true" /></button> }]}
-            onReorder={(source, target) => {
-              const tools = computerConfiguration.settings.visibleTools;
-              return computerConfiguration.setVisibleTools(moveToolbarAction(tools, source as typeof tools[number], target as typeof tools[number]));
-            }}
+            overflowOrderKey={`${workspaceStorageKey}:bot-more-order`}
+            overflowActions={[
+              { id: "bots", label: "我的 Bot", content: <button type="button" className="file-drawer-toggle" aria-label="我的 Bot" title="我的 Bot"
+                onClick={openBotsTab}><Bot size={17} aria-hidden="true" /></button> },
+              { id: "terminal", label: "终端", content: <button type="button" className="file-drawer-toggle" aria-label="终端" title="新建终端页签"
+                disabled={tabs.length >= 8} onClick={addTerminal}><SquareTerminal size={17} aria-hidden="true" /></button> },
+              ...agentsOverflowActions,
+              ...(hasUpdateCheck ? [{ id: "update", label: "检查更新", content: <UpdateCheckButton iconOnly /> }] : []),
+            ]}
             avatar={<ComputerSwitcher username={auth.user?.username ?? "?"} connected={state.connected} accent={activeTheme.keybar.accent} accentText={activeTheme.keybar.accentText}
               authMode={auth.authMode} activeNodeId={activeCloudDevice?.nodeId ?? null} onCloudDeviceChange={selectCloudDevice}
               selectedPageId={selectedPage?.id} onSelectPage={selectComputerPage} onUpdatePage={updateComputerPage} configuration={computerConfiguration} csrfToken={auth.csrfToken}
+              hideTrigger={phoneUi && agentsTabActive} toolbarPanel={computerToolbarPanel} onCloseToolbarPanel={closeComputerToolbarPanel}
               mobileMenu={mobileBotHome ? {
-                anchor: botMenuAnchor, close: closeBotMenu, themeId, onThemeChange: setThemeId,
-                visibleTools: visibleMobileTools, onToggleTool: toggleMobileTool,
+                anchor: botMenuAnchor, close: closeBotMenu,
                 onOpenAgents: async device => {
                   if (!device) { setActiveTerminalId(WEBAPP_TAB.id); return; }
                   await openCloudAgents(device.id);
                 },
                 onOpenBotSettings: () => botsFrameRef.current?.contentWindow?.postMessage({ type: MOBILE_BOT_SETTINGS }, window.location.origin),
-                actions: mobileToolActions.filter(({ id }) => (id === "update" || id === "terminal" || visibleMobileTools.some(tool => tool === id))
-                  && !(nativeConsole() && (id === "flow" || id === "install"))),
               } : undefined} />}
             items={[
               { id: "refresh", content: <button type="button" className="file-drawer-toggle" aria-label="刷新页面" title="刷新页面" onClick={() => selectedPage ? setPageReloadKey(key => key + 1) : window.location.reload()}><RefreshCw size={17} aria-hidden="true" /></button> },

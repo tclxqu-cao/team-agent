@@ -22,6 +22,12 @@
 .personal-agent-panel[open] { display: flex; flex-direction: column; }
 .personal-agent-panel::backdrop { background: rgba(17, 24, 39, 0.18); }
 
+[data-bot-avatar] { -webkit-touch-callout: none; user-select: none; }
+.personal-agent-delete-dialog { width: min(360px, calc(100% - 32px)); }
+.personal-agent-delete-dialog .personal-agent-footer { justify-content: flex-end; }
+.personal-agent-delete-dialog .personal-agent-notice { padding: 0 14px; }
+.personal-agent-delete-action { color: var(--status-error, #c43f51); }
+
 .personal-agent-header {
   display: flex;
   flex-shrink: 0;
@@ -207,21 +213,9 @@
 .personal-agent-skills summary span { margin-inline-start: auto; font-size: 12px; color: var(--text-muted); }
 .personal-agent-skills[open] summary svg { transform: rotate(180deg); }
 
-.personal-agent-jobs article { padding: 12px 0; }
-.personal-agent-jobs article:first-child { padding-top: 0; }
-.personal-agent-jobs article + article { border-top: 1px solid var(--border-subtle); }
-.personal-agent-job-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.personal-agent-job-meta,
 .personal-agent-notice,
 .personal-agent-empty { color: var(--text-secondary); font-size: 12px; }
-.personal-agent-job-meta [data-status="completed"] { color: var(--success); }
-.personal-agent-job-meta [data-status="failed"],
 .personal-agent-notice[data-error="true"] { color: var(--danger); }
-.personal-agent-task,
-.personal-agent-result { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.personal-agent-task { font-size: 14px; }
-.personal-agent-result { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
-.personal-agent-jobs .ui-quiet-button { margin-inline-start: -8px; }
 
 .personal-agent-footer {
   display: flex;
@@ -256,10 +250,8 @@
   .personal-agent-form textarea { font-size: 16px; }
   .personal-agent-panel .ui-icon-button,
   .personal-agent-panel .ui-quiet-button,
-  .personal-agent-receipts-action,
   .personal-agent-save { min-height: 44px; }
-  .personal-agent-panel .ui-icon-button,
-  .personal-agent-receipts-action { min-width: 44px; }
+  .personal-agent-panel .ui-icon-button { min-width: 44px; }
 
 }
 
@@ -543,6 +535,29 @@ button.personal-agent-dispatch-notice { cursor: pointer; }
 .personal-agent-setting-group > summary > span + svg {
   margin-inline-start: auto;
 }
+@media (max-width: 640px) {
+  .personal-agent-agent-summary {
+    display: grid;
+    grid-template-columns: 17px minmax(0, 1fr) 15px;
+    row-gap: 4px;
+    padding-block: 8px;
+  }
+
+  .personal-agent-agent-summary > small {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    margin-inline-start: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+
+  .personal-agent-agent-summary > svg:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
 .personal-agent-setting-group > .personal-agent-choice { margin-inline-start: 27px; min-height: 40px; }
 .personal-agent-setting-text {
   width: 100%;

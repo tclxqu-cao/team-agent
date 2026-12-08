@@ -19,10 +19,13 @@ export interface PersonalAgentProfile {
   computerEnabled?: boolean;
   deviceIds?: string[];
   agentTypes?: NativeAgentType[];
+  dispatchPermissionMode?: "request-approval" | "full-access";
   /** Retained for compatibility with older Bot profiles. */
   projectIds: string[];
   skills: string[];
 }
+
+export const DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION = "full-access";
 
 export const DEFAULT_PERSONAL_AGENT_TYPES: readonly NativeAgentType[] = ["codex"];
 

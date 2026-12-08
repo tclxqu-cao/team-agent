@@ -1,3 +1,6 @@
+import { isPersonalAgentSessionId } from "../../../../../../shared/src/contracts/personal-agent";
+import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../../lib/personal-agent-access";
+import { checkSharedWrite } from "../../../../../lib/shared-write-request";
 import { NextResponse } from "next/server";
 import { parseSessionForkPoint, RuntimeSessionError } from "@agent/native-runtime";
 import { agentHost } from "../../../agent-host";
@@ -12,6 +15,11 @@ export async function POST(
   { params }: { params: { id: string } },
 ) {
   const id = params.id;
+  if (isPersonalAgentSessionId(id)) {
+    if (!hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
+    const rejected = checkSharedWrite(request);
+    if (rejected) return rejected;
+  }
   const requirePoint = new URL(request.url).pathname.endsWith("/fork-at");
   try {
     let body: { point?: unknown };

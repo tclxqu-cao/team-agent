@@ -18,13 +18,13 @@ async function fixture() {
   vi.stubEnv("AGENT_CLOUD_INTERNAL_TOKEN", "test-cloud-gateway-token");
   const { cloudAuthService } = await import("../../../lib/cloud-auth-service");
   const { GET } = await import("./route");
-  const { DELETE } = await import("./[id]/route");
+  const { GET: getDevice } = await import("./[id]/route");
   const admin = await cloudAuthService.setup("admin", "correct-horse-123", { ip: "127.0.0.1", userAgent: "vitest" });
   const guest = await cloudAuthService.registerWithInvite(cloudAuthService.createInvite(admin.user.id).code, "guest", "correct-horse-123", {
     ip: "127.0.0.1",
     userAgent: "vitest",
   });
-  return { admin, guest, GET, DELETE, cloudAuthService };
+  return { admin, guest, GET, getDevice, cloudAuthService };
 }
 
 function request(userId: string) {
@@ -67,10 +67,9 @@ describe("cloud devices API", () => {
     const guestResponse = await f.GET(request(f.guest.user.id));
     expect(await guestResponse.json()).toEqual({ devices: [] });
 
-    const denied = await f.DELETE(request(f.guest.user.id), { params: { id: registered.device.id } });
+    const denied = await f.getDevice(request(f.guest.user.id), { params: { id: registered.device.id } });
     expect(denied.status).toBe(404);
-    const revoked = await f.DELETE(request(f.admin.user.id), { params: { id: registered.device.id } });
-    expect(revoked.status).toBe(200);
+    expect(f.cloudAuthService.revokeDevice(f.admin.user.id, registered.device.id)).toBe(true);
     const afterRevoke = await f.GET(request(f.admin.user.id));
     expect(await afterRevoke.json()).toEqual({ devices: [] });
   });

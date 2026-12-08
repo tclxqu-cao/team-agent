@@ -5,9 +5,10 @@ import { RefreshCw } from "lucide-react";
 import type { SharingView } from "../../lib/codex-sharing-service";
 
 const labels = { shared: "已共享", independent: "独立后台", failed: "连接失败", stopped: "桌面未启动", "not-installed": "桌面未安装", unsupported: "暂不支持" };
-export default function CodexSharingStatus({ csrfToken }: { csrfToken: string }) {
+export default function CodexSharingStatus({ csrfToken, checkOnly = false, computerName }: { csrfToken: string; checkOnly?: boolean; computerName?: string }) {
   const [status, setStatus] = useState<SharingView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   const inFlight = useRef(false);
   const generation = useRef(0);
   const refresh = useCallback(async (repair = false, share = false, restartConfirmed = false) => {
@@ -25,20 +26,38 @@ export default function CodexSharingStatus({ csrfToken }: { csrfToken: string })
       const result = await response.json();
       if (!response.ok || !Object.hasOwn(labels, result?.state)) throw new Error(result?.error?.message || "共享状态读取失败，请重试。");
       if (attempt !== generation.current) return;
+      setCheckFailed(false);
       setStatus(result);
     } catch (cause) {
       if (attempt !== generation.current) return;
+      setCheckFailed(true);
       setStatus({ state: "failed", configured: false, autoStart: false, daemonReachable: false, runtimeMode: null,
         message: cause instanceof Error ? cause.message : "无法连接当前电脑。" });
     } finally { inFlight.current = false; if (attempt === generation.current) setBusy(false); }
   }, [csrfToken]);
   useEffect(() => {
     void refresh();
+    if (checkOnly) return () => { generation.current++; };
     const check = () => { if (!document.hidden) void refresh(); };
     const timer = window.setInterval(check, 15_000);
     window.addEventListener("online", check);
     return () => { generation.current++; window.clearInterval(timer); window.removeEventListener("online", check); };
-  }, [refresh]);
+  }, [refresh, checkOnly]);
+
+  if (checkOnly) {
+    const connected = status?.state === "shared" && status.daemonReachable && status.runtimeMode === "desktop";
+    const unavailable = checkFailed || status?.state === "unsupported";
+    return <div className="codex-sharing" role="status">
+      <style>{STYLES}</style>
+      <div className="codex-sharing-title">
+        <span className="codex-sharing-indicator" aria-hidden="true"><span className="codex-sharing-dot"
+          data-state={!status || unavailable ? undefined : connected ? "shared" : "failed"} /></span>
+        <span>{computerName ?? "当前电脑"} · {busy || !status ? "正在检测 Codex…" :
+            unavailable ? "无法检测 Codex 连接" : connected ? "Codex 已连接" : "Codex 未连接"}</span>
+      </div>
+    </div>;
+  }
+
   const label = status ? labels[status.state] : "检查中";
   const share = () => {
     const restart = status?.state !== "stopped";

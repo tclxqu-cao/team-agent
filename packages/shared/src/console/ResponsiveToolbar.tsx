@@ -5,27 +5,28 @@ import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
 import SortableToolbarAction from "./SortableToolbarAction";
 
-interface ToolbarAction { id: string; content: ReactNode }
+export interface ToolbarAction { id: string; content: ReactNode; label?: string }
 interface ToolbarItem extends ToolbarAction { compactItems?: ToolbarAction[] }
-const labels: Record<string, string> = { refresh: "刷新页面", dashboard: "进行中的会话", collaboration: "群聊看板", install: "安装应用", remote: "远程桌面", "ai-hub": "AI Hub", flow: "数字人", theme: "皮肤", files: "我的文件" };
+const labels: Record<string, string> = { refresh: "刷新页面", dashboard: "进行中的会话", collaboration: "群聊看板", install: "安装应用", remote: "远程桌面", "ai-hub": "AI Hub", flow: "数字人", theme: "皮肤", files: "我的文件", calendar: "日历" };
 
 export function compactToolbarGroups(items: ToolbarItem[]): ToolbarAction[][] {
   return items.map(item => item.compactItems ?? [item]).filter(group => group.length > 0);
 }
 
 export function glassMobileToolbarActions(items: ToolbarItem[]): ToolbarAction[] {
-  return compactToolbarGroups(items).flat().filter(item => item.id !== "files");
+  return compactToolbarGroups(items).flat();
 }
 
 interface Props {
   items: ToolbarItem[];
   overflowActions?: ToolbarAction[];
+  overflowOrderKey?: string;
   avatar: ReactNode;
   onReorder?: (source: string, target: string) => Promise<void>;
   sortingDisabled?: boolean;
 }
 
-export default function ResponsiveToolbar({ items, overflowActions = [], avatar, onReorder, sortingDisabled = false }: Props) {
+export default function ResponsiveToolbar({ items, overflowActions = [], overflowOrderKey, avatar, onReorder, sortingDisabled = false }: Props) {
   const [mobile, setMobile] = useState(false);
   useEffect(() => { setOverflowOpen(false); }, [mobile]);
   useEffect(() => {
@@ -42,6 +43,16 @@ export default function ResponsiveToolbar({ items, overflowActions = [], avatar,
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [position, setPosition] = useState({ top: -1000, left: 0 });
   const [sortError, setSortError] = useState("");
+  const [overflowOrder, setOverflowOrder] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved: unknown = overflowOrderKey ? JSON.parse(localStorage.getItem(overflowOrderKey) ?? "null") : null;
+      const order = Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : [];
+      setOverflowOrder(order.map(id => id === "add-link" || id.startsWith("link:") ? "shortcuts" : id));
+    } catch {
+      setOverflowOrder([]);
+    }
+  }, [overflowOrderKey]);
   const move = (source: string, target: string) => {
     if (!onReorder || sortingDisabled) return;
     setSortError("");
@@ -88,13 +99,45 @@ export default function ResponsiveToolbar({ items, overflowActions = [], avatar,
     return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); };
   }, [overflowOpen]);
 
-  const renderItem = (item: ToolbarAction) => <div key={item.id} className="toolbar-slot" data-toolbar-item={item.id} onClick={item.id === "remote" ? () => setOverflowOpen(false) : undefined}>{item.content}</div>;
+  const renderItem = (item: ToolbarAction) => <div key={item.id} className="toolbar-slot" data-toolbar-item={item.id} onClick={item.id === "remote" || item.id === "files" ? () => setOverflowOpen(false) : undefined}>{item.content}</div>;
   const renderOverflowActions = (className: string) => overflowActions.map(item =>
     <div key={item.id} className={className} onClick={() => setOverflowOpen(false)}>{renderItem(item)}</div>);
 
+  function renderOrderedOverflow(itemsInMenu: ToolbarAction[], className: string) {
+    const entries = new Map(itemsInMenu.map(item => [item.id, item]));
+    const order = [...new Set([...overflowOrder, ...entries.keys()])];
+    const actions = new Set(overflowActions.map(item => item.id));
+    return order.flatMap(id => {
+      const item = entries.get(id);
+      if (!item) return [];
+      const label = item.label ?? labels[id] ?? id;
+      return <SortableToolbarAction key={id} id={id} label={label} className={className}
+        disabled={false} onMove={(source, target) => {
+          const from = order.indexOf(source);
+          const to = order.indexOf(target);
+          if (!entries.has(source) || !entries.has(target) || from === to) return;
+          const next = [...order];
+          next.splice(from, 1);
+          next.splice(to, 0, source);
+          setOverflowOrder(next);
+          if (overflowOrderKey) {
+            try {
+              localStorage.setItem(overflowOrderKey, JSON.stringify(next));
+              setSortError("");
+            } catch {
+              setSortError("此浏览器无法保存顺序。");
+            }
+          }
+        }}>
+        {actions.has(id) ? <div onClick={() => setOverflowOpen(false)}>{renderItem(item)}</div> : renderItem(item)}
+        <span className="agents-overflow-label" aria-hidden="true">{label}</span>
+      </SortableToolbarAction>;
+    });
+  }
+
   if (!mobile) {
-    const primary = ["files", "remote"].flatMap(id => items.filter(item => item.id === id));
-    const secondary = items.filter(item => !["files", "remote"].includes(item.id));
+    const primary = items.filter(item => item.id === "remote");
+    const secondary = items.filter(item => item.id !== "remote");
     return <div ref={root} className="responsive-toolbar glass-desktop-toolbar">
       <div className="glass-desktop-actions">
         {primary.map(renderItem)}
@@ -102,8 +145,8 @@ export default function ResponsiveToolbar({ items, overflowActions = [], avatar,
       </div>
       <div className="toolbar-avatar" onPointerDown={() => setOverflowOpen(false)}>{avatar}</div>
       {portalNode && createPortal(<div ref={overflow} hidden={!overflowOpen} className="glass-desktop-menu" role="dialog" aria-label="更多功能" data-toolbar-overlay style={{ position: "fixed", top: position.top, left: position.left, zIndex: 200 }}>
-        {renderOverflowActions("toolbar-sort-cell")}
-        {secondary.map(item => sortableItem(item, "toolbar-sort-cell"))}
+        {overflowOrderKey ? renderOrderedOverflow([...overflowActions, ...secondary], "toolbar-sort-cell")
+          : <>{renderOverflowActions("toolbar-sort-cell")}{secondary.map(item => sortableItem(item, "toolbar-sort-cell"))}</>}
         {sortError && <p className="toolbar-sort-error" role="alert">{sortError}</p>}
       </div>, portalNode)}
     </div>;
@@ -114,13 +157,15 @@ export default function ResponsiveToolbar({ items, overflowActions = [], avatar,
       <button ref={overflowButton} type="button" className="file-drawer-toggle ui-icon-button" aria-haspopup="dialog" aria-label="更多功能" aria-expanded={overflowOpen} onClick={() => setOverflowOpen(value => !value)}><MoreHorizontal size={20} /></button>
     </div>;
     return <div ref={root} className="responsive-toolbar glass-mobile-toolbar">
-      {items.filter(item => item.id === "files").map(renderItem)}
       {controls}
       <div className="toolbar-avatar">{avatar}</div>
       {portalNode && createPortal(<div hidden={!overflowOpen} className="glass-tools-backdrop" onClick={() => setOverflowOpen(false)}>
         <section ref={overflow} className="glass-tools-sheet" role="dialog" aria-label="更多功能" data-toolbar-overlay onClick={event => event.stopPropagation()}>
-          <header><div><strong>更多功能</strong><small>长按拖动排序</small></div><button type="button" aria-label="关闭更多功能" onClick={() => { setOverflowOpen(false); overflowButton.current?.focus(); }}>×</button></header>
-          <div className="glass-tools-grid">{renderOverflowActions("glass-tool-cell")}{glassMobileToolbarActions(items).map(item => sortableItem(item, "glass-tool-cell"))}</div>
+          <header><div><strong>更多功能</strong><small>拖动排序，也可先长按</small></div><button type="button" aria-label="关闭更多功能" onClick={() => { setOverflowOpen(false); overflowButton.current?.focus(); }}>×</button></header>
+          <div className="glass-tools-grid">
+            {overflowOrderKey ? renderOrderedOverflow([...overflowActions, ...glassMobileToolbarActions(items)], "glass-tool-cell")
+              : <>{renderOverflowActions("glass-tool-cell")}{glassMobileToolbarActions(items).map(item => sortableItem(item, "glass-tool-cell"))}</>}
+          </div>
           {sortError && <p className="toolbar-sort-error" role="alert">{sortError}</p>}
 
         </section>

@@ -6,7 +6,7 @@ import ResponsiveToolbar, { compactToolbarGroups, glassMobileToolbarActions } fr
 import { CONSOLE_CSS } from "../../../shared/src/console/console-styles";
 
 describe("shared glass toolbar", () => {
-  it("also gives classic glass mobile menus separate appearance cards without duplicating files", () => {
+  it("shows files in the mobile menu with the existing appearance cards", () => {
     const grouped = createElement("div", {}, "classic appearance controls");
     const actions = glassMobileToolbarActions([
       { id: "refresh", content: "refresh" },
@@ -15,8 +15,8 @@ describe("shared glass toolbar", () => {
       ] },
       { id: "files", content: "files" },
     ]);
-    expect(actions.map(action => action.id)).toEqual(["refresh", "theme", "navigation-layout"]);
-    expect(actions.map(action => action.content)).toEqual(["refresh", "skin", "layout"]);
+    expect(actions.map(action => action.id)).toEqual(["refresh", "theme", "navigation-layout", "files"]);
+    expect(actions.map(action => action.content)).toEqual(["refresh", "skin", "layout", "files"]);
     expect(glassMobileToolbarActions([])).toEqual([]);
     expect(glassMobileToolbarActions([{ id: "theme", content: grouped, compactItems: [] }])).toEqual([]);
   });
@@ -39,9 +39,10 @@ describe("shared glass toolbar", () => {
     expect(compactToolbarGroups([{ id: "empty", content: null, compactItems: [] }])).toEqual([]);
   });
 
-  it("keeps files beside the overflow trigger and avatar in the shared desktop layout", () => {
+  it("keeps files and updates out of the desktop toolbar while keeping More available", () => {
     const html = renderToStaticMarkup(createElement(ResponsiveToolbar, {
       avatar: createElement("button", { "aria-label": "电脑" }),
+      overflowActions: [{ id: "update", content: createElement("button", { "aria-label": "检查更新" }) }],
       items: [
         { id: "files", content: createElement("button", { "aria-label": "我的文件" }) },
         { id: "theme", content: "skin" },
@@ -51,7 +52,8 @@ describe("shared glass toolbar", () => {
     expect(html).toContain('aria-label="更多功能"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-label="电脑"');
-    expect(html).toContain('aria-label="我的文件"');
+    expect(html).not.toContain('aria-label="我的文件"');
+    expect(html).not.toContain('aria-label="检查更新"');
     expect(html).not.toContain('compact-toolbar');
   });
 

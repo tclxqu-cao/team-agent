@@ -59,6 +59,12 @@ export function createCloudNodeDirectory(dataDir, now = Date.now) {
         WHERE cloud_node_directory.user_id=excluded.user_id`)
         .run(device.id, device.userId, origin, catalog ? JSON.stringify(catalog) : null, now());
     },
+    removeDevice(userId, deviceId) {
+      db.transaction(() => {
+        db.prepare("DELETE FROM cloud_node_grants WHERE user_id=? AND device_id=?").run(userId, deviceId);
+        db.prepare("DELETE FROM cloud_node_directory WHERE user_id=? AND device_id=?").run(userId, deviceId);
+      }).immediate();
+    },
     read(userId, deviceId) {
       const row = db.prepare("SELECT origin, catalog, updated_at FROM cloud_node_directory WHERE user_id=? AND device_id=?")
         .get(userId, deviceId);

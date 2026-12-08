@@ -249,6 +249,17 @@ export function createCloudAuthGateway({
       response.destroy();
     }
   };
+  const revokeDevice = (userId, deviceId) => {
+    const device = service.listDevices(userId).find(candidate => candidate.id === deviceId);
+    if (!device || !service.revokeDevice(userId, deviceId)) return false;
+    deviceTokens.delete(deviceId);
+    closeDeviceConnections(deviceId);
+    for (const [code, grant] of oauthCodes) {
+      if (grant.userId === userId && grant.installationId === device.installationId) oauthCodes.delete(code);
+    }
+    nodeDirectory?.removeDevice(userId, deviceId);
+    return true;
+  };
   const timer = setInterval(sweep, SWEEP_MS);
   timer.unref();
 
@@ -340,11 +351,7 @@ export function createCloudAuthGateway({
     if (path === "/api/cloud-auth/devices/self" && req.method === "DELETE") {
       const token = bearer(req);
       const device = service.authenticateDevice(token);
-      const revoked = service.revokeDevice(device.userId, device.id);
-      if (revoked) {
-        deviceTokens.delete(device.id);
-        closeDeviceConnections(device.id);
-      }
+      const revoked = revokeDevice(device.userId, device.id);
       json(res, revoked ? 200 : 404, revoked ? { revoked: true } : { error: { code: "NOT_FOUND", message: "设备不存在" } });
       return true;
     }
@@ -366,9 +373,9 @@ export function createCloudAuthGateway({
       return true;
     }
     if (path === "/api/cloud-auth/devices/self/heartbeat" && req.method === "POST") {
+      const body = nodeDirectory ? await readJson(req) : null;
       const device = service.authenticateDevice(bearer(req));
-      if (nodeDirectory) {
-        const body = await readJson(req);
+      if (nodeDirectory && body) {
         const origin = cloudDeviceRelayOrigin(device.id, body.origin);
         const catalog = Array.isArray(body.catalog?.agents) && Array.isArray(body.catalog?.projects)
           && Array.isArray(body.catalog?.sessions) && body.catalog.sessions.length <= 300 ? body.catalog : null;
@@ -412,31 +419,17 @@ export function createCloudAuthGateway({
       return true;
     }
     if (path === "/api/cloud-auth/devices" && req.method === "GET") {
-      json(res, 200, { devices: service.listDevices(auth.principal.userId).map(publicDevice) });
+      json(res, 200, { devices: service.listDevices(auth.principal.userId).filter(device => !device.revokedAt).map(publicDevice) });
       return true;
     }
     if (path === "/api/cloud-auth/devices" && req.method === "POST") {
-      requireWriteProtection(req);
-      requireCsrf(req, auth);
-      const body = await readJson(req);
-      const registration = service.registerDevice(auth.principal.userId, body);
-      json(res, 201, {
-        deviceId: registration.device.id,
-        nodeId: registration.device.id,
-        deviceToken: registration.token,
-        device: publicDevice(registration.device),
-      });
-      return true;
+      throw fail(405, "请从桌面端登录并登记这台电脑");
     }
-    const revoke = /^\/api\/cloud-auth\/devices\/([^/]+)$/.exec(path);
+    const revoke = /^\/api\/(?:cloud-auth\/devices|cloud-devices)\/([^/]+)$/.exec(path);
     if (revoke && req.method === "DELETE") {
       requireWriteProtection(req);
       requireCsrf(req, auth);
-      const revoked = service.revokeDevice(auth.principal.userId, decodeURIComponent(revoke[1]));
-      if (!revoked) throw fail(404, "设备不存在");
-      deviceTokens.delete(decodeURIComponent(revoke[1]));
-      closeDeviceConnections(decodeURIComponent(revoke[1]));
-      sweep();
+      if (!revokeDevice(auth.principal.userId, decodeURIComponent(revoke[1]))) throw fail(404, "设备不存在");
       json(res, 200, { revoked: true });
       return true;
     }

@@ -230,6 +230,10 @@ export class AgentHttpGateway {
     return this.http.post<{ bot: import("../../contracts/personal-agent").PersonalAgentBot }>("/api/personal-agent", { action: "create-bot", profile });
   }
 
+  deletePersonalAgent(botId: string) {
+    return this.http.post<{ deleted: true }>("/api/personal-agent", { action: "delete-bot", botId });
+  }
+
   configurePersonalAgent(profile: import("../../contracts/personal-agent").PersonalAgentProfile, previous: typeof profile, botId?: string) {
     return this.http.post<{ profile: typeof profile }>("/api/personal-agent", { action: "configure", profile, previous, botId });
   }

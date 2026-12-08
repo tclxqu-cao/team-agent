@@ -34,7 +34,7 @@ vi.mock("../../lib/computer-use", () => ({
 import { agentHost } from "./agent-host";
 import { businessCatalog } from "../../lib/business-catalog";
 import { createPersonalAgentBot } from "../../lib/personal-agent";
-import { openPersonalAgentSession, readPersonalAgentProfile } from "../../lib/personal-agent-store";
+import { listPersonalAgentConversations, openPersonalAgentSession, readPersonalAgentProfile } from "../../lib/personal-agent-store";
 import { sharedSettings } from "../../lib/shared-settings";
 import { POST as answerAgent } from "./agent/answer/route";
 import { POST as runAgent } from "./agent/run/route";
@@ -419,6 +419,69 @@ describe("agentHost singleton", () => {
       settings.store.saveAll(previous);
     }
   });
+
+  it("routes a request using the Bot directory and runs it in the receiving Bot's model and identity", async () => {
+    const settings = sharedSettings();
+    const previous = settings.read();
+    const profiles = ["router-fixture", "receiver-fixture"].map(id => ({
+      id, name: id, modelId: id, provider: "openai", apiKey: "test", baseUrl: "",
+    }));
+    const router = new CapturingModelProvider();
+    const receiver = new CapturingModelProvider();
+    const task = "请审查发布步骤";
+    const role = "你是发布审查专员，负责评审发布步骤";
+    receiver.eventBatches = [[{ type: "text_chunk", text: "审查完成" }, { type: "text_done" }]];
+    const model = vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function (this: AgentBuilder, _provider, options) {
+      return this.withModelProvider(options.modelId === "receiver-fixture" ? receiver : router);
+    });
+    const runs = vi.spyOn(agentHost, "startRun");
+    let routerStep = 0;
+    vi.spyOn(router, "streamChat").mockImplementation(async function* (messages) {
+      const step = routerStep++;
+      if (step === 0) yield { type: "tool_call", toolCall: { id: "routing-list", name: "personal_agent_bots", arguments: {} } };
+      else if (step === 1) {
+        const directory = JSON.parse(messages.findLast(message => message.role === "tool")!.content) as { botId: string; role: string }[];
+        const match = directory.find(candidate => candidate.role === role)!;
+        yield { type: "tool_call", toolCall: { id: "route-specialist", name: "personal_agent_delegate", arguments: { botId: match.botId, task } } };
+      } else yield { type: "text_chunk", text: "已交给发布审查专员" };
+      yield { type: "text_done" };
+    });
+    try {
+      settings.save({ profiles, activeProfileId: "router-fixture" });
+      const bot = await createPersonalAgentBot({
+        name: "发布审查专员", modelProfileId: "receiver-fixture", instructions: role, memory: "接收方专用记忆", projectIds: [], skills: [],
+      });
+      const source = await openPersonalAgentSession(undefined, undefined, "派发测试");
+      const started = await runAgent(new Request("http://localhost/api/agent/run", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-agentroam-device-id": "fixture" },
+        body: JSON.stringify({
+          input: task, sessionId: source.id,
+          metadata: { personalAgentBotId: bot.id, delegatedByPersonalAgentSession: "injected", delegatedPersonalAgentName: "injected" },
+        }),
+      }));
+      expect(started.status).toBe(200);
+      await runs.mock.results[0]!.value.completion;
+      const saved = await agentHost.getSessionStore().get(source.id);
+      expect(saved?.metadata.personalAgentBotId).toBe("personal-agent");
+      expect(saved?.metadata.delegatedByPersonalAgentSession).toBeUndefined();
+      expect(saved?.metadata.delegatedPersonalAgentName).toBeUndefined();
+      const [delegated] = listPersonalAgentConversations(bot).filter(conversation => !conversation.main);
+      expect(delegated?.id).toMatch(/^personal-agent:delegated-/);
+      expect(runs.mock.calls[1]?.[1]).toBe(delegated!.id);
+      await runs.mock.results[1]!.value.completion;
+      expect(model.mock.calls.map(([, options]) => options.modelId)).toEqual(["router-fixture", "receiver-fixture"]);
+      expect(receiver.messages.find(message => message.role === "system")?.content).toContain(role);
+      expect(receiver.messages.find(message => message.role === "system")?.content).toContain("接收方专用记忆");
+      expect(receiver.options?.tools?.map(tool => tool.name)).not.toContain("personal_agent_delegate");
+      await expect(agentHost.getSessionStore().get(delegated!.id)).resolves.toMatchObject({
+        status: "completed",
+        messages: [{ role: "user", content: task }, { role: "assistant", content: "审查完成" }],
+      });
+    } finally {
+      settings.store.saveAll(previous);
+    }
+  }, 15_000);
 
   afterEach(async () => {
     vi.restoreAllMocks();

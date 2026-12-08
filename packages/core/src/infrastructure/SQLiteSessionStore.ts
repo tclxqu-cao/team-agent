@@ -29,6 +29,18 @@ export class SQLiteSessionStore implements ISessionStore {
   }
 
   async create(session: Session): Promise<Session> {
+    return this.insertSession(session);
+  }
+
+  createWithMessages(session: Session): Session {
+    return getDatabase(this.baseDir).db.transaction(() => {
+      this.insertSession(session);
+      this.writeMessages(session.id, session.messages);
+      return session;
+    })();
+  }
+
+  private insertSession(session: Session): Session {
     const db = getDatabase(this.baseDir);
     // A stale/unknown projectId or parentSessionId must NOT crash session
     // creation with "FOREIGN KEY constraint failed". Resolve to null when the
@@ -165,6 +177,10 @@ export class SQLiteSessionStore implements ISessionStore {
   }
 
   async replaceMessages(sessionId: string, messages: Message[]): Promise<void> {
+    this.writeMessages(sessionId, messages);
+  }
+
+  private writeMessages(sessionId: string, messages: Message[]): void {
     const db = getDatabase(this.baseDir);
     const insert = db.db.prepare(
       "INSERT INTO messages (session_id, role, content, tool_calls, tool_call_id, name, is_error, presentation, timestamp) VALUES (?,?,?,?,?,?,?,?,?)"

@@ -405,7 +405,9 @@
     align-items: center;
     gap: 4px;
   }
+  [data-web-theme] .terminal-tab-group { flex: 1; gap: 2px; }
   [data-web-theme] .terminal-tab-list { min-width: 0; flex: 1; gap: 2px; height: auto; align-items: center; }
+  [data-web-theme] .terminal-tab-group .terminal-tab-list { flex: 0 1 auto; }
   [data-web-theme] .terminal-tab {
     border: 0;
     border-radius: 20px;
@@ -442,11 +444,14 @@
     -webkit-backdrop-filter: blur(22px) saturate(1.2);
     box-shadow: inset 0 -1px var(--ui-glass-border);
   }
+  [data-web-theme] .terminal-tab-group { max-width: 60%; }
   [data-web-theme] .terminal-tab-list { align-items: center; height: auto; max-width: 60%; gap: 4px; }
+  [data-web-theme] .terminal-tab-group .terminal-tab-list { max-width: none; }
   [data-web-theme] .terminal-tab { height: 36px; padding: 0 12px; border-radius: 12px; background: transparent; }
   [data-web-theme] .terminal-tab.active { background: var(--ui-glass-active); color: var(--ui-tab-accent); box-shadow: inset 0 0 0 1px var(--ui-glass-border); }
   [data-web-theme] .terminal-tab::before { display: none; }
   [data-web-theme] .terminal-add { width: 36px; height: 36px; padding: 0; margin: 0; border: 0; border-radius: 12px; background: var(--ui-glass-cell); }
+  [data-web-theme] .terminal-tab-group .terminal-add { background: transparent; }
   [data-web-theme] .terminal-connection { flex: 0 0 auto; min-width: 0; margin-left: auto; padding: 0; background: transparent; }
   [data-web-theme] .glass-desktop-toolbar { flex: 0 0 auto; min-width: 0; gap: var(--toolbar-avatar-gap); }
   [data-web-theme] .glass-desktop-actions { display: flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid var(--ui-glass-border); }

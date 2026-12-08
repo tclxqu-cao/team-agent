@@ -17,6 +17,7 @@ import { sharedSettings } from "../../../../lib/shared-settings";
 import { toolExecutionPolicies } from "../../../../lib/tool-execution-policies";
 import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
 import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
+import { personalAgentBotForSession } from "../../../../lib/personal-agent-store";
 
 export async function POST(request: Request) {
   try {
@@ -45,7 +46,19 @@ export async function POST(request: Request) {
       attachments?: unknown;
     };
 
-    if (isPersonalAgentSessionId(body.sessionId) && !hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
+    if (isPersonalAgentSessionId(body.sessionId)) {
+      if (!hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
+      try {
+        personalAgentBotForSession(body.sessionId);
+      } catch {
+        return NextResponse.json({ error: "Bot 会话不存在" }, { status: 404 });
+      }
+      if (body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)) {
+        delete body.metadata.personalAgentBotId;
+        delete body.metadata.delegatedByPersonalAgentSession;
+        delete body.metadata.delegatedPersonalAgentName;
+      }
+    }
 
     if (isPersonalAgentSessionId(body.sessionId) && cloudModeEnabled()) {
       const owner = cloudAccountUserId(request);

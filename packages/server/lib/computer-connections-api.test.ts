@@ -9,7 +9,7 @@ import { SQLiteDatabase, getDatabase } from "../../core/src/infrastructure/SQLit
 const state = vi.hoisted(() => ({ store: null as SQLiteWebConsoleStore | null }));
 vi.mock("@agent/core", async () => import("../../core/src/domain/web-console/computer-directory"));
 vi.mock("./web-auth/anonymous", () => ({
-  anonymousPrincipal: () => ({ userId: "owner" }),
+  requestPrincipal: () => ({ userId: "owner" }),
   webConsoleStore: {
     listComputerConnections: (id: string) => state.store!.listComputerConnections(id),
     mergeComputerConnections: (...args: Parameters<SQLiteWebConsoleStore["mergeComputerConnections"]>) => state.store!.mergeComputerConnections(...args),
@@ -41,7 +41,7 @@ describe("shared computer directory with SQLite", () => {
     }));
     expect(response.status).toBe(400);
     expect((await response.json()).error.message).toBe("不能删除当前连接的电脑。");
-    expect(await (await GET()).json()).toEqual({ computers: [company, home] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [company, home] });
   });
 
   it("protects the browser's current origin when the gateway request uses an internal URL", async () => {
@@ -50,19 +50,19 @@ describe("shared computer directory with SQLite", () => {
       method: "DELETE", headers: { "content-type": "application/json", origin: company.origin }, body: JSON.stringify({ origin: company.origin }),
     }));
     expect(response.status).toBe(400);
-    expect(await (await GET()).json()).toEqual({ computers: [company, home] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [company, home] });
     expect((await DELETE(new Request(company.origin + "/api/web-console/computers", {
       method: "DELETE", headers: { "content-type": "application/json", origin: company.origin }, body: JSON.stringify({ origin: home.origin }),
     }))).status).toBe(200);
-    expect(await (await GET()).json()).toEqual({ computers: [company] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [company] });
   });
 
   it("shares a phone's imported computers with a fresh browser and retains them after reopening", async () => {
-    expect((await GET()).headers.get("cache-control")).toBe("no-store");
+    expect((await GET(new Request("http://computer/api/web-console/computers"))).headers.get("cache-control")).toBe("no-store");
     expect((await POST(request({ computers: [company, home] }))).status).toBe(200);
     // A fresh desktop has only its current origin. Additive import keeps the phone's second computer.
     expect(await (await POST(request({ computers: [{ ...company, name: "100.121.10.115" }] }))).json()).toEqual({ computers: [company, home] });
-    expect(await (await GET()).json()).toEqual({ computers: [company, home] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [company, home] });
     getDatabase(base).close();
     const reopened = new SQLiteDatabase(base);
     expect(reopened.db.prepare("SELECT origin,name FROM computer_connections ORDER BY rowid").all()).toEqual([company, home]);
@@ -74,7 +74,7 @@ describe("shared computer directory with SQLite", () => {
     const renamed = { ...company, name: "公司电脑" };
     expect((await PATCH(request(renamed, "PATCH"))).status).toBe(200);
     await POST(request({ computers: [company, home] }));
-    expect(await (await GET()).json()).toEqual({ computers: [renamed, home] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [renamed, home] });
     expect(state.store!.listComputerConnections("another-owner")).toEqual([]);
     expect((await PATCH(request({ ...home, origin: "https://missing.example" }, "PATCH"))).status).toBe(404);
   });
@@ -83,10 +83,10 @@ describe("shared computer directory with SQLite", () => {
     const defaultName = { ...company, name: "100.121.10.115" };
     await POST(request({ computers: [defaultName] }));
     await POST(request({ computers: [company] }));
-    expect(await (await GET()).json()).toEqual({ computers: [company] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [company] });
     await PATCH(request(defaultName, "PATCH"));
     await POST(request({ computers: [company] }));
-    expect(await (await GET()).json()).toEqual({ computers: [defaultName] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [defaultName] });
   });
 
   it("rejects credentials, arbitrary URLs and owner overrides without changing the directory", async () => {
@@ -97,28 +97,28 @@ describe("shared computer directory with SQLite", () => {
     ]) expect((await POST(request({ computers }))).status).toBe(400);
     expect((await POST(request({ userId: "another-owner", computers: [home] }))).status).toBe(400);
     expect((await POST(new Request("http://computer/api", { method: "POST", body: "{" }))).status).toBe(400);
-    expect(await (await GET()).json()).toEqual({ computers: [] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [] });
   });
 
   it("bounds the combined directory atomically across independent browser imports", async () => {
     const full = Array.from({ length: 20 }, (_, index) => ({ origin: `https://c${index}.example`, name: `电脑 ${index}` }));
     expect((await POST(request({ computers: full }))).status).toBe(200);
     expect((await POST(request({ computers: [home] }))).status).toBe(400);
-    expect(await (await GET()).json()).toEqual({ computers: full });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: full });
   });
 
   it("shares deletions, ignores stale phone caches, and allows an explicit add to restore the computer", async () => {
     await POST(request({ computers: [company, home] }));
     expect((await DELETE(request({ origin: home.origin }, "DELETE"))).status).toBe(200);
-    expect(await (await GET()).json()).toEqual({ computers: [company] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [company] });
     await POST(request({ computers: [company, home] }));
-    expect(await (await GET()).json()).toEqual({ computers: [company] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [company] });
     expect((await PATCH(request(home, "PATCH"))).status).toBe(404);
     await POST(request({ computers: [home], restore: true }));
-    expect(await (await GET()).json()).toEqual({ computers: [company, home] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [company, home] });
     await DELETE(request({ origin: company.origin }, "DELETE"));
     await POST(request({ computers: [company] }));
-    expect(await (await GET()).json()).toEqual({ computers: [home] });
+    expect(await (await GET(new Request("http://computer/api/web-console/computers"))).json()).toEqual({ computers: [home] });
     expect((await DELETE(request({ origin: home.origin, userId: "other" }, "DELETE"))).status).toBe(400);
   });
 

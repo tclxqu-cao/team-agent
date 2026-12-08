@@ -1,7 +1,7 @@
 import { createServer, request } from "node:http";
 import { readAccountDevices, invokeAccountDevice } from "./cloud-device-router.mjs";
 
-const actions = new Set(["catalog", "status", "sessions", "history", "dispatch", "job", "computer"]);
+const actions = new Set(["catalog", "status", "projects", "sessions", "history", "dispatch", "job", "computer"]);
 const maxCommandBytes = 64 * 1024;
 const maxReplyBytes = 32 * 1024 * 1024;
 

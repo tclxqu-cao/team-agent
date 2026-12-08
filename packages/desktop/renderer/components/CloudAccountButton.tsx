@@ -40,7 +40,7 @@ export default function CloudAccountButton({ labelled = false }: { labelled?: bo
       <CloudAccountDialog
         initial={status}
         onClose={close}
-        onStatus={next => setStatus(next)}
+        onStatus={setStatus}
       />,
       document.body,
     )}
@@ -58,7 +58,7 @@ function CloudAccountDialog({
 }) {
   const [status, setStatus] = useState(initial);
   const [serverUrl, setServerUrl] = useState(initial?.serverUrl || "");
-  const [busy, setBusy] = useState<"loading" | "login" | "logout" | null>(initial ? null : "loading");
+  const [busy, setBusy] = useState<"loading" | "login" | "logout" | null>("loading");
   const [error, setError] = useState("");
   const panel = useRef<HTMLElement>(null);
 
@@ -81,11 +81,11 @@ function CloudAccountDialog({
   }, [apply]);
 
   useEffect(() => {
-    if (!initial) void refresh();
+    void refresh();
     const previous = document.activeElement as HTMLElement | null;
     panel.current?.querySelector<HTMLElement>("input, button")?.focus();
     return () => { previous?.focus(); };
-  }, [initial, refresh]);
+  }, [refresh]);
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -133,7 +133,7 @@ function CloudAccountDialog({
 
       {busy === "loading" && <div className="cloud-account-loading"><LoaderCircle className="spin" size={22} /><span>正在读取本机登录状态…</span></div>}
 
-      {status?.loggedIn && <div className="cloud-account-session">
+      {status?.loggedIn && busy !== "loading" && <div className="cloud-account-session">
         <div className="cloud-account-device">
           <span className="cloud-account-device-icon"><Server size={18} /></span>
           <span><strong>{status.deviceName || "这台电脑"}</strong><small>{status.platform || "AgentRoam device"}</small></span>

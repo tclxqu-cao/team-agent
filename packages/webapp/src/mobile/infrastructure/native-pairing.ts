@@ -86,6 +86,17 @@ export class NativePairingClient {
     return endpoint;
   }
 
+  async forget(endpoint: ServerEndpoint): Promise<void> {
+    const token = await this.storage.get(endpoint.url);
+    await this.storage.remove(endpoint.url);
+    if (!token) return;
+    // An offline computer still disappears locally. An online one also revokes this app's pairing.
+    await this.transport(endpoint.api("/api/pairing/logout"), {
+      method: "POST", headers: { authorization: `Bearer ${token}` },
+      credentials: "omit", redirect: "error", signal: AbortSignal.timeout(5000),
+    }).catch(() => {});
+  }
+
   async checkAuthorization(): Promise<void> {
     const session = this.session;
     if (!session) return;
