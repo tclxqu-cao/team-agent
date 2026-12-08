@@ -1,0 +1,21 @@
+README.en.md
+  s_e8bdfbc5f0f660::t_7d0d267843e4ea 10,28
+README.md
+  s_e8bdfbc5f0f660::t_7d0d267843e4ea 7,13,25,125,174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0204d32d6c8d3b75a643da94d35c0cdc58436724",
+  "prompts": {},
+  "sessions": {
+    "s_e8bdfbc5f0f660": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536a-1c04-7e01-a0c8-7c75aa6e878b",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
