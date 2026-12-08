@@ -1,0 +1,53 @@
+packages/core/src/domain/web-console/SessionDashboardBridge.test.ts
+  s_4c44dda4b56137::t_12bb786f877eba 18-20
+packages/core/src/domain/web-console/SessionDashboardBridge.ts
+  s_4c44dda4b56137::t_ec87b2823f0d6d 15-16,26,48
+packages/core/src/domain/web-console/default-home.ts
+  s_4c44dda4b56137::t_afdab17d98a6b2 1-11
+packages/core/src/domain/web-console/entities.ts
+  s_4c44dda4b56137::t_0b9427fe83f17b 1,6
+packages/core/src/domain/web-console/index.ts
+  s_4c44dda4b56137::t_ce1abfa2765425 11
+packages/core/src/infrastructure/SQLiteComputerSettings.test.ts
+  s_4c44dda4b56137::t_fbd7e54ebf762a 61
+packages/core/src/infrastructure/SQLiteDatabase.ts
+  s_4c44dda4b56137::t_52da08ffb40903 296,367,401,406-408
+packages/core/src/infrastructure/SQLiteWebConsoleStore.test.ts
+  s_4c44dda4b56137::t_86e48d98938572 23-28
+packages/core/src/infrastructure/SQLiteWebConsoleStore.ts
+  s_4c44dda4b56137::t_48bc7f6d51fcff 1,75-90,117
+packages/desktop/renderer/App.tsx
+  s_4c44dda4b56137::t_35e1e5c3cee6e8 4,493-495,573-576,1041,1074,1090-1100,1113,1833,1872,1979,2048,2063,2072,2074-2077
+packages/server/app/api/web-console/preferences/route.ts
+  s_4c44dda4b56137::t_cab510a42b5ba6 2,15,29-35,51
+packages/server/app/web/ComputerSwitcher.tsx
+  s_4c44dda4b56137::t_0296470a2f5942 41,54-55,76-77,88,93,95,99,103,136,154,204,214,220,224,227,235-236,241-243,250,253-258,319,323,333,352,354,367,395,398,401-405,565-566
+packages/server/app/web/DefaultHomeDialog.tsx
+  s_4c44dda4b56137::t_f91a6218868a41 1-93
+packages/server/app/web/page.tsx
+  s_4c44dda4b56137::t_621776cbe78715 10,15-16,193-199,204,208-223,229,438,685-689,694,703-704,706-757,799,812,999-1001,1015,1022-1025,1052-1053,1099-1104
+packages/server/app/web/useWebAuth.ts
+  s_4c44dda4b56137::t_796f7c0ab712be 27-36,45,65,89,109
+packages/server/lib/device-pairing-gateway.mjs
+  s_4c44dda4b56137::t_1045e4a2841fa2 34,242-243
+packages/server/ws-server.mjs
+  s_4c44dda4b56137::t_70b64509b3409b 8,1330,1332-1336,1382
+packages/shared/src/console/console-styles.ts
+  s_4c44dda4b56137::t_2576e882c7b649 47-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a820d347cf130d6d7d1342f6a90ff2a0e8eab474",
+  "prompts": {},
+  "sessions": {
+    "s_4c44dda4b56137": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2506b-1cf5-75d0-9fc6-b1301ca9bbd5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
