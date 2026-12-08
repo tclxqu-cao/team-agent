@@ -12,6 +12,7 @@ RUN --mount=type=cache,id=agentroam-workspace-bun,target=/root/.bun/install/cach
     && npm_config_nodedir=/usr/local bun install --frozen-lockfile
 COPY scripts/dev-mobile-pairing.mjs ./scripts/dev-mobile-pairing.mjs
 RUN bun run --cwd packages/core build \
+    && bun run --cwd packages/ca-agent build \
     && bun run --cwd packages/computer-use build \
     && bun run --cwd packages/native-runtime build \
     && bun run --cwd packages/webapp build \

@@ -160,6 +160,7 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
           sweep();
         }
         const test = testNoPairing && !store.isLocked() && !device && !local && !path.startsWith("/api/pairing/");
+        const deviceId = local ? "desktop" : test ? testId : sdk ? "sdk" : runService ? "run-service" : device?.id ?? (browserOrigin ? localBrowserId : null);
         if (path === "/api/web-auth/status" && req.method === "GET") {
           json(res, 200, {
             needsSetup: false,
@@ -273,7 +274,6 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
             store.renew(device.id); wsNonce = store.issueNonce(device.id, native && bearer ? "native" : "browser");
             res.setHeader("set-cookie", cookie(req, token));
           }
-          const deviceId = local ? "desktop" : test ? testId : device.id;
           const accountOrigin = device && cloudBrowser ? await accountConsoleOrigin(cloudBrowser).catch(() => null) : null;
           json(res, 200, { authMode: "local", ...(accountOrigin ? { accountConsoleOrigin: accountOrigin } : {}), user: { id: owner.userId, username: owner.username }, deviceId, wsNonce, wsNonceExpiresAt: Date.now() + 60_000, tabs: consoleStore.listTabs(owner.userId), preferences: consoleStore.getPreferences(owner.userId), deviceState: consoleStore.getDeviceState(owner.userId, deviceId) }); return true;
         }

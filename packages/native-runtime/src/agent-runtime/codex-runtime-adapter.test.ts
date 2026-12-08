@@ -3,7 +3,7 @@ import * as filesystem from "node:fs/promises";
 import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { cleanEngineHistory, HANDOFF_INPUT_SEPARATOR } from "@agent/core";
+import { cleanEngineHistory, HANDOFF_INPUT_SEPARATOR, paginateSessionHistory } from "@agent/core";
 import {
   CodexRuntimeAdapter,
   codexProgressNotificationToEvent,
@@ -819,7 +819,7 @@ describe("Codex reasoning mapping", () => {
         role: "assistant",
         content: "正在检查文件",
         historyId: "codex-trace:turn-1:agent:commentary-1",
-        presentation: { agentMessagePhase: "commentary" },
+        presentation: { agentMessagePhase: "commentary", nativeMessageId: "codex-trace:turn-1:agent:commentary-1" },
       },
       {
         role: "assistant",
@@ -1622,6 +1622,18 @@ describe("Codex user message normalization", () => {
 });
 
 describe("Codex history mapping", () => {
+  it("preserves the commentary item's live identity through legacy pagination", async () => {
+    const messages = await codexTurnsToMessages([{ id: "turn", status: "inProgress", items: [
+      { type: "agentMessage", id: "progress", phase: "commentary", text: "Checking history" },
+    ] }]);
+    const page = paginateSessionHistory(messages, []);
+    expect(page.messages[0].historyId).toMatch(/^history-message\.v1\./);
+    expect(page.messages[0].presentation).toMatchObject({
+      agentMessagePhase: "commentary",
+      nativeMessageId: "codex-trace:turn:agent:progress",
+    });
+  });
+
   it("presents a single structured read command as a file read", async () => {
     const messages = await codexTurnsToMessages([{
       id: "turn-read",

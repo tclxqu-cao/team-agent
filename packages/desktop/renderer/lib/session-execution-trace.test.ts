@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../stores/agentStore";
 import { groupSessionExecutionMessages, sessionExecutionActivity } from "./session-execution-trace";
 import { messageActionPolicy } from "./message-actions";
+import { applyCodexLiveExecutionEvent } from "./codex-execution-trace";
 
 function message(id: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return { id, role: "assistant", content: "", timestamp: 1, ...extra };
@@ -142,6 +143,27 @@ describe("Session execution display projection", () => {
     const projected = groupSessionExecutionMessages([user(), commentary], false);
     expect(projected).toHaveLength(2);
     expect(projected[1].executionGroup?.messages[0].content).toBe("仍在检查");
+  });
+
+  it("shows legacy history and replayed commentary once without hiding equal text on another item", () => {
+    const id = "codex-trace:turn:agent:progress";
+    const saved = message("history-message.v1.2.abc", {
+      content: "正在检查历史会话",
+      presentation: { agentMessagePhase: "commentary", nativeMessageId: id },
+    });
+    const chunk = (text: string, itemId = "progress") => ({
+      type: "text_chunk" as const, text, itemId, turnId: "turn", messagePhase: "commentary" as const,
+    });
+    const partial = applyCodexLiveExecutionEvent([user(), saved], "turn", chunk("正在检查"));
+    expect(groupSessionExecutionMessages(partial, true).find(row => row.executionTrace)?.executionTrace?.liveMessages).toEqual([]);
+    const extended = applyCodexLiveExecutionEvent(partial, "turn", chunk("历史会话，已恢复"));
+    const distinct = applyCodexLiveExecutionEvent(extended, "turn", chunk("正在检查历史会话", "another"));
+    const projected = groupSessionExecutionMessages(distinct, true);
+    expect(projected.find(row => row.id === saved.id)?.content).toBe("正在检查历史会话，已恢复");
+    expect(projected.find(row => row.executionTrace)?.executionTrace?.liveMessages).toMatchObject([
+      { id: "codex-trace:turn:agent:another", content: "正在检查历史会话" },
+    ]);
+    expect(distinct.find(row => row.executionTrace)?.executionTrace?.liveMessages).toHaveLength(2);
   });
 
   it("preserves steered input anchors and metadata used by final-answer actions", () => {
