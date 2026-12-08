@@ -1,0 +1,158 @@
+packages/server/lib/cloud-personal-agent-tools.ts
+  s_4c44dda4b56137::t_84c15b068f35a3 5,35-40,63,69,71-77,79-80
+packages/server/lib/personal-agent-tools.ts
+  s_4c44dda4b56137::t_84c15b068f35a3 59,72,87-99,103,106,108,133,135-137
+  s_4c44dda4b56137::t_9196a2f18f9d84 6,8,52,57-58
+packages/desktop/renderer/components/CloudAccountButton.tsx
+  s_4c44dda4b56137::t_6acca06b37fe4e 43,61,84,88,136
+packages/server/lib/cloud-workspace-device-bridge.mjs
+  s_4c44dda4b56137::t_84c15b068f35a3 4
+packages/server/app/api/cloud-devices/route.test.ts
+  s_4c44dda4b56137::t_ce5c51b4658567 21,27,70,72
+docs/superpowers/plans/2026-12-04-agentroam-cloud-account-device-access.md
+  s_14de8df032551a::t_c16a0e87182012 1-51,53-55,57-59,61-78,80-82,84-86,88-90,92-106,108-110,112-114,116-129,131-133,135-142,144-146,148-150,152-156,158-159
+  s_14de8df032551a::t_efb42c36acdb9f 52,56,60,79,83,87,91,107,111,115,130,134,143,147,151,157
+packages/server/app/web/page.tsx
+  s_4c44dda4b56137::t_daa0981b712694 68-70,75-85
+  s_4c44dda4b56137::t_a523edf4fedae5 10,13,16,86-87,118-122,223,234,322,735,917,921,942-953,960-971,973-974,978-986,990,992
+packages/server/app/web/ComputerSwitcher.tsx
+  s_4c44dda4b56137::t_373c690edd9053 240-242
+  s_4c44dda4b56137::t_93b82e9afb3a0a 21,42,56-58,60,69,75-76,85-90,92-93,95-102,107-110,113,127,142,163-166,171,185,188-191,205-239,243-292,294-295,312,318,320-322,324-325,327-331,333-334,346-350,353,359,361-363,371,377,382,386-390,392,395-396,406,418-433,435,437-439,441,446-447,565
+packages/server/lib/cloud-auth-gateway.mjs
+  s_4c44dda4b56137::t_934183370b4eca 252,255-256,261-262,354,376,378,422,426,428,432
+  s_4c44dda4b56137::t_6acca06b37fe4e 253-254,257-260
+packages/server/lib/personal-agent.ts
+  s_4c44dda4b56137::t_eba42b4ab34532 21
+  s_4c44dda4b56137::t_ef0fff07053d93 6,8-10,14,22,35-54,56-60,68-80,98-106,193,196-202,207-212,215,219,234-236,244-247,258,279,283-285,288,294
+packages/server/app/web/useCloudDevices.ts
+  s_4c44dda4b56137::t_934183370b4eca 34,37,86-89,100,103
+packages/server/lib/cloud-node-directory.mjs
+  s_4c44dda4b56137::t_934183370b4eca 62-67
+packages/desktop/main/cloud-account.test.ts
+  s_4c44dda4b56137::t_6acca06b37fe4e 55-57,69-71
+packages/desktop/main/cloud-account.ts
+  s_4c44dda4b56137::t_6acca06b37fe4e 58,84,93,100,145,148,150,157,177,189-196
+packages/server/lib/computer-connections-api.test.ts
+  s_4c44dda4b56137::t_ce5c51b4658567 12,44,53,57,61,65,77,86,89,100,107,113,115,118,121
+packages/server/lib/cloud-node-operations.ts
+  s_4c44dda4b56137::t_eba42b4ab34532 10,185-187
+  s_4c44dda4b56137::t_84c15b068f35a3 20,25-26,108,165,179,200-202
+packages/core/src/infrastructure/SQLiteSessionStore.ts
+  s_4c44dda4b56137::t_a83f626f74c3a6 32-43,180-183
+packages/desktop/renderer/components/ChatView.tsx
+  s_4c44dda4b56137::t_04f3dbb14e8ebd 15,46,526-527,649-650,769-771,774-776,3637-3641,3666,4857,5099,5101,5110,5246,5498-5499
+packages/desktop/renderer/components/PersonalAgentPanel.tsx
+  s_4c44dda4b56137::t_207df7559fe2b4 2,4,6,13,50-55,57,59,124,213-221,223
+packages/desktop/renderer/components/PersonalAgentWorkspace.tsx
+  s_4c44dda4b56137::t_5d21b42f2eb99e 2,5,12,66-69,121,129-162,172-189,205-217,221-242,267-268,270,272,297-298,300,317,326-337,343-383
+packages/desktop/renderer/lib/occupied-session-fork.test.ts
+  s_4c44dda4b56137::t_84a0955b573f3f 212-213,225,229
+packages/desktop/renderer/lib/personal-agent-dispatch.test.ts
+  s_4c44dda4b56137::t_8aed1897a91165 1-37
+packages/desktop/renderer/lib/personal-agent-dispatch.ts
+  s_4c44dda4b56137::t_c6dfe3597aa6e0 1-78
+packages/desktop/renderer/styles/personal-agent.css
+  s_4c44dda4b56137::t_e9d319aa558b7d 25-30,254,538-560
+packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts
+  s_4c44dda4b56137::t_8f859e90a5f108 460-465
+packages/native-runtime/src/agent-runtime/native-runtime-broker.ts
+  s_4c44dda4b56137::t_2bec36d1bca553 1728-1730,1732
+packages/server/app/api/agent-host.test.ts
+  s_4c44dda4b56137::t_9fe7c9f2274a7e 37,423-485
+packages/server/app/api/agent-host.ts
+  s_4c44dda4b56137::t_ef486484d5c381 671-677,692
+packages/server/app/api/agent/run/route.ts
+  s_4c44dda4b56137::t_18c3a408309f12 20,49-61
+packages/server/app/api/personal-agent/route.ts
+  s_4c44dda4b56137::t_7086de9eeecd93 4,13,39-42
+packages/server/app/api/sessions/[id]/fork/route.ts
+  s_4c44dda4b56137::t_1eb9222e1a0a05 1-3,18-22
+packages/server/app/api/update/check/route.ts
+  s_4c44dda4b56137::t_4473cbf74bcc42 3,19
+packages/server/app/api/update/install/route.ts
+  s_4c44dda4b56137::t_c22b91b408f193 3,24
+packages/server/app/api/update/update-routes.test.ts
+  s_4c44dda4b56137::t_06aebfb3fa41c3 4,16-23
+packages/server/app/web/CodexSharingStatus.tsx
+  s_0a0a1663433b9b::t_65e2212c8c7ed1 8,11,29,33,40,45-60
+packages/server/app/web/compact-toolbar.test.tsx
+  s_4c44dda4b56137::t_90dc9027f0c34b 9,18-19,42,45,55-56
+packages/server/app/web/glass-mobile-toolbar.test.ts
+  s_4c44dda4b56137::t_c747cbb600fb42 4,29-30,58-75
+packages/server/lib/cloud-auth-gateway.test.ts
+  s_4c44dda4b56137::t_1e46a86789a30a 10,35,38,66,343-349,352-378
+packages/server/lib/computer-directory.test.ts
+  s_0a0a1663433b9b::t_95763ca7f64655 22-25
+packages/server/lib/native-runtime-service.test.ts
+  s_4c44dda4b56137::t_6d45c8aa15fb30 423-434
+packages/server/lib/native-runtime-service.ts
+  s_4c44dda4b56137::t_149c8cd2add629 699-701
+packages/server/lib/pairing-page.mjs
+  s_0a0a1663433b9b::t_498f6e8298b3a5 30-31
+packages/server/lib/personal-agent-delegation.ts
+  s_4c44dda4b56137::t_244fd5ffe99dd6 1-55
+packages/server/lib/personal-agent-store.ts
+  s_4c44dda4b56137::t_1e5a2f368be0e8 2,44,70-71,84-85,113,128-129,133-147,156,159-160,179-192
+packages/server/lib/personal-agent.test.ts
+  s_4c44dda4b56137::t_4db067ce462687 1,5,7-8,14,22,49,59-209,324,356,363-384,391-395,401-406,408,416
+packages/server/lib/session-fork-service.ts
+  s_4c44dda4b56137::t_23c8a16a0330ed 2-4,25-47,60
+packages/server/lib/shared-write-request.ts
+  s_4c44dda4b56137::t_0583d3a3d14296 10-13,15,20
+packages/server/public/pwa/computer-directory.js
+  s_0a0a1663433b9b::t_3e00b96d133181 131,134-136
+packages/shared/src/console/ResponsiveToolbar.tsx
+  s_4c44dda4b56137::t_f82fc869e5dfca 8,10,17,23,29,46-55,102,106-137,139-140,148-149,164-168
+packages/shared/src/console/SortableToolbarAction.tsx
+  s_4c44dda4b56137::t_12b62401e5cb7f 28,54-55,59,64
+packages/shared/src/console/console-environment.ts
+  s_4c44dda4b56137::t_4d287d5b31a3e2 7-8
+packages/shared/src/console/console-styles.ts
+  s_4c44dda4b56137::t_f39a43753c31de 11,15,22-25,38-40
+packages/shared/src/console/neural-boot.css
+  s_4c44dda4b56137::t_08c5f25e33f7ce 408,410,447,449,454
+packages/shared/src/contracts/agent-api.d.ts
+  s_4c44dda4b56137::t_c76d60020cc769 310
+packages/shared/src/contracts/personal-agent.ts
+  s_4c44dda4b56137::t_8681e5be0516ae 22,28-29
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_4c44dda4b56137::t_1117252bb0f9de 233-236
+packages/webapp/src/mobile/infrastructure/native-pairing.test.ts
+  s_4c44dda4b56137::t_b0324e2f2ad771 30-42
+packages/webapp/src/mobile/infrastructure/native-pairing.ts
+  s_4c44dda4b56137::t_875cc92cea3030 89-99
+packages/webapp/src/mobile/presentation/native-console.tsx
+  s_4c44dda4b56137::t_96350788cd0cc8 31-36,46-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b0f3579812ceeab8a94f50e96a160a3b9689601a",
+  "prompts": {},
+  "sessions": {
+    "s_0a0a1663433b9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23fa2-e170-7fa2-a52c-51cbb08ac7a5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_14de8df032551a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23af0-e5fc-7151-8f8a-23ab082a44ff",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_4c44dda4b56137": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2506b-1cf5-75d0-9fc6-b1301ca9bbd5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
