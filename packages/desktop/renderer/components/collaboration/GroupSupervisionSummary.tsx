@@ -1,6 +1,6 @@
 import { ShieldCheck } from "lucide-react";
 import type { CollaborationGroup } from "../../../../core/src/domain/collaboration/types";
-import { postDashboardIntent } from "../../../../core/src/domain/web-console/SessionDashboardBridge";
+import { postDashboardIntent } from "../../../../shared/src/browser/session-dashboard-bridge";
 
 export default function GroupSupervisionSummary({ group }: { group: CollaborationGroup }) {
   if (!group.monitoring?.targets.length) return null;

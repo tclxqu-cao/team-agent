@@ -48,7 +48,8 @@ import { DEFAULT_THEME_ID, resolveWebTheme, type WebThemeId } from "../../../sha
 import { readWebappTabSwipeMessage } from "./webappTabSwipe";
 import { readWebappReadyMessage } from "./webappReady";
 import { readCollaborationChanged, readCollaborationOpen } from "../../../core/src/domain/web-console/CollaborationTabBridge";
-import { readSessionDashboardIntent, SESSION_DASHBOARD_NAVIGATE, type SessionDashboardIntent } from "../../../core/src/domain/web-console/SessionDashboardBridge";
+import { readSessionDashboardIntent } from "../../../shared/src/browser/session-dashboard-bridge";
+import { SESSION_DASHBOARD_NAVIGATE, type SessionDashboardIntent } from "../../../shared/src/contracts/session-dashboard-navigation";
 
 import FlowStudioLoading from "./FlowStudioLoading";
 import CollaborationPane from "./CollaborationPane";

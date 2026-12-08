@@ -1,10 +1,9 @@
+import { postDashboardIntent as postIntent, readSessionDashboardIntent } from "../../../shared/src/browser/session-dashboard-bridge";
 import {
-  postDashboardIntent as postIntent,
-  readSessionDashboardIntent,
   SESSION_DASHBOARD_APPLIED,
   SESSION_DASHBOARD_CHAT_READY,
   type SessionDashboardIntent,
-} from "../../../core/src/domain/web-console/SessionDashboardBridge";
+} from "../../../shared/src/contracts/session-dashboard-navigation";
 
 let cancelPending: (() => void) | undefined;
 

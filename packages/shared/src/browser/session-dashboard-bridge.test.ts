@@ -1,5 +1,8 @@
-import { expect, it } from "vitest";
-import { readSessionDashboardIntent, SESSION_DASHBOARD_NAVIGATE } from "./SessionDashboardBridge.js";
+import { afterEach, expect, it, vi } from "vitest";
+import { SESSION_DASHBOARD_NAVIGATE } from "../contracts/session-dashboard-navigation.js";
+import { postDashboardIntent, readSessionDashboardIntent } from "./session-dashboard-bridge.js";
+
+afterEach(() => vi.unstubAllGlobals());
 
 it("accepts bounded session/group navigation only from the current trusted frame and origin", () => {
   const source = {} as Window;
@@ -22,4 +25,18 @@ it("accepts bounded new-session navigation and rejects unknown or forged kinds",
   expect(readSessionDashboardIntent({ ...event, data: { ...event.data, intent: { kind: "newSession" } } }, event.origin, source)).toBeNull();
   expect(readSessionDashboardIntent({ ...event, data: { ...event.data, intent: { kind: "shell", command: "rm -rf /" } } }, event.origin, source)).toBeNull();
   expect(readSessionDashboardIntent({ ...event, data: { ...event.data, intent: { kind: 1 } } }, event.origin, source)).toBeNull();
+});
+
+it("falls back to the exact session URL when the dashboard is opened on its own", () => {
+  const page: { parent?: unknown } = {};
+  page.parent = page;
+  const assign = vi.fn();
+  vi.stubGlobal("window", page);
+  vi.stubGlobal("document", { body: { dataset: {} } });
+  vi.stubGlobal("location", { assign });
+
+  postDashboardIntent({ kind: "session", session: { id: "runtime:agy:a&b", agentType: "agy", title: "目标会话", cwd: "/project" } });
+
+  expect(assign).toHaveBeenCalledTimes(1);
+  expect(assign).toHaveBeenCalledWith("?agent=agy&session=runtime%3Aagy%3Aa%26b");
 });
