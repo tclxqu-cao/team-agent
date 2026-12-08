@@ -561,7 +561,7 @@ export interface ChatViewProps {
   onOpenHub?: () => void;
   onOpenBots?: () => void;
   onOpenCalendar?: () => void;
-  personalAgentModel?: { profileId?: string; onOpenSettings: () => void };
+  personalAgentModel?: { profileId?: string; conversationEngine?: AgentType; onOpenSettings: () => void };
   onOpenDesktopLive?: () => void;
   desktopLiveOpen?: boolean;
   fileDrawerOpen?: boolean;
@@ -797,7 +797,9 @@ export default function ChatView({
     () => sessionPlans[viewSessionId ?? ""] ?? latestSessionPlan(visibleMessages),
     [sessionPlans, viewSessionId, visibleMessages],
   );
-  const hasBotModelPicker = Boolean(mobileBot && personalAgentModel);
+  const nativeBotEngine = personalAgentModel?.conversationEngine && personalAgentModel.conversationEngine !== "customer-agent"
+    ? personalAgentModel.conversationEngine : undefined;
+  const hasBotModelPicker = Boolean(mobileBot && personalAgentModel && !nativeBotEngine);
   const preferredProfileId = (desktopTaskPane || hasBotModelPicker) && viewSessionId ? modelProfileBySession[viewSessionId] : undefined;
   const botProfileOverride = hasBotModelPicker
     ? profiles.find(profile => profile.id === preferredProfileId && profileIsConfigured(profile))?.id : undefined;
@@ -805,10 +807,10 @@ export default function ChatView({
     ? botProfileOverride ?? personalAgentModel.profileId ?? sharedProfileId
     : preferredProfileId && profiles.some(profile => profile.id === preferredProfileId) ? preferredProfileId : sharedProfileId;
   const selectedProfile = profiles.find(profile => profile.id === activeProfileId);
-  const isConfigured = (botProfileOverride || personalAgentModel?.profileId)
+  const isConfigured = Boolean(nativeBotEngine) || ((botProfileOverride || personalAgentModel?.profileId)
     ? Boolean(selectedProfile && profileIsConfigured(selectedProfile))
-    : desktopTaskPane && selectedProfile ? profileIsConfigured(selectedProfile) : sharedConfigured;
-  const personalModelLabel = selectedProfile?.name || selectedProfile?.modelId
+    : desktopTaskPane && selectedProfile ? profileIsConfigured(selectedProfile) : sharedConfigured);
+  const personalModelLabel = nativeBotEngine ? AGENT_LABELS[nativeBotEngine] : selectedProfile?.name || selectedProfile?.modelId
     || (personalAgentModel?.profileId ? "模型配置已移除" : sharedConfigured ? "跟随全局模型" : "未配置模型");
   const switchActiveProfile = async (profileId: string) => {
     if (desktopTaskPane && viewSessionId) setSessionModelProfile(viewSessionId, profileId);
@@ -6485,7 +6487,7 @@ export default function ChatView({
                   />
                 ) : personalAgentModel ? (
                   <button type="button" className="web-native-model-picker-trigger" aria-haspopup="dialog"
-                    aria-label={`设置 Bot 对话模型：${personalModelLabel}`} title={personalModelLabel} onClick={personalAgentModel.onOpenSettings}>
+                    aria-label={nativeBotEngine ? `设置 Bot 对话引擎：${personalModelLabel}` : `设置 Bot 对话模型：${personalModelLabel}`} title={personalModelLabel} onClick={personalAgentModel.onOpenSettings}>
                     <span className="composer-model-trigger-label">{personalModelLabel}</span>
                   </button>
                 ) : (

@@ -19,7 +19,7 @@ const publish = (status: CompanionStatus) => {
 const companion = new HarnessCompanion({
   sourceRoot, stateDirectory: join(stateRoot, 'host-repairs', `${owner}-${process.env.HARNESS_PARENT_PID || process.ppid}`),
   useAcceptedVersion: false,
-  allowedFiles: ['packages/core/src/domain/agent/AgentLoop.ts', 'packages/core/src/domain/agent/ContextCompactor.ts'],
+  allowedFiles: ['packages/ca-agent/src/application/run/AgentLoop.ts', 'packages/ca-agent/src/application/run/ContextCompactor.ts'],
   bunExecutable: process.execPath, nodeExecutable, maxRepairAttempts: 2,
   runTimeoutMs: 1_800_000, idleTimeoutMs: 180_000, repairTimeoutMs: 300_000, verificationTimeoutMs: 120_000,
 }, publish, undefined, new QualityStore(join(stateRoot, 'quality', digest(sourceRoot))));

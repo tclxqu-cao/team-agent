@@ -7,7 +7,6 @@ import {
   AGENTROAM_GITHUB_REPO,
   createGitClient,
   createGithubClient,
-  createGiteeClient,
   createNpmClient,
   inspectPublication,
   loadReleaseManifest,
@@ -16,7 +15,6 @@ import {
   publishPreviewRelease,
   redactReleaseError,
   releaseSetForVersion,
-  syncGiteeRelease,
   syncGithubRelease,
   verifyRegistryArtifacts,
   writeReleaseManifest,
@@ -60,26 +58,10 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
   if (command === "verify-preview") {
     return print(await verifyRegistryArtifacts(releaseSet, npmClient, { tag: "preview" }));
   }
-  if (command === "sync-gitee") {
-    const sourceCommit = required(args, "--commit");
-    const sourceBranch = optional(args, "--branch") ?? "master";
-    const effectiveReleaseSet = await withAutoManifest(releaseSet, manifestPath);
-    if (args.includes("--dry-run")) return print({ dryRun: true, command, sourceCommit, sourceBranch, version: effectiveReleaseSet.version });
-    const owner = required(args, "--owner");
-    const repo = required(args, "--repo");
-    const token = process.env.GITEE_TOKEN;
-    if (!token) throw new Error("GITEE_TOKEN is required");
-    return print(await syncGiteeRelease(effectiveReleaseSet, {
-      sourceCommit,
-      sourceBranch,
-      remote: optional(args, "--remote") ?? "gitee",
-      gitClient: dependencies.gitClient ?? createGitClient(),
-      giteeClient: dependencies.giteeClient ?? createGiteeClient({ owner, repo, token }),
-    }));
-  }
   if (command === "sync-github") {
     const sourceCommit = required(args, "--commit");
-    const sourceBranch = optional(args, "--branch") ?? "main";
+    const tagOnly = args.includes("--tag-only");
+    const sourceBranch = tagOnly ? null : (optional(args, "--branch") ?? "main");
     const owner = optional(args, "--owner") ?? AGENTROAM_GITHUB_OWNER;
     const repo = optional(args, "--repo") ?? AGENTROAM_GITHUB_REPO;
     const effectiveReleaseSet = await withAutoManifest(releaseSet, manifestPath);
@@ -89,12 +71,13 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
     return print(await syncGithubRelease(effectiveReleaseSet, {
       sourceCommit,
       sourceBranch,
+      tagOnly,
       remote: optional(args, "--remote") ?? "origin",
       gitClient: dependencies.gitClient ?? createGitClient(),
       githubClient: dependencies.githubClient ?? createGithubClient({ owner, repo, token }),
     }));
   }
-  throw new Error("usage: publish-agentroam-release.mjs preflight|publish-preview|verify-preview|promote-latest|rollback-preview|rollback-latest|sync-gitee|sync-github [options]");
+  throw new Error("usage: publish-agentroam-release.mjs preflight|publish-preview|verify-preview|promote-latest|rollback-preview|rollback-latest|sync-github [options]");
 }
 
 // Prefer the client update manifest produced by collect-cli-artifacts when no

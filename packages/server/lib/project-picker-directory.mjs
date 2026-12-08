@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { HostPathPolicy, isPathInsideRoot } from "@agent/core";
 
 /** Resolve the stable installation, rather than a last-used project or launcher version. */
 export function projectPickerDirectory(serverDirectory, env = process.env, home = homedir()) {
@@ -13,4 +14,9 @@ export function projectPickerDirectory(serverDirectory, env = process.env, home 
     // Source-only checkouts can run without the CLI installation.
   }
   return resolve(serverDirectory);
+}
+
+export function projectPickerPaths(installationDirectory, workspacePaths) {
+  if (workspacePaths.roots.some(root => isPathInsideRoot(root, installationDirectory))) return workspacePaths;
+  return new HostPathPolicy([...workspacePaths.roots, installationDirectory]);
 }

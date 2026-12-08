@@ -1,7 +1,23 @@
 import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { AgentBuilder, getDatabase, type AgentEvent, type IAgentLoop, type IModelProvider, type Message, type StreamEvent, type StreamOptions } from "@agent/core";
+import {
+  getDatabase,
+  type AgentEvent,
+  type IAgentLoop,
+  type IModelProvider,
+  type Message,
+  type StreamEvent,
+  type StreamOptions,
+} from "@agent/core";
+import { AgentBuilder } from "../../../ca-agent/src/engine.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+
+// These unit tests exercise host orchestration with a deterministic model.
+// The SDK/App Server transport has a separate process integration test.
+vi.mock("ca-agent/host", async (importOriginal) => ({
+  ...await importOriginal<typeof import("ca-agent/host")>(),
+  CaRunPlan: (await import("../../../ca-agent/src/engine.js")).AgentBuilder,
+}));
 
 const isolatedAgentData = vi.hoisted(() => {
   const previous = process.env.AGENT_DATA_DIR;
@@ -10,15 +26,22 @@ const isolatedAgentData = vi.hoisted(() => {
   return { directory, previous };
 });
 
+const botRuntime = vi.hoisted(() => ({
+  create: vi.fn(async (_options: { agentType: string; cwd: string }) => { throw new Error("not available in tests"); }),
+  run: vi.fn(async function* (_id: string, _input: string) { throw new Error("not available in tests"); }),
+  setPermissionMode: vi.fn(async () => ({})),
+}));
+
 // Keep these route tests independent of real Codex/Claude discovery on disk.
 vi.mock("../../lib/native-runtime-service", () => ({
   getNativeRuntimeService: () => ({
     health: async () => [],
     list: async () => [],
     refresh: async () => [],
-    create: async () => { throw new Error("not available in tests"); },
+    create: botRuntime.create,
     get: async () => { throw new Error("not available in tests"); },
-    run: async function* () { throw new Error("not available in tests"); },
+    run: botRuntime.run,
+    setPermissionMode: botRuntime.setPermissionMode,
     answerQuestion: async () => false,
     abort: async () => {},
   }),
@@ -34,7 +57,8 @@ vi.mock("../../lib/computer-use", () => ({
 import { agentHost } from "./agent-host";
 import { businessCatalog } from "../../lib/business-catalog";
 import { createPersonalAgentBot } from "../../lib/personal-agent";
-import { listPersonalAgentConversations, openPersonalAgentSession, readPersonalAgentProfile } from "../../lib/personal-agent-store";
+import { listPersonalAgentConversations, openPersonalAgentSession, readPersonalAgentProfile, updatePersonalAgentProfile } from "../../lib/personal-agent-store";
+import { collaborationSessionIds } from "../../lib/collaboration/visibility";
 import { sharedSettings } from "../../lib/shared-settings";
 import { POST as answerAgent } from "./agent/answer/route";
 import { POST as runAgent } from "./agent/run/route";
@@ -111,6 +135,9 @@ class FailingLookupTool extends LookupTool {
   override async execute() { return { toolCallId: "", content: "lookup failed", isError: true }; }
 }
 
+const setTestBuilder = (builder: AgentBuilder) =>
+  agentHost.setRunPlan(builder as unknown as Parameters<typeof agentHost.setRunPlan>[0]);
+
 const kidEarthTool = {
   scheme: "create_kid_earth_course",
   purpose: "创建课程",
@@ -141,7 +168,7 @@ describe("agentHost singleton", () => {
       [{ type: "text_chunk", text: "first agent reply" }, { type: "text_done" }],
       [{ type: "text_chunk", text: "second agent reply" }, { type: "text_done" }],
     ];
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
     const catalog = businessCatalog();
     const first = await catalog.call("createAgentDef", [{ name: "first", systemPrompt: "First role" }]) as { id: string };
     const second = await catalog.call("createAgentDef", [{ name: "second", systemPrompt: "Second role" }]) as { id: string };
@@ -170,7 +197,7 @@ describe("agentHost singleton", () => {
       : kind === "error" ? { type: "error", message: "private billing detail", code: "INSUFFICIENT_QUOTA" }
       : { type: "turn_aborted" };
     vi.spyOn(builder, "build").mockResolvedValue({ run: async function* () { yield terminal; }, abort() {} } as unknown as IAgentLoop);
-    agentHost.setBuilder(builder);
+    setTestBuilder(builder);
     const session = await agentHost.createSession("result contract");
     const events: AgentEvent[] = [];
     const stop = agentHost.subscribe(session.id, (event) => events.push(event));
@@ -193,7 +220,7 @@ describe("agentHost singleton", () => {
       yield { type: "error", message: "quota exhausted", code: "INSUFFICIENT_QUOTA", usage: { inputTokens: 7, outputTokens: 2, totalTokens: 9 } };
       yield { type: "done", finalText: "partial final" };
     }, abort() {} } as unknown as IAgentLoop);
-    agentHost.setBuilder(builder);
+    setTestBuilder(builder);
     const session = await agentHost.createSession("first result wins");
     await agentHost.run("request", session.id);
     const stored = await agentHost.getSessionStore().get(session.id);
@@ -213,7 +240,7 @@ describe("agentHost singleton", () => {
       yield { type: "error", message: "quota exhausted", code: "INSUFFICIENT_QUOTA" };
       yield { type: "done", finalText: "partial answer" };
     }, abort() {} } as unknown as IAgentLoop);
-    agentHost.setBuilder(builder);
+    setTestBuilder(builder);
     const session = await agentHost.createSession("single summary owner");
     await agentHost.run("request", session.id);
     const stored = await agentHost.getSessionStore().get(session.id);
@@ -233,7 +260,7 @@ describe("agentHost singleton", () => {
       if (failure === "throw") throw error;
       yield { type: "thinking", message: "starting" };
     }, abort() {} } as unknown as IAgentLoop);
-    agentHost.setBuilder(builder);
+    setTestBuilder(builder);
     const session = await agentHost.createSession("synthetic result");
     const run = agentHost.startRun("request", session.id);
     if (failure === "build") await expect(run.completion).rejects.toBe(error);
@@ -248,7 +275,7 @@ describe("agentHost singleton", () => {
     vi.spyOn(builder, "build")
       .mockResolvedValueOnce({ run: async function* () { yield { type: "done", finalText: "first", usage: { inputTokens: 5, outputTokens: 1, totalTokens: 6 } }; }, abort() {} } as unknown as IAgentLoop)
       .mockResolvedValueOnce({ run: async function* () { yield { type: "error", message: "quota exceeded", usage: { inputTokens: 3, outputTokens: 1, totalTokens: 4 } }; }, abort() {} } as unknown as IAgentLoop);
-    agentHost.setBuilder(builder);
+    setTestBuilder(builder);
     const catalog = businessCatalog();
     const first = await catalog.call("createAgentDef", [{ name: "first-result", systemPrompt: "First" }]) as { id: string };
     const second = await catalog.call("createAgentDef", [{ name: "second-result", systemPrompt: "Second" }]) as { id: string };
@@ -274,7 +301,7 @@ describe("agentHost singleton", () => {
         yield { type: "error", message: "quota exceeded" };
         yield { type: "done", finalText: "later partial answer" };
       }, abort() {} } as unknown as IAgentLoop);
-    agentHost.setBuilder(builder);
+    setTestBuilder(builder);
     const catalog = businessCatalog();
     const first = await catalog.call("createAgentDef", [{ name: "first-partial", systemPrompt: "First" }]) as { id: string };
     const second = await catalog.call("createAgentDef", [{ name: "second-partial", systemPrompt: "Second" }]) as { id: string };
@@ -296,7 +323,7 @@ describe("agentHost singleton", () => {
       if (stop) agentHost.abort(session.id);
       yield { type: "done", finalText: stop ? "" : "answer", usage: { inputTokens: 5, outputTokens: 2, totalTokens: 7, coverage: "complete" } };
     }, abort() {} } as unknown as IAgentLoop);
-    agentHost.setBuilder(builder);
+    setTestBuilder(builder);
     const session = await agentHost.createSession("delegated coverage");
     await agentHost.run("delegate", session.id);
     expect((await agentHost.getSessionStore().get(session.id))?.metadata.lastRunResult).toMatchObject({ status: "completed", usage: { totalTokens: 7, coverage: "partial" } });
@@ -350,7 +377,7 @@ describe("agentHost singleton", () => {
       { type: "text_chunk", text: "configured response" },
       { type: "text_done" },
     ]];
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
 
     const response = await runAgent(new Request("http://test/api/agent/run", {
       method: "POST",
@@ -390,6 +417,76 @@ describe("agentHost singleton", () => {
     });
     expect(provider.messages.find((message) => message.role === "system")?.content)
       .toContain("## Skill: configured-skill");
+  });
+
+  it("routes the Bot conversation to its selected engine and keeps one visible chat", async () => {
+    const nativeThread = "runtime:codex:cHJpdmF0ZS1ib3Q";
+    botRuntime.create.mockImplementationOnce(async () => ({ id: nativeThread }) as never);
+    botRuntime.run.mockImplementationOnce(async function* () {
+      yield { type: "text_chunk", text: "Codex Bot reply" } as never;
+      yield { type: "done", finalText: "Codex Bot reply" } as never;
+    });
+    botRuntime.run.mockImplementationOnce(async function* () {
+      yield { type: "text_chunk", text: "Same Codex thread" } as never;
+      yield { type: "done", finalText: "Same Codex thread" } as never;
+    });
+    const bot = await createPersonalAgentBot({
+      name: "Project Bot", instructions: "Follow the user's project rules",
+      memory: "The user prefers concise replies", skills: [], projectIds: [],
+    });
+    const defaultProfile = readPersonalAgentProfile(bot.id);
+    const session = await openPersonalAgentSession(bot.id);
+    await agentHost.getSessionStore().addMessage(session.id, { role: "assistant", content: "Earlier CA response" });
+    expect(updatePersonalAgentProfile(bot.id, { ...defaultProfile, conversationEngine: "codex" }, defaultProfile)).toBe(true);
+    expect(readPersonalAgentProfile(bot.id).conversationEngine).toBe("codex");
+    await agentHost.startRun("Use the new engine", session.id).completion;
+    await agentHost.startRun("Continue with it", session.id).completion;
+
+    expect(botRuntime.create).toHaveBeenCalledTimes(1);
+    expect(botRuntime.create).toHaveBeenCalledWith(expect.objectContaining({ agentType: "codex" }));
+    expect(botRuntime.setPermissionMode).toHaveBeenCalledWith(nativeThread, "request-approval");
+    expect(botRuntime.run.mock.calls.map(([id]) => id)).toEqual([nativeThread, nativeThread]);
+    expect(botRuntime.run.mock.calls[0]?.[1]).toContain("Earlier CA response");
+    expect(botRuntime.run.mock.calls[0]?.[1]).toContain("Follow the user's project rules");
+    expect(botRuntime.run.mock.calls[0]?.[1]).toContain("The user prefers concise replies");
+    expect(botRuntime.run.mock.calls[1]?.[1]).not.toContain("Earlier CA response");
+    const visible = await agentHost.getSessionStore().get(session.id);
+    expect(visible?.messages.filter(message => message.role === "assistant").map(message => message.content))
+      .toEqual(["Earlier CA response", "Codex Bot reply", "Same Codex thread"]);
+    expect(visible?.metadata.personalAgentRuntimeIds).toEqual([nativeThread]);
+    expect(collaborationSessionIds()).toContain(nativeThread);
+    const direct = await getSession(new Request("http://localhost/api/sessions/" + nativeThread), { params: { id: nativeThread } });
+    expect(direct.status).toBe(403);
+
+    const selected = readPersonalAgentProfile(bot.id);
+    expect(updatePersonalAgentProfile(bot.id, { ...selected, conversationEngine: "customer-agent" }, selected)).toBe(true);
+    const settings = sharedSettings();
+    const database = getDatabase(isolatedAgentData.directory).db;
+    const previous = database.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
+    const provider = new CapturingModelProvider();
+    provider.eventBatches = [[{ type: "text_chunk", text: "CA Bot reply" }, { type: "text_done" }]];
+    const withModel = vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function () {
+      return this.withModelProvider(provider);
+    });
+    try {
+      settings.save({
+        profiles: [{ id: "bot-switch-fixture", name: "CA test", modelId: "fixture", provider: "openai", apiKey: "fixture", baseUrl: "" }],
+        activeProfileId: "bot-switch-fixture",
+      });
+      await agentHost.startRun("Back to CA", session.id).completion;
+      const reverted = await agentHost.getSessionStore().get(session.id);
+      expect(reverted?.messages.at(-1)?.content).toBe("CA Bot reply");
+      expect(reverted?.metadata.personalAgentRuntime).toBeUndefined();
+      expect(botRuntime.run).toHaveBeenCalledTimes(2);
+      expect(provider.messages.some(message => message.content.includes("Same Codex thread"))).toBe(true);
+    } finally {
+      withModel.mockRestore();
+      database.transaction(() => {
+        database.prepare("DELETE FROM settings").run();
+        const restore = database.prepare("INSERT INTO settings (key, value) VALUES (?, ?)");
+        for (const row of previous) restore.run(row.key, row.value);
+      })();
+    }
   });
 
   it("uses the Bot chat's selected model for that run and falls back to the shared model on the next run", async () => {
@@ -499,7 +596,7 @@ describe("agentHost singleton", () => {
   it("registers remote tools through the server route and exposes them through the runtime builder", async () => {
     process.env.AGENT_REMOTE_TOOLS_REGISTER_TOKEN = "test-token";
     const provider = new CapturingModelProvider();
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider));
 
     const response = await registerRemoteTools(new Request("http://test/api/remote-tools/register", {
       method: "POST",
@@ -511,7 +608,7 @@ describe("agentHost singleton", () => {
     await expect(response.json()).resolves.toMatchObject({ ok: true, tools: [{ scheme: "create_kid_earth_course" }] });
 
     const session = await agentHost.createSession("remote tools runtime test", "kid-earth-learning");
-    const agent = await agentHost.getBuilder().withRemoteToolStore(agentHost.getRemoteToolStore(), "kid-earth-learning").build();
+    const agent = await agentHost.getRunPlan().withRemoteToolStore(agentHost.getRemoteToolStore(), "kid-earth-learning").build();
     for await (const event of agent.run("生成课程", session.id)) {
       if (event.type === "done") break;
     }
@@ -562,7 +659,7 @@ describe("agentHost singleton", () => {
       [{ type: "text_done" }],
       [{ type: "text_done" }],
     ];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
 
@@ -683,7 +780,7 @@ describe("agentHost singleton", () => {
         { type: "text_done" },
       ],
     ];
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider));
     const sessionA = await agentHost.createSession("session A");
     const sessionB = await agentHost.createSession("session B");
     const eventsA: unknown[] = [];
@@ -715,7 +812,7 @@ describe("agentHost singleton", () => {
         { type: "text_done" },
       ],
     ];
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider).withTool(new LookupTool()));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withTool(new LookupTool()));
     const session = await agentHost.createSession("done ordering test");
     let sessionAtDone: Promise<{ messages?: Message[] } | null> | undefined;
     let completedEvent: { type?: string; durationMs?: number } | undefined;
@@ -762,7 +859,7 @@ describe("agentHost singleton", () => {
       [{ type: "text_chunk", text: "Tool finished" }, { type: "text_done" }],
     ];
     const tool = new BlockingTool();
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false)
       .withTool(tool));
@@ -802,7 +899,7 @@ describe("agentHost singleton", () => {
       [{ type: "text_chunk", text: "first answer" }, { type: "text_done" }],
       [{ type: "text_chunk", text: "second answer" }, { type: "text_done" }],
     ];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
     const session = await agentHost.createSession("turn ordering test");
@@ -828,7 +925,7 @@ describe("agentHost singleton", () => {
       [{ type: "tool_call", toolCall: { id: "ask-call", name: "ask_user", arguments: { question, options, fields, multiSelect: true } } }, { type: "text_done" }],
       [{ type: "text_chunk", text: "Question answered" }, { type: "text_done" }],
     ];
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
     const session = await agentHost.createSession("question recovery");
     const args = { params: { id: session.id } };
     const request = () => new Request(`http://test/api/sessions/${session.id}?view=core&limit=1`);
@@ -896,7 +993,7 @@ describe("agentHost singleton", () => {
       { type: "text_chunk", text: "new answer" },
       { type: "text_done" },
     ]];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
     const session = await agentHost.createSession("stale run recovery test");
@@ -937,7 +1034,7 @@ describe("agentHost singleton", () => {
       [{ type: "text_chunk", text: "original answer" }, { type: "text_done" }],
     ];
     const tool = new BlockingTool();
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false)
       .withTool(tool));
@@ -973,7 +1070,7 @@ describe("agentHost singleton", () => {
       { type: "text_done" },
     ]];
     const tool = new BlockingTool();
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false)
       .withTool(tool));
@@ -1004,7 +1101,7 @@ describe("agentHost singleton", () => {
       [{ type: "text_chunk", text: "First reply" }, { type: "text_done" }],
       [{ type: "text_chunk", text: "Second reply" }, { type: "text_done" }],
     ];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
     const session = await agentHost.createSession("image history test");
@@ -1046,7 +1143,7 @@ describe("agentHost singleton", () => {
     provider.eventBatches = [[
       { type: "error", message: "provider unavailable" },
     ]];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
     const session = await agentHost.createSession("failed history test");
@@ -1065,7 +1162,7 @@ describe("agentHost singleton", () => {
       { type: "text_chunk", text: "Partial answer" },
       { type: "error", message: "provider unavailable" },
     ]];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
     const session = await agentHost.createSession("partial failure history test");
@@ -1089,7 +1186,7 @@ describe("agentHost singleton", () => {
       { type: "text_chunk", text: "Final answer" },
       { type: "text_done" },
     ]];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
     const session = await agentHost.createSession("reasoning history test");
@@ -1126,7 +1223,7 @@ describe("agentHost singleton", () => {
         { type: "text_done" },
       ],
     ];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
     const session = await agentHost.createSession("cross-run SSE cursor test");
@@ -1163,7 +1260,7 @@ describe("agentHost singleton", () => {
       { type: "reasoning_delta", text: "Unfinished reasoning" },
       { type: "error", message: "输出被截断" },
     ]];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false));
     const session = await agentHost.createSession("reasoning failure history test");
@@ -1199,7 +1296,7 @@ describe("agentHost singleton", () => {
         { type: "text_done" },
       ],
     ];
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider).withTool(new LookupTool()));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withTool(new LookupTool()));
     const session = await agentHost.createSession("assistant history test");
 
     await agentHost.run("Please look it up", session.id);
@@ -1230,7 +1327,7 @@ describe("agentHost singleton", () => {
       ],
       [{ type: "text_chunk", text: "Handled private observation" }, { type: "text_done" }],
     ];
-    agentHost.setBuilder(new AgentBuilder()
+    setTestBuilder(new AgentBuilder()
       .withModelProvider(provider)
       .withSemanticSkillMatching(false)
       .withTool(new PrivateObservationTool()));
@@ -1269,7 +1366,7 @@ describe("agentHost singleton", () => {
         { type: "text_done" },
       ],
     ];
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider).withTool(new FailingLookupTool()));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withTool(new FailingLookupTool()));
     const session = await agentHost.createSession("failed tool persistence test");
 
     await agentHost.run("Please recover", session.id);
@@ -1296,7 +1393,7 @@ describe("agentHost singleton", () => {
         { type: "text_done" },
       ],
     ];
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider));
     const session = await agentHost.createSession("ephemeral skill history test");
 
     await agentHost.run("Answer normally", session.id);
@@ -1314,7 +1411,7 @@ describe("agentHost singleton", () => {
 
   it("uses the session project remote tools after another project registers later", async () => {
     const provider = new CapturingModelProvider();
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider));
 
     agentHost.registerRemoteTools("project-a", [kidEarthTool]);
     const session = await agentHost.createSession("project A run", "project-a");
@@ -1332,7 +1429,7 @@ describe("agentHost singleton", () => {
 
   it("does not expose last-registered remote tools to sessions without a projectId", async () => {
     const provider = new CapturingModelProvider();
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider));
 
     agentHost.registerRemoteTools("project-a", [kidEarthTool]);
     agentHost.registerRemoteTools("project-b", [projectBTool]);
@@ -1348,17 +1445,17 @@ describe("agentHost singleton", () => {
 
   it("does not mutate an already built project A tool registry after project B is registered", async () => {
     const providerA = new CapturingModelProvider();
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(providerA));
+    setTestBuilder(new AgentBuilder().withModelProvider(providerA));
     agentHost.registerRemoteTools("project-a", [kidEarthTool]);
     const sessionA = await agentHost.createSession("project A run", "project-a");
-    const agentA = await agentHost.getBuilder().withRemoteToolStore(agentHost.getRemoteToolStore(), "project-a").build();
+    const agentA = await agentHost.getRunPlan().withRemoteToolStore(agentHost.getRemoteToolStore(), "project-a").build();
     for await (const event of agentA.run("生成 A 课程", sessionA.id)) {
       if (event.type === "done") break;
     }
     const projectAToolBefore = providerA.options?.tools?.find((tool) => tool.name === "remote_project_action");
 
     const providerB = new CapturingModelProvider();
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(providerB));
+    setTestBuilder(new AgentBuilder().withModelProvider(providerB));
     agentHost.registerRemoteTools("project-b", [projectBTool]);
     const sessionB = await agentHost.createSession("project B run", "project-b");
     await agentHost.run("生成 B 课程", sessionB.id);
@@ -1554,7 +1651,7 @@ describe("agentHost singleton", () => {
   it("applies the session project id when replacing the builder", async () => {
     agentHost.registerRemoteTools("kid-earth-learning", [kidEarthTool]);
     const provider = new CapturingModelProvider();
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider));
 
     const session = await agentHost.createSession("set builder remote tools test", "kid-earth-learning");
     await agentHost.run("生成课程", session.id);
@@ -1565,7 +1662,7 @@ describe("agentHost singleton", () => {
 
   it("persists user messages with projected assistant messages after a run", async () => {
     const provider = new CapturingModelProvider();
-    agentHost.setBuilder(new AgentBuilder().withModelProvider(provider));
+    setTestBuilder(new AgentBuilder().withModelProvider(provider));
     const session = await agentHost.createSession("history persistence test", "kid-earth-learning");
 
     await agentHost.run("第一轮：创建日本课程", session.id);

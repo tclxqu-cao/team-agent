@@ -24,7 +24,7 @@ import { useUIStore } from "../../stores/uiStore";
 import CollaborationCreateDialog from "./CollaborationCreateDialog";
 import { useCollaborationGroups } from "./useCollaborationGroups";
 import { AGENT_NAMES, collaborationRequest } from "./client";
-import { postDashboardIntent } from "../../../../core/src/domain/web-console/SessionDashboardBridge";
+import { postDashboardIntent } from "../../../../shared/src/browser/session-dashboard-bridge";
 import "./collaboration.css";
 import "./dashboard.css";
 

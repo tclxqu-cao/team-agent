@@ -46,7 +46,7 @@ export function toolExecutionPolicies(): ToolExecutionPolicyService {
   return singleton ??= new ToolExecutionPolicyService();
 }
 
-export function knownToolIds(): string[] {
+export function knownToolIds(): Promise<string[]> {
   return runtimeToolIds();
 }
 

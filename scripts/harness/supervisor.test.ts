@@ -13,7 +13,7 @@ const servers: Server[] = [];
 const originalEnv = { ...process.env };
 afterEach(async () => {
   for (const server of servers.splice(0)) await new Promise<void>(resolve => server.close(() => resolve()));
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true, maxRetries: 3 });
   for (const key of ['AGENT_API_KEY', 'AGENT_MODEL', 'AGENT_PROVIDER', 'AGENT_BASE_URL']) {
     if (originalEnv[key] === undefined) delete process.env[key]; else process.env[key] = originalEnv[key];
   }
@@ -23,16 +23,19 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'harness-integration-')); roots.push(root);
   const source = join(root, 'source');
   await mkdir(join(source, 'packages/core'), { recursive: true });
+  await mkdir(join(source, 'packages/ca-agent'), { recursive: true });
   await mkdir(join(source, 'scripts'), { recursive: true });
   await cp(join(repo, 'packages/core/src'), join(source, 'packages/core/src'), { recursive: true });
+  await cp(join(repo, 'packages/ca-agent/src'), join(source, 'packages/ca-agent/src'), { recursive: true });
   await cp(join(repo, 'scripts/harness'), join(source, 'scripts/harness'), { recursive: true });
-  for (const file of ['package.json', 'tsconfig.json', 'vitest.config.ts', '.gitignore', 'packages/core/package.json', 'packages/core/tsconfig.json']) {
+  for (const file of ['package.json', 'tsconfig.json', 'vitest.config.ts', '.gitignore', 'packages/core/package.json', 'packages/core/tsconfig.json', 'packages/ca-agent/package.json']) {
     await cp(join(repo, file), join(source, file));
   }
   await symlink(join(repo, 'node_modules'), join(source, 'node_modules'), 'dir');
   await symlink(join(repo, 'packages/core/node_modules'), join(source, 'packages/core/node_modules'), 'dir');
+  await symlink(join(repo, 'packages/ca-agent/node_modules'), join(source, 'packages/ca-agent/node_modules'), 'dir');
   const fault = '    if (input === "harness fault injection") throw new Error("HARNESS_FIXTURE_FAILURE");\n';
-  const agentFile = 'packages/core/src/domain/agent/AgentLoop.ts';
+  const agentFile = 'packages/ca-agent/src/application/run/AgentLoop.ts';
   const sourceText = await readFile(join(source, agentFile), 'utf8');
   await writeFile(join(source, agentFile), sourceText.replace('    // 1. Load session history', fault + '    // 1. Load session history'));
   for (const args of [['init'], ['add', '.'], ['-c', 'user.name=Test', '-c', 'user.email=test@localhost', 'commit', '-m', 'fixture']]) {
@@ -50,7 +53,7 @@ async function fixture() {
 
 const reproduction = `
 import assert from 'node:assert/strict';
-const {AgentBuilder} = await import(process.env.HARNESS_CANDIDATE_ROOT + '/packages/core/src/bootstrap/AgentBuilder.ts');
+const {AgentBuilder} = await import(process.env.HARNESS_CANDIDATE_ROOT + '/packages/ca-agent/src/bootstrap/AgentBuilder.ts');
 const provider = {providerId:'mock',modelId:'mock',countTokens:async()=>10,supportsModel:()=>true,
  streamChat:async function*(){yield {type:'text_chunk',text:'ok'};yield {type:'text_done'};}};
 const agent = await new AgentBuilder().withWorkingDirectory(process.env.TMPDIR).withSemanticSkillMatching(false).withModelProvider(provider).build();

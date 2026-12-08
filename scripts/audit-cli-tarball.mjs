@@ -24,8 +24,6 @@ for (const dependency of [
   "agentroam-cloudflared-win32-x64",
   "agentroam-tailscale-darwin-arm64",
   "agentroam-tailscale-win32-x64",
-  "agentroam-tui-darwin-arm64",
-  "@caoqu/agentroam-tui-win32-x64",
 ]) {
   if (!/^\d+\.\d+\.\d+(?:-preview\.\d+)?$/.test(packageJson.optionalDependencies?.[dependency] ?? "")
     || packageJson.optionalDependencies[dependency] !== sourcePackage.optionalDependencies?.[dependency]) {

@@ -5,7 +5,7 @@ import {
   SQLiteProjectStore,
 } from "@agent/core";
 import { getServerBaseDir } from "../../../lib/server-data-dir";
-import { projectPickerDirectory } from "../../../lib/project-picker-directory.mjs";
+import { projectPickerDirectory, projectPickerPaths } from "../../../lib/project-picker-directory.mjs";
 import {
   WebProjectError,
   WebProjectService,
@@ -13,11 +13,13 @@ import {
 
 // HTTP adapter composition: bind application ports to host infrastructure.
 const pickerDirectory = projectPickerDirectory(getServerBaseDir());
+const workspacePaths = HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, homedir());
+export const workspaceChangesPaths = new HostPathPolicy([pickerDirectory]);
 export const webProjectService = new WebProjectService(
   new SQLiteProjectStore(getServerBaseDir()),
-  new HostPathPolicy([pickerDirectory]),
-  pickerDirectory,
-  HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, homedir()),
+  projectPickerPaths(workspaceChangesPaths.roots[0], workspacePaths),
+  workspaceChangesPaths.roots[0],
+  workspacePaths,
 );
 
 export function projectErrorResponse(error: unknown): { status: number; body: { error: string; code: string } } {

@@ -27,7 +27,7 @@ import { UnifiedSessionService } from "./unified-session-service";
 import { harnessQuestionId } from "./deepseek-harness-interaction-codec";
 import { openCodeQuestionId, type OpenCodeQuestionRequest } from "./opencode-questions";
 import { codexAsyncQuestionId } from "./codex-questions";
-import { TodoServiceClient } from "../todo-mcp/todo-service-client";
+import { TodoServiceClient } from "@agent/core";
 
 const sessionId = encodeUnifiedSessionId("codex", "thread-1");
 

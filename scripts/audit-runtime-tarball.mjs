@@ -42,6 +42,10 @@ if (unexpected.length) throw new Error(`unexpected runtime files:\n${unexpected.
 
 for (const required of [
   "package/runtime/package.json",
+  "package/runtime/node_modules/ca-agent/dist/terminal.js",
+  "package/runtime/node_modules/ca-agent/dist/cli.js",
+  "package/runtime/node_modules/ca-agent/dist/host.js",
+  "package/runtime/node_modules/ca-agent/dist/sdk.js",
   "package/runtime/ws-server.mjs",
   "package/runtime/lib/browser-live/viewer-frame-flow.mjs",
   "package/runtime/lib/browser-live/viewer-video-flow.mjs",

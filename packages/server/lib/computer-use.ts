@@ -1,4 +1,8 @@
-import { AgentBuilder, sharedDesktopControl, type DesktopRun } from "@agent/core";
+import {
+  sharedDesktopControl,
+  type DesktopRun,
+} from "@agent/core";
+import type { ITool, SkillMeta } from "@agent/core";
 import {
   COMPUTER_USE_SKILL,
   COMPUTER_RELAY_PROTOCOL_VERSION,
@@ -22,13 +26,13 @@ export function isCompatibleComputerRuntime(status: ComputerRuntimeStatus): bool
 }
 
 /** Registers the built-in Skill independently from desktop relay availability. */
-export function registerCustomerComputerSkill(builder: AgentBuilder): void {
+export function registerCustomerComputerSkill(builder: { getSkillRegistry(): { register(skill: SkillMeta): void } }): void {
   builder.getSkillRegistry().register(COMPUTER_USE_SKILL);
 }
 
 /** Adds the extension to a built Customer Agent loop only when Electron owns a compatible relay. */
 export async function registerCustomerComputerTool(
-  builder: AgentBuilder,
+  builder: { withTool(tool: ITool): void },
   options: { probe?: ComputerRuntimePort; runtime?: ComputerRuntimePort; run?: DesktopRun } = {},
 ): Promise<CustomerComputerRegistration> {
   const probe = options.probe ?? new ComputerRelayClient({ timeoutMs: 1_000 });

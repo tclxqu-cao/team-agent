@@ -1,0 +1,129 @@
+import {
+  CaAgentClient, CaRpcError, type CaSessionSummary, type CaSession,
+} from "ca-agent/sdk";
+import { StaleSessionAnchorError, type AgentEvent, type Message, type SessionHistoryQuery } from "@agent/core";
+import { encodeUnifiedSessionId } from "./session-id.js";
+import { RuntimeSessionError, type AgentRuntimeAdapter, type CreateRuntimeSessionOptions, type RuntimeQuestionAnswer, type RuntimeRunOptions, type UnifiedSessionDetail } from "./types.js";
+
+function convertError(error: unknown): never {
+  if (error instanceof CaRpcError) {
+    if (error.code === "STALE_SESSION_ANCHOR") throw new StaleSessionAnchorError();
+    if (error.code === "SESSION_NOT_FOUND" || error.code === "SESSION_ALREADY_RUNNING" || error.code === "OPERATION_NOT_SUPPORTED") {
+      throw new RuntimeSessionError(error.message, error.code);
+    }
+  }
+  throw new RuntimeSessionError(error instanceof Error ? error.message : String(error), "RUNTIME_UNAVAILABLE");
+}
+
+function summary(session: CaSessionSummary) {
+  return {
+    id: encodeUnifiedSessionId("customer-agent", session.id),
+    nativeSessionId: session.id,
+    agentType: "customer-agent" as const,
+    title: session.title,
+    cwd: session.cwd,
+    projectId: session.projectId,
+    created: session.created,
+    updated: session.updated,
+    status: session.status,
+    occupancy: session.activeRunId ? "owned-externally" as const : "available" as const,
+    canResume: !session.activeRunId,
+    canDelete: !session.activeRunId,
+    sourceLabel: "CA Agent",
+    nativeModelSelectionSupported: false,
+  };
+}
+
+function detail(session: CaSession): UnifiedSessionDetail {
+  return {
+    ...summary(session),
+    messages: session.messages as Message[],
+    events: session.events as AgentEvent[],
+    history: session.history as UnifiedSessionDetail["history"],
+  };
+}
+
+export class CaRuntimeAdapter implements AgentRuntimeAdapter {
+  readonly agentType = "customer-agent" as const;
+  private readonly ownedRuns = new Set<string>();
+  constructor(private readonly client = new CaAgentClient()) {}
+
+  async health() {
+    try {
+      const health = await this.client.health();
+      return { agentType: this.agentType, available: Boolean(health.model), label: "CA Agent" };
+    } catch {
+      return { agentType: this.agentType, available: false, label: "CA Agent", error: "CA App Server is not running" };
+    }
+  }
+
+  async discoverSessions() {
+    try {
+      return (await this.client.listSessions()).map(session => this.project(session));
+    } catch (error) {
+      if (["ENOENT", "ECONNREFUSED"].includes((error as NodeJS.ErrnoException).code ?? "")) return [];
+      return convertError(error);
+    }
+  }
+
+  private project(session: CaSessionSummary) {
+    const projected = summary(session);
+    return this.ownedRuns.has(session.id) && session.activeRunId ? {
+      ...projected, occupancy: "owned-by-customer-agent" as const, canResume: true,
+    } : projected;
+  }
+
+  async create(options: CreateRuntimeSessionOptions) {
+    try {
+      await this.client.connectOrStart();
+      return this.project(await this.client.createSession({
+        title: options.title, cwd: options.cwd || process.cwd(), projectId: options.projectId,
+      }));
+    } catch (error) {
+      return convertError(error);
+    }
+  }
+
+  async getSession(id: string) { return this.getSessionPaged(id); }
+  async getSessionPaged(id: string, query?: SessionHistoryQuery) {
+    try {
+      const session = await this.client.getSession(id, query);
+      return { ...detail(session), ...this.project(session) };
+    } catch (error) {
+      return convertError(error);
+    }
+  }
+
+  async getSessionSummary(id: string) {
+    try {
+      return this.project(await this.client.getSessionSummary(id));
+    } catch (error) {
+      return convertError(error);
+    }
+  }
+
+  async renameSession(id: string, title: string) { await this.client.renameSession(id, title); }
+  async delete(id: string) { await this.client.deleteSession(id); }
+  async abort(id: string) { await this.client.abort(id); }
+
+  async answerQuestion(id: string, answer: RuntimeQuestionAnswer) {
+    return (await this.client.answer(id, answer.answer, answer.selectedIndices)).answered;
+  }
+
+  async *run(id: string, input: string, images?: string[], _agentIds?: string[], _agentName?: string, options?: RuntimeRunOptions): AsyncIterable<AgentEvent> {
+    let admitted = false;
+    try {
+      if (options?.attachments?.length) throw new CaRpcError("OPERATION_NOT_SUPPORTED", "CA only supports image attachments in this connection");
+      const { runId } = await this.client.startRun({
+        id, input, images, permissionMode: options?.permissionMode, modelId: options?.model?.id,
+      });
+      admitted = true;
+      this.ownedRuns.add(id);
+      for await (const { event } of this.client.events(id, runId)) yield event as AgentEvent;
+    } catch (error) {
+      return convertError(error);
+    } finally {
+      if (admitted) this.ownedRuns.delete(id);
+    }
+  }
+}

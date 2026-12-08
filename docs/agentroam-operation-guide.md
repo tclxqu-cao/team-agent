@@ -20,7 +20,7 @@
 3. 复制下面这一整行到终端，按回车：
 
    ```bash
-   curl -fsSL https://gitee.com/caoqu/team-agent/raw/master/packages/cli/install/install-agentroam.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/tclxqu-cao/team-agent/55243338/packages/cli/install/install-agentroam.sh | sh
    ```
 
 4. 等待安装和后台服务启动完成。安装器会自动检查或准备 Node 环境。
@@ -43,7 +43,7 @@
 3. 粘贴并执行：
 
    ```powershell
-   irm https://gitee.com/caoqu/team-agent/raw/master/packages/cli/install/install-agentroam.ps1 | iex
+   irm https://raw.githubusercontent.com/tclxqu-cao/team-agent/55243338/packages/cli/install/install-agentroam.ps1 | iex
    ```
 
 4. 等待后台服务启动。若提示是否下载桌面 App，按自己的需要选择；下载后仍需打开安装文件。
@@ -62,10 +62,12 @@ agentroam service status
 | 内容 | 用途 |
 | --- | --- |
 | `Open:` 后的地址、访问二维码 | 在手机或其他设备打开控制台 |
-| `远程桌面授权地址` | 在运行 AgentRoam 的这台电脑上设置系统权限 |
+| `远程桌面授权地址` | 在运行 AgentRoam 的这台电脑上直接打开控制台或设置系统权限，无需配对 |
 | `配对码`、标注“手机扫码直接连接”的授权二维码 | 授权一台新设备访问 |
 
 普通访问二维码只负责打开页面；标注“手机扫码直接连接”的授权二维码可直接完成配对。以二维码旁的文字为准。
+
+本机用状态命令显示的 `127.0.0.1` 地址和实际端口。若从源码启动，默认本机入口是 `http://127.0.0.1:3000`。即使浏览器开在同一台电脑上，使用局域网 IP 或公网域名也需要设备授权。
 
 只想查看访问地址时执行：
 
@@ -93,7 +95,7 @@ agentroam service url
 
 ### 方法 B：输入配对码，再由电脑批准
 
-1. 在电脑执行 `agentroam pair`，保持这个终端窗口打开。
+1. 在电脑执行 `agentroam pair --no-qr`，保持这个终端窗口打开。
 2. 手机打开 `agentroam service url` 输出的访问地址。
 3. 在“连接你的设备”页面，填写电脑显示的配对码。
 4. 在“设备名称”填写便于辨认的名字，例如“我的 iPhone”。
@@ -115,7 +117,7 @@ agentroam approvals
 agentroam approve <请求ID> --phrase "<手机显示的完整核对短语>"
 ```
 
-配对码过期、已被使用或请求超时，都回电脑重新执行 `agentroam pair`。
+配对码过期、已被使用或请求超时时，回电脑重新执行 `agentroam pair --no-qr`。
 
 ### 已安装手机 App 的情况
 
@@ -127,12 +129,11 @@ agentroam approve <请求ID> --phrase "<手机显示的完整核对短语>"
 
 ### 多台手机、平板或浏览器连接同一台电脑
 
-每添加一台设备，重复一次：**电脑执行 `agentroam pair` → 新设备扫码，或填写配对码并在电脑批准**。
+每添加一台远程设备，在电脑执行 `agentroam pair`，然后用新设备扫码，或填写配对码后在电脑批准。
 
 - 一台设备配对完成后，再为下一台生成新码；不要让多台设备共用同一个一次性二维码。
 - 新设备配对不需要先删除旧设备。
-- 不同浏览器、无痕窗口和清除浏览器数据后的访问，可能需要重新配对。
-- 本机授权页面与公网地址是不同访问入口；电脑打开本机页面时如果要求配对，也要单独配对一次。
+- 局域网和公网入口按浏览器保存授权。换浏览器、打开无痕窗口或清除浏览器数据后，可能需要重新配对。
 
 在被访问的电脑查看已授权设备：
 
@@ -163,8 +164,7 @@ agentroam revoke <设备ID>
 
 1. 在 Mac 终端执行 `agentroam service status`。
 2. 复制输出中的 **远程桌面授权地址**，在这台 Mac 的浏览器打开。
-3. 地址通常形如 `http://127.0.0.1:实际端口/web`。使用终端打印的地址，不要自行固定成 3000 端口。
-4. 如果出现“连接你的设备”，执行 `agentroam pair`，在本机浏览器填写配对码和设备名，再回终端核对短语、输入 `yes`。
+3. 地址形如 `http://127.0.0.1:实际端口/web`。用终端显示的端口，打开后可直接进入控制台。
 
 ### 第二步：找到“远程授权”盾牌
 
@@ -231,7 +231,7 @@ agentroam revoke <设备ID>
 
 **更新：** 重新执行第 1 节对应系统的安装命令即可，不需要手动改版本号。默认安装最新发布到 `preview` 通道的版本；如果之前自己设置过 `AGENTROAM_VERSION`，需要先取消该固定版本设置。
 
-**锁定：** `agentroam lock` 会取消所有设备授权和待用配对。执行 `agentroam unlock` 后，旧授权不会自动恢复，需要重新执行 `agentroam pair` 为设备授权。
+**锁定** `agentroam lock` 会取消远程设备授权和待用配对，本机仍可通过 `127.0.0.1` 使用控制台。执行 `agentroam unlock` 后，要重新执行 `agentroam pair` 为远程设备授权。
 
 **地址变化：** 完整重启服务或电脑后，临时公网地址可能变化。手机旧书签打不开时，重新执行 `agentroam service url` 获取地址；新地址要求配对时，按第 2 节重新操作。
 
@@ -242,7 +242,7 @@ agentroam revoke <设备ID>
 | 手机打不开页面 | 电脑执行 `agentroam service status` 确认服务，再执行 `agentroam service url` 使用当前地址；如果输出的是局域网地址，手机需要处于同一局域网。 |
 | 输入配对码后一直等待 | 看电脑终端的核对短语提示，确认后输入 `yes`；终端不再等待时执行 `agentroam approvals`。 |
 | 扫码提示已过期或已使用 | 回电脑执行 `agentroam pair`，扫描新授权二维码。 |
-| 本机网页又要求配对 | 本机地址和公网地址的浏览器授权分开保存，按本机页面要求单独完成配对。 |
+| 在运行 AgentRoam 的电脑上看到配对页 | 核对是否误用了 `Open:` 显示的远程地址。改用 `agentroam service status` 显示的 `127.0.0.1` 地址和实际端口。旧版 CLI 需升级到包含本机免配对的版本。 |
 | 找不到“远程授权” | 先打开顶部显示器图标对应的直播面板，再找“浏览器直播”标题旁的盾牌；使用运行 CLI 的 Mac 本机授权地址。已发布版本缺少入口时需升级。 |
 | 提示电脑缺少远程桌面组件 | 在电脑重新执行安装命令升级 CLI；需要发布包已经包含对应组件。 |
 | 权限开了但仍显示“待授权” | 确认系统设置里开的是 AgentRoam Remote Desktop；回页面点“重新检测”，系统要求重开时点“重启授权组件”。 |

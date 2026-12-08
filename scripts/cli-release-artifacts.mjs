@@ -10,8 +10,6 @@ const packageDirectories = {
   "runtime:windows-amd64": "packages/runtime-win32-x64",
   "cloudflared:darwin-arm64": "packages/cloudflared-darwin-arm64",
   "cloudflared:windows-amd64": "packages/cloudflared-win32-x64",
-  "tui:darwin-arm64": "packages/tui-darwin-arm64",
-  "tui:windows-amd64": "packages/tui-win32-x64",
 };
 
 export function detectReleaseTarget(platform = process.platform, arch = process.arch) {
@@ -28,11 +26,10 @@ export function releasePackageNames(target) {
   return {
     runtime: packageName(`runtime:${target}`),
     cloudflared: packageName(`cloudflared:${target}`),
-    tui: packageName(`tui:${target}`),
   };
 }
 
-export function resolveReleaseArtifacts(args, { includeTui = false } = {}) {
+export function resolveReleaseArtifacts(args) {
   const target = detectReleaseTarget();
   const artifactOption = args.indexOf("--artifacts");
   const artifactDirectory = artifactOption >= 0
@@ -40,7 +37,6 @@ export function resolveReleaseArtifacts(args, { includeTui = false } = {}) {
     : resolve(root, "dist/cli-release");
   const explicitTarballs = args.filter((arg) => arg.endsWith(".tgz")).map((path) => resolve(path));
   const keys = ["launcher", `runtime:${target}`, `cloudflared:${target}`];
-  if (includeTui) keys.push(`tui:${target}`);
 
   const artifacts = Object.fromEntries(keys.map((key) => {
     const packageDirectory = resolve(root, packageDirectories[key]);

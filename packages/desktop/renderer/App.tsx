@@ -20,7 +20,8 @@ import { requestTaskPaneNotification } from "./lib/task-pane-notification";
 import type { SessionHistorySeed } from "./lib/session-history";
 import type { AgentRailSessions } from "./lib/agent-rail-sessions";
 import { isAgentType } from "../../core/src/domain/agent/agent-type";
-import { readSessionDashboardIntent, SESSION_DASHBOARD_NAVIGATE, SESSION_DASHBOARD_CHAT_READY, SESSION_DASHBOARD_APPLIED, type SessionDashboardIntent } from "../../core/src/domain/web-console/SessionDashboardBridge";
+import { readSessionDashboardIntent } from "../../shared/src/browser/session-dashboard-bridge";
+import { SESSION_DASHBOARD_NAVIGATE, SESSION_DASHBOARD_CHAT_READY, SESSION_DASHBOARD_APPLIED, type SessionDashboardIntent } from "../../shared/src/contracts/session-dashboard-navigation";
 import { fetchEngineThreadIndex, activeThreadSession, foldEngineThreadSessions, type EngineThreadIndex } from "./lib/engine-thread-index";
 import DesktopWorkspaceTabs from "./components/collaboration/DesktopWorkspaceTabs";
 import type { CollaborationGroup } from "@agent/core/domain/collaboration/types";
@@ -103,6 +104,7 @@ import { createElectronFileWorkspaceGateway } from "./lib/electron-file-workspac
 import { supportsArtifactDefaultAppOpen } from "../shared/artifact-preview-types";
 import { postWebArtifactOpen, resolveWebArtifactPath } from "../../shared/src/browser/artifact-links";
 import { isWebMediaUrl } from "../../core/src/domain/web-console/WebArtifactBridge";
+import { SESSION_DIRECTORY_CHANGED, type SessionDirectory } from "../../shared/src/browser/session-directory-bridge";
 import {
   projectSessionActivity,
   visibleWorkspaceIds,
@@ -901,6 +903,14 @@ export default function App() {
   const selectedWorkspacePath = selectedSession?.cwd
     || projects.find((project) => project.id === selectedProjectId)?.description
     || null;
+  const sessionDirectory = selectedSession ? selectedWorkspacePath : null;
+  useEffect(() => {
+    if (!webShell || window.parent === window) return;
+    const session: SessionDirectory | null = selectedSessionId
+      ? { id: selectedSessionId, cwd: sessionDirectory }
+      : null;
+    window.parent.postMessage({ type: SESSION_DIRECTORY_CHANGED, session }, window.location.origin);
+  }, [webShell, selectedSessionId, sessionDirectory]);
   const sidebarProjects = projects.filter((project) => project.id !== PERSONAL_AGENT_SESSION_ID);
   const collapsibleProjectIds = sidebarProjects
     .filter((project) => !invalidProjectIds.has(project.id))

@@ -161,8 +161,11 @@ export interface AgentConfig {
   toolExecutor: import("../tool/entities.js").IToolExecutor;
   contextAssembler: import("../context/entities.js").IContextAssembler;
   skillRegistry: import("../skill/entities.js").ISkillRegistry;
-  memoryStore: import("../memory/entities.js").IMemoryStore;
-  sessionStore?: import("../session/entities.js").ISessionStore;
+  memoryStore: Pick<import("../memory/entities.js").IMemoryStore, "generateContext">;
+  sessionStore?: {
+    get(id: string): Promise<Pick<import("../session/entities.js").Session, "messages"> | null>;
+    addMessage(id: string, message: import("../model/entities.js").Message): Promise<void>;
+  };
   workingDirectory: string;
   /** Max tool-enabled ReAct iterations. One bounded tool-disabled finalization request may follow. */
   maxIterations: number;

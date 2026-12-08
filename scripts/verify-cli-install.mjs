@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const nodeBin = args.includes("--node") ? resolve(args[args.indexOf("--node") + 1]) : process.execPath;
 const verifyBootstrap = args.includes("--bootstrap-script");
 const nodeArchive = args.includes("--node-archive") ? resolve(args[args.indexOf("--node-archive") + 1]) : null;
-const artifacts = resolveReleaseArtifacts(args, { includeTui: true });
+const artifacts = resolveReleaseArtifacts(args);
 const packageSet = releasePackageNames(artifacts.target);
 const commandEnv = { ...process.env, PATH: `${dirname(nodeBin)}${delimiter}${process.env.PATH ?? ""}` };
 const npmCommand = process.platform === "win32"
@@ -39,7 +39,6 @@ try {
     "--no-fund",
     artifacts.runtime,
     artifacts.cloudflared,
-    artifacts.tui,
     artifacts.launcher,
   ], {
     cwd: workdir,
@@ -116,28 +115,43 @@ try {
   console.log(`✓ pairing URL: ${new URL(openMatch[1]).origin}`);
   const status = await fetch(`${localUrl}/api/web-auth/status`);
   if (!status.ok) throw new Error(`health check failed: ${status.status}`);
-  const unauthorized = await fetch(`${localUrl}/app/`);
-  if (unauthorized.status !== 401) throw new Error('unpaired app access must be rejected');
+  const localAuth = await status.json();
+  if (localAuth.authenticated !== true || localAuth.pairingRequired !== false) {
+    throw new Error("direct loopback access must be authenticated without pairing");
+  }
+  const entry = await fetch(localUrl, { redirect: "manual" });
+  if (entry.status !== 302 || entry.headers.get("location") !== "/web") {
+    throw new Error("the local entry must redirect to /web");
+  }
+  const webapp = await fetch(`${localUrl}/app/`);
+  const html = webapp.ok ? await webapp.text() : "";
+  if (!webapp.ok || !html.includes("<script")) throw new Error(`/app/ smoke failed: HTTP ${webapp.status}`);
+  console.log(`✓ local server and webapp responded without pairing (${html.length} bytes)`);
+
+  const proxyHeaders = { "x-forwarded-for": "192.0.2.10" };
+  const unauthorized = await fetch(`${localUrl}/app/`, { headers: proxyHeaders });
+  if (unauthorized.status !== 401) throw new Error("unpaired proxied app access must be rejected");
   const { pairingAdmin } = await import(pathToFileURL(resolve(dirname(launcher), '../dist/device-pairing.js')).href);
   const { grant } = await pairingAdmin(dataDir, 'qr');
   const paired = await fetch(`${localUrl}/api/pairing/qr-exchange`, {
-    method: 'POST', headers: { 'content-type': 'application/json', origin: localUrl },
+    method: 'POST', headers: { ...proxyHeaders, 'content-type': 'application/json', origin: localUrl },
     body: JSON.stringify({ grant, name: 'Fresh install smoke' }),
   });
   if (!paired.ok) throw new Error(`pairing failed: ${paired.status}`);
   const cookie = paired.headers.get('set-cookie')?.split(';')[0];
   if (!cookie) throw new Error('pairing did not issue a device session');
-  const webapp = await fetch(`${localUrl}/app/`, { headers: { cookie } });
-  const html = webapp.ok ? await webapp.text() : "";
-  if (!webapp.ok || !html.includes("<script")) throw new Error(`/app/ smoke failed: HTTP ${webapp.status}`);
-  console.log(`✓ local server and webapp responded (${html.length} bytes)`);
+  const pairedWebapp = await fetch(`${localUrl}/app/`, { headers: { ...proxyHeaders, cookie } });
+  if (!pairedWebapp.ok || !(await pairedWebapp.text()).includes("<script")) {
+    throw new Error(`paired proxied /app/ smoke failed: HTTP ${pairedWebapp.status}`);
+  }
+  console.log("✓ proxied webapp enforces device pairing");
 
   // Static WebApp HTML alone does not exercise the bundled workspace runtime.
   for (const [route, init] of [
     ["/api/agent/model", {}],
     ["/api/collaboration", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "groups" }) }],
   ]) {
-    const response = await fetch(`${localUrl}${route}`, { ...init, headers: { ...init.headers, cookie, origin: localUrl } });
+    const response = await fetch(`${localUrl}${route}`, { ...init, headers: { ...init.headers, origin: localUrl } });
     if (!response.ok) throw new Error(`${route} runtime initialization failed: HTTP ${response.status}`);
     await response.json();
     console.log(`✓ packaged runtime API ${route}`);
@@ -180,7 +194,7 @@ function runBootstrapSmoke(artifacts, parentWorkdir, archivePath) {
     AGENTROAM_FORCE_PRIVATE_NODE: "1",
     AGENTROAM_VERSION: bootstrapVersion,
     AGENTROAM_PACKAGE_SPEC: artifacts.launcher,
-    AGENTROAM_BOOTSTRAP_EXTRA_SPECS: [artifacts.runtime, artifacts.cloudflared, artifacts.tui].join(extraSeparator),
+    AGENTROAM_BOOTSTRAP_EXTRA_SPECS: [artifacts.runtime, artifacts.cloudflared].join(extraSeparator),
     ...(archivePath ? { AGENTROAM_NODE_ARCHIVE_FILE: archivePath } : {}),
   };
   if (process.platform === "win32") {

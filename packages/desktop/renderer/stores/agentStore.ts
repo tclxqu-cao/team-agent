@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import type {
   AgentEvent,
-  AskUserField,
   ContextUsageSnapshot,
   MessagePresentation,
   NativeSubagentActivity,
@@ -10,6 +9,9 @@ import type {
   TokenUsage,
   SessionToolResultRef,
 } from "@agent/core";
+import type {
+  AskUserField,
+} from "ca-agent/host";
 import type { CronTask } from "../../../shared/src/contracts/agent-api";
 import {
   applyCodexLiveExecutionEvent,

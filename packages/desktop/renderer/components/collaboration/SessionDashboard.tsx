@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { Activity, ArrowRight, ChevronDown, Layers, List, Pause, Play, Plus, RefreshCw, ShieldCheck, Users, X } from "lucide-react";
 import type { AgentType } from "../../../../core/src/domain/agent/agent-type";
 import type { DashboardGroup, MonitoredSession, SessionDashboardSnapshot, SupervisionIncident } from "../../../../core/src/domain/supervision/types";
-import { SESSION_DASHBOARD_READY } from "../../../../core/src/domain/web-console/SessionDashboardBridge";
+import { SESSION_DASHBOARD_READY } from "../../../../shared/src/contracts/session-dashboard-navigation";
 import { postDashboardIntent } from "../../lib/dashboard-navigation-delivery";
 import { useUIStore } from "../../stores/uiStore";
 import AgentBrandIcon from "../AgentBrandIcon";

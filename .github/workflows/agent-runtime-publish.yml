@@ -226,7 +226,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.authorize.outputs.merge_sha }}
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -251,13 +250,8 @@ jobs:
             "$(find desktop-macos -name 'AgentRoam-*-arm64.dmg' -type f -print -quit)" \
             "$(find desktop-windows -name 'AgentRoam-Setup-*-x64.exe' -type f -print -quit)"
           node scripts/audit-desktop-artifacts.mjs dist/cli-release
-      - name: Audit release and source bundle
-        env:
-          MERGE_SHA: ${{ needs.authorize.outputs.merge_sha }}
-        run: |
-          node scripts/publish-agentroam-release.mjs preflight --write-manifest dist/cli-release/release-manifest.json
-          git branch release-source "$MERGE_SHA"
-          git bundle create dist/cli-release/agentroam-source.bundle refs/heads/release-source
+      - name: Audit release artifacts
+        run: node scripts/publish-agentroam-release.mjs preflight --write-manifest dist/cli-release/release-manifest.json
       - uses: actions/upload-artifact@v4
         with:
           name: agent-runtime-release-${{ needs.authorize.outputs.merge_sha }}
@@ -309,10 +303,11 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `previous_preview=${priorPreview[0] ?? priorLatest[0] ?? ""}\nprevious_latest=${priorLatest[0] ?? ""}\n`);
           NODE
 
-  gitee-sync:
-    needs: [authorize, rebuild, npm-publish]
+  github-release:
+    needs: [authorize, npm-publish]
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
-    environment: agent-runtime-publish-gitee
     timeout-minutes: 20
     steps:
       - uses: actions/setup-node@v4
@@ -326,39 +321,24 @@ jobs:
         with:
           name: agent-runtime-release-${{ needs.authorize.outputs.merge_sha }}
           path: release
-      - name: Configure artifact-only source repository
+      - name: Publish and verify GitHub Release assets
         env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-          GITEE_OWNER: ${{ vars.GITEE_OWNER }}
-          GITEE_REPOSITORY: ${{ vars.GITEE_REPOSITORY }}
-          GITEE_USERNAME: ${{ vars.GITEE_USERNAME }}
-        run: |
-          test -n "$GITEE_TOKEN"
-          GITEE_OWNER=${GITEE_OWNER:-caoqu}
-          GITEE_REPOSITORY=${GITEE_REPOSITORY:-team-agent}
-          GITEE_USERNAME=${GITEE_USERNAME:-oauth2}
-          git clone --bare release/agentroam-source.bundle "$RUNNER_TEMP/source.git"
-          git -C "$RUNNER_TEMP/source.git" remote add gitee "https://gitee.com/$GITEE_OWNER/$GITEE_REPOSITORY.git"
-          git config --global credential.helper "store --file=$RUNNER_TEMP/git-credentials"
-          printf 'protocol=https\nhost=gitee.com\nusername=%s\npassword=%s\n\n' "$GITEE_USERNAME" "$GITEE_TOKEN" | git credential approve
-          echo "GITEE_OWNER=$GITEE_OWNER" >> "$GITHUB_ENV"
-          echo "GITEE_REPOSITORY=$GITEE_REPOSITORY" >> "$GITHUB_ENV"
-      - name: Sync exact commit and audited release assets
-        working-directory: ${{ runner.temp }}/source.git
-        env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           MERGE_SHA: ${{ needs.authorize.outputs.merge_sha }}
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.event.repository.name }}
         run: |
-          node "$GITHUB_WORKSPACE/toolkit/scripts/publish-agentroam-release.mjs" sync-gitee \
+          git init --bare "$RUNNER_TEMP/source.git"
+          git -C "$RUNNER_TEMP/source.git" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -C "$RUNNER_TEMP/source.git" config credential.helper '!gh auth git-credential'
+          git -C "$RUNNER_TEMP/source.git" fetch --depth=1 origin "$MERGE_SHA"
+          cd "$RUNNER_TEMP/source.git"
+          node "$GITHUB_WORKSPACE/toolkit/scripts/publish-agentroam-release.mjs" sync-github \
             --manifest "$GITHUB_WORKSPACE/release/release-manifest.json" \
-            --commit "$MERGE_SHA" \
-            --branch master \
-            --owner "$GITEE_OWNER" \
-            --repo "$GITEE_REPOSITORY" \
-            --remote gitee
+            --commit "$MERGE_SHA" --tag-only --owner "$OWNER" --repo "$REPOSITORY"
 
   begin-soak:
-    needs: [authorize, npm-publish, gitee-sync]
+    needs: [authorize, npm-publish, github-release]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -411,60 +391,6 @@ jobs:
               body: `<!-- agent-runtime-state ${JSON.stringify(state)} -->\nPreview published and 24-hour soak started.`,
             });
 
-  mark-gitee-pending:
-    if: always() && needs.npm-publish.result == 'success' && needs.gitee-sync.result == 'failure'
-    needs: [authorize, rebuild, npm-publish, gitee-sync]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: agent-runtime-release-${{ needs.authorize.outputs.merge_sha }}
-          path: release
-      - name: Keep the healthy npm preview and queue Gitee retry
-        uses: actions/github-script@v7
-        env:
-          ISSUE_NUMBER: ${{ needs.authorize.outputs.issue }}
-          AGENT: ${{ needs.authorize.outputs.agent }}
-          RUNTIME_VERSION: ${{ needs.authorize.outputs.runtime_version }}
-          VERSION: ${{ needs.authorize.outputs.agentroam_version }}
-          BASE_SHA: ${{ needs.authorize.outputs.base_sha }}
-          MERGE_SHA: ${{ needs.authorize.outputs.merge_sha }}
-          PREVIOUS_PREVIEW: ${{ needs.npm-publish.outputs.previous_preview }}
-          PREVIOUS_LATEST: ${{ needs.npm-publish.outputs.previous_latest }}
-        with:
-          script: |
-            const fs = require("fs");
-            const issue = Number(process.env.ISSUE_NUMBER);
-            const manifest = JSON.parse(fs.readFileSync("release/release-manifest.json", "utf8"));
-            const installers = [
-              ...Object.values(manifest.installers?.cli ?? {}),
-              ...Object.values(manifest.installers?.desktop ?? {}),
-            ];
-            const artifacts = [
-              ...manifest.packages.map(({ fileName, sha256 }) => ({ fileName, sha256 })),
-              ...installers.map(({ fileName, sha256 }) => ({ fileName, sha256 })),
-            ];
-            const state = {
-              schemaVersion: 1,
-              state: "gitee-sync-pending",
-              agent: process.env.AGENT,
-              runtimeVersion: process.env.RUNTIME_VERSION,
-              version: process.env.VERSION,
-              baseSha: process.env.BASE_SHA,
-              mergeSha: process.env.MERGE_SHA,
-              previousPreview: process.env.PREVIOUS_PREVIEW || null,
-              previousLatest: process.env.PREVIOUS_LATEST || null,
-              publishRun: context.runId,
-              artifacts,
-            };
-            await github.rest.issues.addLabels({ owner: context.repo.owner, repo: context.repo.repo, issue_number: issue, labels: ["agent-runtime-gitee-pending"] });
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: issue,
-              body: `<!-- agent-runtime-state ${JSON.stringify(state)} -->\nnpm preview is healthy. Gitee synchronization will retry automatically; latest promotion remains blocked.`,
-            });
-
   rollback-toolkit:
     if: github.event_name == 'workflow_dispatch' && inputs.rollback_tag != 'none'
     runs-on: ubuntu-24.04
@@ -513,8 +439,9 @@ jobs:
     if: >-
       always() && github.event_name == 'workflow_run' &&
       needs.authorize.outputs.eligible == 'true' &&
-      (needs.rebuild.result == 'failure' || needs.npm-publish.result == 'failure')
-    needs: [authorize, rebuild, npm-publish, gitee-sync, mark-gitee-pending]
+      (needs.rebuild.result == 'failure' || needs.npm-publish.result == 'failure' ||
+       needs.github-release.result == 'failure')
+    needs: [authorize, rebuild, npm-publish, github-release]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/github-script@v7

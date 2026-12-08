@@ -7,7 +7,9 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "bun run --cwd ../cli build && NEXT_DIST_DIR=.next-dev node ws-server.mjs",
+    "dev": "bun run --cwd ../.. build:workspaces && bun run prepare:dev && bun run run:dev",
+    "prepare:dev": "bun run --cwd ../cli build && bun run --cwd ../webapp build",
+    "run:dev": "NEXT_DIST_DIR=.next-dev node run-dev-gateway.mjs",
     "build": "NEXT_DIST_DIR=.next next build",
     "start": "NEXT_DIST_DIR=.next NODE_ENV=production node ws-server.mjs",
     "gateway": "node ws-server.mjs"
@@ -16,6 +18,7 @@
     "@agent/computer-use": "*",
     "@agent/core": "*",
     "@agent/native-runtime": "*",
+    "ca-agent": "*",
     "@anthropic-ai/claude-agent-sdk": "^0.3.259",
     "@opencode-ai/sdk": "1.18.27",
     "@xterm/addon-fit": "^0.11.0",

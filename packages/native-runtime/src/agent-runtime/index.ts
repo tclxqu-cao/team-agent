@@ -1,3 +1,4 @@
+export { CaRuntimeAdapter } from "./ca-runtime-adapter.js";
 export { DeepSeekHarnessRuntimeAdapter } from "./deepseek-harness-runtime-adapter.js";
 export { DeepSeekHarnessClient } from "./deepseek-harness-client.js";
 export { ClaudeRuntimeAdapter } from "./claude-runtime-adapter.js";

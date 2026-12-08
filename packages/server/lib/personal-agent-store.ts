@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { getDatabase, SQLiteSessionStore, type Session } from "@agent/core";
+import { getDatabase, SQLiteProjectStore, SQLiteSessionStore, type IProjectStore, type Session } from "@agent/core";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import { z } from "zod";
 import { withPendingAutoTitle } from "../../core/src/domain/session/SessionTitle";
-import { isNativeAgentType, type NativeAgentType } from "../../core/src/shared-kernel/agent-type";
+import { isAgentType, isNativeAgentType, type AgentType, type NativeAgentType } from "../../core/src/shared-kernel/agent-type";
 import {
   DEFAULT_PERSONAL_AGENT_TYPES,
   isPersonalAgentSessionId,
@@ -16,7 +16,10 @@ import {
   type PersonalAgentConversation,
   type PersonalAgentProfile,
 } from "../../shared/src/contracts/personal-agent";
+import { BOT_RUNTIME_IDS } from "./bot-conversation-engine";
 import { getServerBaseDir } from "./server-data-dir";
+import type { PersonalAgentDelegationRepository } from "./personal-agent-delegation";
+import type { PersonalAgentJobRecord, PersonalAgentJobRepository } from "./personal-agent-jobs";
 
 const pngHeader = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const pngEnd = Buffer.from("0000000049454e44ae426082", "hex");
@@ -35,6 +38,7 @@ export const personalAgentProfileSchema = z.object({
   name: z.string().trim().min(1).max(80),
   avatarDataUrl: z.string().refine(isPersonalAgentAvatar).optional(),
   modelProfileId: z.string().min(1).optional(),
+  conversationEngine: z.custom<AgentType>(isAgentType).optional(),
   instructions: z.string().trim().max(4000),
   memory: z.string().trim().max(8000),
   computerEnabled: z.boolean().optional(),
@@ -100,6 +104,69 @@ export function personalAgentDatabase() {
   return db;
 }
 
+function readPersonalAgentJob(id: string): PersonalAgentJobRecord | undefined {
+  const row = personalAgentDatabase().prepare("SELECT payload FROM personal_agent_jobs WHERE id = ?").get(id) as { payload: string } | undefined;
+  return row && JSON.parse(row.payload) as PersonalAgentJobRecord;
+}
+
+export const personalAgentJobRepository: PersonalAgentJobRepository = {
+  reserve(job, botId, sourceSessionId) {
+    const result = personalAgentDatabase().prepare(
+      "INSERT OR IGNORE INTO personal_agent_jobs (id, payload, updated_at, bot_id, source_session_id) VALUES (?, ?, ?, ?, ?)",
+    ).run(job.id, JSON.stringify(job), job.updatedAt, botId, sourceSessionId);
+    if (result.changes) return { created: true, job };
+    const existing = readPersonalAgentJob(job.id);
+    if (!existing) throw new Error("无法读取已存在的派发回执");
+    return { created: false, job: existing };
+  },
+  replaceIfCurrent(previous, updated) {
+    const result = personalAgentDatabase().prepare(
+      "UPDATE personal_agent_jobs SET payload = ?, updated_at = ? WHERE id = ? AND payload = ?",
+    ).run(JSON.stringify(updated), updated.updatedAt, previous.id, JSON.stringify(previous));
+    return result.changes ? updated : readPersonalAgentJob(previous.id) ?? previous;
+  },
+  list(botId, sourceSessionId, limit) {
+    const bind = sourceSessionId ? [botId, sourceSessionId] : [botId];
+    const rows = personalAgentDatabase().prepare(
+      `SELECT payload FROM personal_agent_jobs WHERE bot_id = ?${sourceSessionId ? " AND source_session_id = ?" : ""} ORDER BY updated_at DESC LIMIT ?`,
+    ).all(...bind, limit) as { payload: string }[];
+    return rows.map(row => JSON.parse(row.payload) as PersonalAgentJobRecord);
+  },
+};
+
+export function personalAgentProjectStore(): Pick<IProjectStore, "get" | "list"> {
+  return new SQLiteProjectStore(getServerBaseDir());
+}
+
+export function rememberPersonalAgentWatch(todoId: string, sessionId: string): void {
+  personalAgentDatabase().prepare("INSERT OR IGNORE INTO personal_agent_watches (todo_id, session_id) VALUES (?, ?)").run(todoId, sessionId);
+}
+
+export function readPersonalAgentWatch(todoId: string): string | undefined {
+  const row = personalAgentDatabase().prepare("SELECT session_id FROM personal_agent_watches WHERE todo_id = ?").get(todoId) as { session_id: string } | undefined;
+  return row?.session_id;
+}
+
+export const personalAgentDelegationRepository: PersonalAgentDelegationRepository = {
+  botForSession: personalAgentBotForSession,
+  readSession: sessionId => new SQLiteSessionStore(getServerBaseDir()).get(sessionId),
+  reserveSession({ sessionId, sourceSessionId, botId, title }) {
+    const db = personalAgentDatabase();
+    const store = new SQLiteSessionStore(getServerBaseDir());
+    return db.transaction(() => {
+      if (db.prepare("SELECT 1 FROM sessions WHERE id = ?").get(sessionId)) return null;
+      const bot = readPersonalAgentBot(botId);
+      const now = new Date().toISOString();
+      store.createWithMessages({
+        id: sessionId, projectId: "", title, status: "idle", created: now, updated: now,
+        metadata: { personalAgentBotId: bot.id, delegatedByPersonalAgentSession: sourceSessionId, delegatedPersonalAgentName: bot.name },
+        messages: [], events: [],
+      });
+      return bot;
+    }).immediate();
+  },
+};
+
 function profilePayload(profile: PersonalAgentProfile) {
   return JSON.stringify({ ...profile, memory: "" });
 }
@@ -116,8 +183,8 @@ function botRow(botId: string): BotRow {
 }
 
 function summary(row: BotRow): PersonalAgentBot {
-  const { name, avatarDataUrl, modelProfileId, projectIds } = personalAgentProfileSchema.parse(JSON.parse(row.payload));
-  return { id: row.id, name, avatarDataUrl, modelProfileId, projectIds, mainSessionId: row.main_session_id };
+  const { name, avatarDataUrl, modelProfileId, conversationEngine, projectIds } = personalAgentProfileSchema.parse(JSON.parse(row.payload));
+  return { id: row.id, name, avatarDataUrl, modelProfileId, conversationEngine, projectIds, mainSessionId: row.main_session_id };
 }
 
 export function readPersonalAgentBot(botId: string): PersonalAgentBot {
@@ -149,6 +216,15 @@ export function readPersonalAgentProfile(botId = PERSONAL_AGENT_SESSION_ID): Per
   const row = botRow(botId);
   const notes = personalAgentDatabase().prepare("SELECT note FROM personal_agent_memories WHERE bot_id = ? ORDER BY id").all(botId) as { note: string }[];
   return { ...personalAgentProfileSchema.parse(JSON.parse(row.payload)), memory: notes.map(({ note }) => note).join("\n") };
+}
+
+export function personalAgentRuntimeIds(): string[] {
+  const rows = getDatabase(getServerBaseDir()).db.prepare(`
+    SELECT backing.value AS id FROM sessions, json_each(sessions.metadata, ?) AS backing
+    WHERE (sessions.id = 'personal-agent' OR (sessions.id >= 'personal-agent:' AND sessions.id < 'personal-agent;'))
+      AND backing.type = 'text'
+  `).all("$." + BOT_RUNTIME_IDS) as Array<{ id: string }>;
+  return rows.map(row => row.id);
 }
 
 export function personalAgentBotForSession(sessionId: string): string {

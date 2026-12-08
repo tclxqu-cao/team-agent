@@ -3,8 +3,8 @@ import { PluginManager } from "@agent/core";
 import { agentHost } from "../../agent-host";
 
 const pluginManager = new PluginManager(
-  agentHost.getBuilder().getToolRegistry(),
-  agentHost.getBuilder().getSkillRegistry(),
+  agentHost.getRunPlan().getToolRegistry(),
+  agentHost.getRunPlan().getSkillRegistry(),
   process.cwd(),
 );
 

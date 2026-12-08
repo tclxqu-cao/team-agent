@@ -60,7 +60,7 @@ import {
 } from "./lib/file-preview-service.mjs";
 import { isMarkdownPreviewPath } from "./lib/markdown-preview.mjs";
 import { aiHubRelayBroadcast, aiHubRelayCapture, aiHubRelayStatus } from "./lib/ai-hub-relay-client.mjs";
-import { projectPickerDirectory } from "./lib/project-picker-directory.mjs";
+import { projectPickerDirectory, projectPickerPaths } from "./lib/project-picker-directory.mjs";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 3000);
@@ -105,8 +105,9 @@ const projectStore = new SQLiteProjectStore(serverBaseDir);
 consoleStore.markStaleTerminalsExited(new Date().toISOString());
 const filePathPolicy = HostPathPolicy.fromEnvironment(process.env.AGENT_FILE_ROOTS, path.parse(os.homedir()).root);
 const roots = filePathPolicy.roots;
-const projectPathPolicy = new HostPathPolicy([projectPickerDirectory(dir)]);
 const sessionWorkspacePathPolicy = HostPathPolicy.fromEnvironment(process.env.AGENT_WEB_ROOTS, os.homedir());
+const [projectPickerInitialPath] = new HostPathPolicy([projectPickerDirectory(dir)]).roots;
+const projectPathPolicy = projectPickerPaths(projectPickerInitialPath, sessionWorkspacePathPolicy);
 const previewTickets = createPreviewTicketRegistry();
 const liveViewRegistry = new LiveViewRegistry();
 const desktopControl = sharedDesktopControl();
@@ -988,7 +989,7 @@ const requestHandlers = {
 
   "project:roots": async () => ({
     roots: projectPathPolicy.roots,
-    initialPath: projectPathPolicy.roots[0],
+    initialPath: projectPickerInitialPath,
   }),
 
   "project:directories": async (msg) => ({
@@ -1205,6 +1206,10 @@ const WEB_APP_MIME = {
 
 async function serveWebApp(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  if (url.pathname === "/" && ["GET", "HEAD"].includes(req.method)) {
+    res.writeHead(302, { location: "/web" + url.search, "cache-control": "no-store" }).end();
+    return true;
+  }
   if (url.pathname !== "/app" && !url.pathname.startsWith("/app/")) return false;
   const remoteAddr = req.socket.remoteAddress;
   // The build uses relative asset URLs — redirect to the trailing-slash form

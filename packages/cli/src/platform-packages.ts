@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { PlatformTarget } from "./platform.js";
 import { MINIMUM_NODE_VERSION, assertSupportedNodeVersion } from "../bin/runtime-policy.mjs";
 
@@ -30,7 +30,6 @@ export interface PlatformPackageSet {
   runtime: string;
   cloudflared: string;
   tailscale: string;
-  tui: string;
 }
 
 export const PLATFORM_PACKAGES: Partial<Record<PlatformTarget, PlatformPackageSet>> = {
@@ -38,13 +37,11 @@ export const PLATFORM_PACKAGES: Partial<Record<PlatformTarget, PlatformPackageSe
     runtime: "agentroam-runtime-darwin-arm64",
     cloudflared: "agentroam-cloudflared-darwin-arm64",
     tailscale: "agentroam-tailscale-darwin-arm64",
-    tui: "agentroam-tui-darwin-arm64",
   },
   "windows-amd64": {
     runtime: "agentroam-runtime-win32-x64",
     cloudflared: "agentroam-cloudflared-win32-x64",
     tailscale: "agentroam-tailscale-win32-x64",
-    tui: "@caoqu/agentroam-tui-win32-x64",
   },
 };
 
@@ -104,12 +101,13 @@ export function resolvePlatformTui(
   target: PlatformTarget,
   requireFromCli: NodeRequire = createRequire(import.meta.url),
 ): string {
-  const packageName = requirePlatformPackages(target).tui;
+  const packageName = requirePlatformPackages(target).runtime;
   try {
-    return requireFromCli.resolve(`${packageName}/entry`);
+    const runtimeRoot = dirname(requireFromCli.resolve(`${packageName}/runtime`));
+    return requireFromCli.resolve(resolve(runtimeRoot, "node_modules", "ca-agent", "dist", "terminal.js"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === "MODULE_NOT_FOUND") {
-      throw new Error(`AgentRoam TUI package missing for ${target}; reinstall agentroam@${AGENTROAM_VERSION}`);
+      throw new Error(`CA terminal missing from the AgentRoam runtime for ${target}; reinstall agentroam@${AGENTROAM_VERSION}`);
     }
     throw error;
   }

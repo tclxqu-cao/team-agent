@@ -4,7 +4,7 @@ import {
   SESSION_DASHBOARD_CHAT_READY,
   SESSION_DASHBOARD_NAVIGATE,
   type SessionDashboardIntent,
-} from "../../../core/src/domain/web-console/SessionDashboardBridge";
+} from "../../../shared/src/contracts/session-dashboard-navigation";
 import { postDashboardIntent } from "./dashboard-navigation-delivery";
 
 const target = { kind: "session", session: { id: "codex:target", agentType: "codex", title: "任务", cwd: "/project" } } satisfies SessionDashboardIntent;

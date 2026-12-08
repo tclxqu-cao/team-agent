@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Database, Layers, MessagesSquare, Monitor, Plus, UserRound, X } from "lucide-react";
 import type { MonitoredSession } from "../../../core/src/domain/supervision/types";
-import { NATIVE_AGENT_TYPES } from "../../../core/src/domain/agent/agent-type";
+import { AGENT_TYPES, isAgentType, NATIVE_AGENT_TYPES } from "../../../core/src/domain/agent/agent-type";
 import { blobToDataUrl, cropSquareImage } from "../../../shared/src/browser/browser-image-normalization";
-import { DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../shared/src/contracts/personal-agent";
+import { DEFAULT_BOT_CONVERSATION_ENGINE, DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../shared/src/contracts/personal-agent";
 import { AGENT_LABELS } from "../lib/agent-catalog";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import SessionLoading from "./SessionLoading";
@@ -110,7 +110,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
         const { profile } = await window.agentApi.configurePersonalAgent(draft, overview.profile, view.botId);
         if (!alive.current) return;
         const bot = { ...overview.bot, name: profile.name, projectIds: profile.projectIds, avatarDataUrl: profile.avatarDataUrl,
-          modelProfileId: profile.modelProfileId };
+          modelProfileId: profile.modelProfileId, conversationEngine: profile.conversationEngine };
         setOverview({ ...overview, bot, profile });
         setDraft(profile);
         onSaveBot?.(bot, false);
@@ -219,6 +219,15 @@ function PersonalAgentSettings({ draft, setDraft, devices, busy, formId, onSave,
         <option value="full-access">完全访问</option>
       </select>
     </label>
+    <label className="personal-agent-setting-row">
+      <span>对话引擎</span>
+      <select disabled={busy} value={draft.conversationEngine ?? DEFAULT_BOT_CONVERSATION_ENGINE} onChange={event => {
+        const engine = event.currentTarget.value;
+        if (isAgentType(engine)) setDraft({ ...draft, conversationEngine: engine });
+      }}>
+        {AGENT_TYPES.map(type => <option key={type} value={type}>{AGENT_LABELS[type]}</option>)}
+      </select>
+    </label>
     <details className="personal-agent-setting-group">
       <summary className="personal-agent-setting-row personal-agent-agent-summary"><Layers size={17} aria-hidden="true" /><span>可调用 Agent</span>
         <small>{selectedAgents.map(type => AGENT_LABELS[type]).join("、") || "未启用"}</small><ChevronDown size={15} aria-hidden="true" />
@@ -230,6 +239,15 @@ function PersonalAgentSettings({ draft, setDraft, devices, busy, formId, onSave,
         })} />
       </label>)}
     </details>
+    <label className="personal-agent-setting-row">
+      <span>派发权限</span>
+      <select disabled={busy} value={draft.dispatchPermissionMode ?? DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION} onChange={event => setDraft({
+        ...draft, dispatchPermissionMode: event.currentTarget.value === "full-access" ? "full-access" : "request-approval",
+      })}>
+        <option value="request-approval">请求审批</option>
+        <option value="full-access">完全访问</option>
+      </select>
+    </label>
     <details className="personal-agent-setting-group">
       <summary className="personal-agent-setting-row"><Database size={17} aria-hidden="true" /><span>长期记忆</span><ChevronDown size={15} aria-hidden="true" /></summary>
       <textarea className="personal-agent-setting-text" aria-label="长期记忆" maxLength={8000} rows={3} disabled={busy}

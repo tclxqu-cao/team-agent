@@ -1,9 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
-  AgentBuilder,
-  PermissionAwareToolExecutor,
-  ToolPermissionGate,
   sharedDesktopControl,
   type AgentEvent,
   type IModelProvider,
@@ -11,6 +8,11 @@ import {
   type StreamEvent,
   type StreamOptions,
 } from "@agent/core";
+import {
+  AgentBuilder,
+  PermissionAwareToolExecutor,
+  ToolPermissionGate,
+} from "../../ca-agent/src/engine.js";
 import { COMPUTER_USE_SKILL_NAME, type ComputerRuntimePort } from "@agent/computer-use";
 import { describe, expect, it, vi } from "vitest";
 import { isCompatibleComputerRuntime, registerCustomerComputerSkill, registerCustomerComputerTool } from "./computer-use";

@@ -11,14 +11,14 @@ const baselinePackages = names.map((name) => ({ name, version: "0.2.0-preview.20
 const plan = (paths) => planRelease({ base: "baseline", version: "0.2.0-preview.21", baselinePackages, changes: paths.map((path) => ({ path, before: "old", after: "new" })) });
 const changed = (result) => result.packages.filter((item) => item.changed).map((item) => item.name);
 
-test("CLI-only change builds only launcher and keeps six previous versions", () => {
+test("CLI-only change builds only launcher and keeps four previous versions", () => {
   const result = plan(["packages/cli/src/service/service-command.ts"]);
   assert.deepEqual(changed(result), ["agentroam"]);
   assert.ok(result.packages.slice(0, -1).every((item) => item.version === "0.2.0-preview.20"));
   assert.deepEqual(buildCommands(result).map(([, args]) => args), [["run", "--cwd", "packages/cli", "build"], ["scripts/pack-package.mjs", "packages/cli", "scripts/audit-cli-tarball.mjs"]]);
 });
 
-test("shared Web change builds both runtimes and launcher but no TUI or cloudflared", () => {
+test("shared Web change builds both runtimes and launcher and reuses cloudflared", () => {
   const expected = [names[0], names[1], "agentroam"];
   assert.deepEqual(changed(plan(["packages/shared/src/console/TerminalPane.tsx"])), expected);
   const result = plan(["packages/webapp/src/main.tsx"]);
@@ -37,10 +37,10 @@ test("mesh tooling does not invalidate unrelated binaries", () => {
   assert.deepEqual(changed(plan(["scripts/e2e-mesh.mjs", "packages/server/lib/mesh/mesh-service.mjs"])), [names[0], names[1], "agentroam"]);
 });
 
-test("runtime staging changes retain the published TUI and cloudflared packages", () => {
+test("runtime staging changes retain the published cloudflared packages", () => {
   const result = plan(["scripts/stage-cli-runtime.mjs"]);
   assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
-  assert.ok(result.packages.slice(2, 6).every((item) => item.version === "0.2.0-preview.20"));
+  assert.ok(result.packages.slice(2, 4).every((item) => item.version === "0.2.0-preview.20"));
 });
 
 test("Darwin helper change leaves Windows untouched", () => {
@@ -54,11 +54,11 @@ test("Windows cloudflared metadata only updates Windows and launcher", () => {
   assert.deepEqual(changed(result), [names[3], "agentroam"]);
 });
 
-test("Core imported by runtime and TUI invalidates all four bundles", () => {
-  assert.deepEqual(changed(plan(["packages/core/src/index.ts"])), [names[0], names[1], names[4], names[5], "agentroam"]);
+test("Core invalidates both runtime bundles", () => {
+  assert.deepEqual(changed(plan(["packages/core/src/index.ts"])), [names[0], names[1], "agentroam"]);
 });
 
-test("native-runtime invalidates both platform runtimes but not TUI or cloudflared", () => {
+test("native-runtime invalidates both platform runtimes and reuses cloudflared", () => {
   const result = plan(["packages/native-runtime/src/agent-runtime/unified-session-service.ts"]);
   assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
   const commands = buildCommands(result);
@@ -140,17 +140,17 @@ test("prepare writes only changed versions and pins actual reused artifacts", as
   const launcher = JSON.parse(await readFile(resolve(cwd, "packages/cli/package.json"), "utf8"));
   assert.equal(launcher.version, "0.2.0-preview.21");
   assert.deepEqual(launcher.optionalDependencies, baselinePackages.at(-1).optionalDependencies);
-  assert.equal(downloaded.length, 6);
+  assert.equal(downloaded.length, 4);
   const runtime = JSON.parse(await readFile(resolve(cwd, directories[0], "package.json"), "utf8"));
   assert.equal(runtime.version, "0.2.0-preview.20");
   assert.match(await readFile(resolve(cwd, "packages/cli/src/platform-packages.ts"), "utf8"), /preview\.21/);
 });
 
-test("build output never counts as new source and Windows TUI builds one target", () => {
+test("build output is ignored and CA terminal changes rebuild both runtimes", () => {
   assert.equal(plan(["packages/desktop/release/mac-arm64/AgentRoam.app/Contents/MacOS/app"]).noop, true);
-  const result = plan(["packages/tui-win32-x64/README.md"]);
-  assert.deepEqual(changed(result), [names[5], "agentroam"]);
-  assert.deepEqual(buildCommands(result)[0][1], ["scripts/build-tui-package.mjs", "--targets", "windows-amd64"]);
+  const result = plan(["packages/ca-agent/src/interfaces/tui/legacy/App.tsx"]);
+  assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
+  assert.ok(buildCommands(result).some(([, args]) => args.includes("packages/ca-agent")));
 });
 
 

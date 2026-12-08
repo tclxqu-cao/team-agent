@@ -23,7 +23,7 @@ export async function PUT(request: Request, { params }: RouteContext) {
     }
     return Response.json(await toolExecutionPolicies().save(
       { ...body, id: params.policyId },
-      knownToolIds(),
+      await knownToolIds(),
     ));
   } catch (error) {
     return toolPolicyErrorResponse(error);

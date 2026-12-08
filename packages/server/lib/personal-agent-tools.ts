@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import type { AskUserCallback, ITool } from "@agent/core";
+import type { AskUserCallback } from "ca-agent/host";
+import type { ITool } from "@agent/core";
 import { z } from "zod";
 import { PERSONAL_AGENT_SESSION_ID, type PersonalAgentProfile } from "../../shared/src/contracts/personal-agent";
 import { collaborationSessionIds } from "./collaboration/visibility";
 import { delegatePersonalAgentTask, inspectPersonalAgentDelegation, type PersonalAgentDelegationHost } from "./personal-agent-delegation";
 import { dispatchPersonalAgentJob, inspectPersonalAgentSession, isPathInPersonalAgentProject, personalAgentJobs, personalAgentProjects, rememberPersonalAgentWatch, resolvePersonalAgentProject, resolvePersonalAgentType } from "./personal-agent";
-import { listPersonalAgentDelegates, personalAgentBotForSession, personalAgentComputerEnabled, personalAgentTypes, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
+import { listPersonalAgentDelegates, personalAgentBotForSession, personalAgentComputerEnabled, personalAgentDelegationRepository, personalAgentTypes, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
 import { todoServices } from "./todo/todo-service";
 import { validateExecutionTarget } from "./todo/scheduled-todo-runner";
 import { cloudPersonalAgentTools } from "./cloud-personal-agent-tools";
@@ -71,15 +72,12 @@ export function personalAgentInstructions(profile: PersonalAgentProfile, canDele
 
 export function personalAgentTools(runId: string, botSessionId: string, askUser?: AskUserCallback, delegationHost?: PersonalAgentDelegationHost): ITool[] {
   const botId = personalAgentBotForSession(botSessionId);
-  const remember = personalTool("personal_agent_remember", "仅在用户明确要求时保存一条长期偏好或事实", {
-    note: { description: "简短的单条用户记忆，避免凭据和敏感数据", max: 800 },
-  }, ({ note }) => ({ memory: rememberPersonalAgentPreference(note, botId, botSessionId) }));
-  async function chooseTarget(question: string, choices: { id: string; label: string }[]) {
+  async function chooseTarget(question: string, choices: { id: string; label: string; description?: string }[]) {
     if (!choices.length) throw new Error("没有可选的目标，请检查项目和 Bot 可调用的 Agent");
     if (!askUser) throw new Error(question);
     const labels = choices.map(choice => choices.filter(candidate => candidate.label === choice.label).length > 1
       ? `${choice.label}（${choice.id}）` : choice.label);
-    const response = await askUser({ question, options: labels.map(label => ({ label, description: "" })), toolCallId: "" });
+    const response = await askUser({ question, options: choices.map((choice, index) => ({ label: labels[index]!, description: choice.description ?? "" })), toolCallId: "" });
     const selected = choices[response.selectedIndices?.[0] ?? labels.indexOf(response.answer)];
     if (!selected) throw new Error("请从给出的选项中选择目标");
     return selected.id;
@@ -91,21 +89,35 @@ export function personalAgentTools(runId: string, botSessionId: string, askUser?
         task: { description: "用户交办的任务、执行所需背景和验收条件", max: 12000 },
       }, ({ botId, task }, signal) => {
         signal?.throwIfAborted();
-        return delegatePersonalAgentTask({ runId, sourceSessionId: botSessionId, botId, task }, delegationHost);
+        return delegatePersonalAgentTask({ runId, sourceSessionId: botSessionId, botId, task }, delegationHost, personalAgentDelegationRepository);
       }),
       personalTool("personal_agent_delegate_status", "查询当前对话派发给其他 Bot 的任务状态和回复", {
         sessionId: { description: "personal_agent_delegate 返回的执行会话 ID", max: 200 },
-      }, ({ sessionId }) => inspectPersonalAgentDelegation(botSessionId, sessionId, delegationHost)),
+      }, ({ sessionId }) => inspectPersonalAgentDelegation(botSessionId, sessionId, delegationHost, personalAgentDelegationRepository)),
   ] : [];
+  const remember = personalTool("personal_agent_remember", "仅在用户明确要求时保存一条长期偏好或事实", {
+    note: { description: "简短的单条用户记忆，避免凭据和敏感数据", max: 800 },
+  }, ({ note }) => ({ memory: rememberPersonalAgentPreference(note, botId, botSessionId) }));
   if (cloudModeEnabled()) {
     const owner = currentCloudAccountId();
     if (!owner) return [];
     return [...delegationTools, ...cloudPersonalAgentTools(owner, botId, botSessionId, runId, personalTool), remember];
   }
   return [
-    ...delegationTools,
-    personalTool("personal_agent_projects", "列出当前电脑上可用的项目", {}, async () =>
-      await personalAgentProjects()),
+    ...(botId === PERSONAL_AGENT_SESSION_ID && delegationHost ? [
+      personalTool("personal_agent_bots", "查看同一账户可接手任务的其他 Bot，按名称与身份说明判断适用性", {}, listPersonalAgentDelegates),
+      personalTool("personal_agent_delegate", "把用户交办的任务发到匹配 Bot 的独立会话", {
+        botId: { description: "personal_agent_bots 返回的 Bot ID", max: 200 },
+        task: { description: "用户交办的任务、执行所需背景和验收条件", max: 12000 },
+      }, ({ botId, task }, signal) => {
+        signal?.throwIfAborted();
+        return delegatePersonalAgentTask({ runId, sourceSessionId: botSessionId, botId, task }, delegationHost, personalAgentDelegationRepository);
+      }),
+      personalTool("personal_agent_delegate_status", "查询当前对话派发给其他 Bot 的任务状态和回复", {
+        sessionId: { description: "personal_agent_delegate 返回的执行会话 ID", max: 200 },
+      }, ({ sessionId }) => inspectPersonalAgentDelegation(botSessionId, sessionId, delegationHost, personalAgentDelegationRepository)),
+    ] : []),
+    personalTool("personal_agent_projects", "列出当前电脑上 AgentRoam 中可用的目录及其路径", {}, personalAgentProjects),
     personalTool("personal_agent_sessions", "查看一个已授权项目中的原生会话及状态", { projectId: projectField }, async ({ projectId }) => {
       const project = await resolvePersonalAgentProject(projectId, botId);
       const { catalogSessions } = await import("./session-catalog");
@@ -132,9 +144,7 @@ export function personalAgentTools(runId: string, botSessionId: string, askUser?
       if (!allowed.length) throw new Error("此 Bot 尚未启用可调用的 Agent");
       const projects = projectId ? [] : await personalAgentProjects();
       const targetProject = projectId ?? await chooseTarget("发起 Agent 会话 · 选择项目",
-        projects.map(({ id, name, path }) => ({
-          id, label: projects.filter(project => project.name === name).length > 1 ? `${name} · ${path}` : name,
-        })));
+        (await personalAgentProjects()).map(({ id, name, path }) => ({ id, label: name, description: path })));
       const selectedAgent = agentType ?? (sessionId || allowed.length === 1 ? undefined
         : await chooseTarget("发起 Agent 会话 · 选择 Agent", allowed.map(id => ({ id, label: id }))));
       signal?.throwIfAborted();

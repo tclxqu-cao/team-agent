@@ -2,11 +2,11 @@
 
 ## Desktop 安装包与客户端更新
 
-CLI、常驻 WebApp 和 Desktop 共用一个 AgentRoam 版本。原生 CI 分别构建未签名的 macOS arm64 DMG `AgentRoam-<version>-arm64.dmg` 和 Windows x64 NSIS 安装包 `AgentRoam-Setup-<version>-x64.exe`，并和 `release-manifest.json`、`SHA256SUMS` 一起上传到同版本 Gitee Release。
+运行时自动发布按同一候选版本构建 CLI、常驻 WebApp 和 Desktop。原生 CI 分别构建未签名的 macOS arm64 DMG `AgentRoam-<version>-arm64.dmg` 和 Windows x64 NSIS 安装包 `AgentRoam-Setup-<version>-x64.exe`，并和 `release-manifest.json`、`SHA256SUMS` 一起上传到同版本的 GitHub Release。
 
 客户端只把 npm 官方 registry 的 `agentroam@latest` 当成稳定更新开关。稳定版本的 schema-2 清单缺少任一 CLI 或 Desktop 安装包时必须失败；preview 清单保持 `preview` channel，不提醒普通用户。Desktop 安装包当前不签名，应用只下载、校验并在文件管理器中显示，绝不自动执行。
 
-本地 preflight 和测试不得发布 npm、移动 dist-tag、推送 Git tag 或创建 Gitee Release。远程发布仍由显式 workflow 执行，保持六个平台包先于 launcher，并在 Gitee 资产验证与 soak 完成后才移动 `latest`。
+本地 preflight 和测试只执行校验。自动化先发六个平台包，再发 launcher。GitHub Release 附件校验与 24 小时观察期通过后，才移动 `latest`。
 
 支持平台：macOS arm64、Windows 10/11 x64，只要求 Node.js >=22.22.0，不限制更高主版本。
 全部构建和打包在 macOS arm64 完成；Windows 只下载同一批产物做实机验证，
@@ -21,7 +21,7 @@ PATH=/path/to/node-v22/bin:$PATH npm run pack:cli:all
 最终目录 `dist/cli-release` 包含：
 
 - 通用启动包 `agentroam-0.2.0-preview.18.tgz`
-- macOS / Windows 各自的 runtime、cloudflared 和 TUI 包
+- macOS / Windows 各自的 runtime 和 cloudflared 包，CA 终端随 runtime 打包
 - 校验文件 `SHA256SUMS`
 
 runtime tarball 在打包时静态校验 native 文件格式和架构：macOS 必须为
@@ -87,14 +87,12 @@ Claude Agent SDK 和 OpenCode 的稳定版；预发布、降级以及 OpenCode C
 候选会经过限定路径和依赖变更检查、单元测试、类型检查、生产构建、macOS
 打包、Windows 安装验证以及 macOS/Windows 对应供应商账号的认证 smoke。兼容性失败最多允许
 两次受限 Codex 自动修复；其他失败保留候选并转人工处理。验证通过后，CI 从
-合并提交重新构建七个包，以 `preview` 发布并同步 Gitee。若 Gitee 同步失败，
-健康的 npm `preview` 保持不变，自动化每小时从原始审计产物重试同步，并在两端
-一致前阻止 `latest` 提升。Gitee 同步先将精确 GitHub merge commit 无强推地
-推进 `master`，再创建 tag 和 Release；非快进分叉必须失败并停留在待同步状态。
-macOS 和 Windows 在
-24 小时内每小时从空 npm 缓存安装该精确版本并执行 smoke；每个六小时窗口
-至少成功一次且最后一次成功不超过两小时，才将同一批不可变产物提升为
-`latest`。失败只恢复 dist-tag，不执行 `npm unpublish`。
+合并提交重新构建七个包并发布到 npm `preview`，再给合并提交打版本标签，
+发布 GitHub Release 并回下载校验附件。GitHub Release 发布或校验失败时，
+已发布的 npm `preview` 仍可安装，跟踪 issue 标记为 `needs-human`。
+两边校验通过后，macOS 和 Windows 在 24 小时内每小时从空 npm 缓存安装
+该精确版本并执行 smoke。每个六小时窗口至少成功一次，且最后一次成功
+距今不超过两小时，才将同一批产物提升为 `latest`。观察期内验证失败时恢复 `preview` dist-tag。
 
 自动化需要以下相互隔离的 GitHub Environments：
 
@@ -103,12 +101,11 @@ macOS 和 Windows 在
 - `agent-runtime-smoke-opencode`：`PROVIDER_API_KEY`、`OPENCODE_CONFIG_JSON`
 - `agent-runtime-repair`：`OPENAI_API_KEY`
 - `agent-runtime-publish-npm`：`NPM_TOKEN`
-- `agent-runtime-publish-gitee`：`GITEE_TOKEN`
 
-GitHub mirror 创建后，运行
-`npm run configure:agent-runtime-github -- apply --repo caoqu/team-agent` 可幂等配置
+运行
+`npm run configure:agent-runtime-github -- apply --repo tclxqu-cao/team-agent` 可幂等配置
 非秘密控制面；随后使用同命令的 `audit` 子命令核对分支保护、Actions 权限、
-Environment、标签、变量和 secret 名称。配置器不会读取或写入 secret 值。
+Environment、标签和 secret 名称。配置器只读取 secret 名称。
 
 在跟踪 issue 上添加 `promotion-hold` 可暂停提升；手动触发
 `agent-runtime-soak` 可立即补跑一次双平台检查；手动触发
@@ -129,8 +126,6 @@ npm publish dist/cli-release/agentroam-runtime-darwin-arm64-0.2.0-preview.18.tgz
 npm publish dist/cli-release/agentroam-runtime-win32-x64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
 npm publish dist/cli-release/agentroam-cloudflared-darwin-arm64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
 npm publish dist/cli-release/agentroam-cloudflared-win32-x64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
-npm publish dist/cli-release/agentroam-tui-darwin-arm64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
-npm publish dist/cli-release/caoqu-agentroam-tui-win32-x64-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
 npm publish dist/cli-release/agentroam-0.2.0-preview.18.tgz --registry https://registry.npmjs.org --access public --tag preview --provenance=false
 ```
 

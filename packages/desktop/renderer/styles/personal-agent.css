@@ -363,19 +363,20 @@ button.personal-agent-bot-pill { cursor: pointer; }
 .personal-agent-mobile-rail .personal-agent-mobile-rail-toggle {
   position: absolute;
   z-index: 1;
-  left: -14px;
+  left: calc(-1 * var(--bot-rail-offset));
   top: 50%;
   transform: translateY(-50%);
   width: 18px;
   height: 44px;
   border: 1px solid var(--border-subtle);
-  border-right: 0;
-  border-radius: 12px 0 0 12px;
+  border-left: 0;
+  border-radius: 0 12px 12px 0;
   background: var(--bg-surface);
   pointer-events: auto;
 }
 .is-rail-collapsed .personal-agent-mobile-rail .personal-agent-mobile-rail-toggle {
-  width: 16px;
+  width: 18px;
+  border-left: 0;
   border-right: 1px solid var(--border-subtle);
   border-radius: 0 12px 12px 0;
 }

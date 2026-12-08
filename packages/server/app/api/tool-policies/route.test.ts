@@ -9,6 +9,10 @@ const isolated = vi.hoisted(() => {
   return { directory, previous };
 });
 
+vi.mock("../../../lib/runtime-tool-catalog", () => ({
+  runtimeToolIds: async () => ["bash", "read_file", "skill_load"],
+}));
+
 import { GET, POST } from "./route";
 import { DELETE, PUT } from "./[policyId]/route";
 

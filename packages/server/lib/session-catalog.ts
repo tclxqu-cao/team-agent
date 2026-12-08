@@ -124,7 +124,7 @@ export async function catalogSessions(includeInternal = false, backgroundRefresh
     projectId: session.projectId, updated: session.updated,
     ...("completedAt" in session && session.completedAt ? { completedAt: session.completedAt } : {}),
     ...(session.parentSessionId ? { parentSessionId: session.parentSessionId } : {}),
-    status: session.agentType === "customer-agent"
+    status: session.agentType === "customer-agent" && !("occupancy" in session)
       ? agentHost.isSessionRunning(session.id) ? "running" : session.status === "failed" ? "failed" : session.status === "completed" ? "completed" : "idle"
       : session.status as CatalogSession["status"],
     canResume: "canResume" in session ? session.canResume : true,

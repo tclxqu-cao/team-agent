@@ -1,22 +1,28 @@
 # AgentRoam
 
+[English README](README.en.md) · [快速开始](#快速开始) · [本地开发](#本地开发)
+
 AgentRoam 把本机的 AI Agent、终端、文件和桌面放进同一个工作台。你可以组建多 Agent 协作群，在桌面端开始任务，再从浏览器、手机或平板继续；也可以直接接管终端和桌面，不必一直守在电脑前。
 
-它不是一个只负责转发消息的聊天壳。AgentRoam 统一管理会话、运行状态、历史记录、审批和任务队列，并把 Customer Agent、Codex、Claude Code、OpenCode、DeepSeek Harness、真实 Shell 与 AIHub 网页模型接到同一套界面中。
+AgentRoam 统一管理会话、运行状态、历史记录、审批和任务队列，并把 Customer Agent、Codex、Claude Code、OpenCode、DeepSeek Harness、Qoder、ZCode、WorkBuddy、VS Code Copilot、Grok CLI、Antigravity CLI（AGY）、真实 Shell 与 AIHub 网页模型接到同一套界面中。
 
 ## 核心能力
 
 ### 统一会话：换设备，不换上下文
 
-- **统一接入多种 Agent**：Customer Agent、Codex、Claude Code、OpenCode 和 DeepSeek Harness 使用同一套会话接口。上层界面不需要关心底层是 ReAct、JSON-RPC、Agent SDK 还是本地 HTTP。
+- **统一接入多种 Agent**：Customer Agent、Codex、Claude Code、OpenCode、DeepSeek Harness、Qoder、ZCode、WorkBuddy、VS Code Copilot、Grok CLI 和 Antigravity CLI（AGY）使用同一套会话接口。上层界面不需要关心底层是 ReAct、JSON-RPC、Agent SDK、Agent Client Protocol 还是本地 HTTP。
 - **自动汇总原生历史**：发现各运行时已有的项目与历史会话，按工作目录归入统一工作区。即使会话最初是在 Codex 或 Claude Code 终端里创建的，也能回到 AgentRoam 中查看和继续。
 - **完整的会话操作**：支持创建、恢复、分叉、重命名、归档、停止、运行中追加消息、权限审批和目标队列。
 - **桌面、Web、手机接续**：多个入口连接同一个本地服务。页面断开不会自动终止正在执行的任务，重新连接后可以从事件快照和历史记录继续查看进度。
 - **统一但不抹平差异**：每种 Agent 仍保留自己的模型、权限模式、工具事件和原生会话能力，AgentRoam 负责把它们整理成一致的操作体验。
 
+### 我的 Bot
+
+在 Web 控制台的 **我的 Bot** 创建 Bot，为每个 Bot 设置模型、指令、记忆和技能。每个 Bot 可以有多段对话，并把工作委派到选定项目中已配置的 Agent。支持配置可用引擎和委派审批方式，在对话里跟踪进度与结果。
+
 ### Agent 群聊：让多个 Agent 分工协作
 
-为同一个项目选择一位群主和多名成员，把目标发到群里，由群主拆解任务、安排成员、处理依赖与并行，并组织结果交付。群聊可混用 Customer Agent、Codex、Claude Code、OpenCode 和 DeepSeek Harness，也可以让同一种 Agent 以不同模型和职责加入多次，例如分别负责实现、评审和测试。
+为同一个项目选择一位群主和多名成员，把目标发到群里，由群主拆解任务、安排成员、处理依赖与并行，并组织结果交付。群聊可混用 Customer Agent、Codex、Claude Code、OpenCode、DeepSeek Harness、Qoder、ZCode、WorkBuddy、VS Code Copilot、Grok CLI 和 Antigravity CLI（AGY），也可以让同一种 Agent 以不同模型和职责加入多次，例如分别负责实现、评审和测试。
 
 - **按成员配置**：分别选择 Agent、模型、名称和职责；职责留空时由群主分配。
 - **查看协作进度**：群聊展示成员回复、任务状态和结果；等待依赖或工作目录空闲时显示排队原因。
@@ -80,20 +86,18 @@ AIHub 的自动注入、回复抓取和 Agent Provider 能力需要桌面 App �
 
 ## 快速开始
 
-### 环境要求
+通过 npm 体验已发布的预览版：
 
 - Node.js `>= 22.22.0`
 - macOS Apple Silicon，或 Windows 10/11 x64
-
-直接启动当前 preview 版本：
 
 ```bash
 npx agentroam@preview
 ```
 
-首次启动会尝试建立 Cloudflare 或 Pinggy HTTPS 隧道，并在终端显示访问地址、二维码和配对信息。手机扫码并完成一次性配对后，即可打开 Web 控制台。
+在运行 AgentRoam 的电脑上，通过 `http://127.0.0.1:<端口>` 直接进入 Web 控制台。局域网和公网入口需要配对。默认尝试 Cloudflare HTTPS 隧道，失败或超时后回退到局域网访问。只需在本机或局域网使用时，运行 `npx agentroam@preview --local-only`。
 
-常用命令：
+安装 CLI 后，可用以下命令管理后台服务和已授权设备：
 
 ```bash
 agentroam service status   # 查看后台服务、访问地址和授权入口
@@ -118,33 +122,54 @@ agentroam service logs     # 查看服务日志
 统一 Agent 会话  PTY/文件   远程桌面/AIHub
         |
 Customer Agent / Codex / Claude Code / OpenCode / DeepSeek Harness
+/ Qoder / ZCode / WorkBuddy / VS Code Copilot / Grok CLI / Antigravity CLI
 ```
 
 `UnifiedSessionService` 和 Native Runtime Broker 负责统一发现、运行和恢复各类 Agent 会话；WebSocket 服务承载 PTY、文件控制、AIHub 中继和远程桌面信令；桌面端保留浏览器登录态、系统权限和其他设备原生能力。
 
 ## 本地开发
 
-开发环境还需要 Bun。安装依赖后，可以一次启动 Core、Server 和 Desktop：
+准备 Git、Node.js 22.22.0 或更高的受支持版本，以及 Bun 1.3.10。
 
 ```bash
-bun install
+git clone https://github.com/tclxqu-cao/team-agent.git
+cd team-agent
+bun install --frozen-lockfile
 bun run dev
 ```
 
-也可以分别启动：
+依赖通过 `bun.lock` 从 npm 官方源安装。桌面端首次启动会从 Electron 的 GitHub Releases 下载当前平台的二进制。通过代理访问 GitHub 时，可在启动前设置 `HTTPS_PROXY`。
+
+`bun run dev` 会先构建工作区依赖、CLI 和 WebApp，再启动网关和桌面端。在同一台电脑上打开 `http://127.0.0.1:3000`，即可直接进入 Web 控制台。
+
+也可以从仓库根目录分别运行：
 
 ```bash
-bun run dev:server
-bun run dev:desktop
-bun run dev:webapp
+bun run dev:server   # 构建依赖和 WebApp，启动网关
+bun run dev:desktop  # 构建依赖并启动桌面界面，需要已有网关
+bun run dev:webapp   # 启用 WebApp 热更新，默认使用 5175 端口并连接 3000 网关
 ```
 
-验证与构建：
+需要用静态前端启动桌面端时，运行 `bun run --cwd packages/desktop start`。它会先构建桌面前端再打开 Electron。直接打开已生成的 macOS 开发版 App 时，如果静态前端缺失，App 会启动本机 Vite 来加载界面。
+
+源码启动会加载可选的配对线路。点击桌面端「开启公网连接」或选择公网线路后，才建立中继。开发网关默认监听回环地址。要允许同一局域网的设备直接连接，可运行 `HOST=0.0.0.0 bun run dev:server`，远程设备仍需配对。
+
+Cloudflare 线路可使用平台包自带的二进制或 PATH 中的 `cloudflared`。使用自建 HTTPS 中继时，设置 `AGENTROAM_HTTPS_RELAY_URL`。
+
+也可以在仓库根目录生成数字配对码，再按页面和终端提示完成授权。
 
 ```bash
-bun test
-bun run lint
-bun run build
+node packages/cli/bin/agentroam.mjs pair --data-dir ./packages/server --no-qr
+```
+
+若自行设置了 `AGENT_DATA_DIR`，将 `--data-dir` 指向同一个目录。使用 Codex 等引擎前，按需完成相应引擎的安装和登录。
+
+### 检查与构建
+
+```bash
+bun run test   # Vitest
+bun run lint   # TypeScript 检查
+bun run build  # 构建工作区依赖、WebApp、网关和桌面端
 ```
 
 ## 主要目录
@@ -152,10 +177,12 @@ bun run build
 | 目录 | 职责 |
 | --- | --- |
 | `packages/core` | Agent Loop、模型、工具、Skill、会话与远控领域协议 |
-| `packages/native-runtime` | Codex / Claude Code / OpenCode / DeepSeek Harness 适配器、统一会话与 Broker |
+| `packages/native-runtime` | Codex / Claude Code / OpenCode / DeepSeek Harness / Qoder / ZCode / WorkBuddy / VS Code Copilot / Grok CLI / Antigravity CLI 适配器、统一会话与 Broker |
 | `packages/server` | Next.js API、SSE、WebSocket PTY、配对、AIHub 中继与远程控制 |
 | `packages/desktop` | Electron 桌面端、AIHub 浏览器、语音和系统原生能力 |
 | `packages/webapp` | 会话 Web/PWA 客户端 |
+| `packages/shared` | 桌面端与 Web 共用的契约和 UI |
+| `packages/computer-use` | 电脑操作与原生能力适配 |
 | `packages/cli` | `agentroam` 安装器、后台服务、隧道与平台运行时管理 |
 | `packages/tui` | 终端 Agent UI |
 

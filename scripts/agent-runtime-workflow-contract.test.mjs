@@ -20,29 +20,16 @@ test("candidate publication requires authenticated smoke on macOS and Windows", 
   assert.doesNotMatch(source, /(?:codex|claude|opencode)-smoke:[\s\S]*runs-on: ubuntu-24\.04/);
 });
 
-test("Gitee failure preserves npm preview and records a retryable state", async () => {
+test("publishes audited installers to GitHub and starts soak after both publications pass", async () => {
   const source = await workflow("agent-runtime-publish.yml");
-  assert.match(source, /state: "gitee-sync-pending"/);
-  assert.match(source, /npm preview is healthy\. Gitee synchronization will retry automatically/);
-  assert.doesNotMatch(source, /rollback-failed-preview:/);
-  assert.doesNotMatch(source, /needs\.gitee-sync\.result == 'failure'\)\s*\n\s*needs: \[authorize, rebuild, npm-publish, gitee-sync, mark-gitee-pending\]/);
+  assert.match(source, /github-release:\n    needs: \[authorize, npm-publish\]/);
+  assert.match(source, /begin-soak:\n    needs: \[authorize, npm-publish, github-release\]/);
+  assert.match(source, /sync-github[\s\S]*--commit "\$MERGE_SHA" --tag-only/);
+  assert.match(source, /needs\.github-release\.result == 'failure'/);
+  assert.match(source, /state: "soaking"/);
   assert.match(source, /retention-days: 30/);
   assert.match(source, /desktop-macos:[\s\S]*package:desktop:mac/);
   assert.match(source, /desktop-windows:[\s\S]*package:desktop:win/);
-  assert.match(source, /Object\.values\(manifest\.installers\?\.desktop \?\? \{\}\)/);
-  assert.doesNotMatch(source, /manifest\.installers\.map/);
-});
-
-test("Gitee retry reuses audited artifacts and starts soak only after recovery", async () => {
-  const source = await workflow("agent-runtime-gitee-retry.yml");
-  assert.match(source, /schedule:[\s\S]*cron: "7 \* \* \* \*"/);
-  assert.match(source, /run-id: \$\{\{ needs\.metadata\.outputs\.publish_run \}\}/);
-  assert.match(source, /verify-preview --manifest/);
-  assert.match(source, /sync-gitee[\s\S]*--commit "\$MERGE_SHA"/);
-  assert.match(source, /--branch master/);
-  assert.match(source, /state: "soaking"/);
-  assert.match(source, /The full 24-hour soak starts now/);
-  assert.match(source, /healthy npm preview remains unchanged and latest promotion stays blocked/);
   assert.match(source, /Object\.values\(manifest\.installers\?\.desktop \?\? \{\}\)/);
   assert.doesNotMatch(source, /manifest\.installers\.map/);
 });
@@ -64,5 +51,5 @@ test("repair remains pinned, scoped, and bounded to two attempts", async () => {
   assert.match(source, /fromJSON\(steps\.metadata\.outputs\.attempts\) < 2/);
   assert.match(source, /safety-strategy: drop-sudo/);
   assert.match(source, /sandbox: workspace-write/);
-  assert.doesNotMatch(source, /\$\{\{\s*secrets\.(?:NPM_TOKEN|GITEE_TOKEN|PROVIDER_API_KEY)/);
+  assert.doesNotMatch(source, /\$\{\{\s*secrets\.(?:NPM_TOKEN|PROVIDER_API_KEY)/);
 });

@@ -105,12 +105,14 @@ describe("Shared and Core dependency direction", () => {
     }
   });
 
-  it("keeps filesystem and transport implementations outside Core domain modules", () => {
+  it("keeps filesystem and browser transport implementations outside Core domain modules", () => {
     const outer = ["infrastructure", "bootstrap", "application"].map(layer => resolve(domainRoot, "..", layer) + sep);
     for (const file of readdirSync(domainRoot, { recursive: true, encoding: "utf8" })) {
       if (!file.endsWith(".ts") || file.includes(".test.")) continue;
       const path = resolve(domainRoot, file);
-      for (const dependency of dependencies(readFileSync(path, "utf8"))) {
+      const source = readFileSync(path, "utf8");
+      expect(source, file).not.toMatch(/\b(?:window|document)[ \t]*\.[ \t]*[\w$]|\blocation[ \t]*\.[ \t]*assign\b/);
+      for (const dependency of dependencies(source)) {
         if (dependency.startsWith(".")) {
           const target = resolve(path, "..", dependency);
           expect(outer.some(layer => target.startsWith(layer)), `${file}: ${dependency}`).toBe(false);

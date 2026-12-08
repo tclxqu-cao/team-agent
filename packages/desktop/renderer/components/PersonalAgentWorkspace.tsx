@@ -23,18 +23,6 @@ import "../styles/personal-agent.css";
 type Selection = { botId: string; session: UnifiedSessionSummary; initialHistory: SessionHistorySeed };
 type ToolCall = NonNullable<ChatMessage["toolCalls"]>[number];
 
-function dispatchReceipt(tool: ToolCall): { id: string; projectId: string } | null {
-  if (tool.name !== "personal_agent_dispatch" || tool.isError || !tool.result) return null;
-  try {
-    const receipt = JSON.parse(tool.result);
-    if (typeof receipt?.id !== "string" || typeof receipt.projectId !== "string" || !receipt.sessionId
-      || !["queued", "running", "waiting_for_human", "completed"].includes(receipt.status)) return null;
-    return receipt;
-  } catch {
-    return null;
-  }
-}
-
 interface WorkspaceProps {
   onOpenExecution?: (session: MonitoredSession) => void;
   onOpenArtifact?: (path: string) => void;
@@ -310,7 +298,11 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
       {current ? <ChatView agentStore={agentStore} selectedSessionId={current.session.id} sessionTitle={current.session.title}
         sessionSummary={current.session} initialSessionHistory={current.initialHistory}
         assistantAvatar={activeBot?.avatarDataUrl ? <PersonalAgentAvatar src={activeBot.avatarDataUrl} /> : undefined}
-        personalAgentModel={{ onOpenSettings: () => setGlobalSettingsOpen(true) }}
+        personalAgentModel={{
+          conversationEngine: activeBot?.conversationEngine,
+          onOpenSettings: () => activeBot?.conversationEngine && activeBot.conversationEngine !== "customer-agent"
+            ? setPanel({ kind: "settings", botId: current.botId }) : setGlobalSettingsOpen(true),
+        }}
         sessionDesktopEnabled={visible}
         sessionNavigationPending={opening} onOpenArtifact={onOpenArtifact ?? postWebArtifactOpen}
         chatHeaderLeading={mobileHome ? undefined : openListButton}

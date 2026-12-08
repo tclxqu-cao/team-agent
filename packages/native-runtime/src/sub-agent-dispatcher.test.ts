@@ -7,18 +7,25 @@ import {
   SQLiteMemoryStore,
   SQLiteSessionStore,
   SQLiteSettingsStore,
-  type AgentBuilder,
   type AgentEvent,
   type IModelProvider,
   type Message,
   type StreamEvent,
   type StreamOptions,
 } from "@agent/core";
+import { AgentBuilder } from "../../ca-agent/src/engine.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SubAgentDispatcher,
   type DynamicTeamRuntimeOptions,
 } from "./sub-agent-dispatcher.js";
+
+// These unit tests exercise host orchestration with a deterministic model.
+// The SDK/App Server transport has a separate process integration test.
+vi.mock("ca-agent/host", async (importOriginal) => ({
+  ...await importOriginal<typeof import("ca-agent/host")>(),
+  CaRunPlan: (await import("../../ca-agent/src/engine.js")).AgentBuilder,
+}));
 
 class TestModelProvider implements IModelProvider {
   readonly providerId = "test";
@@ -90,7 +97,8 @@ async function fixture(options: FixtureOptions = {}) {
   });
   settings.set("workingDirectory", root);
 
-  const prepareBuilder = options.prepareBuilder ?? (async (builder: AgentBuilder, inherited) => {
+  const prepareBuilder: DynamicTeamRuntimeOptions["prepareBuilder"] = options.prepareBuilder ?? (async (plan, inherited) => {
+    const builder = plan as unknown as AgentBuilder;
     capabilities.push({
       enabledTools: [...inherited.enabledTools],
       enabledSkills: [...inherited.enabledSkills],

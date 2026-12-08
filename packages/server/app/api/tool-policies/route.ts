@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   return Response.json({
     policies: await toolExecutionPolicies().list(),
-    tools: knownToolIds(),
+    tools: await knownToolIds(),
   }, { headers: { "cache-control": "no-store" } });
 }
 
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
         return Response.json({ error: "Tool policy already exists", code: "TOOL_POLICY_EXISTS" }, { status: 409 });
       }
     }
-    return Response.json(await toolExecutionPolicies().save(body, knownToolIds()), { status: 201 });
+    return Response.json(await toolExecutionPolicies().save(body, await knownToolIds()), { status: 201 });
   } catch (error) {
     return toolPolicyErrorResponse(error);
   }

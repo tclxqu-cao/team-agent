@@ -1,8 +1,12 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { array, record, v2Message, v2Session, OpenCodeV2EventCodec } from "./opencode-v2-codec.js";
 import { createOpencodeClient, type GlobalEvent, type OpencodeClient } from "@opencode-ai/sdk";
 import { createOpenCodeQuestionClient, type OpenCodeQuestionClient } from "./opencode-questions.js";
 
 export type OpenCodeRuntimeClient = OpencodeClient & { questions?: OpenCodeQuestionClient };
+
+const MODEL_CATALOG_STARTUP_WAIT_MS = 5_000;
+const MODEL_CATALOG_POLL_MS = 200;
 
 export function createOpenCodeV2Client(baseUrl: string, authorization: string, request: typeof fetch = fetch): OpenCodeRuntimeClient {
   const transport = createOpenCodeV2Fetch(baseUrl, authorization, request);
@@ -54,17 +58,17 @@ export function createOpenCodeV2Fetch(baseUrl: string, authorization: string, re
       // Exclude query strings (including opaque cursors), auth and prompt bodies.
       return new Error(`OpenCode 2 ${method} ${new URL(path, baseUrl).pathname} ${stage}: ${message}${code}`, { cause: error });
     };
-    const call = async (path: string, method = "GET", body?: unknown): Promise<Response> => {
+    const call = async (path: string, method = "GET", body?: unknown, signal = original.signal): Promise<Response> => {
       try {
-        return await request(new URL(path, baseUrl), { method, signal: original.signal,
+        return await request(new URL(path, baseUrl), { method, signal,
           headers: { Authorization: authorization, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       } catch (error) {
         throw failure(error, path, method, "connection failed");
       }
     };
-    const json = async (path: string, method = "GET", body?: unknown): Promise<unknown> => {
-      const response = await call(path, method, body);
+    const json = async (path: string, method = "GET", body?: unknown, signal = original.signal): Promise<unknown> => {
+      const response = await call(path, method, body, signal);
       let value: unknown;
       try {
         value = response.status === 204 ? undefined : await response.json();
@@ -108,14 +112,30 @@ export function createOpenCodeV2Fetch(baseUrl: string, authorization: string, re
       const active = record(record(await json("/api/session/active")).data);
       result = Object.fromEntries(Object.keys(active).map((id) => [id, { type: "busy" }]));
     } else if (url.pathname === "/config/providers") {
-      // The model endpoint waits for plugins; provider snapshots do not.
-      const models = await json("/api/model");
-      const providers = await json("/api/provider");
-      result = { providers: array(record(providers).data).map((value) => {
-        const provider = record(value);
-        return { id: provider.id, name: provider.name, models: Object.fromEntries(array(record(models).data)
-          .map(record).filter((model) => model.providerID === provider.id).map((model) => [String(model.id), { name: model.name }])) };
-      }) };
+      // Both endpoints can return HTTP 200 with empty snapshots during plugin startup.
+      const deadline = performance.now() + MODEL_CATALOG_STARTUP_WAIT_MS;
+      const signal = AbortSignal.any([original.signal, AbortSignal.timeout(MODEL_CATALOG_STARTUP_WAIT_MS + 2_000)]);
+      // Match the native CLI's readiness check. A nonempty model snapshot can
+      // still precede plugins that replace or supplement the built-in providers.
+      while (performance.now() < deadline) {
+        const plugins = array(record(await json("/api/plugin", "GET", undefined, signal)).data);
+        const remaining = deadline - performance.now();
+        if (plugins.length > 0 || remaining <= 0) break;
+        await delay(Math.min(MODEL_CATALOG_POLL_MS, remaining), undefined, { signal });
+      }
+      while (true) {
+        signal.throwIfAborted();
+        const models = array(record(await json("/api/model", "GET", undefined, signal)).data).map(record);
+        const providers = models.length === 0 ? [] : array(record(await json("/api/provider", "GET", undefined, signal)).data).map(value => {
+          const provider = record(value);
+          return { id: provider.id, name: provider.name, models: Object.fromEntries(models
+            .filter(model => model.providerID === provider.id).map(model => [String(model.id), { name: model.name }])) };
+        });
+        result = { providers };
+        const remaining = deadline - performance.now();
+        if (providers.some(provider => Object.keys(provider.models).length > 0) || remaining <= 0) break;
+        await delay(Math.min(MODEL_CATALOG_POLL_MS, remaining), undefined, { signal });
+      }
     } else if (url.pathname === "/session" && original.method === "GET") {
       const directory = url.searchParams.get("directory");
       result = (await pages(`/api/session?limit=200&order=desc${directory ? `&directory=${encodeURIComponent(directory)}` : ""}`)).map(remember);

@@ -1,3 +1,4 @@
+import { CaRuntimeAdapter } from "./ca-runtime-adapter.js";
 import { parseSessionForkPoint } from "./session-fork-point.js";
 import { contextForkPoints, supportsContextFork } from "./context-session-fork.js";
 import { materializeContextHistory } from "./context-history-artifact.js";
@@ -191,7 +192,7 @@ export interface NativeRuntimeBrokerOptions {
 interface BrokerRunRecord {
   sessionId: string;
   runId: string;
-  agentType: NativeAgentType;
+  agentType: AgentType;
   nativeSessionId: string;
   input: string;
   permissionMode: ToolPermissionMode;
@@ -242,7 +243,7 @@ interface LocalBrokerSubscription extends BrokerSubscription {
 interface StoredRunRow {
   session_id: string;
   run_id: string;
-  agent_type: NativeAgentType;
+  agent_type: AgentType;
   native_session_id: string;
   input: string;
   permission_mode: ToolPermissionMode;
@@ -1024,7 +1025,7 @@ class NativeRuntimeBrokerState implements ImportedAgentWorkspaceRepository, Code
 
   admit(input: {
     sessionId: string;
-    agentType: NativeAgentType;
+    agentType: AgentType;
     nativeSessionId: string;
     message: string;
     controller: NativeRuntimeController;
@@ -1816,7 +1817,7 @@ export class NativeRuntimeBrokerHost {
       .map((session) => this.state.applySummary(session));
   }
 
-  async create(options: CreateRuntimeSessionOptions & { agentType: NativeAgentType }): Promise<UnifiedSessionSummary> {
+  async create(options: CreateRuntimeSessionOptions & { agentType: AgentType }): Promise<UnifiedSessionSummary> {
     const c = options.todoContext;
     if (!c?.executionId) return this.createRuntimeSession(options);
     const previous = this.state.todoOutbox.sessionForExecution(c);
@@ -1827,10 +1828,10 @@ export class NativeRuntimeBrokerHost {
     try { return await operation; } finally { this.todoDraftCreations.delete(key); }
   }
   private readonly todoDraftCreations = new Map<string, Promise<UnifiedSessionSummary>>();
-  private async createRuntimeSession(options: CreateRuntimeSessionOptions & { agentType: NativeAgentType }): Promise<UnifiedSessionSummary> {
+  private async createRuntimeSession(options: CreateRuntimeSessionOptions & { agentType: AgentType }): Promise<UnifiedSessionSummary> {
     console.log(`[broker-host ${new Date().toISOString().slice(11,23)}] create enter: agentType=${options.agentType} cwd=${options.cwd}`);
     try {
-      const injection = options.todoContext ? await prepareTodoInjection(options.todoContext, options.agentType).catch(error => { if (options.todoContext?.executionId) throw error; return undefined; }) : undefined;
+      const injection = options.todoContext && options.agentType !== "customer-agent" ? await prepareTodoInjection(options.todoContext, options.agentType).catch(error => { if (options.todoContext?.executionId) throw error; return undefined; }) : undefined;
       if (options.todoContext?.executionId && injection?.status !== "configured") throw new Error("Scheduled Todo MCP injection is unavailable for this Agent");
       const created = await this.runtime.create({ ...options, ...(injection?.status === "configured" ? { todoMcp: injection.configuration } : {}) });
       if (options.todoContext) this.state.todoOutbox.set(created.id, options.todoContext);
@@ -2528,7 +2529,7 @@ export class NativeRuntimeBrokerHost {
       const sessionTodoContext = this.state.todoOutbox.get(run.sessionId);
       const todoContext = this.state.todoContextForRun(run, sessionTodoContext);
       if (sessionTodoContext?.executionId && !todoContext && run.agentType === "zcode") options.todoMcp = null;
-      if (todoContext) {
+      if (todoContext && run.agentType !== "customer-agent") {
         await this.state.todoOutbox.bindRun(todoContext, run.runId);
         let todoInjectionUnavailable = false;
         try {
@@ -2861,7 +2862,7 @@ export class NativeRuntimeBrokerHost {
       case "refresh": return this.refresh(stringParam(request.params, "projectId") || undefined);
       case "create": return this.create({
         ...(request.params.todoContext ? { todoContext: request.params.todoContext as RuntimeTodoContext } : {}),
-        agentType: nativeAgentTypeParam(request.params, "agentType"),
+        agentType: request.params.agentType === "customer-agent" ? "customer-agent" : nativeAgentTypeParam(request.params, "agentType"),
         title: stringParam(request.params, "title") || "New session",
         cwd: stringParam(request.params, "cwd") || "",
         ...(stringParam(request.params, "projectId") ? { projectId: stringParam(request.params, "projectId")! } : {}),
@@ -3082,7 +3083,7 @@ export class NativeRuntimeBrokerClient {
     return this.request("liveSessions", {});
   }
 
-  async create(options: CreateRuntimeSessionOptions & { agentType: NativeAgentType }): Promise<UnifiedSessionSummary> {
+  async create(options: CreateRuntimeSessionOptions & { agentType: AgentType }): Promise<UnifiedSessionSummary> {
     return this.request("create", { ...options });
   }
 
@@ -3573,6 +3574,7 @@ export function createNativeRuntimeBrokerHostRuntime(
     unavailableError: process.env.AGENT_OPENCODE_RUNTIME_ERROR,
   });
   const service = new UnifiedSessionService([
+    new CaRuntimeAdapter(),
     codexAdapter,
     new ClaudeRuntimeAdapter(),
     new DeepSeekHarnessRuntimeAdapter(),
@@ -3626,7 +3628,7 @@ function brokerHosts(): Map<string, NativeRuntimeBrokerHost> {
   return globalWithHosts.__agentroamNativeRuntimeBrokerHosts;
 }
 
-function decodeNativeSessionId(id: string): { agentType: NativeAgentType; nativeSessionId: string } {
+function decodeNativeSessionId(id: string): { agentType: AgentType; nativeSessionId: string } {
   let decoded: { agentType: AgentType; nativeSessionId: string };
   try {
     decoded = decodeUnifiedSessionId(id);
@@ -3634,10 +3636,8 @@ function decodeNativeSessionId(id: string): { agentType: NativeAgentType; native
     if (error instanceof RuntimeSessionError) throw error;
     throw new RuntimeSessionError(`Invalid native session id: ${id}`, "INVALID_SESSION_ID");
   }
-  if (decoded.agentType === "customer-agent") {
-    throw new RuntimeSessionError("Customer Agent sessions are not handled by the native broker", "INVALID_SESSION_ID");
-  }
-  return decoded as { agentType: NativeAgentType; nativeSessionId: string };
+  if (!id.startsWith("runtime:")) throw new RuntimeSessionError("A runtime session ID is required", "INVALID_SESSION_ID");
+  return decoded;
 }
 
 function toRunRecord(row: StoredRunRow): BrokerRunRecord {

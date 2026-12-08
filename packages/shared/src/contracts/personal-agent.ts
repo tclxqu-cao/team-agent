@@ -1,4 +1,4 @@
-import type { NativeAgentType } from "@agent/core";
+import type { AgentType, NativeAgentType } from "@agent/core";
 
 export const PERSONAL_AGENT_SESSION_ID = "personal-agent";
 export const PERSONAL_AGENT_SESSION_PREFIX = "personal-agent:";
@@ -14,6 +14,7 @@ export interface PersonalAgentProfile {
   name: string;
   avatarDataUrl?: string;
   modelProfileId?: string;
+  conversationEngine?: AgentType;
   instructions: string;
   memory: string;
   computerEnabled?: boolean;
@@ -26,6 +27,8 @@ export interface PersonalAgentProfile {
 }
 
 export const DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION = "full-access";
+
+export const DEFAULT_BOT_CONVERSATION_ENGINE = "customer-agent" satisfies AgentType;
 
 export const DEFAULT_PERSONAL_AGENT_TYPES: readonly NativeAgentType[] = ["codex"];
 
@@ -44,6 +47,7 @@ export interface PersonalAgentBot {
   name: string;
   avatarDataUrl?: string;
   modelProfileId?: string;
+  conversationEngine?: AgentType;
   mainSessionId: string;
   projectIds: string[];
 }

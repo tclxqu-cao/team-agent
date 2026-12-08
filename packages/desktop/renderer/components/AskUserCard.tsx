@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { AskUserField } from "@agent/core";
+import type { AskUserField } from "ca-agent/host";
 import { CircleHelp, Pencil } from "lucide-react";
 import "../styles/ask-user-card.css";
 

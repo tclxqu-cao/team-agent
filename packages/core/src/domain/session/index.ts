@@ -26,7 +26,6 @@ export * from './SessionTitle.js';
 export * from './SessionGoals.js';
 export * from './PromptAttachment.js';
 export * from './SessionGoalCoordinator.js';
-export * from './SessionPermission.js';
 export * from './SessionActivity.js';
 export * from './QuestionReply.js';
 export * from './ParallelSessions.js';

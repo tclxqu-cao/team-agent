@@ -1,22 +1,24 @@
 import {
-  AgentBuilder,
   type AgentEvent,
   type Session,
   type Message,
-  type DispatchResult,
-  type SpawnAgentInput,
   type AgentDefinition,
   type SQLiteAgentStore,
   type SQLiteSessionStore,
   type SQLiteSettingsStore,
   type SQLiteMemoryStore,
-  type ToolPermissionGate,
   normalizeToolPermissionMode,
 } from "@agent/core";
+import {
+  type ToolPermissionGate,
+  CaRunPlan,
+  type DispatchResult,
+  type SpawnAgentInput,
+} from "ca-agent/host";
 
 /** Callback to register session-level tools on a builder */
 export type RegisterSessionToolsFn = (
-  builder: AgentBuilder,
+  builder: CaRunPlan,
   sessionId: string,
   allowDispatch?: boolean,
 ) => void;
@@ -35,7 +37,7 @@ export interface DynamicTeamRuntimeOptions {
   enabledMCPServers?: string[];
   memoryEnabled?: boolean;
   prepareBuilder?: (
-    builder: AgentBuilder,
+    builder: CaRunPlan,
     capabilities: {
       profileId?: string;
       enabledTools: string[];
@@ -385,7 +387,7 @@ export class SubAgentDispatcher {
       const latestSettings = this.settingsStore.getAll();
 
       // Build a fresh builder for the sub-agent (separate registry).
-      const subBuilder = new AgentBuilder()
+      const subBuilder = new CaRunPlan()
         .withWorkingDirectory(latestSettings.workingDirectory ?? process.cwd())
         .withMemoryStore(this.memoryStore)
         .withSessionStore(this.sessionStore)
@@ -459,7 +461,7 @@ export class SubAgentDispatcher {
         }
       }
 
-      const subAgent = dynamicResources ? await subBuilder.build() : subBuilder.buildSync();
+      const subAgent = await subBuilder.build();
       await dynamicResources?.applySkills();
       if (abortController.signal.aborted) {
         subAgent.abort();

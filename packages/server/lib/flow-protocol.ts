@@ -4,7 +4,7 @@ import { agentHost } from "../app/api/agent-host";
 import { businessCatalog } from "./business-catalog";
 import { sharedSettings } from "./shared-settings";
 import { toolExecutionPolicies } from "./tool-execution-policies";
-import { runtimeToolRegistry } from "./runtime-tool-catalog";
+import { runtimeToolCatalog } from "./runtime-tool-catalog";
 
 export const FLOW_PROTOCOL_VERSION = "1";
 const MAX_IDS = 200;
@@ -123,7 +123,7 @@ export async function flowCatalog() {
     description?: string;
     enabled?: boolean;
   }>;
-  const tools = runtimeToolRegistry().getAll();
+  const tools = await runtimeToolCatalog();
   const mcpServers = await catalog.mcp.listAll();
   return {
     protocolVersion: FLOW_PROTOCOL_VERSION,

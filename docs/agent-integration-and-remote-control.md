@@ -103,7 +103,9 @@ NativeRuntimeBroker（谁持有 socket 谁是 host）
 
 ### 5.2 配对与鉴权
 
-一次性配对码 + 二维码（`device-pairing.ts`）换取设备 token，server 端校验；桌面与 server 之间通过 `~/.agentroam/services` 下带 token 的描述文件互相发现（`packages/server/lib/desktop-discovery.mjs`）。
+- **本机浏览器**可直接通过 `127.0.0.1` 进入控制台。网关同时校验回环连接、目标主机和端口、请求来源及代理标记，HTTP 写操作要求同源。
+- **局域网和公网浏览器**用一次性配对码或授权二维码换取设备凭证。网关校验设备会话，WebSocket 使用一次性连接凭证。反向代理应保留客户端访问的 Host 和转发标记。
+- **Electron 与 CLI 管理操作**使用本机服务发现凭证。描述文件存放在 `~/.agentroam/services`，由 `packages/server/lib/desktop-discovery.mjs` 管理。
 
 ### 5.3 会话流（HTTP + SSE）
 

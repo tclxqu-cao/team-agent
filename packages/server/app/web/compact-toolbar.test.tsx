@@ -74,6 +74,8 @@ describe("shared glass toolbar", () => {
     const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
     expect(page).not.toContain('compact={navigationLayout');
     expect(page).not.toContain('glass={themeId');
-    expect(page).toContain('computerConfiguration.settings.visibleTools.some(id => id === item.id)');
+    expect(page).toContain('computerConfiguration.settings.visibleTools.flatMap(id => toolbarTools.find(item => item.id === id) ?? [])');
+    expect(page).toContain('items={pinnedTools}');
+    expect(page).toContain('mobileMenuItems={toolbarTools}');
   });
 });

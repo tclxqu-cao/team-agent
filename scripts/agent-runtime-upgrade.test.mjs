@@ -270,8 +270,6 @@ async function makeFixture() {
     "packages/runtime-win32-x64/package.json",
     "packages/cloudflared-darwin-arm64/package.json",
     "packages/cloudflared-win32-x64/package.json",
-    "packages/tui-darwin-arm64/package.json",
-    "packages/tui-win32-x64/package.json",
     "packages/cli/package.json",
     "packages/runtime-darwin-arm64/manifest.json",
     "packages/runtime-win32-x64/manifest.json",

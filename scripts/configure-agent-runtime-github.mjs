@@ -14,12 +14,7 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
   if (!repository) throw new Error("--repo OWNER/REPO is required");
   const plan = buildGithubSetupPlan({
     repository,
-    branch: option(args, "--branch") ?? "master",
-    variables: {
-      GITEE_OWNER: option(args, "--gitee-owner") ?? "caoqu",
-      GITEE_REPOSITORY: option(args, "--gitee-repo") ?? "team-agent",
-      GITEE_USERNAME: option(args, "--gitee-username") ?? "oauth2",
-    },
+    branch: option(args, "--branch"),
   });
   if (command === "plan") return print(plan);
   if (command === "apply") return print(await applyGithubSetup(plan, dependencies));
@@ -30,7 +25,7 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
     if (!result.ready) process.exitCode = 1;
     return result;
   }
-  throw new Error("usage: configure-agent-runtime-github.mjs plan|apply|audit --repo OWNER/REPO [--branch master]");
+  throw new Error("usage: configure-agent-runtime-github.mjs plan|apply|audit --repo OWNER/REPO [--branch main]");
 }
 
 function option(args, name) {

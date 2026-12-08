@@ -24,13 +24,13 @@ export async function POST(request: Request) {
   };
   const agentType = body.agentType ?? "customer-agent";
 
-  if (agentType !== "customer-agent") {
+  if (agentType !== "customer-agent" || process.env.AGENTROAM_CA_RUNTIME === "standalone") {
     try {
-      if (!body.projectId && !body.cwd?.trim()) {
+      if (agentType !== "customer-agent" && !body.projectId && !body.cwd?.trim()) {
         throw new ProjectWorkingDirectoryError("请选择宿主机项目", "PROJECT_PATH_REQUIRED", 400);
       }
       const cwd = body.cwd?.trim()
-        || (body.projectId ? await agentHost.resolveProjectWorkingDirectory(body.projectId, true) : "");
+        || (body.projectId ? await agentHost.resolveProjectWorkingDirectory(body.projectId, agentType !== "customer-agent") : await agentHost.resolveProjectWorkingDirectory());
       const created = await getNativeRuntimeService().create({
         agentType,
         title: body.title ?? "新会话",

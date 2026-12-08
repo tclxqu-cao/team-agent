@@ -16,7 +16,7 @@ const desktopRoot = output ? resolve(output) : join(repoRoot, "packages", "deskt
 // A previous packaging run may have left a real copy of this retired package.
 await rm(join(desktopRoot, "node_modules/@agent/messaging"), { recursive: true, force: true });
 
-const packages = await Promise.all(["core", "computer-use", "native-runtime"].map(async (directory) => {
+const packages = await Promise.all(["core", "computer-use", "native-runtime", "ca-agent"].map(async (directory) => {
   const source = join(repoRoot, "packages", directory);
   const { name, files } = JSON.parse(await readFile(join(source, "package.json"), "utf8"));
   const link = join(desktopRoot, "node_modules", ...name.split("/"));
@@ -51,6 +51,6 @@ for (const { name, link, source, distOnly } of packages) {
       return true;
     },
   });
-  const staged = await stat(join(link, "dist", "index.js"));
-  console.log(`[stage-agent-packages] staged real copy of ${name} (${Math.round(staged.size / 1024)} KB dist/index.js)`);
+  const staged = await stat(join(link, "dist", name === "ca-agent" ? "cli.js" : "index.js"));
+  console.log(`[stage-agent-packages] staged real copy of ${name} (${Math.round(staged.size / 1024)} KB entry point)`);
 }

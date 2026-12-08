@@ -111,8 +111,10 @@ if (!gotLock) {
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const rendererEntryFile = join(__dirname, "../../renderer-dist/index.html");
-const rendererDevUrl = `http://localhost:${process.env.VITE_PORT ?? "5173"}/`;
-const useRendererDevServer = process.env.NODE_ENV !== "production" && !app.isPackaged;
+const externalVitePort = !app.isPackaged && process.env.NODE_ENV !== "production" ? process.env.VITE_PORT : undefined;
+let rendererDevUrl = externalVitePort ? `http://localhost:${externalVitePort}/` : null;
+let fallbackVite: { close(): Promise<void> } | undefined;
+let windowReady = false;
 let mainWindow: import("electron").BrowserWindow | null = null;
 const taskCompletionNotifier = new DesktopTaskCompletionNotifier(
   Notification,
@@ -382,9 +384,9 @@ function createWindow(): void {
     if (process.platform === "darwin" && !app.isPackaged && !quitCleanupStarted) app.quit();
   });
 
-  if (useRendererDevServer) {
+  if (rendererDevUrl) {
     mainWindow.loadURL(rendererDevUrl);
-    mainWindow.webContents.openDevTools();
+    if (externalVitePort) mainWindow.webContents.openDevTools();
   } else {
     mainWindow.loadFile(rendererEntryFile);
   }
@@ -419,7 +421,7 @@ ipcMain.handle("window:new-session", async (event, options: unknown) => {
   setupRendererLinkPopups(window);
   window.once("ready-to-show", () => { if (!window.isDestroyed()) { window.show(); window.focus(); } });
   try {
-    if (useRendererDevServer) await window.loadURL(`${rendererDevUrl}?${new URLSearchParams(query)}`);
+    if (rendererDevUrl) await window.loadURL(`${rendererDevUrl}?${new URLSearchParams(query)}`);
     else await window.loadFile(rendererEntryFile, { query });
   } catch (error) {
     if (!window.isDestroyed()) window.destroy();
@@ -499,7 +501,7 @@ function trustedUpdateSender(event: import("electron").IpcMainInvokeEvent): void
   const sender = new URL(event.senderFrame!.url);
   sender.search = "";
   sender.hash = "";
-  const renderer = useRendererDevServer ? rendererDevUrl : pathToFileURL(rendererEntryFile).href;
+  const renderer = rendererDevUrl ?? pathToFileURL(rendererEntryFile).href;
   if (sender.href !== renderer) throw new Error("Untrusted update sender");
 }
 ipcMain.handle("update:get-status", (event) => { trustedUpdateSender(event); return desktopUpdateService.getStatus(); });
@@ -1327,6 +1329,27 @@ function registerAiHubWakeShortcut(): void {
 }
 
 app.whenReady().then(async () => {
+  if (!rendererDevUrl && !existsSync(rendererEntryFile)) {
+    if (app.isPackaged) {
+      globalLogger.error("desktop renderer entry is missing", undefined, { path: rendererEntryFile });
+      dialog.showErrorBox("无法启动 AgentRoam", "桌面界面文件缺失，请重新安装 AgentRoam。");
+      app.exit(1);
+      return;
+    }
+    try {
+      const { startDesktopVite } = await import(new URL("../../scripts/start-desktop-vite.mjs", import.meta.url).href);
+      const { server, port } = await startDesktopVite({ strictPort: false });
+      if (quitCleanupStarted) { await server.close(); return; }
+      fallbackVite = server;
+      rendererDevUrl = `http://localhost:${port}/`;
+      globalLogger.info("desktop renderer started from source", { url: rendererDevUrl });
+    } catch (error) {
+      globalLogger.error("desktop renderer could not start from source", error);
+      dialog.showErrorBox("无法启动 AgentRoam", "桌面界面未能从源码加载。请在仓库根目录运行 bun run dev:desktop 查看启动日志。");
+      app.exit(1);
+      return;
+    }
+  }
   if (process.platform === "win32") Menu.setApplicationMenu(null);
   await sharedService.initialize();
   void runtimeBootstrap.prepareUpgrade(sharedService);
@@ -1352,7 +1375,7 @@ app.whenReady().then(async () => {
   await chromeHubBridge.start().then(() => { chromeExtensionPath(); }).catch(() => {
     console.warn("[ai-hub] existing Chrome bridge could not start on the local port");
   });
-  const rendererEntry = useRendererDevServer ? new URL(rendererDevUrl) : pathToFileURL(rendererEntryFile);
+  const rendererEntry = rendererDevUrl ? new URL(rendererDevUrl) : pathToFileURL(rendererEntryFile);
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     callback(permission === "media" || (permission === "clipboard-sanitized-write"
       && rendererWindows.isRendererDocument(contents, details, rendererEntry)));
@@ -1373,6 +1396,7 @@ app.whenReady().then(async () => {
       callback({ video: source });
     });
   }, { useSystemPicker: false });
+  windowReady = true;
   createWindow();
   registerAiHubWakeShortcut();
   computerRelay = await startComputerRelay().catch((error) => {
@@ -1421,6 +1445,7 @@ app.on("before-quit", (event) => {
   void Promise.allSettled([
     relayToClose?.close() ?? Promise.resolve(),
     desktopInputGateway?.stop() ?? Promise.resolve(),
+    fallbackVite?.close() ?? Promise.resolve(),
   ]).finally(() => {
     quitCleanupFinished = true;
     app.quit();
@@ -1432,6 +1457,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
+  if (!windowReady || quitCleanupStarted) return;
   if (!mainWindow || mainWindow.isDestroyed()) {
     createWindow();
   } else if (mainWindow && !mainWindow.isVisible()) {

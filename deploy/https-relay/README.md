@@ -7,7 +7,7 @@
 1. 准备一个 HTTPS 域名及其通配子域名，例如 `connect.example.com` 和 `*.connect.example.com`。两者的 DNS 都要指向中继服务器，证书需要包含两个名称。
 2. 在本目录用 Node 22.22 或以上运行 `npm ci --omit=dev`。在服务器上以运行服务的用户生成注册私钥，例如执行 `umask 077; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out relay-private.pem`。在进程管理器中设置 `RELAY_PRIVATE_KEY_FILE` 为该文件的绝对路径，设置 `PUBLIC_ORIGIN=https://connect.example.com`，然后运行 `npm start`。Node 默认仅监听服务器回环的 18082。
 3. 用同目录的 Caddyfile 接入 443，提供 `PUBLIC_HOST=connect.example.com`、`TLS_CERTIFICATE` 和 `TLS_PRIVATE_KEY`。反代必须保留 Host 和 WebSocket，并覆盖客户端提供的 `X-Real-IP`。
-4. 请求 `https://connect.example.com/health`，应返回 `{"status":"pass"}`。在网络外用开启配对的测试实例验证扫码和实时连接，再分发设置了公网入口的包。
+4. 请求 `https://connect.example.com/health`，应返回 `{"status":"pass"}`。在运行 AgentRoam 的电脑上验证 `127.0.0.1` 直连，再用另一台设备访问中继地址，验证首次配对和实时连接。
 
 ## CLI 和发布
 

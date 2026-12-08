@@ -1,3 +1,5 @@
+import { BOT_RUNTIME_MARKER, BotConversationEngine } from "../../lib/bot-conversation-engine";
+import { getNativeRuntimeService } from "../../lib/native-runtime-service";
 import { sharedCron } from "../../lib/shared-cron";
 import { customerTodoTools } from "../../lib/todo/customer-todo-tools";
 import { commitCustomerNotification } from "../../lib/notifications/customer-notifications";
@@ -11,18 +13,14 @@ import { isPersonalAgentSessionId } from "../../../shared/src/contracts/personal
 import { personalAgentInstructions, personalAgentTools } from "../../lib/personal-agent-tools";
 import { SubAgentDispatcher } from "@agent/native-runtime";
 import {
-  AgentBuilder,
   HarnessServiceClient,
   HostPathPolicy,
   SQLiteSessionStore,
-  AskUserTool,
-  TodoAddTool, TodoUpdateTool, TodoListTool, DispatchAgentTool, SpawnAgentTool, WaitAgentTool,
-  CronCreateTool, CronDeleteTool, CronListTool, type TodoItem, type CronTask,
+  type TodoItem,
+  type CronTask,
   type IAgentLoop,
   type AgentEvent,
   type Session,
-  type AskUserRequest,
-  type AskUserResponse,
   getDatabase,
   SQLiteProjectStore,
   SQLiteRemoteToolStore,
@@ -30,13 +28,9 @@ import {
   type Message,
   type MessageAttachment,
   type ITool,
-  ToolPermissionGate,
   TOOL_APPROVAL_OPTIONS,
   toolApprovalDecisionFromAnswer,
   type ToolPermissionMode,
-  createSessionPermissionGate,
-  newSessionMetadata,
-  setSessionPermissionMode as applySessionPermissionMode,
   GOAL_MESSAGE_NAME,
   estimateTextTokens,
   mergeReasoningSummaryDelta,
@@ -46,6 +40,25 @@ import {
   type RunResult,
   type RunTerminalEvent,
 } from "@agent/core";
+import {
+  ToolPermissionGate,
+  createSessionPermissionGate,
+  newSessionMetadata,
+  setSessionPermissionMode as applySessionPermissionMode,
+  CaRunPlan,
+  AskUserTool,
+  TodoAddTool,
+  TodoUpdateTool,
+  TodoListTool,
+  DispatchAgentTool,
+  SpawnAgentTool,
+  WaitAgentTool,
+  CronCreateTool,
+  CronDeleteTool,
+  CronListTool,
+  type AskUserRequest,
+  type AskUserResponse,
+} from "ca-agent/host";
 import { homedir } from "node:os";
 import { mkdir } from "node:fs/promises";
 import { delimiter, join } from "node:path";
@@ -159,8 +172,8 @@ class AgentHost {
   private readonly harness = new HarnessServiceClient({ owner: "server" });
   private readonly baseDir = getServerBaseDir();
   private readonly workingDirectory = getAgentWorkingDirectory();
-  private builder: AgentBuilder | null = null;
-  private runBuilderOverride: AgentBuilder | null = null;
+  private catalogPlan: CaRunPlan | null = null;
+  private runPlanOverride: CaRunPlan | null = null;
   private readonly sessionStore = new SQLiteSessionStore(this.baseDir, commitCustomerNotification);
   private readonly projectStore = new SQLiteProjectStore(this.baseDir);
   private readonly remoteToolStore = new SQLiteRemoteToolStore(getDatabase(this.baseDir).db);
@@ -206,7 +219,7 @@ class AgentHost {
     const modelId = process.env.AGENT_MODEL_ID || "gpt-4o";
     const baseUrl = process.env.AGENT_BASE_URL || undefined;
 
-    const builder = new AgentBuilder().withDiagnosticObserver((sessionId, observation) => this.harness.observe(sessionId, observation))
+    const builder = new CaRunPlan().withDiagnosticObserver((sessionId, observation) => this.harness.observe(sessionId, observation))
       .withSessionStore(this.sessionStore)
       .withWorkingDirectory(this.workingDirectory)
       .withToolPermissionGate(this.toolPermissionGate);
@@ -215,7 +228,7 @@ class AgentHost {
     if (apiKey || provider === "aihub") {
       builder.withModel(provider, { apiKey: apiKey ?? "", modelId, baseUrl });
     }
-    this.builder = builder;
+    this.catalogPlan = builder;
     this.harness.setModel({ provider, modelId, apiKey: apiKey ?? "", baseUrl });
     if (process.env.NEXT_PHASE !== "phase-production-build") {
       void this.harness.start();
@@ -223,20 +236,20 @@ class AgentHost {
     }
   }
 
-  getBuilder(): AgentBuilder {
-    if (!this.builder) {
-      this.builder = new AgentBuilder().withDiagnosticObserver((sessionId, observation) => this.harness.observe(sessionId, observation)).withToolPermissionGate(this.toolPermissionGate);
+  getRunPlan(): CaRunPlan {
+    if (!this.catalogPlan) {
+      this.catalogPlan = new CaRunPlan().withDiagnosticObserver((sessionId, observation) => this.harness.observe(sessionId, observation)).withToolPermissionGate(this.toolPermissionGate);
     }
-    return this.builder;
+    return this.catalogPlan;
   }
 
-  setBuilder(builder: AgentBuilder): void {
-    this.runBuilderOverride = builder;
+  setRunPlan(builder: CaRunPlan): void {
+    this.runPlanOverride = builder;
     builder.withDiagnosticObserver((sessionId, observation) => this.harness.observe(sessionId, observation));
     builder.withRemoteToolStore(this.remoteToolStore, this.defaultRemoteToolsProjectId);
     builder.withWorkingDirectory(this.workingDirectory);
     builder.withToolPermissionGate(this.toolPermissionGate);
-    this.builder = builder;
+    this.catalogPlan = builder;
   }
 
   getSessionStore() {
@@ -361,7 +374,10 @@ class AgentHost {
     return this.manuallyStopped.has(session.id) || typeof session.metadata.supervisionStoppedAt === "string";
   }
   pendingQuestionIds(sessionId: string): Set<string> {
-    return new Set([...this.pendingQuestions].filter(([, pending]) => pending.sessionId === sessionId).map(([id]) => id));
+    const ids = new Set([...this.pendingQuestions].filter(([, pending]) => pending.sessionId === sessionId).map(([id]) => id));
+    const active = this.activeRuns.get(sessionId)?.agent;
+    if (active instanceof BotConversationEngine) for (const id of active.pendingQuestions) ids.add(id);
+    return ids;
   }
   recentSessionEvents(sessionId: string): AgentEvent[] {
     return (this.recentEvents.get(sessionId) ?? []).slice(-100).map(entry => entry.event);
@@ -668,7 +684,13 @@ class AgentHost {
     });
     this.manuallyStopped.delete(sessionId);
     const personal = personalBotId ? readPersonalAgentProfile(personalBotId) : null;
-    const personalTools = personal ? personalAgentTools(runId, sessionId, request => this.createQuestion(request, sessionId), {
+    const nativeBotEngine = personal?.conversationEngine && personal.conversationEngine !== "customer-agent"
+      ? personal.conversationEngine : undefined;
+    if (personal && !nativeBotEngine && session.metadata[BOT_RUNTIME_MARKER]) {
+      const stored = await this.sessionStore.get(sessionId);
+      if (stored) await this.sessionStore.update(sessionId, { metadata: { ...stored.metadata, [BOT_RUNTIME_MARKER]: undefined } });
+    }
+    const personalTools = personal && !nativeBotEngine ? personalAgentTools(runId, sessionId, request => this.createQuestion(request, sessionId), {
       start: (task, targetSessionId) => this.startRun(task, targetSessionId, undefined, {
         profileId: readPersonalAgentProfile(personalAgentBotForSession(targetSessionId)).modelProfileId,
       }),
@@ -728,7 +750,7 @@ class AgentHost {
         options.enabledMCPServers,
       ),
       memoryEnabled: options.memoryEnabled,
-      prepareBuilder: async (builder: AgentBuilder, capabilities: {
+      prepareBuilder: async (builder: CaRunPlan, capabilities: {
         profileId?: string;
         enabledTools: string[];
         enabledSkills: string[];
@@ -780,34 +802,38 @@ class AgentHost {
       let agent: IAgentLoop;
       let resources: Awaited<ReturnType<typeof configureSharedRun>> | undefined;
       try {
-        const runBuilder = ((personal ? null : this.runBuilderOverride) ?? new AgentBuilder())
-          .withDiagnosticObserver((sid, observation) => this.harness.observe(sid, observation))
-          .withSessionStore(this.sessionStore)
-          .withToolPermissionGate(this.toolPermissionGate);
-        resources = await configureSharedRun(runBuilder, settings, { ...options, agentIds: agentIds[index] ? [agentIds[index]!] : [] });
-        runBuilder.withWorkingDirectory(runWorkingDirectory)
-          .withTool(new AskUserTool(async (request: AskUserRequest) => this.createQuestion(request, sessionId)));
-        if (personal) {
-          allowedPersonalTools.push(...resources.mcpToolNames);
-          runBuilder.withExactEnabledTools(allowedPersonalTools);
-          for (const tool of personalTools) runBuilder.withTool(tool);
+        if (personal && nativeBotEngine) {
+          agent = new BotConversationEngine(nativeBotEngine, personal, runWorkingDirectory, this.sessionStore, getNativeRuntimeService());
         } else {
-          runBuilder.withRemoteToolStore(this.remoteToolStore, runProjectId);
-        }
-        agent = await runBuilder.build();
-        await resources.applySkills();
-        if (computerEnabled) registerCustomerComputerSkill(runBuilder);
-        else runBuilder.getSkillRegistry().unregister(COMPUTER_USE_SKILL_NAME);
-        if (!personal) this.registerCustomerTools(runBuilder, sessionId, emitChild, dispatcher);
-        if (computerEnabled && (!personal || !process.env.AGENTROAM_CLOUD_MODE?.match(/^(1|true|yes)$/i))) await registerCustomerComputerTool(runBuilder, { run: { sessionId, runId, title: session.title } });
-        if (personal) {
-          const registry = runBuilder.getToolRegistry();
-          for (const tool of registry.getAll()) {
-            if (!allowedPersonalTools.includes(tool.name)) registry.unregister(tool.name);
+          const plan = ((personal ? null : this.runPlanOverride) ?? new CaRunPlan())
+            .withDiagnosticObserver((sid, observation) => this.harness.observe(sid, observation))
+            .withSessionStore(this.sessionStore)
+            .withToolPermissionGate(this.toolPermissionGate);
+          resources = await configureSharedRun(plan, settings, { ...options, agentIds: agentIds[index] ? [agentIds[index]!] : [] });
+          plan.withWorkingDirectory(runWorkingDirectory)
+            .withTool(new AskUserTool(async (request: AskUserRequest) => this.createQuestion(request, sessionId)));
+          if (personal) {
+            allowedPersonalTools.push(...resources.mcpToolNames);
+            plan.withExactEnabledTools(allowedPersonalTools);
+            for (const tool of personalTools) plan.withTool(tool);
+          } else {
+            plan.withRemoteToolStore(this.remoteToolStore, runProjectId);
           }
-        } else {
-          // 目标模式工具只挂 owner run：子代理会话没有空闲钩子，挂了也无法续跑。
-          for (const tool of this.threadGoalToolsProvider?.(sessionId) ?? []) runBuilder.getToolRegistry().register(tool);
+          agent = await plan.build();
+          await resources.applySkills();
+          if (computerEnabled) registerCustomerComputerSkill(plan);
+          else plan.getSkillRegistry().unregister(COMPUTER_USE_SKILL_NAME);
+          if (!personal) this.registerCustomerTools(plan, sessionId, emitChild, dispatcher);
+          if (computerEnabled && (!personal || !process.env.AGENTROAM_CLOUD_MODE?.match(/^(1|true|yes)$/i))) await registerCustomerComputerTool(plan, { run: { sessionId, runId, title: session.title } });
+          if (personal) {
+            const registry = plan.getToolRegistry();
+            for (const tool of registry.getAll()) {
+              if (!allowedPersonalTools.includes(tool.name)) registry.unregister(tool.name);
+            }
+          } else {
+            // 目标模式工具只挂 owner run：子代理会话没有空闲钩子，挂了也无法续跑。
+            for (const tool of this.threadGoalToolsProvider?.(sessionId) ?? []) plan.getToolRegistry().register(tool);
+          }
         }
       } catch (err) {
         await resources?.close();
@@ -826,7 +852,7 @@ class AgentHost {
         this.emit(sessionId, errorEvent);
         throw err;
       } finally {
-        this.builder
+        this.catalogPlan
           ?.withWorkingDirectory(this.workingDirectory)
           .withRemoteToolStore(this.remoteToolStore, this.defaultRemoteToolsProjectId);
       }
@@ -842,7 +868,8 @@ class AgentHost {
         this.emit(sessionId, event);
         return;
       }
-      const activeRun = this.harness.monitor(agent.run(input, sessionId, images), {
+      const events = agent.run(input, sessionId, images);
+      const activeRun = nativeBotEngine ? events : this.harness.monitor(events, {
         input, sessionId, workingDirectory: runWorkingDirectory,
       });
       let runFailed = false;
@@ -963,7 +990,7 @@ class AgentHost {
     }
   }
 
-  private registerCustomerTools(builder: AgentBuilder, sessionId: string, emit: (event: AgentEvent, id?: string) => void, dispatcher?: SubAgentDispatcher): void {
+  private registerCustomerTools(builder: CaRunPlan, sessionId: string, emit: (event: AgentEvent, id?: string) => void, dispatcher?: SubAgentDispatcher): void {
     const registry = builder.getToolRegistry();
     let todos: TodoItem[] = [];
     const update = (next: TodoItem[]) => { todos = next; emit({ type: "todo_update", todos: [...next] }, sessionId); };
@@ -1150,6 +1177,8 @@ class AgentHost {
    * should start a new run instead.
    */
   async steer(input: string, sessionId: string, name: string = "__steer__"): Promise<boolean> {
+    const active = this.activeRuns.get(sessionId)?.agent;
+    if (active instanceof BotConversationEngine && !await active.steer(input)) return false;
     await this.sessionStore.addMessage(sessionId, {
       role: "user",
       content: input,
