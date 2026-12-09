@@ -2026,6 +2026,26 @@ describe("NativeRuntimeBrokerHost", () => {
     } finally { await host.stop(); }
   });
 
+  it("forwards queued files to Codex steering and preserves them if the turn cannot accept them", async () => {
+    const runtime = Object.assign(new FakeNativeRuntime(), { assertPromptFileAttachments: vi.fn() });
+    const host = new NativeRuntimeBrokerHost(await directory(), runtime as unknown as UnifiedSessionService);
+    const attachments = [{ name: "test.csv", mimeType: "text/csv", data: "YQ==" }];
+    const steer = vi.spyOn(runtime, "steer").mockResolvedValue(false);
+    try {
+      await host.startRun(sessionId, "current");
+      await waitFor(() => expect(host.snapshot(sessionId).events).toHaveLength(1));
+      const queued = await host.enqueueMessage(sessionId, {
+        sourceMessageId: "file-steer", content: "inspect", messagePayload: { runOptions: { attachments } },
+      });
+      const queueId = queued.state.queued[0].id;
+      await expect(host.steerMessage(sessionId, queueId)).resolves.toMatchObject({ steered: false });
+      expect(steer).toHaveBeenCalledWith(sessionId, "inspect", undefined, undefined, attachments);
+      expect((await host.getGoals(sessionId)).queued[0].messagePayload?.runOptions?.attachments).toEqual(attachments);
+      steer.mockResolvedValue(true);
+      await expect(host.steerMessage(sessionId, queueId)).resolves.toMatchObject({ steered: true, state: { queued: [] } });
+    } finally { await host.stop(); }
+  });
+
   it("passes the ZCode queue identity through and completes the receipt only after native admission", async () => {
     const id = encodeUnifiedSessionId("zcode", "sess-guide");
     const runtime = new FakeNativeRuntime();

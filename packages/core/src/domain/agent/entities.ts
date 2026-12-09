@@ -13,6 +13,8 @@ export type AgentEventType =
   | "tool_result"
   | "text_chunk"
   | "text_done"
+  | "turn_start"
+  | "turn_end"
   | "context_usage"
   | "compacted"
   | "turn_aborted"
@@ -66,18 +68,26 @@ export interface RuntimeProgress {
   startedAt?: number;
 }
 
-export type AgentEvent =
+export type AgentEvent = AgentEventPayload & {
+  /** Identity of the turn that produced this event, when known. */
+  turnId?: string;
+  /** One-based model request step within a turn. Retries share the same step. */
+  step?: number;
+};
+
+type AgentEventPayload =
   | { type: "thinking"; message: string }
-  | { type: "tool_call"; toolCall: ToolCall; turnId?: string }
-  | { type: "tool_result"; result: ToolResult; turnId?: string }
+  | { type: "tool_call"; toolCall: ToolCall }
+  | { type: "tool_result"; result: ToolResult }
   | {
       type: "text_chunk";
       text: string;
-      turnId?: string;
       itemId?: string;
       messagePhase?: "commentary" | "final_answer";
     }
   | { type: "text_done" }
+  | { type: "turn_start"; turnId: string; sessionId?: string }
+  | { type: "turn_end"; turnId: string; sessionId?: string }
   | { type: "context_usage"; usage: ContextUsageSnapshot }
   | { type: "compacted"; summary: string; removedMessages: number }
   | { type: "turn_aborted"; usage?: TokenUsage; durationMs?: number; result?: import('./run-result.js').RunResult }
@@ -151,6 +161,31 @@ export interface TokenUsage {
   coverage?: "complete" | "partial";
 }
 
+/** Decision returned by a turn-boundary hook. Returning undefined keeps normal scheduling. */
+export type AgentTurnDecision = { action: "continue" } | { action: "end" };
+
+/** Snapshot handed to {@link FinishTurn} before a tool-free step would complete the turn. */
+export type AgentTurnContext = {
+  turnId: string;
+  sessionId: string;
+  step: number;
+  /** @deprecated Use step. */
+  iteration: number;
+  /** Text produced by the current step. */
+  finalText: string;
+  toolCallCount: number;
+  signal: AbortSignal;
+};
+
+/**
+ * Optional turn-boundary strategy. Called before the loop emits its terminal
+ * result. `{ action: "end" }` finishes the run; `{ action: "continue" }`
+ * requests one more provider request when no tool call would continue it.
+ */
+export type FinishTurn = (
+  context: AgentTurnContext,
+) => AgentTurnDecision | undefined | Promise<AgentTurnDecision | undefined>;
+
 export interface AgentConfig {
   /** Private observer; failures must never affect the business run. */
   diagnosticObserver?: (sessionId: string, observation: unknown) => void;
@@ -191,11 +226,18 @@ export interface AgentConfig {
   activatedSkills?: string[];
   /** Reasoning intensity forwarded to the provider. "off"/undefined = provider default. */
   reasoningEffort?: import("../model/entities.js").ReasoningEffort;
+  /** Optional turn-boundary strategy. Called before a natural completion; may request one continuation. */
+  finishTurn?: FinishTurn;
+}
+
+export interface AgentRunOptions {
+  turnId?: string;
+  attachments?: import("../session/PromptAttachment.js").PromptAttachment[];
 }
 
 export interface IAgentLoop {
   /** Run the agent loop, yielding events as they occur */
-  run(input: string, sessionId: string, images?: string[]): AsyncIterable<AgentEvent>;
+  run(input: string, sessionId: string, images?: string[], options?: AgentRunOptions): AsyncIterable<AgentEvent>;
   /** Abort the current run */
   abort(): void;
   /**

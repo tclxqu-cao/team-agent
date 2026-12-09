@@ -442,6 +442,9 @@ button.personal-agent-dispatch-notice { cursor: pointer; }
 .personal-agent-dispatch-notice > svg { flex: none; }
 .personal-agent-dispatch-notice .personal-agent-avatar { --bot-avatar-size: 20px; border-radius: 7px; }
 .personal-agent-dispatch-notice .personal-agent-avatar svg { width: 13px; }
+.personal-agent-dispatch-status { flex: none; font-size: 12px; color: var(--text-muted); }
+.personal-agent-dispatch-status[data-status="running"] { color: var(--accent); }
+.personal-agent-dispatch-status[data-status="failed"] { color: var(--danger); }
 
 .personal-agent-deliverables {
   display: grid;

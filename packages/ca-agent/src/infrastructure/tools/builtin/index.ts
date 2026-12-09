@@ -20,6 +20,7 @@ export { SkillDiscoverTool, SkillLoadTool } from './SkillTools.js';
 
 import { ApplyPatchTool } from './ApplyPatchTool.js';
 import { ReadFileTool } from './ReadFileTool.js';
+import { ReadToolOutput } from './ReadToolOutput.js';
 import { WriteFileTool } from './WriteFileTool.js';
 import { StrReplaceTool } from './StrReplaceTool.js';
 import { BashTool } from './BashTool.js';
@@ -29,9 +30,11 @@ import { GrepTool } from './GrepTool.js';
 import { GlobTool } from './GlobTool.js';
 import { ShowWidgetTool } from './ShowWidgetTool.js';
 import type { IToolRegistry } from '@agent/core';
+import { ToolOutputStore } from '../../persistence/tool-output.js';
 
-export function registerBuiltinTools(registry: IToolRegistry): void {
+export function registerBuiltinTools(registry: IToolRegistry, outputs = new ToolOutputStore()): void {
   registry.register(new ReadFileTool());
+  registry.register(new ReadToolOutput(outputs));
   registry.register(new WriteFileTool());
   registry.register(new StrReplaceTool());
   registry.register(new BashTool());

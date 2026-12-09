@@ -2,6 +2,7 @@ import {
   MCPManager,
   SkillLoader,
   LSPManager,
+  readPromptAttachments,
   type IMemoryStore,
   type SettingsData,
   type ToolExecutionPolicy,
@@ -50,6 +51,8 @@ export interface SharedRunOptions {
   instructions?: string;
   /** Immutable server-owned execution policy resolved before run admission. */
   toolExecutionPolicy?: ToolExecutionPolicy;
+  /** Prompt attachments staged by the native runtime for local file access. */
+  attachments?: ReturnType<typeof readPromptAttachments>;
   /** Authenticated Flow-only limits for CA-owned temporary child Agents. */
   dynamicTeam?: {
     maxWorkers: number;

@@ -19,6 +19,7 @@ import {
   type CodexLiveExecutionEvent,
 } from "./codex-execution-trace";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "./native-runtime-progress";
+import { restoreCustomerAgentDispatches } from "./customer-agent-dispatch";
 
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
@@ -26,6 +27,8 @@ export const LATEST_SESSION_HISTORY_PAGE_SIZE = 1;
 
 export interface PersistedHistoryEvent {
   type?: string;
+  subSessionId?: string;
+  status?: string;
   message?: string;
   code?: string;
   text?: string;
@@ -476,9 +479,9 @@ function isCoreAssistantMessage(message: ChatMessage): boolean {
 
 export function restoreSessionHistoryPage(detail: SessionHistoryDetail | null): ChatMessage[] {
   const isCodexCore = detail?.history?.delivery === "core";
-  const restored = detail?.agentType === "zcode"
-    ? collapseFailedZCodeRetries(restoreSessionMessages(detail, !isCodexCore))
-    : restoreSessionMessages(detail, !isCodexCore);
+  let restored = restoreSessionMessages(detail, !isCodexCore);
+  if (detail?.agentType === "zcode") restored = collapseFailedZCodeRetries(restored);
+  if (detail?.agentType === "customer-agent") restored = restoreCustomerAgentDispatches(restored, detail.events ?? []);
   const prefixStart = restored.findIndex((message) => !message.isCompactionSummary && (
     message.role === "user"
     || (message.role === "assistant" && !message.askUser && !message.widget)

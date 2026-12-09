@@ -102,10 +102,10 @@ export class CaRunPlan {
   async build(): Promise<IAgentLoop> {
     const initialTools = new Set(this.tools.getAll().map(tool => tool.name));
     let ports: ReturnType<CaRunPlan["createPorts"]> | undefined;
-    return new CaHostRun((input, sessionId, images) => {
+    return new CaHostRun((input, sessionId, images, attachments) => {
       ports = this.createPorts(sessionId);
       return {
-        ...this.options, input, sessionId, images,
+        ...this.options, input, sessionId, images, attachments,
         systemPrompt: ports.systemPrompt,
         tools: ports.tools.getAll().map(({ name, description, parameters, authorization, networkAccess }) =>
           ({

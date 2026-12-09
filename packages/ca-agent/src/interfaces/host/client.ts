@@ -1,5 +1,7 @@
 import { request, type ClientRequest, type IncomingMessage } from "node:http";
-import type { AgentEvent, IAgentLoop } from "@agent/core";
+import { randomUUID } from "node:crypto";
+import type { AgentEvent, AgentRunOptions, IAgentLoop } from "@agent/core";
+import { isCaRunTerminal, withCaTurnEvents } from "../../application/run/turn-events.js";
 import { CaAgentClient, CaRpcError } from "../sdk/index.js";
 import { readAccessToken } from "../protocol/local-auth.js";
 import { caDataDirectory, caSocketPath } from "../protocol/local-address.js";
@@ -24,15 +26,21 @@ export class CaHostRun implements IAgentLoop {
   private readonly controller = new AbortController();
 
   constructor(
-    private readonly makeRun: (input: string, sessionId: string, images?: string[]) => HostRun,
+    private readonly makeRun: (input: string, sessionId: string, images?: string[], attachments?: HostRun["attachments"]) => HostRun,
     private readonly invoke: HostRunPorts,
     private readonly client = hostClient(),
   ) {}
 
-  async *run(input: string, sessionId: string, images?: string[]): AsyncIterable<AgentEvent> {
+  run(input: string, sessionId: string, images?: string[], options?: AgentRunOptions): AsyncIterable<AgentEvent> {
+    const turnId = options?.turnId ?? randomUUID();
+    return withCaTurnEvents(this.runRemote(input, sessionId, turnId, images, options?.attachments), turnId, sessionId);
+  }
+
+  private async *runRemote(input: string, sessionId: string, turnId: string, images?: string[], attachments?: HostRun["attachments"]): AsyncIterable<AgentEvent> {
     const signal = this.controller.signal;
     let response: IncomingMessage | undefined;
     try {
+      if (signal.aborted) { yield { type: "turn_aborted" }; return; }
       await this.client.connectOrStart();
       if (signal.aborted) { yield { type: "turn_aborted" }; return; }
       if (!(await this.client.health()).hostRuns) {
@@ -40,7 +48,7 @@ export class CaHostRun implements IAgentLoop {
       }
       const directory = this.client.dataDirectory;
       const token = await readAccessToken(directory);
-      const frame = hostFrame({ type: "start", run: this.makeRun(input, sessionId, images) });
+      const frame = hostFrame({ type: "start", run: { ...this.makeRun(input, sessionId, images, attachments), turnId } });
       response = await new Promise<IncomingMessage>((resolve, reject) => {
         const outgoing = request({
           socketPath: caSocketPath(directory), path: "/run/host", method: "POST",
@@ -60,7 +68,7 @@ export class CaHostRun implements IAgentLoop {
       for await (const message of hostFrames<HostResponse>(response)) {
         if (message.type === "event") {
           yield message.event;
-          if (["done", "error", "turn_aborted"].includes(message.event.type)) return;
+          if (isCaRunTerminal(message.event)) return;
         } else {
           // A tool can wait for a user answer while other events continue flowing.
           void this.reply(message, signal);

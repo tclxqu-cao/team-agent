@@ -14,6 +14,7 @@ import { MOBILE_BOT_HOME, MOBILE_BOT_MORE, MOBILE_BOT_SETTINGS, type MobileBotHo
 import ChatView from "./ChatView";
 import DesktopSessionPreviewBridge from "./DesktopSessionPreviewBridge";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
+import AgentDispatchNotice from "./AgentDispatchNotice";
 import PersonalAgentPanel, { type PersonalAgentPanelView } from "./PersonalAgentPanel";
 import BotGlobalSettings from "./BotGlobalSettings";
 import SessionCompletionTracker from "./SessionCompletionTracker";
@@ -210,12 +211,10 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
     if (delegation) {
       const target = directory?.bots.find(bot => bot.id === delegation.botId);
       if (!target) return <div key={tool.id} className="personal-agent-dispatch-notice">{delegation.botName}</div>;
-      return <button key={tool.id} type="button" className="personal-agent-dispatch-notice"
-        aria-label={`打开执行会话 · ${target.name}`} onClick={() => openPanelSession({
+      return <AgentDispatchNotice key={tool.id} agentName={target.name} avatarId={target.id} avatarSrc={target.avatarDataUrl}
+        onOpen={() => openPanelSession({
           id: delegation.sessionId, title: target.name, agentType: "customer-agent", cwd: "", projectId: "",
-        }, target.id)}>
-        <PersonalAgentAvatar src={target.avatarDataUrl} botId={target.id} /><span>{target.name}</span>打开执行会话<ChevronRight size={13} aria-hidden="true" />
-      </button>;
+        }, target.id)} />;
     }
     const receipt = readPersonalAgentDispatchReceipt(tool);
     if (receipt) {
@@ -223,10 +222,8 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
       const target = personalAgentDispatchTarget(receipt, project);
       const device = directory?.devices?.find(item => item.id === receipt.deviceId);
       const label = project?.name ?? device?.name ?? "已派发";
-      return target && <button key={tool.id} type="button" className="personal-agent-dispatch-notice"
-        aria-label={`打开执行会话 · ${label}`} onClick={() => openDispatch(target, receipt.deviceId)}>
-        <PersonalAgentAvatar botId={receipt.projectId} /><span>{label}</span>打开执行会话<ChevronRight size={13} aria-hidden="true" />
-      </button>;
+      return target && <AgentDispatchNotice key={tool.id} agentName={label} avatarId={receipt.projectId}
+        onOpen={() => openDispatch(target, receipt.deviceId)} />;
     }
     const { agentName, subSessionId } = tool.arguments;
     return tool.name === "dispatch_agent" && typeof subSessionId === "string" && typeof agentName === "string" && agentName.trim()

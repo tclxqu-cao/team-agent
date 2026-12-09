@@ -2,6 +2,10 @@ import {
   CaAgentClient, CaRpcError, type CaSessionSummary, type CaSession,
 } from "ca-agent/sdk";
 import { StaleSessionAnchorError, type AgentEvent, type Message, type SessionHistoryQuery } from "@agent/core";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { extname, join, resolve } from "node:path";
+import { readPromptAttachments } from "@agent/core";
 import { encodeUnifiedSessionId } from "./session-id.js";
 import { RuntimeSessionError, type AgentRuntimeAdapter, type CreateRuntimeSessionOptions, type RuntimeQuestionAnswer, type RuntimeRunOptions, type UnifiedSessionDetail } from "./types.js";
 
@@ -55,6 +59,10 @@ export class CaRuntimeAdapter implements AgentRuntimeAdapter {
     } catch {
       return { agentType: this.agentType, available: false, label: "CA Agent", error: "CA App Server is not running" };
     }
+  }
+
+  async getCapabilities() {
+    return { promptFileAttachments: true };
   }
 
   async discoverSessions() {
@@ -113,9 +121,12 @@ export class CaRuntimeAdapter implements AgentRuntimeAdapter {
   async *run(id: string, input: string, images?: string[], _agentIds?: string[], _agentName?: string, options?: RuntimeRunOptions): AsyncIterable<AgentEvent> {
     let admitted = false;
     try {
-      if (options?.attachments?.length) throw new CaRpcError("OPERATION_NOT_SUPPORTED", "CA only supports image attachments in this connection");
+      const attachments = readPromptAttachments(options?.attachments);
+      const staged = attachments?.length ? await stageCaFiles(attachments) : undefined;
       const { runId } = await this.client.startRun({
-        id, input, images, permissionMode: options?.permissionMode, modelId: options?.model?.id,
+        id, input, images,
+        ...(staged ? { attachments: staged } : {}),
+        permissionMode: options?.permissionMode, modelId: options?.model?.id,
       });
       admitted = true;
       this.ownedRuns.add(id);
@@ -126,4 +137,17 @@ export class CaRuntimeAdapter implements AgentRuntimeAdapter {
       if (admitted) this.ownedRuns.delete(id);
     }
   }
+}
+
+async function stageCaFiles(attachments: NonNullable<ReturnType<typeof readPromptAttachments>>) {
+  const storageRoot = join(homedir(), ".agentroam", "agentroam-files", "customer-agent");
+  await mkdir(storageRoot, { recursive: true, mode: 0o700 });
+  const directory = await mkdtemp(join(storageRoot, "turn-"));
+  return Promise.all(attachments.map(async (file, index) => {
+    const extension = extname(file.name);
+    const safeExtension = /^\.[a-z\d]{1,16}$/i.test(extension) ? extension : "";
+    const localPath = resolve(join(directory, `file-${index + 1}${safeExtension}`));
+    await writeFile(localPath, Buffer.from(file.data, "base64"), { flag: "wx", mode: 0o600 });
+    return { name: file.name, mimeType: file.mimeType, localPath };
+  }));
 }

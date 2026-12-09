@@ -868,7 +868,8 @@ class AgentHost {
         this.emit(sessionId, event);
         return;
       }
-      const events = agent.run(input, sessionId, images);
+      const turn = nativeBotEngine ? undefined : { turnId: agentIds.length === 1 ? runId : `${runId}:${index + 1}`, ...(options.attachments?.length ? { attachments: options.attachments } : {}) };
+      const events = agent.run(input, sessionId, images, turn);
       const activeRun = nativeBotEngine ? events : this.harness.monitor(events, {
         input, sessionId, workingDirectory: runWorkingDirectory,
       });
@@ -949,6 +950,7 @@ class AgentHost {
         if (/rate\s*limit|quota|usage\s*limit|429|insufficient/i.test(msg)) runStats.usageLimited = true;
         const errorEvent = terminalEvent({
           type: "error",
+          ...turn,
           message: err instanceof Error ? err.message : "Agent run failed",
           ...errorCode(err),
         });
@@ -968,7 +970,7 @@ class AgentHost {
       if (!terminalCommitted) {
         serverLogger().error("agent run ended without a terminal event", undefined, { sessionId, runId });
         runStats.failed = true;
-        const errorEvent = terminalEvent({ type: "error", code: "PROTOCOL_ERROR", message: "Agent run ended without a terminal event" });
+        const errorEvent = terminalEvent({ type: "error", ...turn, code: "PROTOCOL_ERROR", message: "Agent run ended without a terminal event" });
         try {
           await this.sessionStore.addEvent(sessionId, errorEvent);
           await this.commitRun(sessionId, marker, "failed");

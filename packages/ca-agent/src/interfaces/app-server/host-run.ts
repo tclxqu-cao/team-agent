@@ -9,6 +9,7 @@ import { hostFrame, type HostInvoke, type HostOperation, type HostPort, type Hos
 
 export async function serveHostRun(
   first: HostRequest | undefined, messages: AsyncIterable<HostRequest>, response: ServerResponse, settings: CaSettings,
+  directory: string,
 ): Promise<void> {
   if (!first || first.type !== "start" || !first.run?.sessionId || typeof first.run.input !== "string") {
     throw new CaAgentFault("INVALID_REQUEST", "A CA host run requires an input and session ID");
@@ -56,6 +57,7 @@ export async function serveHostRun(
   })().catch(stop);
   try {
     const builder = new AgentBuilder()
+      .withDataDirectory(directory)
       .withWorkingDirectory(options.cwd)
       .withModel(model.provider, {
         apiKey: model.apiKey ?? "", modelId: model.modelId, baseUrl: model.baseUrl,
@@ -107,7 +109,13 @@ export async function serveHostRun(
     for (const skill of options.skills) builder.getSkillRegistry().register(skill);
     for (const skill of options.disabledSkills) builder.getSkillRegistry().unregister(skill);
     if (!cancelled.signal.aborted) {
-      for await (const event of agent.run(options.input, options.sessionId, options.images)) {
+      const attachments = options.attachments?.map(attachment => ({
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        data: attachment.data ?? "",
+        ...(attachment.localPath ? { localPath: attachment.localPath } : {}),
+      }));
+      for await (const event of agent.run(options.input, options.sessionId, options.images, { turnId: options.turnId, attachments })) {
         if (cancelled.signal.aborted) break;
         if (!write({ type: "event", event })) await once(response, "drain", { signal: cancelled.signal });
         if (event.type === "done" || event.type === "error" || event.type === "turn_aborted") return;

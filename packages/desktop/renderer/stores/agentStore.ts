@@ -32,6 +32,7 @@ export interface StreamEvent {
   _nativeSequence?: number;
   /** The stream missed its terminal event; reload the persisted history. */
   _nativeRecoveredFromSnapshot?: boolean;
+  _ordinaryRecoveredFromSnapshot?: boolean;
   /** An admission conflict occurred while an existing native turn remains live. */
   _preserveActiveRun?: boolean;
   text?: string;
@@ -60,6 +61,7 @@ export interface StreamEvent {
   sectionIndex?: number;
   delta?: string;
   turnId?: string;
+  step?: number;
   progressId?: string;
   kind?: RuntimeProgress["kind"];
   phase?: RuntimeProgress["phase"];

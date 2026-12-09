@@ -1,6 +1,36 @@
-import type { AgentEvent, Message, MessagePresentation } from "@agent/core";
+import { isInternalGoalMessage, paginateSessionHistory, type AgentEvent, type Message, type MessagePresentation, type SessionHistoryQuery } from "@agent/core";
+import { isCustomerAgentDispatchTool, readCustomerAgentDispatchResult } from "../../shared/src/contracts/customer-agent-dispatch";
 
 type QuestionStatus = NonNullable<MessagePresentation["question"]>["status"];
+
+export function isVisibleCustomerAgentHistoryMessage(message: Message): boolean {
+  return message.name !== "__mailbox__" && !isInternalGoalMessage(message);
+}
+
+export function paginateCustomerAgentHistory(messages: Message[], events: AgentEvent[], query: SessionHistoryQuery) {
+  const page = paginateSessionHistory(messages, events, query);
+  const dispatchIds = new Set(page.messages.flatMap(message =>
+    (message.toolCalls ?? []).filter(call => isCustomerAgentDispatchTool(call.name)).map(call => call.id)));
+  if (!dispatchIds.size) return page;
+
+  const children = new Set<string>();
+  for (const message of page.messages) {
+    if (message.role !== "tool" || !message.toolCallId || !dispatchIds.has(message.toolCallId)) continue;
+    const receipt = readCustomerAgentDispatchResult(message.content);
+    if (receipt) children.add(receipt.subSessionId);
+  }
+  for (const event of page.events) {
+    if (event.type !== "tool_result" || !dispatchIds.has(event.result.toolCallId)) continue;
+    const receipt = readCustomerAgentDispatchResult(event.result.content);
+    if (receipt) children.add(receipt.subSessionId);
+  }
+  for (const event of events) {
+    if (event.type !== "agent_done" || !children.has(event.subSessionId)) continue;
+    const { type, agentName, subSessionId, status } = event;
+    page.events.push({ type, agentName, subSessionId, status });
+  }
+  return page;
+}
 
 export function resolvedSessionQuestions(events: readonly AgentEvent[]): Map<string, QuestionStatus> {
   const resolutions = new Map<string, QuestionStatus>();

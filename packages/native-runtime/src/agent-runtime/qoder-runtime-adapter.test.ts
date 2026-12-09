@@ -242,6 +242,23 @@ describe("Qoder cwd-scoped discovery", () => {
     expect((await client.read("a-1")).session.updated).toBe("2026-10-27T00:00:00.000Z");
   });
 
+  it("resumes sessions with blank native cwd in the workspace that listed them", async () => {
+    const rpc = new RpcFixture();
+    const original = rpc.request.bind(rpc);
+    const cwd = "/qoder/desktop-session";
+    rpc.request = async (method, params) => {
+      if (method !== "session/list") return original(method, params);
+      if (params.cwd && params.cwd !== cwd) return { sessions: [] };
+      return { sessions: [{ sessionId: "native-1", cwd: "",
+        updatedAt: params.cwd ? "2026-10-26T00:00:00Z" : "2026-10-27T00:00:00Z" }] };
+    };
+    const client = rpc.client({ list: async () => ["/qoder/other-workspace", cwd] });
+    expect(await client.list()).toMatchObject([{ id: "native-1", cwd, updated: "2026-10-27T00:00:00.000Z" }]);
+    await client.list();
+    expect(await client.read("native-1")).toMatchObject({ session: { cwd }, messages: rpc.history });
+    expect(rpc.calls.find(call => call.method === "session/resume")?.params).toMatchObject({ sessionId: "native-1", cwd });
+  });
+
   it("discovers externally added and removed roots on the next refresh", async () => {
     const rpc = new RpcFixture();
     let roots = ["/repo/first"];

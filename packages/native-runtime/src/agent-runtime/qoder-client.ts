@@ -84,11 +84,13 @@ export class QoderClient implements NativeSessionProtocol {
     }).then(() => {}).catch(error => { this.initializing = null; throw error; });
   }
 
-  private session(row: NativeJsonPacket): NativeProtocolSession {
+  private session(row: NativeJsonPacket, listedCwd?: string): NativeProtocolSession {
     if (typeof row.sessionId !== "string" || !row.sessionId) throw new RuntimeSessionError("Qoder returned no native session ID", "NATIVE_PROTOCOL_ERROR");
     const previous = this.sessions.get(row.sessionId);
+    // Some Qoder versions return an empty cwd even on workspace-scoped lists.
+    const cwd = typeof row.cwd === "string" && row.cwd.trim() ? row.cwd : previous?.cwd || listedCwd || "";
     const session = { id: row.sessionId, title: typeof row.title === "string" ? row.title : previous?.title ?? "Qoder",
-      cwd: typeof row.cwd === "string" ? row.cwd : previous?.cwd ?? "", created: previous?.created ?? timestamp(row.createdAt ?? row.updatedAt),
+      cwd, created: previous?.created ?? timestamp(row.createdAt ?? row.updatedAt),
       updated: timestamp(row.updatedAt ?? previous?.updated), nativePermissions: previous?.nativePermissions };
     this.sessions.set(session.id, session);
     return session;
@@ -105,9 +107,10 @@ export class QoderClient implements NativeSessionProtocol {
       do {
         const page = await this.rpc.request("session/list", { ...(cwd ? { cwd } : {}), ...(cursor ? { cursor } : {}) });
         for (const row of records(page.sessions)) {
-          const session = this.session(row);
+          const session = this.session(row, cwd);
           const previous = sessions.get(session.id);
           if (!previous || session.updated >= previous.updated) sessions.set(session.id, session);
+          else if (session.cwd && !previous.cwd) sessions.set(session.id, { ...previous, cwd: session.cwd });
         }
         cursor = typeof page.nextCursor === "string" && page.nextCursor ? page.nextCursor : undefined;
         if (cursor && (visited.has(cursor) || visited.size >= 100)) throw new RuntimeSessionError("Qoder session pagination did not terminate", "NATIVE_PROTOCOL_ERROR");

@@ -149,11 +149,18 @@ describe("CA App Server host request lifetime", () => {
       return "value " + value;
     });
     const run = await withLookup(plan(), lookup).build();
-    const events = await collect(run.run("multi-step fixture", "test-active"));
-    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "both results received" });
+    const turnId = "gateway-run";
+    const events = await collect(run.run("multi-step fixture", "test-active", undefined, { turnId }));
+    expect(events.filter(event => event.type === "turn_start" || event.type === "turn_end")).toEqual([
+      { type: "turn_start", turnId, sessionId: "test-active" },
+      { type: "turn_end", turnId, sessionId: "test-active" },
+    ]);
+    expect(events.every(event => event.turnId === turnId)).toBe(true);
+    expect(events.slice(-2).map(event => event.type)).toEqual(["turn_end", "done"]);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "both results received", step: 3 });
     expect(lookup.mock.calls).toEqual([[1], [2]]);
-    expect(events.filter(event => event.type === "tool_result").map(event => event.result.content))
-      .toEqual(["value 1", "value 2"]);
+    expect(events.filter(event => event.type === "tool_result").map(event => [event.step, event.result.content]))
+      .toEqual([[1, "value 1"], [2, "value 2"]]);
   });
 
   it("still completes a short tool-free run", async () => {
@@ -162,6 +169,40 @@ describe("CA App Server host request lifetime", () => {
     const events = await collect(run.run("quick fixture", "test-short"));
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "fixture ok" });
     expect(fetchModel).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a small tool preview and allows the model to page the captured output", async () => {
+    const large = "head\n" + "mid ".repeat(12_000) + "\nlast line";
+    let outputId: string | undefined;
+    fetchModel.mockResolvedValueOnce(modelTool(1)).mockImplementationOnce(async (_url, init) => {
+      const messages = JSON.parse(String(init?.body)).messages as Array<{ role: string; content: string }>;
+      const preview = messages.find(message => message.role === "tool")?.content ?? "";
+      expect(Buffer.byteLength(preview)).toBeLessThanOrEqual(32 * 1024);
+      outputId = /output_id="([^"]+)"/.exec(preview)?.[1];
+      expect(outputId).toBeTruthy();
+      return modelReply({ tool_calls: [{
+        index: 0, id: "read-output", type: "function",
+        function: { name: "read_tool_output", arguments: JSON.stringify({ output_id: outputId, offset: 45_000 }) },
+      }] }, "tool_calls");
+    }).mockResolvedValueOnce(modelReply({ content: "read the end" }));
+    const run = await withLookup(plan(), async () => large).build();
+    const events = await collect(run.run("large tool fixture", "test-large-output"));
+    const results = events.filter(event => event.type === "tool_result");
+    expect(results[0]?.result.metadata).toMatchObject({ outputId, originalBytes: Buffer.byteLength(large), truncated: true });
+    expect(results[1]?.result.content).toContain("last line");
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "read the end", step: 3 });
+  });
+
+  it("can cancel a hosted turn before sending its request", async () => {
+    const run = await plan().build();
+    const events: AgentEvent[] = [];
+    for await (const event of run.run("cancel before request", "test-before-request")) {
+      events.push(event);
+      if (event.type === "turn_start") run.abort();
+    }
+    expect(events.map(event => event.type)).toEqual(["turn_start", "turn_end", "turn_aborted"]);
+    expect(events.every(event => event.turnId === events[0]?.turnId)).toBe(true);
+    expect(fetchModel).not.toHaveBeenCalled();
   });
 
   it("can cancel a gateway approval after the old HTTP deadline", async () => {

@@ -1,7 +1,9 @@
 import { arch, release, type } from 'node:os';
+import { join } from 'node:path';
 import {
   SkillLoader,
   type AgentConfig,
+  type FinishTurn,
   type IAgentLoop,
   type IContextLoader,
   type IModelProvider,
@@ -26,15 +28,24 @@ import { ContextAssembler } from '../domain/context/ContextAssembler.js';
 import { FileSystemMemoryStore } from '../infrastructure/persistence/FileSystemMemoryStore.js';
 import { ModelRegistry } from './ModelRegistry.js';
 import { describeRemoteTool } from '../infrastructure/tools/builtin/RemoteProjectActionTool.js';
+import { ToolOutputStore } from '../infrastructure/persistence/tool-output.js';
 
 const hostOperatingSystem = `${type()} ${release()} (${arch()})`;
 
 export class AgentBuilder {
   private workingDirectory = process.cwd();
+  private toolOutputs = new ToolOutputStore();
   private diagnosticObserver: AgentConfig["diagnosticObserver"];
 
   withDiagnosticObserver(observer: AgentConfig["diagnosticObserver"]): this {
     this.diagnosticObserver = observer;
+    return this;
+  }
+  private finishTurn: FinishTurn | undefined;
+
+  /** Optional turn-boundary strategy invoked before a natural completion. */
+  withFinishTurn(hook: FinishTurn): this {
+    this.finishTurn = hook;
     return this;
   }
   private runCheckpointStore: import('@agent/core').IRunCheckpointStore | undefined;
@@ -82,6 +93,11 @@ export class AgentBuilder {
 
   withWorkingDirectory(path: string): this {
     this.workingDirectory = path;
+    return this;
+  }
+
+  withDataDirectory(directory: string): this {
+    this.toolOutputs = new ToolOutputStore(join(directory, "tool-output"));
     return this;
   }
 
@@ -173,7 +189,7 @@ export class AgentBuilder {
 
   private createToolRegistry(remoteToolStore: RemoteToolStore | undefined, projectId: string): ToolRegistry {
     const registry = new ToolRegistry();
-    registerBuiltinTools(registry);
+    registerBuiltinTools(registry, this.toolOutputs);
     for (const tool of this.customTools) registry.register(tool);
     if (remoteToolStore) {
       registry.register(new RemoteProjectActionTool({ store: remoteToolStore, projectId }));
@@ -343,9 +359,10 @@ export class AgentBuilder {
       enabledSkills: this.enabledSkills,
       activatedSkills: [...this.activatedSkills],
       reasoningEffort: this.reasoningEffort,
+      finishTurn: this.finishTurn,
     };
 
-    return new AgentFactory().create(config);
+    return new AgentFactory(this.toolOutputs, this.toolExecutionPolicy?.allowedTools).create(config);
   }
 
   /** Synchronous build — loads skills from disk */
@@ -412,9 +429,10 @@ export class AgentBuilder {
       enabledSkills: this.enabledSkills,
       activatedSkills: [...this.activatedSkills],
       reasoningEffort: this.reasoningEffort,
+      finishTurn: this.finishTurn,
     };
 
-    return new AgentFactory().create(config);
+    return new AgentFactory(this.toolOutputs, this.toolExecutionPolicy?.allowedTools).create(config);
   }
 
   private decorateExecutor(executor: IToolExecutor): IToolExecutor {

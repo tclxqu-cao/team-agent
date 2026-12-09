@@ -94,8 +94,10 @@ export class UnifiedSessionService {
     const results = await Promise.all([...this.adapters.values()].map(async (adapter) => {
       try {
         const result = await adapter.health();
-        if (!result.available || !adapter.setNativePermissionPreset) return result;
-        return { ...result, capabilities: { nativePermissionPresets: true, ...result.capabilities } };
+        if (!result.available) return result;
+        const adapterCapabilities = await adapter.getCapabilities?.().catch(() => undefined);
+        if (!adapter.setNativePermissionPreset && !adapterCapabilities) return result;
+        return { ...result, capabilities: { ...(adapter.setNativePermissionPreset ? { nativePermissionPresets: true } : {}), ...adapterCapabilities, ...result.capabilities } };
       } catch (error) {
         return {
           agentType: adapter.agentType,
@@ -489,7 +491,7 @@ export class UnifiedSessionService {
     this.invalidate(id);
   }
 
-  async steer(id: string, input: string, messageId?: string, images?: string[]): Promise<boolean> {
+  async steer(id: string, input: string, messageId?: string, images?: string[], attachments?: RuntimeRunOptions["attachments"]): Promise<boolean> {
     const { adapter, nativeSessionId } = this.resolveAdapter(id);
     if (!adapter.steer) {
       throw new RuntimeSessionError(
@@ -500,11 +502,15 @@ export class UnifiedSessionService {
     if (images?.length && !adapter.supportsImageSteering) {
       throw new RuntimeSessionError("当前 Agent 不支持带图片的插入消息，原消息已保留在队列中", "OPERATION_NOT_SUPPORTED");
     }
+    if (attachments?.length && !adapter.supportsFileSteering) {
+      throw new RuntimeSessionError("当前 Agent 不支持带文件的插入消息，原消息已保留在队列中", "OPERATION_NOT_SUPPORTED");
+    }
     if (!this.activeSessionIds.has(id) && adapter.agentType !== "copilot") {
       if (adapter.agentType !== "zcode") return false;
       const summary = adapter.getSessionSummary ? await adapter.getSessionSummary(nativeSessionId) : await adapter.getSession(nativeSessionId);
       if (!summary.externalGuideSupported || summary.readOnly || summary.status !== "running") return false;
     }
+    if (attachments?.length) return adapter.steer(nativeSessionId, input, messageId, images, attachments);
     if (images?.length) return adapter.steer(nativeSessionId, input, messageId, images);
     return messageId === undefined
       ? adapter.steer(nativeSessionId, input)

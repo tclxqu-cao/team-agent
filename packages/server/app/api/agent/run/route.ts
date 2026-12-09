@@ -84,9 +84,6 @@ export async function POST(request: Request) {
     catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid attachment" }, { status: 400 });
     }
-    if (attachments?.length && !(body.sessionId && isNativeSessionId(body.sessionId))) {
-      return NextResponse.json({ error: "当前 Agent 不支持普通文件附件" }, { status: 400 });
-    }
 
     if (body.sessionId && isNativeSessionId(body.sessionId)) {
       const sessionId = body.sessionId;
@@ -158,6 +155,7 @@ export async function POST(request: Request) {
           ...(body.maxIterations === undefined ? {} : { maxIterations: limits.maxIterations }),
           ...(body.maxTokens === undefined ? {} : { maxTokens: limits.maxTokens }),
           ...(body.agentIds ? { agentIds: body.agentIds } : run.agent ? { agentIds: [run.agent.id] } : {}),
+          ...(attachments?.length ? { attachments } : {}),
           ...(run.skill ? { activatedSkills: [run.skill.name] } : {}),
           ...(Object.keys(run.context).length ? { context: run.context } : {}),
           toolExecutionPolicy: run.toolExecutionPolicy,

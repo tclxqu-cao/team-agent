@@ -1893,6 +1893,58 @@ describe("Codex session rename", () => {
   });
 });
 
+describe("Codex file input", () => {
+  it.each([true, false])("stages spreadsheet bytes and retains files only for an accepted turn (accepted: %s)", async (accepted) => {
+    const root = await mkdtemp(join(tmpdir(), "codex-file-input-"));
+    temporaryDirectories.push(root);
+    const thread = {
+      id: "cx-files", preview: "files", name: "files", cwd: root, path: null,
+      createdAt: 1_788_220_800, updatedAt: 1_788_220_800,
+      status: { type: "idle" }, turns: [],
+    };
+    const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff]);
+    const name = "赔付汇总.xlsx";
+    const attachments = [{ name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: bytes.toString("base64") }];
+    let notify: (message: any) => void = () => undefined;
+    let prompt = "";
+    let stagedPath = "";
+    const client = {
+      onNotification: (handler: typeof notify) => { notify = handler; return () => undefined; },
+      onExit: () => () => undefined,
+      setServerRequestHandler: () => undefined,
+      request: async (method: string, params: any) => {
+        if (method === "thread/read" || method === "thread/resume") return { thread };
+        if (method === "thread/unsubscribe") return {};
+        if (method !== "turn/start") throw new Error(`unexpected request: ${method}`);
+        prompt = params.input[0].text;
+        const fileReference = prompt.split("\n").find(line => line.startsWith(`- ${JSON.stringify(name)}: `));
+        stagedPath = JSON.parse(fileReference!.slice(`- ${JSON.stringify(name)}: `.length));
+        expect(await readFile(stagedPath)).toEqual(bytes);
+        if (!accepted) throw new Error("turn rejected");
+        queueMicrotask(() => notify({
+          method: "turn/completed",
+          params: { threadId: thread.id, turn: { id: "turn-files", status: "completed", items: [] } },
+        }));
+        return { turn: { id: "turn-files" } };
+      },
+    };
+    const adapter = new CodexRuntimeAdapter({ client: client as never, environment: { CODEX_HOME: root } });
+    expect(await adapter.getCapabilities()).toMatchObject({ promptFileAttachments: true });
+
+    const events = await drain(adapter.run(thread.id, "读取附件", undefined, undefined, undefined, { attachments }));
+
+    expect(stagedPath).toMatch(/file-1\.xlsx$/);
+    expect(normalizeCodexUserText(prompt).content).toBe("读取附件");
+    if (accepted) {
+      expect(events).toContainEqual(expect.objectContaining({ type: "done" }));
+      expect(await readFile(stagedPath)).toEqual(bytes);
+    } else {
+      expect(events).toContainEqual(expect.objectContaining({ type: "error", message: "turn rejected" }));
+      expect(await readdir(join(root, "agentroam-files"))).toEqual([]);
+    }
+  });
+});
+
 describe("Codex image input", () => {
   it("writes ordered localImage inputs for turn/start and keeps accepted image files", async () => {
     const root = await mkdtemp(join(tmpdir(), "codex-image-input-"));

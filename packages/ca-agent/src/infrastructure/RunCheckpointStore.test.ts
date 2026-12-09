@@ -51,15 +51,78 @@ describe('durable Harness recovery', () => {
     const first = await build(true);
     await expect((async () => { for await (const _ of first.run('task', 's')) {} })()).rejects.toThrow('process crash');
     expect(execute).toHaveBeenCalledTimes(1);
+    const turnId = (await store.load())?.turnId;
+    expect(turnId).toBeTruthy();
     const second = await build(false);
     const events = [];
     for await (const event of second.run('task', 's')) events.push(event);
-    expect(events.at(-1)).toEqual({ type: 'done', finalText: 'recovered' });
+    expect(events.at(-1)).toMatchObject({ type: 'done', finalText: 'recovered', turnId, step: 2 });
     expect(execute).toHaveBeenCalledTimes(1);
     expect((await store.load())?.phase).toBe('completed');
-    // Terminal recovery does not even initialize a provider context.
+    // Terminal recovery does not even initialize a provider context. Turn
+    // boundaries still wrap the recovered done event.
     provider.getContextWindow = () => { throw new Error('must not run'); };
-    for await (const event of second.run('task', 's')) expect(event).toEqual({ type: 'done', finalText: 'recovered' });
+    const replayed = [];
+    for await (const event of second.run('task', 's')) replayed.push(event);
+    expect(replayed.at(-1)).toMatchObject({ type: 'done', finalText: 'recovered', turnId });
+    expect(replayed.map(e => e.type)).toEqual(['turn_start', 'turn_end', 'done']);
+    expect(replayed.every(e => e.turnId === turnId)).toBe(true);
+  });
+
+  it('resumes a pending continuation with the same turn and the saved text', async () => {
+    const dir = await directory();
+    const store = new FileRunCheckpointStore(join(dir, 'cp.json'));
+    const provider: IModelProvider = {
+      providerId: 'mock', modelId: 'mock', countTokens: async () => 10, supportsModel: () => true,
+      streamChat: async function* (messages) {
+        const previous = messages.filter(message => message.role === 'assistant').map(message => message.content);
+        if (!previous.length) yield { type: 'text_chunk', text: 'first' };
+        else {
+          expect(previous).toEqual(['first']);
+          yield { type: 'text_chunk', text: 'second' };
+        }
+      },
+    };
+    const build = () => new AgentBuilder().withWorkingDirectory(dir).withModelProvider(provider)
+      .withSemanticSkillMatching(false).withRunCheckpointStore(store);
+    const turnId = 'continuation';
+    const first = await build().withFinishTurn(async () => ({ action: 'continue' })).build();
+    const save = store.save.bind(store);
+    const crash = vi.spyOn(store, 'save').mockImplementation(async snapshot => {
+      await save(snapshot);
+      if (snapshot.continuationText) throw new Error('process crash during continuation');
+    });
+    const drain = async () => {
+      for await (const _ of first.run('task', 's', undefined, { turnId })) {}
+    };
+    await expect(drain()).rejects.toThrow('process crash during continuation');
+    crash.mockRestore();
+    expect(await store.load()).toMatchObject({ turnId, iteration: 1, continuationText: 'first' });
+    const resumed = await build().build();
+    const events = [];
+    for await (const event of resumed.run('task', 's')) events.push(event);
+    expect(events.filter(event => event.type === 'text_chunk').map(event => event.text)).toEqual(['second']);
+    expect(events.at(-1)).toMatchObject({ type: 'done', turnId, step: 2, finalText: 'firstsecond' });
+  });
+
+  it('assigns the same turn ID each time a schema 1 checkpoint without an ID is read', async () => {
+    const dir = await directory();
+    const store = new FileRunCheckpointStore(join(dir, 'cp.json'));
+    await store.save({ ...base(dir), phase: 'completed', iteration: 1, finalText: 'old result' });
+    const model: IModelProvider = {
+      providerId: 'mock', modelId: 'mock', countTokens: async () => 0, supportsModel: () => true,
+      streamChat: async function* () { throw new Error('must not invoke model'); },
+    };
+    const replay = async () => {
+      const agent = await new AgentBuilder().withWorkingDirectory(dir).withModelProvider(model)
+        .withSemanticSkillMatching(false).withRunCheckpointStore(store).build();
+      const events = [];
+      for await (const event of agent.run('task', 's')) events.push(event);
+      return events;
+    };
+    const first = await replay();
+    expect(first.at(-1)).toMatchObject({ type: 'done', finalText: 'old result', turnId: expect.any(String) });
+    expect(await replay()).toEqual(first);
   });
 
   it('refuses unknown effects and mismatched task identity before model or tool access', async () => {
