@@ -1,0 +1,42 @@
+packages/ca-agent/src/infrastructure/tools/builtin/ApplyPatchTool.ts
+  s_432a0c05ecda75::t_6f32e8eee09ab6 3,21-28,30-34,36-52,58-59,188,220
+  s_432a0c05ecda75::t_24d38658826e29 98-103,112,134-135,137
+  s_432a0c05ecda75::t_d09d48618924e5 53-54
+packages/ca-agent/src/infrastructure/tools/builtin/WriteFileTool.ts
+  s_432a0c05ecda75::t_ebce9b76e47931 3-4,8,37
+scripts/harness/quality-analysis.ts
+  s_432a0c05ecda75::t_89eb923dcc8df8 39,66,70-72,91-93,110-112
+  s_432a0c05ecda75::t_48e12f10777a27 113
+packages/ca-agent/src/infrastructure/tools/builtin/BashTool.ts
+  s_432a0c05ecda75::t_a7cb67778f37b0 55
+  s_432a0c05ecda75::t_ebce9b76e47931 45-54,58
+  s_432a0c05ecda75::t_d09d48618924e5 7
+packages/ca-agent/src/infrastructure/tools/builtin/WebFetchTool.ts
+  s_432a0c05ecda75::t_ebce9b76e47931 4-6,26,37-55,57,60-67,72-76
+packages/ca-agent/src/infrastructure/tools/checkpoints.ts
+  s_432a0c05ecda75::t_d09d48618924e5 1,135
+scripts/harness/README.md
+  s_432a0c05ecda75::t_89eb923dcc8df8 21
+scripts/harness/quality.test.ts
+  s_432a0c05ecda75::t_89eb923dcc8df8 189-220,243,283-309
+  s_432a0c05ecda75::t_fb5df747747d08 310-311
+packages/ca-agent/src/infrastructure/tools/builtin/tool-failure-recovery.test.ts
+  s_432a0c05ecda75::t_24d38658826e29 58-65
+  s_432a0c05ecda75::t_26a21661f916c5 1-57,66-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6c2f22d7e8a4bd482d08afe1d1544922703736e1",
+  "prompts": {},
+  "sessions": {
+    "s_432a0c05ecda75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ace-ac56-7df2-8828-5826f22d3541",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
