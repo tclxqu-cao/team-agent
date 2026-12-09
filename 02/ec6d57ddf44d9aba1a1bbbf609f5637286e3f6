@@ -1,0 +1,278 @@
+packages/desktop/renderer/styles/composer.css
+  s_b1df498a737aa3::t_fff1b0f54594de 8-76
+packages/ca-agent/src/infrastructure/filesystem/ripgrep.test.ts
+  s_fb132318d76682::t_ec6730a7b5907d 1-67
+packages/ca-agent/src/domain/run/input.ts
+  s_b1df498a737aa3::t_f08cf2ac6bc8e6 12-17
+packages/native-runtime/src/agent-runtime/copilot-runtime-adapter.ts
+  s_b1df498a737aa3::t_9d01a66ba0dcb9 3-4,25-28,33-44
+  s_fb132318d76682::t_25b78af7e46404 45
+packages/desktop/renderer/lib/customer-agent-dispatch.test.ts
+  s_509246c313716d::t_63cb30c9748698 1-58
+packages/server/app/api/agent-host.ts
+  s_fb132318d76682::t_3c2d4945da84fa 872,953,973
+  s_b1df498a737aa3::t_c9f8ed76dac31a 871
+packages/ca-agent/src/interfaces/app-server/http.ts
+  s_b1df498a737aa3::t_add4eedcc974a6 95-96,101
+  s_fb132318d76682::t_866f155f615fb8 130
+  s_b1df498a737aa3::t_822ded55c16dac 91-94,97-100,102-103
+packages/server/lib/shared-run-config.ts
+  s_b1df498a737aa3::t_c9f8ed76dac31a 5,54-55
+packages/ca-agent/src/infrastructure/tools/builtin/index.ts
+  s_fb132318d76682::t_df1e3a554038ba 23,33,35,37
+packages/core/src/domain/agent/run-checkpoint.ts
+  s_fb132318d76682::t_b488a2c07e509e 6,15-16
+packages/ca-agent/src/interfaces/host/client.ts
+  s_fb132318d76682::t_48f7dd40a44a6b 2-4,34-35,37-38,43,71
+  s_b1df498a737aa3::t_6fc85001f61daa 29,36,39,51
+packages/ca-agent/src/infrastructure/RunCheckpointStore.test.ts
+  s_fb132318d76682::t_a19529e6a29d9a 54-55,59,62-63,65-125
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.ts
+  s_b1df498a737aa3::t_ce9d2f33e870dc 60,99-101
+  s_b1df498a737aa3::t_735fc0a7f604bf 15,211,353-356,370,1452-1453,1461,1496-1499,1562,1574,1629-1631,1635,1637,1640,1642-1643,1648,1655,2676-2708,2725-2730
+packages/ca-agent/src/infrastructure/tools/builtin/ReadFileTool.test.ts
+  s_fb132318d76682::t_684b85adebff18 1-26
+packages/native-runtime/src/agent-runtime/workbuddy-runtime-adapter.ts
+  s_b1df498a737aa3::t_dffd07a38830b1 3-4,8-24
+packages/native-runtime/src/agent-runtime/ca-runtime-adapter.ts
+  s_b1df498a737aa3::t_c4ac36e0f3e31f 5-8,64-67,124-125,127-129,141-152
+  s_b1df498a737aa3::t_c48b474a52df30 153
+packages/desktop/renderer/stores/agentStore.ts
+  s_fb132318d76682::t_53edb2a1fc5b82 35
+  s_fb132318d76682::t_b488a2c07e509e 64
+packages/ca-agent/src/bootstrap/runtime.ts
+  s_fb132318d76682::t_866f155f615fb8 37
+packages/ca-agent/src/bootstrap/AgentBuilder.ts
+  s_fb132318d76682::t_866f155f615fb8 2,6,31,37,44-50,99-103,192,362,365,432,435
+packages/server/app/api/agent-host.test.ts
+  s_b1df498a737aa3::t_254ea56433dad5 1148-1149,1154-1179,1181,1183-1184,1186-1188
+  s_b1df498a737aa3::t_b399e80b98caee 1150-1153
+  s_fb132318d76682::t_3c2d4945da84fa 176,179-180,187-192
+  s_b1df498a737aa3::t_4c6df9c40f82ce 1180,1182,1185
+packages/ca-agent/src/infrastructure/tools/builtin/GlobTool.ts
+  s_fb132318d76682::t_0706f26c40e456 5,70-71,125-131
+  s_fb132318d76682::t_6a8bef93e54169 3-4,109-111,134-139
+  s_fb132318d76682::t_d71415d5633081 112,114-121,123
+  s_fb132318d76682::t_3cd20ab5d5b4bb 59
+packages/webapp/src/infrastructure/http/agent-http-gateway.test.ts
+  s_fb132318d76682::t_d19b8feebf0df3 430-434,453-455
+  s_fb132318d76682::t_ca64932ae9d6b5 449
+  s_fb132318d76682::t_406abdae6475d8 420-421,425,451-452,459-461,488
+packages/native-runtime/src/agent-runtime/qoder-client.ts
+  s_fb132318d76682::t_2a4807b82da383 87,90-91,93,110
+  s_fb132318d76682::t_b2ea3e6207b320 113
+packages/ca-agent/src/interfaces/protocol/host-run.ts
+  s_fb132318d76682::t_48f7dd40a44a6b 10
+  s_b1df498a737aa3::t_f08cf2ac6bc8e6 13
+packages/core/src/domain/agent/entities.ts
+  s_b1df498a737aa3::t_d63b9435e10c7b 235
+  s_fb132318d76682::t_b488a2c07e509e 71-78,169-172,177-188,229-234,240
+  s_fb132318d76682::t_9030c4e5701c0b 80-81,89-90,164-167,174
+  s_fb132318d76682::t_b26b952198f047 16-17,168,173,175-176
+packages/ca-agent/src/infrastructure/filesystem/search-files.test.ts
+  s_fb132318d76682::t_684b85adebff18 1-13,15-16,18-23,25-26,28-32,46-49
+  s_fb132318d76682::t_3cd20ab5d5b4bb 14,17,24,27,33-45
+packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts
+  s_b1df498a737aa3::t_23b95fac272593 2029-2048
+packages/ca-agent/src/interfaces/host/run-plan.ts
+  s_b1df498a737aa3::t_404f8486da8b8a 105,108
+packages/native-runtime/src/agent-runtime/prompt-file-attachments.ts
+  s_b1df498a737aa3::t_b87ac6dbbfccdf 1,3-4,59
+  s_b1df498a737aa3::t_72d2aae3cca408 60-65
+  s_b1df498a737aa3::t_5c99b855cdecc9 2,5-58,66
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_fb132318d76682::t_53edb2a1fc5b82 58-62,114,305,617,1316-1321,1325-1327,1331-1333,1335,1339,1342-1345,1347,1355,1359-1361,1479-1480
+  s_fb132318d76682::t_ca64932ae9d6b5 1476-1478
+packages/ca-agent/src/interfaces/app-server/http.test.ts
+  s_fb132318d76682::t_a19529e6a29d9a 152-160,162-163,196-205
+  s_fb132318d76682::t_0037002f78bf85 174-195,206
+  s_fb132318d76682::t_0a2c81c6cab3b4 207
+packages/native-runtime/src/agent-runtime/zcode-runtime-adapter.ts
+  s_b1df498a737aa3::t_57cefcb7a1c20c 3-4,9-24
+  s_b1df498a737aa3::t_3b0d98b6365cc5 25
+packages/ca-agent/src/domain/run-checkpoint.ts
+  s_fb132318d76682::t_b488a2c07e509e 7,14
+packages/ca-agent/src/infrastructure/tools/builtin/ReadFileTool.ts
+  s_fb132318d76682::t_fd9f1a567277aa 4,8,11-12,31-33,48-49
+packages/ca-agent/src/infrastructure/persistence/tool-output.ts
+  s_fb132318d76682::t_b627704ba0af6d 37,39,44-45
+  s_fb132318d76682::t_df1e3a554038ba 1-36,38,40-43,46-73
+packages/ca-agent/src/application/run/service.test.ts
+  s_b1df498a737aa3::t_420d1d3747b3c4 1-2,4-33,36-37,39
+  s_fb132318d76682::t_06b11b2f46c463 3,35,40-41
+  s_b1df498a737aa3::t_80371a1faee6f8 34,38
+packages/server/app/api/agent/runtime-health/route.ts
+  s_b1df498a737aa3::t_135adcdf88aaac 10-11
+packages/native-runtime/src/agent-runtime/codex-runtime-adapter.test.ts
+  s_b1df498a737aa3::t_70e0fc4ac77346 1896-1947
+packages/ca-agent/src/application/run/AgentFactory.ts
+  s_fb132318d76682::t_866f155f615fb8 3,6-7,9
+packages/native-runtime/src/agent-runtime/types.ts
+  s_b1df498a737aa3::t_4e781e62ad8a1a 308-309
+packages/ca-agent/src/infrastructure/filesystem/text-page.ts
+  s_fb132318d76682::t_fd9f1a567277aa 1-51
+packages/ca-agent/src/application/run/ContextCompactor.ts
+  s_fb132318d76682::t_881576ff2dac9b 51-53
+packages/server/lib/session-history-source.ts
+  s_509246c313716d::t_9e726efda20361 1-2,6-33
+  s_509246c313716d::t_98397363f30b76 34
+packages/desktop/renderer/components/AgentDispatchNotice.tsx
+  s_509246c313716d::t_0c881cf6783f20 1-27
+packages/server/app/api/sessions/[id]/route.ts
+  s_509246c313716d::t_9e726efda20361 17,76,107
+packages/server/lib/session-history-source.test.ts
+  s_509246c313716d::t_63cb30c9748698 1-24
+packages/ca-agent/src/application/run/AgentLoop.test.ts
+  s_fb132318d76682::t_ad1b800cc12f7a 1540-1636,1638,1641-1647,1651,1660,1663,1668-1669,1678
+  s_fb132318d76682::t_9030c4e5701c0b 1637,1640
+  s_fb132318d76682::t_8496bb3b6d50b4 317-324
+  s_fb132318d76682::t_8dddc7d0ba5987 285,296-302,754
+  s_fb132318d76682::t_01f8af63be6f35 307-316,325-370,733,1665
+  s_fb132318d76682::t_1e34907578e4d8 150-151,877-878,903-904,1337-1339,1639
+  s_fb132318d76682::t_64fc62cd375944 1538-1539
+  s_fb132318d76682::t_4b4d005f2dda51 1648-1650
+  s_fb132318d76682::t_b47731450598b1 1652-1654,1657-1659
+  s_fb132318d76682::t_2e9b004500da12 1661-1662
+  s_fb132318d76682::t_b7c5ff472e1d58 1664
+  s_fb132318d76682::t_83a99e736aff94 1666-1667
+  s_fb132318d76682::t_f99555f31774aa 1670-1672,1675-1677
+  s_fb132318d76682::t_ce6f62ab65df89 1679
+  s_fb132318d76682::t_886ad37e715da5 3,1655-1656,1673-1674
+packages/native-runtime/src/agent-runtime/qoder-runtime-adapter.test.ts
+  s_fb132318d76682::t_b2ea3e6207b320 245-261
+packages/desktop/renderer/lib/customer-agent-dispatch.ts
+  s_509246c313716d::t_0c881cf6783f20 1-74
+packages/ca-agent/src/infrastructure/tools/builtin/ReadToolOutput.ts
+  s_fb132318d76682::t_df1e3a554038ba 1-39
+packages/desktop/renderer/lib/session-history.ts
+  s_509246c313716d::t_0c881cf6783f20 22,30-31,482-484
+packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.ts
+  s_b1df498a737aa3::t_0a1ca1a0eda9f6 198
+  s_b1df498a737aa3::t_1464f18ee0d9d1 30,596-598
+  s_b1df498a737aa3::t_22c13f1dee41b7 540-541,569
+  s_b1df498a737aa3::t_bc67dd138e60ea 599
+packages/native-runtime/src/agent-runtime/qoder-runtime-adapter.ts
+  s_b1df498a737aa3::t_6a3998fab500a0 3-4,8-24
+packages/core/src/domain/tool/permissions.ts
+  s_fb132318d76682::t_df1e3a554038ba 47
+packages/ca-agent/src/infrastructure/persistence/tool-output.test.ts
+  s_fb132318d76682::t_684b85adebff18 1-30
+packages/native-runtime/src/agent-runtime/unified-session-service.ts
+  s_b1df498a737aa3::t_4e781e62ad8a1a 494,505-507,513
+  s_b1df498a737aa3::t_f9e582a9bbb1bf 97-100
+packages/core/src/domain/session/PromptAttachment.ts
+  s_b1df498a737aa3::t_add4eedcc974a6 6-7
+  s_b1df498a737aa3::t_260111062cdae0 25,32-33
+packages/ca-agent/src/application/run/AgentLoop.ts
+  s_fb132318d76682::t_202b1f8d7581e6 432-438
+  s_fb132318d76682::t_881576ff2dac9b 28,89,94-110,192,194,198,430-431,439-440,524-541,553-554,556-563,572,584-585,638,648,657,686-698,852,866,871
+  s_fb132318d76682::t_9030c4e5701c0b 454-455,758
+  s_fb132318d76682::t_c5eefeb5f01967 1,6-8,26,42-60,242-252,254-266,269-273,288-289,425,442,449-450,453,456,466,468,475-479,483-484,699,747,749-757,759-767,770,781,909,921,927,930
+  s_fb132318d76682::t_8496bb3b6d50b4 985-986
+  s_b1df498a737aa3::t_c4cc85fc0bd7e1 253,267,367-370,373,391,396
+  s_fb132318d76682::t_25f71a43560ad9 564,700,709,984
+  s_fb132318d76682::t_9286016fe6aa2b 611,616,623,650,713,737,785,814,819,823,880
+  s_fb132318d76682::t_0ad6aa44b0c88c 61
+  s_b1df498a737aa3::t_53d9474b620d15 34,78-83,268,519-521
+packages/ca-agent/src/application/run/service.ts
+  s_b1df498a737aa3::t_74b4274eafaf80 166-172
+  s_fb132318d76682::t_9030c4e5701c0b 193
+  s_fb132318d76682::t_48f7dd40a44a6b 19,126,146-152,158,173-174,190,199-204,207-208,212,215,217
+packages/native-runtime/src/agent-runtime/deepseek-harness-runtime-adapter.ts
+  s_b1df498a737aa3::t_ba90feb37d4be8 336-338
+  s_b1df498a737aa3::t_0a1ca1a0eda9f6 49
+  s_b1df498a737aa3::t_1877900fa69429 10,413-415
+  s_b1df498a737aa3::t_fb6fa8adbfb602 416
+packages/server/app/api/sessions/[id]/query-index/route.ts
+  s_509246c313716d::t_9e726efda20361 12,42
+packages/ca-agent/src/interfaces/app-server/host-run.ts
+  s_fb132318d76682::t_866f155f615fb8 12,60
+  s_b1df498a737aa3::t_74b4274eafaf80 112-118
+packages/native-runtime/src/agent-runtime/prompt-file-attachments.test.ts
+  s_b1df498a737aa3::t_ef2bc0bdff91a8 1-26,28-39
+  s_b1df498a737aa3::t_75e879048c0def 27
+packages/desktop/renderer/components/ChatView.tsx
+  s_509246c313716d::t_1f066826bb882d 47-48,772,774,776,780-788,3099-3100,3103-3104,5114,5116,5125,5261
+  s_fb132318d76682::t_53edb2a1fc5b82 2884
+  s_b1df498a737aa3::t_ace132766bee9d 5918,5923,5938-5952,5954,5961,5965
+packages/ca-agent/src/infrastructure/tools/builtin/GrepTool.test.ts
+  s_fb132318d76682::t_b2ea3e6207b320 70-83
+packages/desktop/renderer/styles/personal-agent.css
+  s_509246c313716d::t_0c881cf6783f20 445-447
+packages/ca-agent/src/application/run/turn-events.ts
+  s_fb132318d76682::t_b488a2c07e509e 1-30
+packages/ca-agent/src/infrastructure/tools/builtin/GrepTool.ts
+  s_fb132318d76682::t_db5ae9a35f7329 8,43,54-55,97,99-100,105-112,115,117-131,172,174
+  s_fb132318d76682::t_981d16648838fc 116,166-171
+  s_fb132318d76682::t_6a8bef93e54169 5,7,94-95,142,175-178,181
+  s_fb132318d76682::t_2a4807b82da383 10-19,75-76,82,90-93,96,134,144-145,147-150,152-153,182-183,186-188
+  s_fb132318d76682::t_63fefcf529c041 101-102
+  s_fb132318d76682::t_9b3ccf6637765f 113
+  s_fb132318d76682::t_2f2c69e80bd212 103-104
+  s_fb132318d76682::t_202b1f8d7581e6 3-4,6,135-136,139-141,146,157-159
+  s_fb132318d76682::t_37bbad564fd9ef 98,114
+  s_b1df498a737aa3::t_15b8474c207d04 9
+packages/native-runtime/src/agent-runtime/claude-runtime-adapter.ts
+  s_b1df498a737aa3::t_d4bae51a4a217e 662
+  s_b1df498a737aa3::t_0a1ca1a0eda9f6 344
+  s_b1df498a737aa3::t_b62da0e2f89fea 661,663
+  s_b1df498a737aa3::t_d53771e5b2bc1b 47,829-831
+  s_b1df498a737aa3::t_89712b56722885 832
+packages/shared/src/contracts/customer-agent-dispatch.ts
+  s_509246c313716d::t_9e726efda20361 1-19
+packages/ca-agent/src/infrastructure/filesystem/ripgrep.ts
+  s_fb132318d76682::t_d696159f5068b4 25,98
+  s_fb132318d76682::t_f0978e4efa8d72 1-24,26-62,64,66,71,76,79-82,84-97,99-187
+  s_fb132318d76682::t_d1f073334d8136 63,68,72-73
+  s_fb132318d76682::t_3c0b684dfc8cf9 65,67,69-70,74-75,77-78,83
+packages/native-runtime/src/agent-runtime/stdio-native-runtime-adapter.ts
+  s_b1df498a737aa3::t_9c9d103e55e1ee 48-49,53
+  s_b1df498a737aa3::t_57e22628796c2f 46-47,54
+packages/server/app/api/agent/run/route.ts
+  s_b1df498a737aa3::t_c9f8ed76dac31a 149
+packages/native-runtime/src/agent-runtime/native-runtime-broker.ts
+  s_b1df498a737aa3::t_4e781e62ad8a1a 2233-2237
+  s_b1df498a737aa3::t_d4bae51a4a217e 3457
+  s_b1df498a737aa3::t_6740e974cd1b7e 3456,3458-3459
+packages/desktop/renderer/components/PersonalAgentWorkspace.tsx
+  s_509246c313716d::t_0c881cf6783f20 17,192-193,195,202-203
+packages/core/src/domain/agent/index.ts
+  s_fb132318d76682::t_b488a2c07e509e 13
+  s_fb132318d76682::t_37b4f4974cce09 10-12
+packages/ca-agent/src/infrastructure/filesystem/search-files.ts
+  s_fb132318d76682::t_e7a09f6b5022e0 3,10-19,41,46
+  s_fb132318d76682::t_6a8bef93e54169 1-2,4-9,20-40,43-45,47-58,60-63
+  s_fb132318d76682::t_3cd20ab5d5b4bb 42,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "02ec6d57ddf44d9aba1a1bbbf609f5637286e3f6",
+  "prompts": {},
+  "sessions": {
+    "s_509246c313716d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25621-a0e4-7171-bc73-4a07709ab6ad",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_b1df498a737aa3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a258d4-6081-7540-bb4e-98245fc3e7fe",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_fb132318d76682": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255f5-b9f7-7731-ba28-e40cf95ad941",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
