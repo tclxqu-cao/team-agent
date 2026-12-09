@@ -36,6 +36,7 @@ const ENVIRONMENT_ERROR_PATTERNS = [
   /\b(?:rate_limited|rate_limit_error|overloaded_error|insufficient_quota|quota_exceeded)\b/i,
   /\b(?:OpenAI|Anthropic|DeepSeek) API error (?:429|529)\b/i,
 ];
+const TOOL_ERROR_BURST_THRESHOLD = 3;
 
 function isEnvironmentError(event: Observation): boolean {
   if (ENVIRONMENT_ERROR_CODES.has(String(event.code ?? ''))) return true;
@@ -62,10 +63,13 @@ function isExpectedWaitTimeout(call: Observation, result: Observation): boolean 
 export function analyze(run: QualityRun): Finding[] {
   const findings = new Map<string, Finding>();
   const add = (kind: string, identity: string, detail: string, severe = false) => {
-    const key = `${kind}:${digest(identity)}`; findings.set(key, { key, kind, detail, severe });
+    const key = `${kind}:${digest(identity)}`; findings.set(key, { key, kind, detail, severe }); return key;
   };
   const calls = new Map<string, Observation>();
   const counts = new Map<string, number>();
+  const repairableToolErrors = new Set(run.findings
+    .filter(finding => finding.kind === 'tool-error')
+    .map(finding => finding.key));
   const completed: string[] = [];
   const beforeCompact = new Set<string>();
   let compacted = false;
@@ -84,7 +88,9 @@ export function analyze(run: QualityRun): Finding[] {
       if (compacted && beforeCompact.has(signature)) add('reread-after-compaction', String(call.tool), `${call.tool}: same request and result before/after compaction; investigate lost context`);
       if (event.isError && !isExpectedWaitTimeout(call, event)) {
         const kind = isPolicyDenial(event) ? 'policy-denial' : 'tool-error';
-        add(kind, `${call.tool}:${normalizeError(String(event.preview))}`, `${call.tool}: ${String(event.preview).slice(0, 500)}`);
+        const identity = `${call.tool}:${normalizeError(String(event.preview))}`;
+        const key = add(kind, identity, `${call.tool}: ${String(event.preview).slice(0, 500)}`);
+        if (kind === 'tool-error') repairableToolErrors.add(key);
       }
     }
     if (event.type === 'error' || event.type === 'fault') {
@@ -100,6 +106,10 @@ export function analyze(run: QualityRun): Finding[] {
       const previews = sections.map(section => section.preview).filter(value => value && value.length > 100);
       if (new Set(previews).size < previews.length) add('duplicate-context', 'sections', 'Identical long previews in different system sections; inspect full construction');
     }
+  }
+  if (repairableToolErrors.size >= TOOL_ERROR_BURST_THRESHOLD) {
+    add('tool-error-burst', 'session',
+      `${repairableToolErrors.size} distinct repairable tool failures in one run; inspect shared validation, feedback, retry and termination causes`, true);
   }
   for (const width of [2, 3, 4]) {
     for (let end = width * 3; end <= completed.length; end++) {

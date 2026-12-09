@@ -1,4 +1,4 @@
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { promises as fsp } from "node:fs";
 import type { IToolExecutor, ToolContext, ToolResult } from "@agent/core";
 import { writePaths } from "@agent/core";
@@ -132,7 +132,7 @@ export class CheckpointAwareToolExecutor implements IToolExecutor {
     }
     const paths = writePaths(name, args);
     for (const path of paths) {
-      await this.journal.snapshot(path);
+      await this.journal.snapshot(resolve(ctx.workingDirectory, path));
     }
     return this.delegate.execute(name, args, ctx);
   }

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { ITool, ToolContext, ToolResult } from '@agent/core';
 
+const FETCH_TIMEOUT_MS = 30_000;
+const MAX_FETCH_ATTEMPTS = 2;
+
 export class WebFetchTool implements ITool {
   readonly name = "web_fetch";
   readonly networkAccess = "read" as const;
@@ -20,7 +23,7 @@ export class WebFetchTool implements ITool {
 
   async execute(
     params: Record<string, unknown>,
-    _ctx: ToolContext,
+    ctx: ToolContext,
   ): Promise<ToolResult> {
     const parsed = this.schema.safeParse(params);
     if (!parsed.success) {
@@ -31,38 +34,46 @@ export class WebFetchTool implements ITool {
       };
     }
 
-    try {
-      const response = await fetch(parsed.data.url, {
-        headers: {
-          "User-Agent": "customer-agent/0.1",
-          Accept: "text/html, application/xhtml+xml",
-        },
-        signal: AbortSignal.timeout(30000),
-      });
+    for (let attempt = 1; attempt <= MAX_FETCH_ATTEMPTS; attempt++) {
+      const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+      const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
+      try {
+        const response = await fetch(parsed.data.url, {
+          headers: {
+            "User-Agent": "customer-agent/0.1",
+            Accept: "text/html, application/xhtml+xml",
+          },
+          signal,
+        });
 
-      if (!response.ok) {
+        if (!response.ok) {
+          return {
+            toolCallId: "",
+            content: `HTTP ${response.status}: ${response.statusText}`,
+            isError: true,
+          };
+        }
+
+        const html = await response.text();
         return {
           toolCallId: "",
-          content: `HTTP ${response.status}: ${response.statusText}`,
+          content: `Content from ${parsed.data.url}:\n\n${this.stripHtml(html).slice(0, 50000)}`,
+        };
+      } catch (err) {
+        if (ctx.signal?.aborted) return { toolCallId: "", content: "Web fetch cancelled", isError: true };
+        if (timeout.aborted || (err instanceof Error && err.name === "TimeoutError")) continue;
+        return {
+          toolCallId: "",
+          content: err instanceof Error ? err.message : "Failed to fetch URL",
           isError: true,
         };
       }
-
-      const html = await response.text();
-      const text = this.stripHtml(html);
-      const truncated = text.slice(0, 50000);
-
-      return {
-        toolCallId: "",
-        content: `Content from ${parsed.data.url}:\n\n${truncated}`,
-      };
-    } catch (err) {
-      return {
-        toolCallId: "",
-        content: err instanceof Error ? err.message : "Failed to fetch URL",
-        isError: true,
-      };
     }
+    return {
+      toolCallId: "",
+      content: `Web fetch timed out after ${MAX_FETCH_ATTEMPTS} attempts (${FETCH_TIMEOUT_MS / 1000} seconds per attempt): ${parsed.data.url}`,
+      isError: true,
+    };
   }
 
   private stripHtml(html: string): string {

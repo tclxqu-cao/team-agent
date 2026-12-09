@@ -1,17 +1,16 @@
 import { z } from "zod";
 import type { ITool, ToolContext, ToolResult } from '@agent/core';
+import { writePaths } from '@agent/core';
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 
 interface Hunk {
   oldStart: number;
   oldLines: string[];
-  newStart: number;
   newLines: string[];
 }
 
 interface FilePatch {
-  oldPath: string;
   newPath: string;
   hunks: Hunk[];
 }
@@ -19,55 +18,45 @@ interface FilePatch {
 function parsePatch(patch: string): FilePatch[] {
   const files: FilePatch[] = [];
   let currentFile: FilePatch | null = null;
-  let currentHunk: Hunk | null = null;
-  let afterHeader = false;
+  let currentHunk: (Hunk & { oldCount: number; newCount: number }) | undefined;
 
-  const lines = patch.split("\n");
-
-  for (const line of lines) {
-    if (line.startsWith("--- ")) {
-      if (currentFile && currentFile.hunks.length > 0) {
-        files.push(currentFile);
+  for (const line of patch.split("\n")) {
+    if (currentHunk) {
+      if (line === "\\ No newline at end of file") continue;
+      const prefix = line[0];
+      if (prefix !== " " && prefix !== "-" && prefix !== "+") {
+        throw new Error("Patch hunk line counts do not match its @@ header.");
       }
-      currentFile = {
-        oldPath: line.slice(4).replace(/^\t/, ""),
-        newPath: "",
-        hunks: [],
-      };
-      afterHeader = true;
-    } else if (line.startsWith("+++ ") && currentFile) {
-      currentFile.newPath = line.slice(4).replace(/^\t/, "");
-      afterHeader = false;
-    } else if (line.startsWith("@@ ") && currentFile) {
+      if (prefix !== "+") currentHunk.oldLines.push(line.slice(1));
+      if (prefix !== "-") currentHunk.newLines.push(line.slice(1));
+      const { oldCount, newCount, oldLines, newLines } = currentHunk;
+      if (oldLines.length > oldCount || newLines.length > newCount) {
+        throw new Error("Patch hunk line counts do not match its @@ header.");
+      }
+      if (oldLines.length === oldCount && newLines.length === newCount) currentHunk = undefined;
+    } else if (line.startsWith("--- ")) {
+      currentFile = { newPath: "", hunks: [] };
+    } else if (line.startsWith("+++ ") && currentFile && !currentFile.newPath) {
+      const [path] = writePaths("apply_patch", { patch: line });
+      if (!path) throw new Error("Patch destination is missing or unsupported. Deletions are unsupported.");
+      currentFile.newPath = path;
+      files.push(currentFile);
+    } else if (line.startsWith("@@")) {
       const m = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
-      if (m) {
-        currentHunk = {
-          oldStart: parseInt(m[1], 10),
-          oldLines: [],
-          newStart: parseInt(m[3], 10),
-          newLines: [],
-        };
-        currentFile.hunks.push(currentHunk);
-      }
-    } else if (currentHunk) {
-      if (line.startsWith("+")) {
-        currentHunk.newLines.push(line.slice(1));
-      } else if (line.startsWith("-")) {
-        currentHunk.oldLines.push(line.slice(1));
-      } else if (line.startsWith(" ")) {
-        const ctx = line.slice(1);
-        currentHunk.oldLines.push(ctx);
-        currentHunk.newLines.push(ctx);
-      }
-      // Skip empty/separator lines between hunks
+      if (!m) throw new Error("Invalid patch hunk header. Use a numbered unified diff header such as @@ -12,3 +12,4 @@, or use str_replace for a single edit.");
+      if (!currentFile?.newPath) throw new Error("Patch hunk is missing its --- and +++ file headers.");
+      const oldCount = Number(m[2] ?? 1);
+      const newCount = Number(m[4] ?? 1);
+      if (oldCount === 0 && newCount === 0) continue;
+      currentHunk = { oldStart: Number(m[1]), oldLines: [], newLines: [], oldCount, newCount };
+      currentFile.hunks.push(currentHunk);
+    } else if (currentFile?.hunks.length && /^[ +\-]/.test(line)) {
+      throw new Error("Patch hunk contains more lines than declared in its @@ header.");
     }
   }
 
-  if (currentFile && currentFile.hunks.length > 0) {
-    files.push(currentFile);
-  }
-
-  return files;
+  if (currentHunk) throw new Error("Patch hunk line counts do not match its @@ header.");
+  return files.filter(file => file.hunks.length > 0);
 }
 
 function seekSequence(lines: string[], pattern: string[], startIdx: number, isEof: boolean): number | null {
@@ -104,9 +93,14 @@ function computeReplacements(
   filePath: string,
 ): Array<{ startIdx: number; oldLen: number; newLines: string[] }> {
   const replacements: Array<{ startIdx: number; oldLen: number; newLines: string[] }> = [];
-  let lineIndex = 0;
 
   for (const hunk of hunks) {
+    if (hunk.oldLines.length === 0) {
+      // A zero-length old range names the line immediately before the insertion.
+      if (hunk.oldStart > originalLines.length) throw new Error(`Patch insertion is outside ${filePath}`);
+      replacements.push({ startIdx: hunk.oldStart, oldLen: 0, newLines: hunk.newLines });
+      continue;
+    }
     // Try to locate the old lines in the file
     // If hunk has context (oldLines[0] is a context line from the diff), we
     // use seekSequence to skip to that context first
@@ -115,11 +109,7 @@ function computeReplacements(
 
     // The hunk starts at oldStart (1-based). Try that position first
     const preferredStart = Math.max(0, hunk.oldStart - 1);
-    let found: number | null = null;
-
-    if (pattern.length > 0) {
-      found = seekSequence(originalLines, pattern, preferredStart, false);
-    }
+    let found = seekSequence(originalLines, pattern, preferredStart, false);
 
     // Fallback: if not found and the pattern ends with empty string (EOF sentinel),
     // retry without it
@@ -141,22 +131,10 @@ function computeReplacements(
       found = seekSequence(originalLines, pattern, 0, true);
     }
 
-    if (found !== null) {
-      replacements.push({ startIdx: found, oldLen: pattern.length, newLines: newSlice });
-      lineIndex = found + pattern.length;
-    } else {
-      // If oldLines is empty, it's a pure addition (new file or append)
-      if (hunk.oldLines.length === 0) {
-        const insertIdx = originalLines.length > 0 && originalLines[originalLines.length - 1] === ""
-          ? originalLines.length - 1
-          : originalLines.length;
-        replacements.push({ startIdx: insertIdx, oldLen: 0, newLines: hunk.newLines });
-      } else {
-        throw new Error(
-          `Failed to find expected lines in ${filePath}:\n${hunk.oldLines.join("\n")}`,
-        );
-      }
+    if (found === null) {
+      throw new Error(`Failed to find expected lines in ${filePath}:\n${hunk.oldLines.join("\n")}`);
     }
+    replacements.push({ startIdx: found, oldLen: pattern.length, newLines: newSlice });
   }
 
   // Sort by start index ascending (will apply in reverse)
@@ -207,7 +185,7 @@ str_replace may be simpler.
 Format:
   --- a/file.ts
   +++ b/file.ts
-  @@ -1,5 +1,7 @@
+  @@ -1,3 +1,3 @@
    context line
   -old line
   +new line
@@ -239,7 +217,7 @@ Format:
     try {
       const files = parsePatch(patch);
       if (files.length === 0) {
-        return { toolCallId: "", content: "No valid hunks found in patch", isError: true };
+        return { toolCallId: "", content: "No unified diff hunks found. Use --- and +++ file headers with numbered @@ ranges, or use str_replace for a single edit.", isError: true };
       }
 
       const results: string[] = [];
