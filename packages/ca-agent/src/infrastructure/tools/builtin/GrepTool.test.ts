@@ -67,4 +67,18 @@ describe("GrepTool include filters", () => {
       content: 'No matches found for "sendState"',
     });
   });
+
+  it("keeps matches in long minified lines within the total output budget", async () => {
+    const root = await fixture();
+    const minified = "中".repeat(30_000) + "TARGET_TOKEN" + "中".repeat(30_000);
+    await writeFile(join(root, "bundle.js"), Array(100).fill(minified).join("\n"));
+    const result = await new GrepTool().execute({
+      pattern: "TARGET_TOKEN", path: "bundle.js", max_results: 100,
+    }, { workingDirectory: root, sessionId: "session-1" });
+
+    expect(result.content).toContain("bundle.js:1:");
+    expect(result.content).toContain("TARGET_TOKEN");
+    expect(result.content).toContain("Output truncated");
+    expect(Buffer.byteLength(result.content)).toBeLessThanOrEqual(32 * 1024);
+  });
 });

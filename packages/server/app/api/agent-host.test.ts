@@ -173,16 +173,23 @@ describe("agentHost singleton", () => {
     const first = await catalog.call("createAgentDef", [{ name: "first", systemPrompt: "First role" }]) as { id: string };
     const second = await catalog.call("createAgentDef", [{ name: "second", systemPrompt: "Second role" }]) as { id: string };
     const session = await agentHost.createSession("sequential shared agents");
-    const events: Array<{ type: string }> = [];
+    const events: AgentEvent[] = [];
     const stop = agentHost.subscribe(session.id, (event) => events.push(event));
     try {
-      await agentHost.startRun("shared request", session.id, undefined, { agentIds: [first.id, second.id] }).completion;
+      const { runId, completion } = agentHost.startRun("shared request", session.id, undefined, { agentIds: [first.id, second.id] });
+      await completion;
       const history = await agentHost.getSessionStore().get(session.id);
       expect(history?.status).toBe("completed");
       expect(history?.messages.filter((m) => m.role === "user")).toHaveLength(1);
       expect(history?.messages.filter((m) => m.role === "assistant").map((m) => m.content)).toEqual(["first agent reply", "second agent reply"]);
       expect(provider.messages.some((m) => m.content === "first agent reply")).toBe(true);
       expect(events.filter((event) => event.type === "done")).toHaveLength(1);
+      expect(events.filter(event => event.type === "turn_start" || event.type === "turn_end")).toEqual([
+        { type: "turn_start", turnId: `${runId}:1`, sessionId: session.id },
+        { type: "turn_end", turnId: `${runId}:1`, sessionId: session.id },
+        { type: "turn_start", turnId: `${runId}:2`, sessionId: session.id },
+        { type: "turn_end", turnId: `${runId}:2`, sessionId: session.id },
+      ]);
     } finally { stop(); await catalog.agents.delete(first.id); await catalog.agents.delete(second.id); }
   });
 
@@ -1136,6 +1143,47 @@ describe("agentHost singleton", () => {
         attachments: [{ type: "image", name: "image-1.png", dataUrl: pngDataUrl }],
       },
     });
+  });
+
+  it("accepts prompt file attachments for legacy customer-agent sessions", async () => {
+    const provider = new CapturingModelProvider();
+    provider.eventBatches = [[
+      { type: "text_chunk", text: "B2 value" },
+      { type: "text_done" },
+    ]];
+    setTestBuilder(new AgentBuilder()
+      .withModelProvider(provider)
+      .withSemanticSkillMatching(false));
+    const session = await agentHost.createSession("file attachment route test");
+    const attachment = {
+      name: "notes.txt",
+      mimeType: "text/plain",
+      data: Buffer.from("B2 value").toString("base64"),
+    };
+
+    const response = await runAgent(new Request("http://test/api/agent/run", {
+      method: "POST",
+      body: JSON.stringify({
+        input: "读取附件的 B2",
+        sessionId: session.id,
+        attachments: [attachment],
+      }),
+    }));
+
+    expect(response.status).toBe(200);
+    const started = await response.json() as { runId: string };
+    for (let attempt = 0; attempt < 200 && agentHost.isSessionRunning(session.id); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(agentHost.isSessionRunning(session.id)).toBe(false);
+    expect(provider.messages.filter((message) => message.role === "user")).toEqual([
+      expect.objectContaining({ content: "读取附件的 B2" }),
+      expect.objectContaining({
+        content: expect.stringContaining("# Files mentioned by the user:"),
+      }),
+    ]);
+    expect(provider.messages.at(-1)?.content).toContain('"notes.txt": "QjIgdmFsdWU="');
+    expect(started.runId).toEqual(expect.any(String));
   });
 
   it("marks failed runs without persisting a synthetic assistant reply", async () => {

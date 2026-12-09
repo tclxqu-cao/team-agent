@@ -27,6 +27,7 @@ import type {
   ToolPart,
 } from "@opencode-ai/sdk";
 import { AsyncEventQueue } from "./async-event-queue.js";
+import { filePromptParts, stagePromptFiles } from "./prompt-file-attachments.js";
 import { parseImageDataUrls } from "./image-input.js";
 import {
   buildNativeHistoryPage,
@@ -194,6 +195,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
         available: true,
         label: "OpenCode",
         version,
+        capabilities: await this.getCapabilities(),
       };
     } catch (error) {
       return { agentType: this.agentType, available: false, label: "OpenCode", error: errorMessage(error) };
@@ -535,6 +537,8 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     if (signal.aborted) { yield { type: "turn_aborted" }; return; }
     await this.beforePrompt?.(nativeSessionId, detail.cwd);
     if (signal.aborted) { yield { type: "turn_aborted" }; return; }
+    const stagedFiles = await stagePromptFiles(options?.attachments, "opencode");
+    const promptParts = stagedFiles ? filePromptParts(input, stagedFiles) : [{ type: "text" as const, text: input }];
     const queue = new AsyncEventQueue<AgentEvent>();
     const run: ActiveRun = {
       queue,
@@ -562,7 +566,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
         query: { directory: detail.cwd },
         body: {
           messageID,
-          parts: [{ type: "text", text: input }, ...imageParts],
+          parts: [...promptParts, ...imageParts],
           ...(options?.model?.id && options.model.providerID
             ? { model: { providerID: options.model.providerID, modelID: options.model.id } }
             : {}),
@@ -588,6 +592,10 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   readonly supportsImageSteering = true;
+
+  async getCapabilities() {
+    return { promptFileAttachments: true };
+  }
 
   async steer(nativeSessionId: string, input: string, _messageId?: string, images?: string[]): Promise<boolean> {
     const todoRun = this.todoRuns.get(nativeSessionId);

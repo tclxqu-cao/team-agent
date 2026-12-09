@@ -7,6 +7,7 @@ import { decodeHarnessGoal } from "./deepseek-harness-goal-codec.js";
 import { HarnessInteractions } from "./deepseek-harness-interactions.js";
 import { harnessQuestionProjection } from "./deepseek-harness-interaction-codec.js";
 import { AsyncEventQueue } from "./async-event-queue.js";
+import { filePromptParts, stagePromptFiles } from "./prompt-file-attachments.js";
 import { HarnessJobs } from "./deepseek-harness-jobs.js";
 import { HarnessJobControl } from "./deepseek-harness-job-control.js";
 import { parseNativeGoalMutation, type NativeGoalMutation, type NativeSessionGoal } from "./native-session-goal.js";
@@ -45,7 +46,7 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
     private readonly prepareTodoBridge: typeof prepareTodoCommandBridge = prepareTodoCommandBridge) { this.interactions = new HarnessInteractions(client); }
 
   async health(): Promise<RuntimeHealth> {
-    try { await this.client.request("session/list", { _request: {} }); return { agentType: this.agentType, label: "DeepSeek Harness", available: true }; }
+    try { await this.client.request("session/list", { _request: {} }); return { agentType: this.agentType, label: "DeepSeek Harness", available: true, capabilities: await this.getCapabilities() }; }
     catch (error) { return { agentType: this.agentType, label: "DeepSeek Harness", available: false, error: error instanceof Error ? error.message : "运行时不可用" }; }
   }
 
@@ -332,7 +333,9 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
         if (options?.model) await this.client.request("session/selectModel", { request: { sessionId: nativeSessionId, provider: options.model.providerID || "deepseek-official", model: options.model.id, ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}) } });
         if (admission.cancelled) { yield { type: "turn_aborted" }; return; }
         // Native permission decisions remain owned by Harness. Do not silently replace its policy.
-        const content = [{ type: "text", text: todoBridge?.wrap(input) ?? input }, ...parseImageDataUrls(images).map(image => ({ type: "image", mediaType: image.mimeType, data: image.base64 }))];
+    const stagedFiles = await stagePromptFiles(options?.attachments, "deepseek-harness");
+    const promptParts = stagedFiles ? filePromptParts(input, stagedFiles).map(part => part.text) : [input];
+    const content = [...promptParts.map((text, index) => ({ type: "text", text: index === promptParts.length - 1 ? todoBridge?.wrap(text) ?? text : text })), ...parseImageDataUrls(images).map(image => ({ type: "image", mediaType: image.mimeType, data: image.base64 }))];
         if (admission.cancelled) { yield { type: "turn_aborted" }; return; }
         admission.started = true;
         if (address.kind === "subagent") {
@@ -406,6 +409,10 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   readonly supportsImageSteering = true;
+
+  async getCapabilities() {
+    return { promptFileAttachments: true };
+  }
 
   async steer(nativeSessionId: string, input: string, _messageId?: string, images?: string[]): Promise<boolean> {
     const admission = this.admissions.get(nativeSessionId);

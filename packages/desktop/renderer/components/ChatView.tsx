@@ -44,6 +44,8 @@ import { messageMediaKind } from "../lib/message-media";
 import MermaidBlock from "./MermaidBlock";
 import StructuredAgentMessage from "./StructuredAgentMessage";
 import { presentPersonalAgentDispatches } from "../lib/personal-agent-dispatch";
+import { customerAgentDispatchNotice, presentCustomerAgentDispatches } from "../lib/customer-agent-dispatch";
+import AgentDispatchNotice from "./AgentDispatchNotice";
 import {
   groupOpenCodeModels,
   isNativeAgentType,
@@ -767,13 +769,23 @@ export default function ChatView({
     [messages, messagesBySession, sessionId, selectedSessionId],
   );
   const presentsBotDispatch = Boolean(renderBotDispatch);
+  const presentsCustomerAgentDispatch = !presentsBotDispatch && (sessionSummary?.agentType ?? activeAgentType) === "customer-agent";
   const ungroupedMessages = useMemo(() => {
+    const messages = visibleMessages.filter((message) => !message.isQueued);
     const presented = coalesceAdjacentToolCallMessages(presentQuestionAnswers(hideQueuedGoalMessages(
-      visibleMessages.filter((message) => !message.isQueued),
+      presentsCustomerAgentDispatch ? presentCustomerAgentDispatches(messages) : messages,
       goalState.queued,
     ), (sessionSummary?.agentType ?? activeAgentType) === "codex"), { preserveReasoning: true });
     return presentsBotDispatch ? presentPersonalAgentDispatches(presented) : presented;
-  }, [activeAgentType, sessionSummary?.agentType, goalState.queued, visibleMessages, presentsBotDispatch]);
+  }, [activeAgentType, sessionSummary?.agentType, goalState.queued, visibleMessages, presentsBotDispatch, presentsCustomerAgentDispatch]);
+  const renderDispatch = renderBotDispatch ?? (presentsCustomerAgentDispatch
+    ? (tool: NonNullable<ChatMessage["toolCalls"]>[number]) => {
+      const dispatch = customerAgentDispatchNotice(tool);
+      if (!dispatch) return null;
+      const { subSessionId, agentName, status } = dispatch;
+      return <AgentDispatchNotice key={tool.id} agentName={agentName} status={status}
+        onOpen={subSessionId && onSelectSession ? () => onSelectSession(subSessionId) : undefined} />;
+    } : undefined);
   const pendingQuestionMessages = ungroupedMessages.filter((message) => (
     message.askUser && !message.askUser.answered && !message.askUser.cancelled
   ));
@@ -2869,7 +2881,7 @@ export default function ChatView({
       && getMessagesForSession(eventSid).some((message) => (
         message.role === "user" && !message.isQueued && message.sendState === "failed"
       ));
-    if (eventSid && isViewed && (event._nativeRecoveredFromSnapshot || shouldReconcileFailedSend)) {
+    if (eventSid && isViewed && (event._nativeRecoveredFromSnapshot || event._ordinaryRecoveredFromSnapshot || shouldReconcileFailedSend)) {
       // A lost admission response can mark an accepted input as failed.
       // Confirm the specific input against persisted history before clearing it.
       void refreshLatestHistory(eventSid);
@@ -3084,11 +3096,12 @@ export default function ChatView({
         if (isViewed) {
           updateAgentActivity("tools");
         }
-        // dispatch_agent is handled by the subsequent "agent_dispatch" event which
-        // carries the subSessionId; skip it here to avoid showing two cards.
+        // The CA receipt uses the child session as its identity. Keeping the
+        // tool attempt also lets the Agents page show dispatch failures.
         // ask_user is handled by the subsequent "ask_user" event with its own card.
         // show_widget is handled by the subsequent "show_widget" event with its own card.
-        if (event.toolCall && event.toolCall.name !== "dispatch_agent" && event.toolCall.name !== "ask_user" && event.toolCall.name !== "show_widget") {
+        if (event.toolCall && (event.toolCall.name !== "dispatch_agent" || presentsCustomerAgentDispatch)
+          && event.toolCall.name !== "ask_user" && event.toolCall.name !== "show_widget") {
           // Capture the baseline before pending write arguments enter the message projection.
           if (eventSid && sessionPlansRef.current[eventSid] === undefined) {
             sessionPlansRef.current[eventSid] = latestSessionPlan(getMessagesForSession(eventSid));
@@ -5098,9 +5111,9 @@ export default function ChatView({
           if (msg.executionGroup) {
             const dispatchNotices: React.ReactNode[] = [];
             const group = msg.executionGroup;
-            const executionMessages = renderBotDispatch ? group.messages.flatMap(message => {
+            const executionMessages = renderDispatch ? group.messages.flatMap(message => {
               const toolCalls = message.toolCalls?.filter(tool => {
-                const notice = renderBotDispatch(tool);
+                const notice = renderDispatch(tool);
                 if (notice) dispatchNotices.push(notice);
                 return !notice;
               });
@@ -5109,7 +5122,7 @@ export default function ChatView({
             return (
               <Fragment key={msg.id}>
               {executionMessages.length > 0 && <SessionExecutionTrace
-                group={renderBotDispatch || historyWindowMode !== "latest"
+                group={renderDispatch || historyWindowMode !== "latest"
                   ? { ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning } : group}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
                 renderContent={renderMessageContent}
@@ -5245,7 +5258,7 @@ export default function ChatView({
           const isTurnBoundary = nextMsg && nextMsg.role !== msg.role && !nextMsg.isCompactionSummary;
           const dispatchNotices: React.ReactNode[] = [];
           const toolCallEntries = (msg.toolCalls ?? []).flatMap((toolCall, toolCallIndex) => {
-            const notice = renderBotDispatch?.(toolCall);
+            const notice = renderDispatch?.(toolCall);
             if (notice) {
               dispatchNotices.push(notice);
               return [];
@@ -5902,59 +5915,12 @@ export default function ChatView({
             ))}
           </div>
         )}
-        {/* Attached files preview */}
-        {attachedFiles.length > 0 && (
-          <div style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 6,
-            marginBottom: 10,
-          }}>
-            {attachedFiles.map((file, i) => (
-              <div key={i} style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 5,
-                padding: "3px 10px 3px 8px",
-                borderRadius: 20,
-                background: "var(--accent-dim)",
-                border: "1px solid rgba(79,110,247,0.18)",
-                fontSize: 12,
-                color: "var(--accent)",
-                maxWidth: 220,
-              }}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-                </svg>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {file.name}
-                </span>
-                <button
-                  onClick={() => removeAttachedFile(i)}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "rgba(79,110,247,0.55)",
-                    cursor: "pointer",
-                    padding: 0,
-                    marginLeft: 2,
-                    fontSize: 13,
-                    lineHeight: 1,
-                    display: "flex",
-                  }}
-                >✕</button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Pending image previews */}
-        {pendingImages.length > 0 && (() => {
+        {(attachedFiles.length > 0 || pendingImages.length > 0) && (() => {
           const currentProfile = profiles.find((p) => p.id === activeProfileId);
           const noVision = !isNativeRuntime && (!currentProfile || !isVisionModel(currentProfile.modelId));
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
-              {noVision && (
+              {pendingImages.length > 0 && noVision && (
                 <div style={{
                   display: "flex", alignItems: "center", gap: 6,
                   padding: "6px 10px", borderRadius: 8,
@@ -5969,37 +5935,36 @@ export default function ChatView({
                   当前模型（{currentProfile?.modelId ?? "未配置"}）不支持图片，发送前请切换到支持视觉的模型（如 claude-3、gpt-4o）
                 </div>
               )}
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <div className="composer-attachment-grid">
+                {attachedFiles.map((file, i) => (
+                  <div key={`file-${i}`} className="composer-attachment-tile">
+                    <div className="composer-attachment-file" title={file.name}>
+                      <FileText size={22} aria-hidden="true" />
+                      <span>{file.name}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="composer-attachment-remove"
+                      aria-label={`删除待发送文件 ${file.name}`}
+                      onClick={() => removeAttachedFile(i)}
+                    >✕</button>
+                  </div>
+                ))}
                 {pendingImages.map((src, i) => (
-                  <div key={i} style={{ position: "relative", display: "inline-block" }}>
+                  <div key={`image-${i}`} className="composer-attachment-tile">
                     <button
                       type="button"
                       className="chat-message-image-button pending-image-preview-button"
                       aria-label={`预览待发送图片 ${i + 1}`}
                       onClick={() => setPreviewedMessageImage({ src, alt: `待发送图片 ${i + 1}` })}
                     >
-                      <img
-                        src={src}
-                        alt={`待发送图片 ${i + 1}`}
-                        style={{
-                          width: 72, height: 72, objectFit: "cover",
-                          borderRadius: 8, border: "1.5px solid var(--border-default)",
-                          display: "block",
-                        }}
-                      />
+                      <img src={src} alt={`待发送图片 ${i + 1}`} />
                     </button>
                     <button
                       type="button"
+                      className="composer-attachment-remove"
                       aria-label={`删除待发送图片 ${i + 1}`}
                       onClick={() => removePendingImage(i)}
-                      style={{
-                        position: "absolute", top: -6, right: -6,
-                        width: 18, height: 18, borderRadius: "50%",
-                        background: "var(--danger, #e53e3e)", border: "none",
-                        color: "#fff", fontSize: 11, cursor: "pointer",
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        lineHeight: 1, padding: 0,
-                      }}
                     >✕</button>
                   </div>
                 ))}

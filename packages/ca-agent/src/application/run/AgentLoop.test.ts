@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { AgentLoop } from './AgentLoop.js';
-import type { AgentConfig, AgentEvent } from '@agent/core';
+import type { AgentConfig, AgentEvent, AgentTurnContext } from '@agent/core';
 import type { IModelProvider, StreamEvent, Message, StreamOptions } from '@agent/core';
 import { estimateRequestTokens } from '@agent/core';
 import type { IToolRegistry, IToolExecutor, ToolContext, ToolResult } from '@agent/core';
@@ -147,7 +147,8 @@ describe("AgentLoop", () => {
     const events: AgentEvent[] = [];
     for await (const event of new AgentLoop(createConfig({ modelProvider: model })).run("Hi", "late-usage")) events.push(event);
     expect(events.filter((event) => event.type === "error")).toEqual([{
-      type: "error", message: "output max_tokens reached", usage: { inputTokens: 20, outputTokens: 4, totalTokens: 24, source: "provider", coverage: "complete" },
+      type: "error", message: "output max_tokens reached", step: 1, turnId: events[0]?.turnId,
+      usage: { inputTokens: 20, outputTokens: 4, totalTokens: 24, source: "provider", coverage: "complete" },
     }]);
   });
 
@@ -281,7 +282,7 @@ describe("AgentLoop", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Hello" });
   });
 
-  it("prunes an oversized recent tool result without breaking the tool exchange", async () => {
+  it("prunes an oversized recent tool result before compacting conversation history", async () => {
     const model = createMockModel();
     model.countRequestTokens = async (messages, tools) => estimateRequestTokens(messages, tools);
     let sent: Message[] = [];
@@ -292,9 +293,79 @@ describe("AgentLoop", () => {
     };
     const executor = createMockToolRegistry();
     executor.execute = async () => ({ toolCallId: "call1", content: "中文".repeat(10000) });
-    for await (const _ of new AgentLoop(createConfig({ modelProvider: model, toolExecutor: executor, maxTokens: 8192 })).run("检查文件", "8k")) { /* consume */ }
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({ modelProvider: model, toolExecutor: executor, maxTokens: 8192 })).run("检查文件", "8k")) {
+      events.push(event);
+    }
+    expect(calls).toBe(2);
+    expect(events.some(event => event.type === "compacted")).toBe(false);
+    expect(sent).toContainEqual(expect.objectContaining({ role: "user", content: "检查文件" }));
     expect(sent.find((m) => m.toolCallId === "call1")?.content.length).toBeLessThan(600);
     expect(sent.find((m) => m.toolCalls)?.toolCalls?.[0].id).toBe("call1");
+  });
+
+  it("counts an unchanged model request once", async () => {
+    const model = createMockModel();
+    const count = vi.fn(async (messages: Message[]) => estimateRequestTokens(messages));
+    model.countRequestTokens = count;
+    const agent = new AgentLoop(createConfig({ modelProvider: model }));
+    for await (const _ of agent.run("one request", "count-once")) { /* consume */ }
+    expect(count.mock.calls.filter(([messages]) => messages.some(message => message.content === "one request")))
+      .toHaveLength(1);
+  });
+
+  it("omits tool definitions explicitly excluded by the execution policy", async () => {
+    const model = createMockModel();
+    const stream = vi.spyOn(model, "streamChat");
+    const agent = new AgentLoop(createConfig({ modelProvider: model }), undefined, []);
+    for await (const _ of agent.run("no tools permitted", "restricted")) { /* consume */ }
+    expect(stream.mock.calls[0]?.[1]?.tools).toBeUndefined();
+  });
+
+  it("recovers a provider context error once, preserving the current input", async () => {
+    const model = createMockModel();
+    const requests: Message[][] = [];
+    let summaries = 0;
+    model.countRequestTokens = async () => 1_500;
+    model.streamChat = async function* (messages) {
+      if (messages[0]?.content.includes("summarizing a conversation")) {
+        summaries++;
+        yield { type: "text_chunk", text: "condensed past" };
+        return;
+      }
+      requests.push(messages);
+      if (requests.length === 1) yield { type: "error", code: "context_length_exceeded", message: "Input too long" };
+      else yield { type: "text_chunk", text: "recovered" };
+    };
+    const assembler = createMockContextAssembler();
+    const assemble = assembler.assemble.bind(assembler);
+    assembler.assemble = async params => ({ ...await assemble(params), messages: [
+      { role: "user", content: "old question" },
+      { role: "assistant", content: "Old context. ".repeat(5_000) },
+    ] });
+    const agent = new AgentLoop(createConfig({ modelProvider: model, contextAssembler: assembler }));
+    const events: AgentEvent[] = [];
+    for await (const event of agent.run("current question", "overflow-recovery")) events.push(event);
+    expect(summaries).toBe(1);
+    expect(requests).toHaveLength(2);
+    expect(requests[1].at(-1)).toMatchObject({ role: "user", content: "current question" });
+    expect(events.filter(event => event.type === "context_usage").map(event => event.step)).toEqual([1, 1]);
+    expect(events.some(event => event.type === "error")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "recovered" });
+  });
+
+  it("does not retry a context error after publishing output", async () => {
+    const model = createMockModel();
+    let requests = 0;
+    model.streamChat = async function* () {
+      requests++;
+      yield { type: "text_chunk", text: "visible" };
+      yield { type: "error", code: "context_length_exceeded", message: "Input too long" };
+    };
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({ modelProvider: model })).run("current", "partial-overflow")) events.push(event);
+    expect(requests).toBe(1);
+    expect(events.find(event => event.type === "error")).toMatchObject({ code: "context_limit" });
   });
 
   it("reports fixed overhead exceeding the budget without issuing an invalid chat request", async () => {
@@ -659,7 +730,7 @@ describe("AgentLoop", () => {
       messages: [
         ...Array.from({ length: 6 }, (_, index): Message[] => [
           { role: "user", content: `old question ${index}` },
-          { role: "assistant", content: `old answer ${index}` },
+          { role: "assistant", content: `old answer ${index} ` + "old detail ".repeat(3_000) },
         ]).flat(),
         { role: "user", content: "inspect" },
       ],
@@ -680,7 +751,7 @@ describe("AgentLoop", () => {
       toolExecutor: executor,
     })).run("inspect", "compaction-private")) events.push(event);
 
-    expect(summarizerRequests.length).toBeGreaterThan(0);
+    expect(summarizerRequests).toHaveLength(1);
     expect(JSON.stringify(summarizerRequests)).not.toContain("AX_SECRET_TREE");
     expect(JSON.stringify(events)).not.toContain("AX_SECRET_TREE");
     expect(JSON.stringify(mainRequests[1])).toContain("AX_SECRET_TREE");
@@ -803,6 +874,8 @@ describe("AgentLoop", () => {
       type: "error",
       code: "model_transport_timeout",
       message: "The operation was aborted due to timeout",
+      step: 1,
+      turnId: events[0]?.turnId,
     });
   });
 
@@ -827,6 +900,8 @@ describe("AgentLoop", () => {
       type: "error",
       code: "model_transport_timeout",
       message: "Stream chunk timeout: no data received for 60s",
+      step: 1,
+      turnId: events[0]?.turnId,
     });
   });
 
@@ -1259,7 +1334,9 @@ describe("AgentLoop", () => {
       events.push(event);
     }
 
-    expect(events).toContainEqual({ type: "error", code: "desktop_offline", message: "desktop unavailable" });
+    expect(events).toContainEqual({
+      type: "error", code: "desktop_offline", message: "desktop unavailable", step: 1, turnId: events[0]?.turnId,
+    });
   });
 
   it("should retry an empty model stream once and recover", async () => {
@@ -1456,5 +1533,147 @@ describe('private Harness context observer', () => {
       messages: expect.arrayContaining([expect.objectContaining({ preview: 'keep user constraint' })]) })]));
     expect(events.some(event => event.type === 'done')).toBe(true);
     expect(events.some(event => event.type === 'error')).toBe(false);
+  });
+});
+
+describe('turn boundaries and finishTurn', () => {
+  it('stamps a shared turnId and the current step on tool and text events', async () => {
+    const model = createMockModel();
+    let request = 0;
+    model.streamChat = async function* () {
+      request++;
+      if (request === 1) {
+        yield { type: "text_chunk", text: "working" };
+        yield { type: "tool_call", toolCall: { id: "turn-tc", name: "echo", arguments: { message: "hi" } } };
+      } else {
+        yield { type: "text_chunk", text: "DONE" };
+      }
+    };
+    const turnId = "run-turn-test";
+    const events: AgentEvent[] = [];
+    const agent = new AgentLoop(createConfig({ modelProvider: model }));
+    for await (const event of agent.run("test", "turn-session", undefined, { turnId })) {
+      events.push(event);
+    }
+
+    expect(events.filter(e => e.type === "turn_start" || e.type === "turn_end")).toEqual([
+      { type: "turn_start", turnId, sessionId: "turn-session" },
+      { type: "turn_end", turnId, sessionId: "turn-session" },
+    ]);
+    expect(events[0]?.type).toBe("turn_start");
+    expect(events.slice(-2).map(e => e.type)).toEqual(["turn_end", "done"]);
+    expect(events.every(e => e.turnId === turnId)).toBe(true);
+    expect(events.filter(e => e.type === "text_chunk").map(e => e.step)).toEqual([1, 2]);
+    expect(events.filter(e => e.type === "tool_call" || e.type === "tool_result").map(e => e.step))
+      .toEqual([1, 1]);
+  });
+
+  it('honors cancellation immediately after turn_start', async () => {
+    const model = createMockModel();
+    const streamChat = vi.spyOn(model, "streamChat");
+    const agent = new AgentLoop(createConfig({ modelProvider: model }));
+    const events: AgentEvent[] = [];
+    for await (const event of agent.run("test", "early-abort")) {
+      events.push(event);
+      if (event.type === "turn_start") agent.abort();
+    }
+    expect(events.map(event => event.type)).toEqual(["turn_start", "turn_end", "turn_aborted"]);
+    expect(streamChat).not.toHaveBeenCalled();
+  });
+
+  it('ends a turn when context assembly throws', async () => {
+    const contextAssembler = createMockContextAssembler();
+    vi.spyOn(contextAssembler, "assemble").mockRejectedValue(new Error("context unavailable"));
+    const agent = new AgentLoop(createConfig({ contextAssembler }));
+    const events: AgentEvent[] = [];
+    const run = async () => {
+      for await (const event of agent.run("test", "bad-context")) events.push(event);
+    };
+    await expect(run()).rejects.toThrow("context unavailable");
+    expect(events.map(event => event.type)).toEqual(["turn_start", "turn_end"]);
+    expect(events[1]?.turnId).toBe(events[0]?.turnId);
+  });
+
+  it('does not change natural completion when finishTurn returns end or undefined', async () => {
+    const endHook = vi.fn(async (_ctx: AgentTurnContext) => ({ action: "end" as const }));
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({
+      modelProvider: createMockModel(),
+      finishTurn: endHook,
+    })).run("test", "end-session")) events.push(event);
+    expect(endHook).toHaveBeenCalledTimes(1);
+    expect(endHook.mock.calls[0][0]).toMatchObject({ sessionId: "end-session", toolCallCount: 0 });
+    expect(events.filter((e) => e.type === "turn_start")).toHaveLength(1);
+    expect(events.filter((e) => e.type === "turn_end")).toHaveLength(1);
+    expect(events.find((e) => e.type === "done")).toBeDefined();
+  });
+
+  it('passes each continued response to the model once and accumulates the final text', async () => {
+    const model = createMockModel();
+    const prompts: string[][] = [];
+    const replies = ["first", "second", "third"];
+    model.streamChat = async function* (messages) {
+      prompts.push(messages.filter(message => message.role === "assistant").map(message => message.content));
+      yield { type: "text_chunk", text: replies[prompts.length - 1]! };
+    };
+    const hook = vi.fn(async (context: AgentTurnContext) =>
+      context.step < replies.length ? { action: "continue" as const } : undefined);
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({
+      modelProvider: model,
+      finishTurn: hook,
+      maxIterations: 5,
+    })).run("test", "continue-session")) events.push(event);
+
+    expect(prompts).toEqual([[], ["first"], ["first", "second"]]);
+    expect(hook.mock.calls.map(([context]) => [context.step, context.finalText]))
+      .toEqual([[1, "first"], [2, "second"], [3, "third"]]);
+    expect(events.filter((e) => e.type === "turn_start")).toHaveLength(1);
+    expect(events.filter((e) => e.type === "turn_end")).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "firstsecondthird", step: 3 });
+  });
+
+  it('can cancel while finishTurn is still pending', async () => {
+    const hook = vi.fn((_context: AgentTurnContext) => {
+      queueMicrotask(() => agent.abort());
+      return new Promise<never>(() => {});
+    });
+    const agent = new AgentLoop(createConfig({ finishTurn: hook }));
+    const events: AgentEvent[] = [];
+    for await (const event of agent.run("test", "hook-abort")) events.push(event);
+    expect(hook.mock.calls[0]?.[0].signal.aborted).toBe(true);
+    expect(events.slice(-2).map(event => event.type)).toEqual(["turn_end", "turn_aborted"]);
+    expect(events.some(event => event.type === "done")).toBe(false);
+  });
+
+  it('survives a throwing finishTurn hook and still completes', async () => {
+    const hook = vi.fn(async () => { throw new Error("hook failed"); });
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({
+      modelProvider: createMockModel(),
+      finishTurn: hook,
+    })).run("test", "throw-session")) events.push(event);
+    expect(hook).toHaveBeenCalledTimes(1);
+    expect(events.some((e) => e.type === "done")).toBe(true);
+    expect(events.some((e) => e.type === "error")).toBe(false);
+    expect(events.filter((e) => e.type === "turn_end")).toHaveLength(1);
+  });
+
+  it('does not let finishTurn continue past maxIterations', async () => {
+    const model = createMockModel();
+    let request = 0;
+    model.streamChat = async function* () {
+      request++;
+      yield { type: "text_chunk", text: `answer-${request}` };
+    };
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({
+      modelProvider: model,
+      finishTurn: async () => ({ action: "continue" as const }),
+      maxIterations: 2,
+    })).run("test", "limit-session")) events.push(event);
+    expect(request).toBeLessThanOrEqual(3); // 2 iterations + 1 finalization request
+    expect(events.some((e) => e.type === "done")).toBe(true);
+    expect(events.filter((e) => e.type === "turn_end")).toHaveLength(1);
   });
 });

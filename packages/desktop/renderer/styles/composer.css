@@ -5,6 +5,75 @@
 .queued-message-image-button { display: inline-flex; flex-shrink: 0; padding: 0; border: 1px solid var(--border-default); border-radius: 4px; overflow: hidden; background: transparent; cursor: zoom-in; }
 .queued-message-image-button img { display: block; width: 28px; height: 28px; object-fit: cover; }
 
+.composer-attachment-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.composer-attachment-tile {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+.composer-attachment-file,
+.composer-attachment-tile .pending-image-preview-button img {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 1.5px solid var(--border-default);
+  border-radius: 8px;
+}
+.composer-attachment-file {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  text-align: center;
+}
+.composer-attachment-file svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.composer-attachment-file span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.composer-attachment-tile .pending-image-preview-button {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+.composer-attachment-tile .pending-image-preview-button img {
+  display: block;
+  object-fit: cover;
+}
+.composer-attachment-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 :root {
   --web-composer-control-size: 38px;
   --web-composer-icon-size: 20px;

@@ -34,6 +34,7 @@ export async function buildRuntime(directory: string) {
       },
     });
     const builder = new AgentBuilder()
+      .withDataDirectory(directory)
       .withWorkingDirectory(workingDirectory)
       .withSessionStore(store)
       .withModel(model.provider, { apiKey: model.apiKey ?? "", modelId: model.modelId, baseUrl: model.baseUrl })

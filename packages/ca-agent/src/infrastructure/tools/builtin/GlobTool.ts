@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { ITool, ToolContext, ToolResult } from '@agent/core';
-import { readdir, lstat } from "node:fs/promises";
-import { resolve, join, relative } from "node:path";
+import { resolve, relative, sep } from "node:path";
+import { searchFiles } from "../../filesystem/search-files.js";
+import { ripgrepFiles, type RipgrepRunner } from "../../filesystem/ripgrep.js";
 
 /** Convert a glob pattern to a RegExp. Supports **, *, ?, {a,b}, and [abc]. */
 function globToRegex(pattern: string): RegExp {
@@ -50,14 +51,12 @@ function globToRegexPart(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\*/g, "[^/]*");
 }
 
-const DEFAULT_IGNORE = new Set(["node_modules", ".git", "dist", ".next", "build", "__pycache__", ".cache"]);
-
 export class GlobTool implements ITool {
   readonly name = "glob";
   readonly description =
     "List files matching a glob pattern (e.g. **/*.ts, src/**/*.{ts,tsx}, *.md). " +
     "Returns matching paths relative to the search root. " +
-    "node_modules, .git, dist, and .next are excluded by default.";
+    "Respects project ignore rules when searching a Git repository.";
 
   readonly schema = z.object({
     pattern: z.string().describe("Glob pattern, e.g. '**/*.ts', 'src/**/*.{ts,tsx}', '*.md'"),
@@ -67,6 +66,8 @@ export class GlobTool implements ITool {
   });
 
   readonly parameters = this.schemaToParams();
+
+  constructor(private readonly runner?: RipgrepRunner) {}
 
   private schemaToParams(): Record<string, unknown> {
     const shape = (this.schema as z.ZodObject<z.ZodRawShape>).shape;
@@ -105,54 +106,37 @@ export class GlobTool implements ITool {
     }
 
     const matches: string[] = [];
-    /** Hard ceiling: abort the walk after 30 s even if max_results not reached */
-    const deadline = Date.now() + 30_000;
-    let timedOut = false;
-
-    const walk = async (dir: string) => {
-      if (matches.length >= max_results) return;
-      if (timedOut) return;
-      // Check abort signal before entering each directory
-      if (ctx.signal?.aborted) { timedOut = true; return; }
-      let entries: string[];
+    const timeout = AbortSignal.timeout(30_000);
+    const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
+    try {
+      let result: Awaited<ReturnType<typeof ripgrepFiles>>;
       try {
-        entries = await readdir(dir);
+        result = await ripgrepFiles({
+          runner: this.runner,
+          cwd: root,
+          pattern,
+          signal,
+          maxResults: max_results,
+          hidden: include_hidden,
+        });
       } catch {
-        return;
+        result = undefined;
       }
-
-      for (const entry of entries) {
-        if (matches.length >= max_results) break;
-        if (timedOut) break;
-        if (!include_hidden && entry.startsWith(".")) continue;
-        if (DEFAULT_IGNORE.has(entry)) continue;
-
-        // Periodic deadline check (every entry avoids stat latency)
-        if (Date.now() > deadline) { timedOut = true; break; }
-
-        const fullPath = join(dir, entry);
-        let s;
-        try {
-          s = await lstat(fullPath);
-        } catch {
-          continue;
-        }
-
-        const relPath = relative(root, fullPath);
-
-        if (s.isSymbolicLink()) {
-          continue;
-        } else if (s.isDirectory()) {
-          await walk(fullPath);
-        } else {
-          if (regex.test(relPath)) {
-            matches.push(relPath);
-          }
+      if (result) {
+        matches.push(...result.files.filter(file => regex.test(file)));
+      } else {
+        for await (const file of searchFiles(root, { signal, hidden: include_hidden })) {
+          const relPath = relative(root, file).split(sep).join("/");
+          if (regex.test(relPath)) matches.push(relPath);
+          if (matches.length >= max_results) break;
         }
       }
-    };
-
-    await walk(root);
+    } catch (error) {
+      if (!signal.aborted && (error as NodeJS.ErrnoException).code !== "ENOENT") {
+        return { toolCallId: "", content: error instanceof Error ? error.message : "Search failed", isError: true };
+      }
+    }
+    const timedOut = timeout.aborted;
 
     if (matches.length === 0) {
       const hint = timedOut

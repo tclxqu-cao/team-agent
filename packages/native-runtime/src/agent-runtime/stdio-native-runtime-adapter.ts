@@ -43,11 +43,15 @@ export class StdioNativeRuntimeAdapter implements AgentRuntimeAdapter {
 
   constructor(readonly agentType: NativeAgentType, private readonly label: string, private readonly client: NativeSessionProtocol) {}
 
+  async getCapabilities(): Promise<RuntimeCapabilities> {
+    return await this.client.getCapabilities?.() ?? {};
+  }
+
   async health(): Promise<RuntimeHealth> {
     try {
       await this.client.available();
-      const capabilities = await this.client.getCapabilities?.();
-      return { agentType: this.agentType, label: this.label, available: true, ...(capabilities ? { capabilities } : {}) };
+      const capabilities = await this.getCapabilities();
+      return { agentType: this.agentType, label: this.label, available: true, ...(Object.keys(capabilities).length ? { capabilities } : {}) };
     } catch (error) { return { agentType: this.agentType, label: this.label, available: false, error: error instanceof Error ? error.message : "Native runtime unavailable" }; }
   }
 

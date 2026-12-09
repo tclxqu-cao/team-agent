@@ -55,6 +55,11 @@ interface NativeRunRecovery {
   timer?: ReturnType<typeof setInterval>;
 }
 
+interface OrdinaryRunRecovery {
+  inFlight: boolean;
+  timer: ReturnType<typeof setInterval>;
+}
+
 const TRANSPORT_FAILURE = /^(?:load failed|failed to fetch|network request failed|networkerror when attempting to fetch resource\.?|the network connection was lost\.?|fetch failed)$/i;
 const CODEX_COMMENTARY_FRAME_MS = 50;
 const ORDINARY_RUN_RECOVERY_INTERVAL_MS = 1_000;
@@ -106,8 +111,7 @@ export class AgentHttpGateway {
   private readonly listeners = new Set<EventListener>();
   private readonly thinkFilters = new Map<string, StreamingThinkFilter>();
   private readonly bufferedStreamText = new Map<string, BufferedStreamText>();
-  private readonly ordinaryRunRecoveryTimers = new Map<string, ReturnType<typeof setInterval>>();
-  private readonly ordinaryRunStreamText = new Map<string, string>();
+  private readonly ordinaryRunRecoveries = new Map<string, OrdinaryRunRecovery>();
   private readonly nativeRunRecoveries = new Map<string, NativeRunRecovery>();
   private readonly nativeRunIdentities = new Map<string, { current: string; retired: Set<string> }>();
 
@@ -280,7 +284,6 @@ export class AgentHttpGateway {
             pendingResolve = resolve;
             this.pendingRuns.set(sessionId, resolve);
           });
-      if (!isNativeSession) this.ordinaryRunStreamText.set(sessionId, "");
       // A user-configured model profile travels with the run; without one the
       // server keeps using its own env configuration.
       const outgoingImages = images?.length ? await normalizeOutgoingComposerImages(images) : undefined;
@@ -299,7 +302,7 @@ export class AgentHttpGateway {
       const started = isNativeSession && !images?.length && !nativeOptions?.attachments?.length
         ? await this.http.post<{ runId?: string; snapshotRevision?: number }>("/api/agent/run", payload, { timeoutMs: NATIVE_TEXT_RUN_TIMEOUT_MS })
         : await this.http.post<{ runId?: string; snapshotRevision?: number }>("/api/agent/run", payload);
-      if (!isNativeSession) this.startOrdinaryRunRecovery(sessionId);
+      if (!isNativeSession && this.pendingRuns.has(sessionId)) this.startOrdinaryRunRecovery(sessionId);
       if (isNativeSession) {
         const recovery = this.nativeRunRecoveries.get(sessionId);
         if (recovery) {
@@ -611,7 +614,7 @@ export class AgentHttpGateway {
             this.settle(id);
           }
         }
-      } else if (!id.startsWith("runtime:") && session.status === "active") {
+      } else if (!id.startsWith("runtime:") && session.status === "active" && !options.lifecycleOnly) {
         const activeRun = session.activeRun as { eventId?: unknown; running?: unknown } | undefined;
         if (activeRun?.running === true && typeof activeRun.eventId === "number") {
           void this.openStream(id, { sequence: activeRun.eventId }).catch(() => undefined);
@@ -1310,47 +1313,38 @@ export class AgentHttpGateway {
   }
 
   private startOrdinaryRunRecovery(sessionId: string): void {
-    const previous = this.ordinaryRunRecoveryTimers.get(sessionId);
-    if (previous) clearInterval(previous);
-    const timer = setInterval(() => {
-      void this.recoverSettledOrdinaryRun(sessionId);
-    }, ORDINARY_RUN_RECOVERY_INTERVAL_MS);
-    this.ordinaryRunRecoveryTimers.set(sessionId, timer);
+    if (this.ordinaryRunRecoveries.has(sessionId)) return;
+    const recovery: OrdinaryRunRecovery = {
+      inFlight: false,
+      timer: setInterval(() => void this.recoverSettledOrdinaryRun(sessionId), ORDINARY_RUN_RECOVERY_INTERVAL_MS),
+    };
+    this.ordinaryRunRecoveries.set(sessionId, recovery);
   }
 
   private stopOrdinaryRunRecovery(sessionId: string): void {
-    const timer = this.ordinaryRunRecoveryTimers.get(sessionId);
-    if (timer) clearInterval(timer);
-    this.ordinaryRunRecoveryTimers.delete(sessionId);
-    this.ordinaryRunStreamText.delete(sessionId);
+    const recovery = this.ordinaryRunRecoveries.get(sessionId);
+    if (recovery) clearInterval(recovery.timer);
+    this.ordinaryRunRecoveries.delete(sessionId);
   }
 
   private async recoverSettledOrdinaryRun(sessionId: string): Promise<void> {
-    if (!this.pendingRuns.has(sessionId)) {
-      this.stopOrdinaryRunRecovery(sessionId);
-      return;
-    }
+    const recovery = this.ordinaryRunRecoveries.get(sessionId);
+    if (!recovery || recovery.inFlight) return;
+    recovery.inFlight = true;
     try {
-      const session = await this.getSession(sessionId, { limit: 50 }) as {
+      const session = await this.getSession(sessionId, { limit: 1 }, { lifecycleOnly: true }) as {
         status?: string;
-        messages?: Array<{ role: string; content?: string }>;
         events?: Array<{ type?: string; message?: string }>;
       } | null;
-      if (!session || session.status === "active" || session.status === "running") return;
+      if (this.ordinaryRunRecoveries.get(sessionId) !== recovery || !session) return;
       if (session.status !== "completed" && session.status !== "failed" && session.status !== "aborted") return;
 
-      const messages = session.messages ?? [];
-      const lastUser = messages.map((message) => message.role).lastIndexOf("user");
-      const persisted = stripThinkBlocks(messages
-        .slice(lastUser + 1)
-        .filter((message) => message.role === "assistant" && (message.content ?? "").trim())
-        .map((message) => message.content!.trim())
-        .join("\n\n"));
-      const streamed = this.ordinaryRunStreamText.get(sessionId) ?? "";
-      const missing = persisted.startsWith(streamed) ? persisted.slice(streamed.length) : persisted;
-      if (missing) this.dispatch(sessionId, { type: "text_chunk", text: missing });
+      // The renderer may already hold a history snapshot as well as streamed
+      // text. Load the saved turn in place instead of appending it as deltas.
+      this.closeStream(sessionId);
+      this.settle(sessionId);
       if (session.status === "completed") {
-        this.dispatch(sessionId, { type: "done", finalText: "" });
+        this.dispatch(sessionId, { type: "done", finalText: "", _ordinaryRecoveredFromSnapshot: true });
       } else {
         const persistedError = [...(session.events ?? [])]
           .reverse()
@@ -1358,12 +1352,13 @@ export class AgentHttpGateway {
         this.dispatch(sessionId, {
           type: "error",
           message: persistedError || (session.status === "aborted" ? "运行已中止" : "运行失败，但未记录具体错误"),
+          _ordinaryRecoveredFromSnapshot: true,
         });
       }
-      this.closeStream(sessionId);
-      this.settle(sessionId);
     } catch {
-      // Keep polling while the run is pending; transient detail failures are recoverable.
+      // A disconnected client may have to retry the history request.
+    } finally {
+      recovery.inFlight = false;
     }
   }
 
@@ -1381,7 +1376,6 @@ export class AgentHttpGateway {
     }
     if (sessionId.startsWith("runtime:") && cursor?.runId) query.set("afterRunId", cursor.runId);
     const source = this.createEventSource(`/api/agent/stream?${query.toString()}`);
-    let sawTerminal = false;
     this.streams.set(sessionId, source);
 
     const waitForOpen = options.waitForOpen !== false;
@@ -1440,12 +1434,6 @@ export class AgentHttpGateway {
       // Otherwise a replayed partial tag can corrupt the next visible chunk.
       if (event.type === "text_chunk" && typeof event.text === "string") {
         event.text = this.thinkFilters.get(sessionId)!.push(event.text);
-        if (!sessionId.startsWith("runtime:") && event.text) {
-          this.ordinaryRunStreamText.set(
-            sessionId,
-            (this.ordinaryRunStreamText.get(sessionId) ?? "") + event.text,
-          );
-        }
       }
       if (event.type === "done" || event.type === "error" || event.type === "turn_aborted") {
         // Flush the filter's held-back tail into the terminal event before
@@ -1454,7 +1442,6 @@ export class AgentHttpGateway {
         if (tail && event.type === "done" && typeof event.finalText === "string") {
           event.finalText = event.finalText + tail;
         }
-        sawTerminal = true;
       }
       if (event.type === "text_chunk" && event.text === "") return; // fully filtered chunk
       this.dispatchStreamEvent(sessionId, event);
@@ -1485,44 +1472,12 @@ export class AgentHttpGateway {
         return;
       }
       if (source.readyState !== EventSource.CLOSED) return; // auto-reconnecting
-      // The connection died before the run settled (network drop): recover
-      // the persisted reply from the session and re-stream it as text, so a
-      // finished answer is never silently lost.
       this.closeStream(sessionId);
-      if (sawTerminal) {
-        this.settle(sessionId);
-        return;
-      }
-      void (async () => {
-        let visible = "";
-        // Persistence is asynchronous and may complete shortly after the SSE
-        // socket closes. Poll briefly instead of declaring failure too early.
-        for (let attempt = 0; attempt < 8 && !visible; attempt++) {
-          if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 750));
-          try {
-            const session = (await this.getSession(sessionId, { limit: 50 })) as {
-              messages?: Array<{ role: string; content?: string }>;
-            } | null;
-            const messages = session?.messages ?? [];
-            const lastUser = messages.map((m) => m.role).lastIndexOf("user");
-            const recovery = messages
-              .slice(lastUser + 1)
-              .filter((m) => m.role === "assistant" && (m.content ?? "").trim())
-              .map((m) => (m.content as string).trim())
-              .join("\n\n");
-            visible = stripThinkBlocks(recovery).trim();
-          } catch {
-            // retry while the session projection settles
-          }
-        }
-        if (visible) {
-          this.dispatch(sessionId, { type: "text_chunk", text: visible });
-        } else {
-          this.dispatch(sessionId, { type: "error", message: "连接中断，回复未能恢复，请重试" });
-        }
-        this.dispatch(sessionId, { type: "done", finalText: "" });
-        this.settle(sessionId);
-      })();
+      // A pending admission can still expose the previous turn's completed
+      // history. The POST starts recovery after the server accepts this turn.
+      if (this.pendingRuns.has(sessionId) && !this.ordinaryRunRecoveries.has(sessionId)) return;
+      this.startOrdinaryRunRecovery(sessionId);
+      void this.recoverSettledOrdinaryRun(sessionId);
     };
     return opening;
   }

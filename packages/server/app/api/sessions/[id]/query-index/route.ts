@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import {
   SessionQueryIndexCache,
   StaleSessionAnchorError,
-  isInternalGoalMessage,
 } from "@agent/core";
 import { agentHost } from "../../../agent-host";
 import {
@@ -10,7 +9,7 @@ import {
   isNativeSessionId,
   runtimeErrorStatus,
 } from "../../../../../lib/native-runtime-service";
-import { rebuildMessagesFromEvents } from "../../../../../lib/session-history-source";
+import { isVisibleCustomerAgentHistoryMessage, rebuildMessagesFromEvents } from "../../../../../lib/session-history-source";
 import { RuntimeSessionError } from "@agent/native-runtime";
 import { loadEngineThreadQueryIndex } from "../../../../../lib/engine-switch/history";
 
@@ -40,6 +39,6 @@ export async function GET(
   if (!session) return NextResponse.json({ error: "Session not found" }, { status: 404 });
   const messages = (!session.messages?.length && session.events?.length
     ? rebuildMessagesFromEvents(session.events)
-    : session.messages)?.filter((message) => !isInternalGoalMessage(message)) ?? [];
+    : session.messages)?.filter(isVisibleCustomerAgentHistoryMessage) ?? [];
   return NextResponse.json(localIndexCache.getOrCreate(params.id, messages));
 }

@@ -88,6 +88,19 @@ async function route(importSessions: ImportSessions, service: CaAgentService, se
       if (images !== undefined && (!Array.isArray(images) || images.some(value => typeof value !== "string"))) {
         throw new CaAgentFault("INVALID_REQUEST", "images must be an array of data URLs");
       }
+      const attachments = body.attachments;
+      if (attachments !== undefined && (!Array.isArray(attachments) || attachments.length > 8 || attachments.some(value => (
+        !value || typeof value !== "object" || typeof (value as { name?: unknown }).name !== "string"
+        || typeof (value as { mimeType?: unknown }).mimeType !== "string"
+        || typeof (value as { data?: unknown }).data !== "string"
+        || (typeof (value as { localPath?: unknown }).localPath !== "undefined" && typeof (value as { localPath?: unknown }).localPath !== "string")
+      )))) {
+        throw new CaAgentFault("INVALID_REQUEST", "attachments must be an array of { name, mimeType, data }");
+      }
+      const totalBytes = Array.isArray(attachments) ? attachments.reduce((sum, value) => (
+        sum + Buffer.byteLength((value as { data: string }).data, "base64")
+      ), 0) : 0;
+      if (totalBytes > 8 * 1024 * 1024) throw new CaAgentFault("INVALID_REQUEST", "attachments exceed 8 MB");
       return service.start({ ...body, id: string(body.id, "session id"), input: string(body.input, "input") } as CaRunRequest);
     }
     case "/run/abort": service.abort(string(body.id, "session id")); return { stopped: true };
@@ -114,7 +127,7 @@ export async function serveCaAgent(directory: string, service: CaAgentService, s
       if (request.url === "/run/host") {
         const messages = hostFrames<HostRequest>(request);
         const { value: start } = await readWithinDeadline(messages.next());
-        await serveHostRun(start, messages, response, settings);
+        await serveHostRun(start, messages, response, settings, directory);
         return;
       }
       const body = await readWithinDeadline(readBody(request));

@@ -44,6 +44,7 @@ import {
   type TokenUsage,
 } from "@agent/core";
 import { AsyncEventQueue } from "./async-event-queue.js";
+import { filePromptParts, stagePromptFiles } from "./prompt-file-attachments.js";
 import { parseImageDataUrls } from "./image-input.js";
 import {
   buildNativeHistoryPage,
@@ -340,6 +341,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
         available: true,
         label: "Claude Code",
         version: stdout.trim(),
+        capabilities: await this.getCapabilities(),
       };
     } catch (error) {
       return {
@@ -656,7 +658,9 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     const effectiveInput = runOptions?.goal
       ? `/goal ${runOptions.goal.objective}`
       : input;
-    const initialMessage = claudeUserMessage(effectiveInput, undefined, images);
+    const stagedFiles = await stagePromptFiles(runOptions?.attachments, "claude-code");
+    const promptParts = stagedFiles ? filePromptParts(effectiveInput, stagedFiles).map(part => part.text).join("\n\n") : effectiveInput;
+    const initialMessage = claudeUserMessage(promptParts, undefined, images);
 
     const isDraft = this.drafts.has(nativeSessionId);
     const permissionMode = normalizeToolPermissionMode(runOptions?.permissionMode);
@@ -821,6 +825,10 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   readonly supportsImageSteering = true;
+
+  async getCapabilities() {
+    return { promptFileAttachments: true };
+  }
 
   async steer(nativeSessionId: string, input: string, _messageId?: string, images?: string[]): Promise<boolean> {
     const inputQueue = this.activeInputs.get(nativeSessionId);

@@ -2230,8 +2230,11 @@ export class NativeRuntimeBrokerHost {
     const copilot = native.agentType === "copilot";
     const durableSteering = copilot || native.agentType === "zcode";
     const runId = this.state.activeRun(sessionId)?.runId ?? null;
-    const steered = item.messagePayload?.images?.length
-      ? await this.runtime.steer(sessionId, item.objective, durableSteering ? messageId : undefined, item.messagePayload.images)
+    const { images, runOptions } = item.messagePayload ?? {};
+    const steered = runOptions?.attachments?.length
+      ? await this.runtime.steer(sessionId, item.objective, durableSteering ? messageId : undefined, images, runOptions.attachments)
+      : images?.length
+      ? await this.runtime.steer(sessionId, item.objective, durableSteering ? messageId : undefined, images)
       : durableSteering
       ? await this.runtime.steer(sessionId, item.objective, messageId)
       : await this.runtime.steer(sessionId, item.objective);
@@ -3448,6 +3451,10 @@ export class BrokerRuntimeAdapter implements AgentRuntimeAdapter {
     const health = await this.client.health();
     return health.find((entry) => entry.agentType === this.agentType)
       ?? { agentType: this.agentType, available: false, label: this.agentType, error: "Native runtime is unavailable" };
+  }
+
+  async getCapabilities() {
+    return (await this.health()).capabilities ?? {};
   }
 
   async discoverSessions(): Promise<UnifiedSessionSummary[]> {

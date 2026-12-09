@@ -7,8 +7,10 @@ export type HostTool = Pick<ITool, "name" | "description" | "parameters" | "auth
 
 export interface HostRun {
   sessionId: string;
+  turnId?: string;
   input: string;
   images?: string[];
+  attachments?: Array<{ name: string; mimeType: string; data?: string; localPath?: string }>;
   cwd: string;
   model?: CaModelSettings & { timeoutMs?: number };
   systemPrompt?: string;

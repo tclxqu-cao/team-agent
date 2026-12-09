@@ -16,6 +16,7 @@ import {
 import { CaAgentFault } from "../../domain/run/fault.js";
 import type { CaModelSettings, CaRunRequest } from "../../domain/run/input.js";
 import type { CaSessionSummary } from "../../domain/session/summary.js";
+import { isCaRunTerminal } from "./turn-events.js";
 
 type Sequenced = { sequence: number; event: AgentEvent };
 type Turn = {
@@ -31,8 +32,6 @@ type CaSessionStorage = ISessionStore & { getSummary(id: string): Promise<Sessio
 
 type Question = { turn: Turn; answer: (answer: AskUserResponse) => void };
 export type BuildCaAgent = (session: Session, model: CaModelSettings, request: CaRunRequest, ask: (event: Extract<AgentEvent, { type: "ask_user" }>) => Promise<AskUserResponse>) => Promise<NonNullable<Turn["agent"]>>;
-
-const terminal = (event: AgentEvent) => event.type === "done" || event.type === "error" || event.type === "turn_aborted";
 
 export class CaAgentService {
   private readonly active = new Map<string, Turn>();
@@ -124,6 +123,7 @@ export class CaAgentService {
   private async execute(turn: Turn, session: Session, model: CaModelSettings, request: CaRunRequest) {
     let outcome: Session["status"] = "failed";
     let ending: AgentEvent | undefined;
+    let started = false;
     let assistant: Message = { role: "assistant", content: "" };
     const toolNames = new Map<string, string>();
     const flush = async () => {
@@ -143,12 +143,19 @@ export class CaAgentService {
           attachments: request.images.map((dataUrl, i) => ({ type: "image", name: "image-" + (i + 1), dataUrl })),
         } } : {}),
       });
+      await publish({ type: "turn_start", turnId: turn.id, sessionId: session.id });
+      started = true;
+      if (turn.cancelled) {
+        ending = { type: "turn_aborted" };
+        outcome = "aborted";
+        return;
+      }
       turn.agent = await this.buildAgent(session, model, request, async event => {
         let resolveAnswer!: (answer: AskUserResponse) => void;
         const answer = new Promise<AskUserResponse>(resolve => { resolveAnswer = resolve; });
         this.questions.set(event.questionId, { turn, answer: resolveAnswer });
         try {
-          await publish(event);
+          await publish({ ...event, turnId: turn.id });
           if (turn.cancelled) this.answer(event.questionId, { answer: "" });
           return await answer;
         } finally {
@@ -156,8 +163,15 @@ export class CaAgentService {
         }
       });
       if (!turn.cancelled) {
-        for await (const event of turn.agent.run(request.input, session.id, request.images)) {
-          if (terminal(event)) {
+        const promptAttachments = request.attachments?.map(attachment => ({
+          name: attachment.name,
+          mimeType: attachment.mimeType,
+          data: attachment.data ?? "",
+          ...(attachment.localPath ? { localPath: attachment.localPath } : {}),
+        }));
+        for await (const event of turn.agent.run(request.input, session.id, request.images, { turnId: turn.id, attachments: promptAttachments })) {
+          if (event.type === "turn_start" || event.type === "turn_end") continue;
+          if (isCaRunTerminal(event)) {
             ending = event;
             break;
           }
@@ -173,26 +187,34 @@ export class CaAgentService {
               name: toolNames.get(event.result.toolCallId), isError: event.result.isError,
             });
           }
-          await publish(event);
+          await publish({ ...event, turnId: turn.id });
         }
       }
-      if (turn.cancelled) ending = { type: "turn_aborted" };
+      if (turn.cancelled && ending?.type !== "turn_aborted") ending = { type: "turn_aborted" };
       if (ending?.type === "done") {
         if (!assistant.content) assistant.content = ending.finalText;
         outcome = "completed";
       } else if (ending?.type === "turn_aborted") outcome = "aborted";
     } catch (error) {
-      ending = { type: "error", message: error instanceof Error ? error.message : String(error) };
+      if (turn.cancelled) {
+        ending = { type: "turn_aborted" };
+        outcome = "aborted";
+      } else {
+        ending = { type: "error", message: error instanceof Error ? error.message : String(error) };
+      }
     } finally {
       await turn.agent?.dispose?.().catch(() => undefined);
-      let finalEvent: AgentEvent = ending ?? { type: "error", message: "CA run ended without a result" };
+      const end: AgentEvent = { type: "turn_end", turnId: turn.id, sessionId: session.id };
+      let finalEvent: AgentEvent = { ...(ending ?? { type: "error", message: "CA run ended without a result" }), turnId: turn.id };
       try {
         await flush();
         await this.sessions.update(session.id, { status: outcome });
+        if (started) await this.sessions.addEvent(session.id, end);
         await this.sessions.addEvent(session.id, finalEvent);
       } catch (error) {
-        finalEvent = { type: "error", message: error instanceof Error ? error.message : "Could not save the CA run" };
+        finalEvent = { type: "error", turnId: turn.id, message: error instanceof Error ? error.message : "Could not save the CA run" };
       }
+      if (started) turn.events.push({ sequence: turn.events.length + 1, event: end });
       turn.events.push({ sequence: turn.events.length + 1, event: finalEvent });
       turn.finished = true;
       this.active.delete(session.id);

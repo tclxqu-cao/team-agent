@@ -1,6 +1,25 @@
 import { QoderClient } from "./qoder-client.js";
 import { StdioNativeRuntimeAdapter, type NativeSessionProtocol } from "./stdio-native-runtime-adapter.js";
+import { filePromptParts, stagePromptFiles } from "./prompt-file-attachments.js";
+import type { RuntimeRunOptions } from "./types.js";
 
 export class QoderRuntimeAdapter extends StdioNativeRuntimeAdapter {
   constructor(client: NativeSessionProtocol = new QoderClient()) { super("qoder", "Qoder", client); }
+
+  async getCapabilities() {
+    return { promptFileAttachments: true };
+  }
+
+  override async *run(
+    id: string,
+    input: string,
+    images?: string[],
+    agentIds?: string[],
+    agentName?: string,
+    options?: RuntimeRunOptions,
+  ) {
+    const stagedFiles = await stagePromptFiles(options?.attachments, "qoder");
+    const prompt = stagedFiles ? filePromptParts(input, stagedFiles).map(part => part.text).join("\n\n") : input;
+    yield* super.run(id, prompt, images, agentIds, agentName, { ...options, attachments: undefined });
+  }
 }

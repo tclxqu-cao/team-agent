@@ -305,7 +305,8 @@ export interface AgentRuntimeAdapter {
     options?: RuntimeRunOptions,
   ): AsyncIterable<AgentEvent>;
   readonly supportsImageSteering?: boolean;
-  steer?(nativeSessionId: string, input: string, messageId?: string, images?: string[]): Promise<boolean>;
+  readonly supportsFileSteering?: boolean;
+  steer?(nativeSessionId: string, input: string, messageId?: string, images?: string[], attachments?: RuntimeRunOptions["attachments"]): Promise<boolean>;
   abort(nativeSessionId: string): Promise<void>;
   release?(nativeSessionId: string): Promise<void>;
   answerQuestion(questionId: string, answer: RuntimeQuestionAnswer): Promise<boolean>;

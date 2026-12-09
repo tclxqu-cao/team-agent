@@ -417,17 +417,21 @@ describe("AgentHttpGateway", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     await run;
 
-    expect(events).toContainEqual({ type: "text_chunk", text: "我是 AI 助手", _sid: "ca-session-1" });
-    expect(events).toContainEqual({ type: "done", finalText: "", _sid: "ca-session-1" });
+    expect(events.filter((event) => event.type === "text_chunk")).toEqual([]);
+    expect(events).toContainEqual({ type: "done", finalText: "", _ordinaryRecoveredFromSnapshot: true, _sid: "ca-session-1" });
     expect(source.close).toHaveBeenCalledOnce();
   });
 
-  it("only recovers the missing suffix after an ordinary SSE stream drops", async () => {
+  it("refreshes the saved reply once if an ordinary SSE stream closes after partial text", async () => {
     vi.useFakeTimers();
     globalThis.EventSource = ObservableEventSource as unknown as typeof EventSource;
     const http = {
       post: vi.fn().mockResolvedValue({ runId: "run-1" }),
-      get: vi.fn().mockResolvedValue({
+      get: vi.fn().mockResolvedValueOnce({
+        status: "active",
+        activeRun: { running: true, eventId: 3 },
+        messages: [{ role: "user", content: "你是" }, { role: "assistant", content: "我是 " }],
+      }).mockResolvedValue({
         status: "completed",
         messages: [
           { role: "user", content: "你是" },
@@ -442,14 +446,19 @@ describe("AgentHttpGateway", () => {
     const run = gateway.run("你是", "ca-session-1");
     const source = ObservableEventSource.instances[0];
     source.onopen?.();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     emit(source, { type: "text_chunk", text: "我是 " });
+    source.readyState = ObservableEventSource.CLOSED;
+    source.onerror?.(new Event("error"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events.some((event) => event.type === "done")).toBe(false);
+    expect(ObservableEventSource.instances).toEqual([source]);
     await vi.advanceTimersByTimeAsync(1_000);
     await run;
 
-    expect(events.filter((event) => event.type === "text_chunk").map((event) => event.text)).toEqual([
-      "我是 ",
-      "AI 助手",
+    expect(events.filter((event) => event.type === "text_chunk").map((event) => event.text)).toEqual(["我是 "]);
+    expect(events.filter((event) => event.type === "done")).toEqual([
+      { type: "done", finalText: "", _ordinaryRecoveredFromSnapshot: true, _sid: "ca-session-1" },
     ]);
   });
 
@@ -476,6 +485,7 @@ describe("AgentHttpGateway", () => {
     expect(events).toContainEqual({
       type: "error",
       message: "AI Hub 返回的工具调用 JSON 格式无效",
+      _ordinaryRecoveredFromSnapshot: true,
       _sid: "ca-session-failed",
     });
   });

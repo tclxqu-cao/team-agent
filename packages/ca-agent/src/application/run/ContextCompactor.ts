@@ -48,6 +48,9 @@ export class ContextCompactor {
     }
 
     const keepSet = new Set(keepRecent > 0 ? toolResultIndices.slice(-keepRecent) : []);
+    if (!toolResultIndices.some(index => !keepSet.has(index) && messages[index].content.length > TOOL_RESULT_TRUNCATE)) {
+      return messages;
+    }
 
     return messages.map((msg, i) => {
       if (msg.role === "tool" && !keepSet.has(i) && msg.content.length > TOOL_RESULT_TRUNCATE) {

@@ -44,6 +44,7 @@ export interface ToolPermissionClassification {
 const SAFE_TOOLS = new Set([
   "ask_user",
   "read_file",
+  "read_tool_output",
   "grep",
   "glob",
   "show_widget",

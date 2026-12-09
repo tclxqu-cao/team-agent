@@ -3,8 +3,6 @@ import {
   isToolPermissionMode,
   readSessionGoalState,
   normalizeToolPermissionMode,
-  paginateSessionHistory,
-  isInternalGoalMessage,
   StaleSessionAnchorError,
   type SessionHistoryQuery,
   type SessionHistoryView,
@@ -16,7 +14,7 @@ import {
   runtimeErrorStatus,
 } from "../../../../lib/native-runtime-service";
 import { RuntimeSessionError } from "@agent/native-runtime";
-import { rebuildMessagesFromEvents } from "../../../../lib/session-history-source";
+import { isVisibleCustomerAgentHistoryMessage, paginateCustomerAgentHistory, rebuildMessagesFromEvents } from "../../../../lib/session-history-source";
 import { loadEngineThreadHistory } from "../../../../lib/engine-switch/history";
 import { getSessionImageStore } from "../../../../lib/session-images";
 import { observeSessionSearchHistory } from "../../../../lib/session-search/observe";
@@ -75,7 +73,7 @@ export async function GET(
   const recoverableRun = agentHost.getRecoverableRun(session);
   const committedMessages = (!session.messages?.length && !recoverableRun && Array.isArray(session.events) && session.events.length > 0
     ? rebuildMessagesFromEvents(session.events)
-    : session.messages)?.filter((message) => !isInternalGoalMessage(message)) ?? [];
+    : session.messages)?.filter(isVisibleCustomerAgentHistoryMessage) ?? [];
   const currentRunMessages = recoverableRun
     ? rebuildMessagesFromEvents(
         session.events.slice(recoverableRun.eventStart),
@@ -106,7 +104,7 @@ export async function GET(
           status: effectiveStatus,
           permissionMode: normalizeToolPermissionMode(session.metadata.permissionMode),
           ...(activeRun ? { activeRun } : {}),
-          ...paginateSessionHistory(
+          ...paginateCustomerAgentHistory(
             rebuiltMessages,
             session.events ?? [],
             historyQuery,

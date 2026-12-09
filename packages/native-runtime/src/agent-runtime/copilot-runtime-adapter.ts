@@ -1,6 +1,7 @@
 import { CopilotClient } from "./copilot-client.js";
 import { StdioNativeRuntimeAdapter, type NativeProtocolSession, type NativeSessionProtocol } from "./stdio-native-runtime-adapter.js";
-import type { RuntimeHealth } from "./types.js";
+import { filePromptParts, stagePromptFiles } from "./prompt-file-attachments.js";
+import type { RuntimeHealth, RuntimeRunOptions } from "./types.js";
 
 export interface CopilotRuntimeProtocol extends NativeSessionProtocol {
   health(): Promise<RuntimeHealth>;
@@ -21,9 +22,26 @@ export class CopilotRuntimeAdapter extends StdioNativeRuntimeAdapter {
 
   override health() { return this.copilot.health(); }
 
+  async getCapabilities() {
+    return { promptFileAttachments: true };
+  }
+
   async getSessionSummary(id: string) { return this.summary(await this.copilot.sessionSummary(id)); }
 
   steer(id: string, input: string, messageId?: string) { return this.copilot.steer(id, input, messageId); }
+
+  override async *run(
+    id: string,
+    input: string,
+    images?: string[],
+    agentIds?: string[],
+    agentName?: string,
+    options?: RuntimeRunOptions,
+  ) {
+    const stagedFiles = await stagePromptFiles(options?.attachments, "copilot");
+    const prompt = stagedFiles ? filePromptParts(input, stagedFiles).map(part => part.text).join("\n\n") : input;
+    yield* super.run(id, prompt, images, agentIds, agentName, { ...options, attachments: undefined });
+  }
 
   getSessionWatchPath(id: string): Promise<string | null> { return this.copilot.getSessionWatchPath(id); }
 }
