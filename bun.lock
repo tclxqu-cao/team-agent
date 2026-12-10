@@ -36,7 +36,7 @@
     },
     "packages/cli": {
       "name": "agentroam",
-      "version": "0.2.0-preview.88",
+      "version": "0.2.0-preview.89",
       "bin": {
         "agentroam": "./bin/agentroam.mjs",
         "agent-tui": "./bin/agent-tui.mjs",
@@ -54,21 +54,21 @@
         "vitest": "^2.1.0",
       },
       "optionalDependencies": {
-        "agentroam-cloudflared-darwin-arm64": "0.2.0-preview.88",
-        "agentroam-cloudflared-win32-x64": "0.2.0-preview.88",
-        "agentroam-runtime-darwin-arm64": "0.2.0-preview.88",
-        "agentroam-runtime-win32-x64": "0.2.0-preview.88",
+        "agentroam-cloudflared-darwin-arm64": "0.2.0-preview.89",
+        "agentroam-cloudflared-win32-x64": "0.2.0-preview.89",
+        "agentroam-runtime-darwin-arm64": "0.2.0-preview.89",
+        "agentroam-runtime-win32-x64": "0.2.0-preview.89",
         "agentroam-tailscale-darwin-arm64": "0.2.0-preview.77",
         "agentroam-tailscale-win32-x64": "0.2.0-preview.77",
       },
     },
     "packages/cloudflared-darwin-arm64": {
       "name": "agentroam-cloudflared-darwin-arm64",
-      "version": "0.2.0-preview.88",
+      "version": "0.2.0-preview.89",
     },
     "packages/cloudflared-win32-x64": {
       "name": "agentroam-cloudflared-win32-x64",
-      "version": "0.2.0-preview.88",
+      "version": "0.2.0-preview.89",
     },
     "packages/computer-use": {
       "name": "@agent/computer-use",
@@ -93,7 +93,7 @@
     },
     "packages/desktop": {
       "name": "@agent/desktop",
-      "version": "0.2.0-preview.53",
+      "version": "0.2.0-preview.54",
       "dependencies": {
         "@agent/computer-use": "*",
         "@agent/core": "*",
@@ -158,11 +158,11 @@
     },
     "packages/runtime-darwin-arm64": {
       "name": "agentroam-runtime-darwin-arm64",
-      "version": "0.2.0-preview.88",
+      "version": "0.2.0-preview.89",
     },
     "packages/runtime-win32-x64": {
       "name": "agentroam-runtime-win32-x64",
-      "version": "0.2.0-preview.88",
+      "version": "0.2.0-preview.89",
     },
     "packages/sdk": {
       "name": "@agent/sdk",
