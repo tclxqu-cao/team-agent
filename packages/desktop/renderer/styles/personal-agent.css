@@ -559,6 +559,11 @@ button.personal-agent-dispatch-notice { cursor: pointer; }
 }
 
 .personal-agent-setting-group > .personal-agent-choice { margin-inline-start: 27px; min-height: 40px; }
+.personal-agent-memory-help {
+  margin: 0 0 8px 29px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
 .personal-agent-setting-text {
   width: 100%;
   min-height: 76px;

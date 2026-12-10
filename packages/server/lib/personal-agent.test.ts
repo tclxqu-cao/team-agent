@@ -210,6 +210,27 @@ describe("personal agent", () => {
     expect(await view.json()).toMatchObject({ profile: { memory: "测试结论用中文", projectIds: ["refund"] } });
   });
 
+  it("keeps Bot memory editable and stored across disable and re-enable", async () => {
+    const created = await post({ action: "create-bot", profile: { ...profile, memory: "原有记忆" } });
+    expect(created.status).toBe(201);
+    const { bot } = await created.json();
+    const read = async () => (await (await get(`?botId=${bot.id}`)).json()).profile;
+    const legacy = await read();
+    const remember = personalAgentTools("enabled-turn", bot.mainSessionId).find(tool => tool.name === "personal_agent_remember")!;
+    const disable = await post({ action: "configure", botId: bot.id, previous: legacy, profile: { ...legacy, memoryEnabled: false } });
+    expect(disable.status).toBe(200);
+    const disabled = await read();
+    expect(disabled).toMatchObject({ memory: "原有记忆", memoryEnabled: false });
+    expect(personalAgentTools("disabled-turn", bot.mainSessionId).map(tool => tool.name)).not.toContain("personal_agent_remember");
+    expect(await remember.execute({ note: "关闭后尝试写入" }, { sessionId: bot.mainSessionId, workingDirectory: fixtures.dir }))
+      .toMatchObject({ isError: true, content: expect.stringContaining("已关闭") });
+
+    const enable = await post({ action: "configure", botId: bot.id, previous: disabled, profile: { ...disabled, memoryEnabled: true, memory: "更新后的记忆" } });
+    expect(enable.status).toBe(200);
+    expect(await read()).toMatchObject({ memory: "更新后的记忆", memoryEnabled: true });
+    expect(personalAgentTools("enabled-again", bot.mainSessionId).map(tool => tool.name)).toContain("personal_agent_remember");
+  });
+
   it("persists and resets a raster avatar while preserving the existing Bot identity", async () => {
     const avatarDataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBr8AAAAASUVORK5CYII=";
     for (const invalid of ["https://example.invalid/avatar.png", avatarDataUrl.replace("image/png", "image/svg+xml"), "data:image/png;base64,aGVsbG8="]) {

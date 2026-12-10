@@ -1,4 +1,4 @@
-import type { SessionForkPoint } from "@agent/core";
+import type { MemoryScopeRef, SessionForkPoint } from "@agent/core";
 import type { CreateParallelSessionsInput, ParallelSessionGroup, SessionMessageRunOptions } from "@agent/core";
 export type { CreateParallelSessionsInput, SessionMessageRunOptions } from "@agent/core";
 import type { AgentType } from "@agent/core";
@@ -442,7 +442,7 @@ export interface AgentApi {
   listMemories(): Promise<unknown[]>;
   getMemory(name: string): Promise<unknown>;
   setMemory(entry: Record<string, unknown>): Promise<void>;
-  deleteMemory(name: string): Promise<void>;
+  deleteMemory(name: string, scope?: MemoryScopeRef): Promise<void>;
   searchMemories(query: string): Promise<unknown[]>;
   mcpList(): Promise<MCPServer[]>;
   mcpSave(server: Omit<MCPServer, 'transport'> & { transport?: string }): Promise<void>;

@@ -41,6 +41,7 @@ export const personalAgentProfileSchema = z.object({
   conversationEngine: z.custom<AgentType>(isAgentType).optional(),
   instructions: z.string().trim().max(4000),
   memory: z.string().trim().max(8000),
+  memoryEnabled: z.boolean().optional(),
   computerEnabled: z.boolean().optional(),
   agentTypes: z.array(z.custom<NativeAgentType>(isNativeAgentType)).max(20)
     .transform(types => [...new Set(types)]).optional(),
@@ -284,7 +285,8 @@ export function rememberPersonalAgentPreference(note: string, botId = PERSONAL_A
   const db = personalAgentDatabase();
   return db.transaction(() => {
     if (sourceSessionId && personalAgentBotForSession(sourceSessionId) !== botId) throw new Error("Bot 会话身份不匹配");
-    const { memory } = readPersonalAgentProfile(botId);
+    const { memory, memoryEnabled } = readPersonalAgentProfile(botId);
+    if (memoryEnabled === false) throw new Error("此 Bot 的长期记忆已关闭");
     if (memory === note || memory.split("\n").includes(note)) return memory;
     const next = [memory, note].filter(Boolean).join("\n");
     if (next.length > 8000) throw new Error("记忆已满，请在 Bot 设置中整理");

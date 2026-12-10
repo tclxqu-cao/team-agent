@@ -12,6 +12,9 @@ import {
 import {
   type ToolPermissionGate,
   CaRunPlan,
+  MemorySearchTool,
+  MemorySaveTool,
+  MemoryForgetTool,
   type DispatchResult,
   type SpawnAgentInput,
 } from "ca-agent/host";
@@ -452,6 +455,12 @@ export class SubAgentDispatcher {
       subBuilder.withSystemPrompt(systemPrompt ? `${identityHeader}\n\n${systemPrompt}` : identityHeader);
 
       if (!dynamicResources) {
+        const memoryOptions = { agentId: agentDef.id };
+        subBuilder
+          .withTool(new MemorySearchTool(this.memoryStore, memoryOptions))
+          .withTool(new MemorySaveTool(this.memoryStore, memoryOptions))
+          .withTool(new MemoryForgetTool(this.memoryStore, memoryOptions))
+          .withMemoryScope({ scope: "agent", scopeId: agentDef.id });
         // Persisted Agent definitions use their established empty-means-unrestricted semantics.
         if (agentDef.capabilities.enabledTools.length > 0) {
           subBuilder.withEnabledTools(agentDef.capabilities.enabledTools);

@@ -21,6 +21,7 @@ interface ExecutionTraceProps {
   turnId?: string;
   isRunning: boolean;
   durationMs?: number;
+  summaryLabel?: string;
   expanded: boolean;
   onToggle: () => void;
   children: ReactNode;
@@ -48,9 +49,11 @@ function RunningWorkDuration({ scope }: { scope: string }) {
 }
 
 export default function ExecutionTrace({
-  messageId, turnId, isRunning, durationMs, expanded, onToggle, children,
+  messageId, turnId, isRunning, durationMs, summaryLabel, expanded, onToggle, children,
 }: ExecutionTraceProps) {
   const contentId = useId();
+  const showRunningClock = isRunning && summaryLabel === undefined;
+  const clockScope = turnId ?? messageId ?? contentId;
   return (
     <div
       className={`execution-trace${isRunning ? "" : " execution-trace--completed"}`}
@@ -65,10 +68,10 @@ export default function ExecutionTrace({
           aria-busy={isRunning || undefined}
           onClick={onToggle}
         >
-          <span className={isRunning ? "execution-activity-block__preview--active" : undefined}>
-            {isRunning
-              ? <RunningWorkDuration key={turnId ?? messageId ?? contentId} scope={turnId ?? messageId ?? contentId} />
-              : formatSessionWorkDuration(durationMs)}
+          <span className={showRunningClock ? "execution-activity-block__preview--active" : undefined}>
+            {showRunningClock
+              ? <RunningWorkDuration key={clockScope} scope={clockScope} />
+              : summaryLabel ?? formatSessionWorkDuration(durationMs)}
           </span>
           <ChevronRight className="execution-trace__chevron" size={14} aria-hidden="true" />
       </button>

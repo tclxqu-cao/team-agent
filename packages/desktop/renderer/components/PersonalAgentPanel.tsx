@@ -223,11 +223,19 @@ function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelect
         <option value="full-access">完全访问</option>
       </select>
     </label>
-    <details className="personal-agent-setting-group">
-      <summary className="personal-agent-setting-row"><Database size={17} aria-hidden="true" /><span>长期记忆</span><ChevronDown size={15} aria-hidden="true" /></summary>
-      <textarea className="personal-agent-setting-text" aria-label="长期记忆" maxLength={8000} rows={3} disabled={busy}
-        value={draft.memory} onChange={event => setDraft({ ...draft, memory: event.target.value })} />
-    </details>
+    <div className="personal-agent-setting-group">
+      <label className="personal-agent-setting-row">
+        <Database size={17} aria-hidden="true" /><span>长期记忆</span>
+        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
+          checked={draft.memoryEnabled !== false}
+          onChange={event => setDraft({ ...draft, memoryEnabled: event.currentTarget.checked })} />
+      </label>
+      {draft.memoryEnabled === false
+        ? <p className="personal-agent-memory-help">关闭后保留已保存的记忆，从下一轮起停止使用。</p>
+        : <textarea className="personal-agent-setting-text" aria-label="已保存的长期记忆" placeholder="还没有长期记忆，可以在此添加"
+          maxLength={8000} rows={3} disabled={busy} value={draft.memory}
+          onChange={event => setDraft({ ...draft, memory: event.target.value })} />}
+    </div>
     <details className="personal-agent-setting-group">
       <summary className="personal-agent-setting-row"><UserRound size={17} aria-hidden="true" /><span>身份与规则</span><ChevronDown size={15} aria-hidden="true" /></summary>
       <textarea className="personal-agent-setting-text" aria-label="身份与规则" maxLength={4000} rows={3} disabled={busy}

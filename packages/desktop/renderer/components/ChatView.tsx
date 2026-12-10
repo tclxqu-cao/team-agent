@@ -468,7 +468,7 @@ import { reconcileCodexExecutionSegments } from "../lib/codex-execution-trace";
 import { resolveChatSessionId } from "../lib/session-search";
 import CodexExecutionTrace from "./CodexExecutionTrace";
 import SessionExecutionTrace from "./SessionExecutionTrace";
-import { groupSessionExecutionMessages, sessionExecutionActivity, type SessionExecutionMessage } from "../lib/session-execution-trace";
+import { groupSessionExecutionMessages, sessionExecutionActivity, sessionExecutionTraceProps, type SessionExecutionMessage } from "../lib/session-execution-trace";
 import { codexExecutionTurnDurations } from "../lib/codex-execution-summary";
 import RuntimeProgressRow from "./RuntimeProgressRow";
 import SessionBackgroundJobs from "./SessionBackgroundJobs";
@@ -4819,6 +4819,7 @@ export default function ChatView({
     { id: "goal", label: "会话目标", group: "workspace", control: goalAction },
     { id: "session-desktop", label: "会话桌面", group: "workspace", control: sessionDesktopAction },
   ];
+  const timedExecutionTurns = new Set<string>();
 
   return (
     <AgentStoreProvider store={agentStore}>
@@ -5119,11 +5120,13 @@ export default function ChatView({
               });
               return toolCalls?.length || message.content || message.presentation?.reasoning?.length ? [{ ...message, toolCalls }] : [];
             }) : group.messages;
+            const trace = executionMessages.length > 0 && sessionExecutionTraceProps({
+              ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning,
+            }, timedExecutionTurns);
             return (
               <Fragment key={msg.id}>
-              {executionMessages.length > 0 && <SessionExecutionTrace
-                group={renderDispatch || historyWindowMode !== "latest"
-                  ? { ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning } : group}
+              {trace && <SessionExecutionTrace
+                {...trace}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
                 renderContent={renderMessageContent}
                 runtimeProgress={runtimeProgress}

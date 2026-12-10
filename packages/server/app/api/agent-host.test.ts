@@ -193,6 +193,71 @@ describe("agentHost singleton", () => {
     } finally { stop(); await catalog.agents.delete(first.id); await catalog.agents.delete(second.id); }
   });
 
+  it("exposes the memory tools to a normal run and persists what the model saves", async () => {
+    const provider = new CapturingModelProvider();
+    provider.eventBatches = [
+      [{
+        type: "tool_call",
+        toolCall: {
+          id: "memory-save-1",
+          name: "memory_save",
+          arguments: {
+            name: "gateway-build-command",
+            description: "构建命令",
+            type: "project",
+            content: "网关使用 bun run build 构建。",
+          },
+        },
+      }],
+      [{ type: "text_chunk", text: "已记住" }, { type: "text_done" }],
+    ];
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
+
+    const session = await agentHost.createSession("memory wiring");
+    await agentHost.run("记住这个项目的构建命令", session.id);
+
+    // The model must see the memory tools, otherwise it can never call them.
+    const toolNames = (provider.options?.tools ?? []).map((tool) => tool.name);
+    expect(toolNames).toEqual(expect.arrayContaining(["memory_search", "memory_save", "memory_forget"]));
+
+    // And the call must reach the shared store rather than being silently dropped.
+    const entries = await businessCatalog().memory.list();
+    const saved = entries.find((entry) => entry.name === "gateway-build-command");
+    expect(saved?.content).toContain("bun run build");
+    expect(saved?.scope).toBe("project");
+  });
+
+  it("does not add memory tools to an explicit run allowlist", async () => {
+    const provider = new CapturingModelProvider();
+    provider.eventBatches = [[{ type: "text_chunk", text: "ok" }, { type: "text_done" }]];
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
+    const session = await agentHost.createSession("restricted memory tools");
+    await agentHost.startRun("Use only the authorized tool", session.id, undefined, { agentIds: [], enabledTools: ["read_file"] }).completion;
+
+    const toolNames = (provider.options?.tools ?? []).map(tool => tool.name);
+    expect(toolNames).toContain("read_file");
+    expect(toolNames.filter(name => name.startsWith("memory_"))).toEqual([]);
+    expect(provider.messages.find(message => message.role === "system")?.content).not.toContain("## Memory Rules");
+  });
+
+  it("edits and deletes one scoped entry without affecting memories of the same name", async () => {
+    const catalog = businessCatalog();
+    const name = "scoped-editor-verification";
+    const global = { name, content: "global", description: "", type: "user" };
+    const project = { ...global, scope: "project", scopeId: "/example/project", content: "project" };
+    await catalog.call("setMemory", [global]);
+    await catalog.call("setMemory", [project]);
+    await catalog.call("setMemory", [{ ...project, content: "edited" }]);
+    expect(await catalog.memory.list()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name, scope: "global", content: "global" }),
+      expect.objectContaining({ name, scope: "project", content: "edited" }),
+    ]));
+    await expect(catalog.call("deleteMemory", [name, { scope: "project" }])).rejects.toThrow();
+    await catalog.call("deleteMemory", [name, { scope: project.scope, scopeId: project.scopeId }]);
+    expect((await catalog.memory.list()).filter(entry => entry.name === name)).toMatchObject([{ scope: "global", content: "global" }]);
+    await catalog.call("deleteMemory", [name]);
+  });
+
   it.each([
     ["done", "completed", "completed"],
     ["error", "failed", "quota_exceeded"],
@@ -466,12 +531,27 @@ describe("agentHost singleton", () => {
     expect(direct.status).toBe(403);
 
     const selected = readPersonalAgentProfile(bot.id);
-    expect(updatePersonalAgentProfile(bot.id, { ...selected, conversationEngine: "customer-agent" }, selected)).toBe(true);
+    expect(updatePersonalAgentProfile(bot.id, { ...selected, memoryEnabled: false }, selected)).toBe(true);
+    const nativeWithoutMemory = "runtime:codex:bWVtb3J5LW9mZg";
+    botRuntime.create.mockImplementationOnce(async () => ({ id: nativeWithoutMemory }) as never);
+    botRuntime.run.mockImplementationOnce(async function* () {
+      yield { type: "done", finalText: "Native memory disabled" } as never;
+    });
+    await agentHost.startRun("Continue without memory", session.id).completion;
+    expect(botRuntime.run.mock.calls[2]?.[0]).toBe(nativeWithoutMemory);
+    expect(botRuntime.run.mock.calls[2]?.[1]).not.toContain("The user prefers concise replies");
+    expect(botRuntime.run.mock.calls[2]?.[1]).toContain("Same Codex thread");
+
+    const disabled = readPersonalAgentProfile(bot.id);
+    expect(updatePersonalAgentProfile(bot.id, { ...disabled, conversationEngine: "customer-agent" }, disabled)).toBe(true);
     const settings = sharedSettings();
     const database = getDatabase(isolatedAgentData.directory).db;
     const previous = database.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
     const provider = new CapturingModelProvider();
-    provider.eventBatches = [[{ type: "text_chunk", text: "CA Bot reply" }, { type: "text_done" }]];
+    provider.eventBatches = [
+      [{ type: "text_chunk", text: "CA Bot reply" }, { type: "text_done" }],
+      [{ type: "text_chunk", text: "CA Bot reply with memory" }, { type: "text_done" }],
+    ];
     const withModel = vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function () {
       return this.withModelProvider(provider);
     });
@@ -484,8 +564,16 @@ describe("agentHost singleton", () => {
       const reverted = await agentHost.getSessionStore().get(session.id);
       expect(reverted?.messages.at(-1)?.content).toBe("CA Bot reply");
       expect(reverted?.metadata.personalAgentRuntime).toBeUndefined();
-      expect(botRuntime.run).toHaveBeenCalledTimes(2);
+      expect(botRuntime.run).toHaveBeenCalledTimes(3);
       expect(provider.messages.some(message => message.content.includes("Same Codex thread"))).toBe(true);
+      expect(provider.messages.find(message => message.role === "system")?.content).not.toContain("The user prefers concise replies");
+      expect(provider.options?.tools?.map(tool => tool.name)).not.toContain("personal_agent_remember");
+
+      const current = readPersonalAgentProfile(bot.id);
+      expect(updatePersonalAgentProfile(bot.id, { ...current, memoryEnabled: true }, current)).toBe(true);
+      await agentHost.startRun("Enable memory again", session.id).completion;
+      expect(provider.messages.find(message => message.role === "system")?.content).toContain("The user prefers concise replies");
+      expect(provider.options?.tools?.map(tool => tool.name)).toContain("personal_agent_remember");
     } finally {
       withModel.mockRestore();
       database.transaction(() => {

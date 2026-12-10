@@ -12,3 +12,7 @@ export { SpawnAgentTool, type SpawnAgentInput } from "../../infrastructure/tools
 export { WaitAgentTool } from "../../infrastructure/tools/builtin/WaitAgentTool.js";
 export { CronCreateTool, CronDeleteTool, CronListTool } from "../../infrastructure/tools/builtin/CronTools.js";
 export { LspDiagnosticsTool, LspHoverTool, LspDefinitionTool, LspReferencesTool } from "../../infrastructure/tools/builtin/LspTools.js";
+export {
+  MemorySearchTool, MemorySaveTool, MemoryForgetTool,
+  type MemoryToolOptions,
+} from "../../infrastructure/tools/builtin/MemoryTool.js";

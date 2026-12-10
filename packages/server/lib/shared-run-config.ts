@@ -14,6 +14,9 @@ import {
   LspHoverTool,
   LspDefinitionTool,
   LspReferencesTool,
+  MemorySearchTool,
+  MemorySaveTool,
+  MemoryForgetTool,
 } from "ca-agent/host";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import { businessCatalog } from "./business-catalog";
@@ -145,7 +148,8 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
         : model.requestTimeoutSeconds * 1_000,
     });
   }
-  builder.withMemoryStore(options.memoryEnabled === false ? disabledMemoryStore : catalog.memory)
+  const memoryEnabled = options.memoryEnabled !== false;
+  builder.withMemoryStore(memoryEnabled ? catalog.memory : disabledMemoryStore)
     .withMaxIterations(options.maxIterations ?? (definition?.maxIterations || settings.maxIterations))
     .withMaxTokens(options.maxTokens ?? settings.contextWindow * 1000)
     .withReasoningEffort(options.reasoningEffort ?? settings.reasoningEffort ?? "off");
@@ -209,6 +213,13 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
       for (const tool of tools.getAll()) builder.withTool(tool);
     }
   } catch (error) { await close(); throw error; }
+  if (memoryEnabled) {
+    const memoryOptions = { agentId: definitionId };
+    builder.withTool(new MemorySearchTool(catalog.memory, memoryOptions))
+      .withTool(new MemorySaveTool(catalog.memory, memoryOptions))
+      .withTool(new MemoryForgetTool(catalog.memory, memoryOptions));
+    if (definitionId) builder.withMemoryScope({ scope: "agent", scopeId: definitionId });
+  }
   const getConfigs = () => catalog.lsp.list();
   builder.withTool(new LspDiagnosticsTool(lsp, getConfigs)).withTool(new LspHoverTool(lsp, getConfigs))
     .withTool(new LspDefinitionTool(lsp, getConfigs)).withTool(new LspReferencesTool(lsp, getConfigs));

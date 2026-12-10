@@ -1,14 +1,23 @@
 import type { ChatMessage } from "../stores/agentStore";
 import { validCompletionDurationMs } from "./message-actions";
+import { executionActivityRows } from "./execution-activity-blocks";
 
 export interface SessionExecutionGroup {
   id: string;
+  turnId: string;
   messages: ChatMessage[];
   isRunning: boolean;
   durationMs?: number;
 }
 
 export type SessionExecutionMessage = ChatMessage & { executionGroup?: SessionExecutionGroup };
+
+export function sessionExecutionTraceProps(group: SessionExecutionGroup, timedTurns: Set<string>) {
+  if (!group.isRunning && !executionActivityRows(group.messages).length) return null;
+  const showWorkDuration = !timedTurns.has(group.turnId);
+  timedTurns.add(group.turnId);
+  return { group, showWorkDuration };
+}
 
 export function sessionExecutionActivity(messages: readonly SessionExecutionMessage[], running: boolean):
   { kind: "none" } | { kind: "pending" } | { kind: "message"; messageId: string } {
@@ -126,14 +135,15 @@ export function groupSessionExecutionMessages(
     ));
     const finalIndex = explicitFinal >= 0 ? explicitFinal
       : !running && lastOutput >= 0 && isAnswer(turn[lastOutput]) ? lastOutput : -1;
+    const turnId = `session-execution:${owner ?? user.id}`;
     let pending: ChatMessage[] = [];
     let block = 0;
     const flush = () => {
       if (pending.length === 0) return;
-      const id = `session-execution:${owner ?? user.id}:${block++}`;
+      const id = `${turnId}:${block++}`;
       result.push({
         id, role: "assistant", content: "", timestamp: user.timestamp,
-        executionGroup: { id, messages: pending, isRunning: running, durationMs },
+        executionGroup: { id, turnId, messages: pending, isRunning: running, durationMs },
       });
       pending = [];
     };

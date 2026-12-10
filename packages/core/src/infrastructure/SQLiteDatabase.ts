@@ -88,12 +88,16 @@ export class SQLiteDatabase {
       );
 
       CREATE TABLE IF NOT EXISTS memories (
-        name TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
         type TEXT NOT NULL DEFAULT 'user',
         content TEXT NOT NULL DEFAULT '',
+        scope TEXT NOT NULL DEFAULT 'global',
+        scope_id TEXT NOT NULL DEFAULT '',
+        tags TEXT NOT NULL DEFAULT '[]',
         created TEXT NOT NULL,
-        updated TEXT NOT NULL
+        updated TEXT NOT NULL,
+        PRIMARY KEY (scope, scope_id, name)
       );
 
       CREATE TABLE IF NOT EXISTS mcp_servers (
@@ -339,11 +343,48 @@ export class SQLiteDatabase {
     this.migrateUserPreferences();
     this.migrateCommandHistoryExitCode();
     this.migrateEngineSwitch();
+    this.migrateMemoryScopes();
     this.db.exec(`CREATE TABLE IF NOT EXISTS todo_completion_jobs(
       owner_id TEXT NOT NULL, session_id TEXT NOT NULL, run_id TEXT NOT NULL, started_at INTEGER NOT NULL,
       evidence TEXT NOT NULL, retry_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(owner_id,session_id,run_id));
       CREATE INDEX IF NOT EXISTS todo_completion_jobs_ready ON todo_completion_jobs(retry_at);`);
     migrateTodoTables(this.db);
+  }
+
+  /**
+   * Memories started as one flat table keyed by name. Scoping them needs a
+   * composite primary key, which SQLite can only express by rebuilding the
+   * table. Existing rows become global memories.
+   */
+  private migrateMemoryScopes(): void {
+    const cols = this.db.prepare("PRAGMA table_info(memories)").all() as Array<{ name: string }>;
+    if (!cols.some((column) => column.name === "scope")) {
+      const legacy = cols.length > 0;
+      this.db.exec(`
+        DROP TABLE IF EXISTS memories_scoped;
+        CREATE TABLE memories_scoped (
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          type TEXT NOT NULL DEFAULT 'user',
+          content TEXT NOT NULL DEFAULT '',
+          scope TEXT NOT NULL DEFAULT 'global',
+          scope_id TEXT NOT NULL DEFAULT '',
+          tags TEXT NOT NULL DEFAULT '[]',
+          created TEXT NOT NULL,
+          updated TEXT NOT NULL,
+          PRIMARY KEY (scope, scope_id, name)
+        );
+      `);
+      if (legacy) {
+        this.db.exec(`
+          INSERT OR REPLACE INTO memories_scoped (name, description, type, content, scope, scope_id, tags, created, updated)
+            SELECT name, description, type, content, 'global', '', '[]', created, updated FROM memories;
+          DROP TABLE memories;
+        `);
+      }
+      this.db.exec("ALTER TABLE memories_scoped RENAME TO memories");
+    }
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_memories_scope ON memories(scope, scope_id)");
   }
 
   /** exit_code arrived after the first command_history release; NULL = captured before exit codes existed. */

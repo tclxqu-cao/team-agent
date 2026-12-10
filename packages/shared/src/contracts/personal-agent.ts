@@ -17,6 +17,8 @@ export interface PersonalAgentProfile {
   conversationEngine?: AgentType;
   instructions: string;
   memory: string;
+  /** Profiles saved before this setting was added keep memory enabled. */
+  memoryEnabled?: boolean;
   computerEnabled?: boolean;
   agentTypes?: NativeAgentType[];
   dispatchPermissionMode?: "request-approval" | "full-access";

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   SQLiteAgentStore, SQLiteLSPServerStore, SQLiteMCPServerStore, SQLiteSkillStore,
   SQLiteUploadStore, SQLiteMemoryStore, SkillLoader, MCPManager,
-  type AgentDefinition, type LSPServerConfig, type MCPServerConfig, type SkillDefinition, type UploadEntry, type MemoryEntry,
+  type AgentDefinition, type LSPServerConfig, type MCPServerConfig, type SkillDefinition, type UploadEntry, type MemoryEntryInput, type MemoryScopeRef,
 } from "@agent/core";
 import { COMPUTER_USE_SKILL } from "@agent/computer-use";
 import { getServerBaseDir } from "./server-data-dir";
@@ -118,13 +118,28 @@ export class BusinessCatalog {
       case "saveUpload": { const value = item(); requiredString(value.id); await this.uploads.save(value as unknown as UploadEntry); return null; }
       case "deleteUpload": await this.uploads.delete(id()); return null;
       case "listMemories": return this.memory.list();
-      case "getMemory": return this.memory.get(id());
+      case "getMemory": return this.memory.get(id(), { scopes: [memoryScopeRef()] });
       case "searchMemories": return this.memory.search(id());
-      case "setMemory": { const value = item(); requiredString(value.name); requiredString(value.content); await this.memory.set(value as unknown as MemoryEntry); return null; }
-      case "deleteMemory": await this.memory.delete(id()); return null;
+      case "setMemory": {
+        const value = item();
+        requiredString(value.name);
+        requiredString(value.content);
+        await this.memory.set({ ...value as unknown as MemoryEntryInput, ...memoryScopeRef(value) });
+        return null;
+      }
+      case "deleteMemory": await this.memory.delete(id(), { scopes: [memoryScopeRef(args[1])] }); return null;
       default: throw new Error(`Unsupported business operation: ${method}`);
     }
   }
+}
+export function memoryScopeRef(value: unknown = {}): MemoryScopeRef {
+  const { scope, scopeId } = record(value);
+  if (scope === undefined || scope === "global") {
+    if (scopeId !== undefined && scopeId !== "") throw new Error("A global memory cannot have a scope ID");
+    return { scope: "global", scopeId: "" };
+  }
+  if (scope !== "agent" && scope !== "project" && scope !== "session") throw new Error("Invalid memory scope");
+  return { scope, scopeId: requiredString(scopeId) };
 }
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Object required");

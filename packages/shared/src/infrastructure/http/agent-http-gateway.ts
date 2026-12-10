@@ -1,4 +1,4 @@
-import type { CreateParallelSessionsInput, ParallelSessionGroup, SessionForkPoint, SessionMessageRunOptions } from "@agent/core";
+import type { CreateParallelSessionsInput, MemoryScopeRef, ParallelSessionGroup, SessionForkPoint, SessionMessageRunOptions } from "@agent/core";
 import type { CollaborationCommand } from "@agent/core/domain/collaboration/types";
 import type { CatalogSession, MonitoredSession } from "@agent/core/domain/supervision/types";
 import { isAgentType } from "../../../../core/src/domain/agent/agent-type";
@@ -1027,7 +1027,7 @@ export class AgentHttpGateway {
   async searchMemories(query: string): Promise<any> { return this.business("searchMemories", [query]); }
   async getMemory(name: string): Promise<any> { return this.business("getMemory", [name]); }
   async setMemory(entry: Record<string, unknown>): Promise<any> { return this.business("setMemory", [entry]); }
-  async deleteMemory(name: string): Promise<any> { return this.business("deleteMemory", [name]); }
+  async deleteMemory(name: string, scope?: MemoryScopeRef): Promise<any> { return this.business("deleteMemory", scope ? [name, scope] : [name]); }
   async mcpList(): Promise<any> { return this.business("mcpList", []); }
   async mcpSave(server: Record<string, unknown>): Promise<any> { return this.business("mcpSave", [server]); }
   async mcpDelete(id: string): Promise<any> { return this.business("mcpDelete", [id]); }

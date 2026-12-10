@@ -93,6 +93,46 @@ function createConfig(overrides?: Partial<AgentConfig>): AgentConfig {
   };
 }
 
+describe("AgentLoop memory injection", () => {
+  it("asks the memory store for context inside the configured scopes", async () => {
+    const calls: Array<{ query: string; options?: { scopes?: readonly { scope: string; scopeId: string }[] } }> = [];
+    const store = createMockMemoryStore();
+    store.generateContext = async (query, _maxTokens, options) => {
+      calls.push({ query, options });
+      return "- [project] build: 运行 bun run build";
+    };
+    const scopes = [
+      { scope: "session" as const, scopeId: "s-1" },
+      { scope: "project" as const, scopeId: "/repo" },
+    ];
+
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({ memoryStore: store, memoryScopes: scopes })).run("How do I build?", "scoped-memory")) {
+      events.push(event);
+    }
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].query).toBe("How do I build?");
+    expect(calls[0].options?.scopes).toEqual(scopes);
+    expect(events.some((event) => event.type === "done")).toBe(true);
+  });
+
+  it("omits scope options when the run declares none", async () => {
+    const calls: unknown[] = [];
+    const store = createMockMemoryStore();
+    store.generateContext = async (query, _maxTokens, options) => {
+      calls.push(options);
+      return "";
+    };
+
+    for await (const _event of new AgentLoop(createConfig({ memoryStore: store })).run("Hi", "unscoped-memory")) {
+      // drain
+    }
+
+    expect(calls).toEqual([undefined]);
+  });
+});
+
 describe("AgentLoop", () => {
   it("aggregates reported request snapshots without substituting context estimates", async () => {
     const model = createMockModel();

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
+import type { MemoryScope } from "@agent/core";
 
 interface MemoryEntry {
   name: string; description: string; type: string; content: string; created: string; updated: string;
+  /** Present once memories are scoped; older payloads omit them. */
+  scope?: MemoryScope; scopeId?: string; tags?: string[];
 }
 
 export default function MemoryViewer() {
@@ -17,7 +20,10 @@ export default function MemoryViewer() {
   const [noticeType, setNoticeType] = useState<"success" | "error">("success");
 
   const load = async () => {
-    if (window.agentApi) { const list = await window.agentApi.listMemories(); setMemories(list); }
+    if (window.agentApi) {
+      const list = await window.agentApi.listMemories() as MemoryEntry[];
+      setMemories(list);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -35,6 +41,7 @@ export default function MemoryViewer() {
     try {
       await window.agentApi.setMemory({
         name: name.trim(), description, type, content,
+        scope: editing?.scope, scopeId: editing?.scopeId, tags: editing?.tags,
         created: editing?.created ?? new Date().toISOString(),
         updated: new Date().toISOString(),
       });
@@ -140,7 +147,7 @@ export default function MemoryViewer() {
 
       {/* Cards */}
       {memories.map((m) => (
-        <div key={m.name} style={{
+        <div key={`${m.scope ?? "global"}:${m.scopeId ?? ""}:${m.name}`} style={{
           padding: "14px 16px", marginBottom: 8, background: "var(--bg-glass)",
           borderRadius: "var(--radius-sm)", border: "1px solid var(--border-subtle)",
           backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)",
@@ -156,13 +163,20 @@ export default function MemoryViewer() {
               }}>
                 {m.type}
               </span>
+              <span style={{
+                fontSize: 10, padding: "2px 8px", borderRadius: 10,
+                background: "rgba(96,165,250,0.12)", color: "var(--accent, #60a5fa)",
+                letterSpacing: "0.04em", fontWeight: 500,
+              }}>
+                {m.scope ?? "global"}
+              </span>
             </div>
             <div style={{ display: "flex", gap: 6 }}>
               <button onClick={() => handleEdit(m)} style={btnSmStyle}>编辑</button>
               <button onClick={async () => {
                 if (!window.agentApi) return;
                 try {
-                  await window.agentApi.deleteMemory(m.name);
+                  await window.agentApi.deleteMemory(m.name, { scope: m.scope ?? "global", scopeId: m.scopeId ?? "" });
                   setNotice("删除成功");
                   setNoticeType("success");
                   await load();

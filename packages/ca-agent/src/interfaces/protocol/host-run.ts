@@ -1,5 +1,5 @@
 import type {
-  AgentEvent, ITool, Message, ReasoningEffort, SkillMeta, ToolExecutionPolicy, ToolResult,
+  AgentEvent, ITool, MemoryScopeRef, Message, ReasoningEffort, SkillMeta, ToolExecutionPolicy, ToolResult,
 } from "@agent/core";
 import type { CaModelSettings } from "../../domain/run/input.js";
 
@@ -31,6 +31,8 @@ export interface HostRun {
   toolExecutionPolicy?: ToolExecutionPolicy;
   readHistory: boolean;
   readMemory: boolean;
+  /** Scopes this run may read. Omitted means every scope. */
+  memoryScopes?: readonly MemoryScopeRef[];
   authorize: boolean;
   observe: boolean;
 }
@@ -38,7 +40,7 @@ export interface HostRun {
 export interface HostPort {
   session: { input: null; output: { messages: Message[] } | null };
   append: { input: Message; output: null };
-  memory: { input: { query: string; maxTokens?: number }; output: string };
+  memory: { input: { query: string; maxTokens?: number; scopes?: readonly MemoryScopeRef[] }; output: string };
   authorize: { input: { tool: string; args: Record<string, unknown> }; output: "allow" | "deny" | "cancel" };
   tool: { input: { name: string; args: Record<string, unknown> }; output: ToolResult };
   observe: { input: unknown; output: null };
