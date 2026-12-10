@@ -100,6 +100,10 @@ class FakeEngineSwitchRuntime implements EngineSwitchRuntime {
     return this.healthEntries;
   }
 
+  isSessionMissing(_sessionId: string, error: unknown): boolean {
+    return error instanceof Error && error.message === "session not found";
+  }
+
   async getSession(sessionId: string): Promise<EngineSwitchSessionView> {
     const session = this.sessions.get(sessionId);
     if (!session) throw new Error("session not found");
@@ -161,6 +165,36 @@ function wiring(): {
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe("SwitchEngineUseCase", () => {
+  it("recovers a missing ZCode switch into the same Qoder session and preserves the ledger", async () => {
+    const { useCase, runtime, repository } = wiring();
+    const qoderId = "runtime:qoder:origin";
+    runtime.sessions.set(qoderId, sessionView(qoderId, "qoder", {
+      messages: [message("user", "Qoder history", "q1")],
+    }));
+    const codex = await useCase.execute({ sourceSessionId: qoderId, targetAgentType: "codex" });
+    runtime.sessions.get(codex.targetSession.id)!.messages = [message("user", "Codex history", "c1")];
+    const zcode = await useCase.execute({ sourceSessionId: codex.targetSession.id, targetAgentType: "zcode" });
+    const sourceSessionId = zcode.targetSession.id;
+    const recover = { sourceSessionId, targetAgentType: "qoder" as const, recoverMissing: true };
+
+    await expect(useCase.execute(recover)).rejects.toMatchObject({ code: "STALE_THREAD" });
+    runtime.sessions.delete(sourceSessionId);
+    const reads = vi.spyOn(runtime, "getSession").mockRejectedValueOnce(new Error("runtime timed out"));
+    await expect(useCase.execute(recover)).rejects.toMatchObject({ code: "SOURCE_NOT_FOUND" });
+    expect(repository.threads.get(zcode.thread.threadKey)?.currentSessionId).toBe(sourceSessionId);
+    reads.mockRestore();
+    await expect(useCase.execute({ sourceSessionId, targetAgentType: "qoder" })).rejects.toMatchObject({ code: "SOURCE_NOT_FOUND" });
+
+    const result = await useCase.execute(recover);
+    expect(result.strategy).toBe("resume");
+    expect(result.thread.currentSessionId).toBe(qoderId);
+    expect(result.record).toMatchObject({ fromSessionId: sourceSessionId, toSessionId: qoderId, sourceSnapshot: [] });
+    expect(result.handoff?.summaryText).toContain("Codex history");
+    expect(repository.handoffs.byRecord(zcode.record.id)?.status).toBe("superseded");
+    expect(runtime.createCalls).toEqual(["codex", "zcode"]);
+    await expect(useCase.execute(recover)).rejects.toMatchObject({ code: "STALE_THREAD" });
+  });
+
   it("first switch to an engine creates a session with a full handoff", async () => {
     const { useCase, runtime } = wiring();
     runtime.sessions.set("runtime:codex:c1", sessionView("runtime:codex:c1", "codex", {

@@ -59,6 +59,7 @@ export interface SessionHistoryDetail extends NativeSessionViewState {
   id?: string;
   threadKey?: string;
   activeSessionId?: string;
+  engineSwitchRecovery?: { sourceSessionId: string; targetAgentType: "qoder" };
   segments?: Array<{ sessionId: string; agentType: string }>;
   nativePermissions?: UnifiedSessionSummary["nativePermissions"];
   messages?: Array<{

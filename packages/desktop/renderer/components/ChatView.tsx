@@ -894,7 +894,12 @@ export default function ChatView({
   const [compatibilityFailure, setCompatibilityFailure] = useState<string | null>(null);
   const composerRoute = resolveSessionComposerRoute(selectedSessionId, sessionSummary, isNewSessionComposer ? newSessionViewingAgent : activeAgentType);
   const composerAgentType = composerRoute.agentType;
+  const [engineRecovery, setEngineRecovery] = useState<{
+    viewedSessionId: string; recovery: NonNullable<SessionHistoryDetail["engineSwitchRecovery"]>;
+  } | null>(null);
+  const activeEngineRecovery = engineRecovery?.viewedSessionId === viewSessionId ? engineRecovery.recovery : undefined;
   const canSwitchSessionEngine = !isNewSessionComposer && !isParallelComposer
+    && !activeEngineRecovery
     && Boolean(sessionSummary && sessionSummary.agentType !== "customer-agent");
 
   // ── In-session engine switch (single-agent sessions only) ───────────────
@@ -904,14 +909,14 @@ export default function ChatView({
   const switchingEngineRef = useRef(false);
   const selectSessionRef = useRef(onSelectSession);
   selectSessionRef.current = onSelectSession;
-  const switchEngine = useCallback(async (targetAgentType: AgentType) => {
-    const sessionId = sessionSummary?.id ?? viewSessionId;
+  const switchEngine = useCallback(async (targetAgentType: AgentType, missingSourceId?: string) => {
+    const sessionId = missingSourceId ?? sessionSummary?.id ?? viewSessionId;
     if (!sessionId || switchingEngineRef.current) return;
     switchingEngineRef.current = true;
     setSwitchingEngine(true);
     try {
       const path = `/api/sessions/${encodeURIComponent(sessionId)}/switch-engine`;
-      const payload = JSON.stringify({ targetAgentType });
+      const payload = JSON.stringify({ targetAgentType, ...(missingSourceId ? { recoverMissing: true } : {}) });
       let status: number;
       let rawBody: string;
       const shared = typeof window !== "undefined" ? window.sharedServiceApi : undefined;
@@ -938,6 +943,7 @@ export default function ChatView({
       if (status !== 202 || !body.targetSession?.id) {
         throw new Error(body.error || `切换失败（HTTP ${status}）`);
       }
+      if (missingSourceId && viewSessionIdRef.current !== viewSessionId) return;
       const target = body.targetSession;
       const summary: UnifiedSessionSummary = {
         ...target,
@@ -957,8 +963,11 @@ export default function ChatView({
         readOnly: target.readOnly,
       } as UnifiedSessionSummary;
       onSelectSession?.(summary.id, summary);
+      if (missingSourceId && summary.id === viewSessionId) setSessionReloadGeneration(version => version + 1);
     } catch (switchError) {
-      setError(switchError instanceof Error ? switchError.message : "切换引擎失败");
+      if (!missingSourceId || viewSessionIdRef.current === viewSessionId) {
+        setError(switchError instanceof Error ? switchError.message : "切换引擎失败");
+      }
     } finally {
       switchingEngineRef.current = false;
       setSwitchingEngine(false);
@@ -1065,7 +1074,7 @@ export default function ChatView({
       ? "incompatible"
       : sessionSummary?.compatibility?.status;
   const isCompatibilityReadOnly = compatibilityStatus !== undefined && compatibilityStatus !== "direct";
-  const isReadOnly = sessionSummary?.readOnly === true || isCompatibilityReadOnly || (
+  const isReadOnly = Boolean(activeEngineRecovery) || sessionSummary?.readOnly === true || isCompatibilityReadOnly || (
     sessionSummary?.occupancy === "owned-externally"
     && sessionSummary.agentType !== "codex"
     && !canGuideExternalSession(sessionSummary)
@@ -1174,7 +1183,7 @@ export default function ChatView({
   const currentThreadGoal = threadGoal?.sessionId === viewSessionId ? threadGoal : null;
   const hasGoalDetails = Boolean(activeSessionGoal || currentThreadGoal || (supportsNativeGoal && nativeGoal.goal));
   useEffect(() => { setShowGoalDetails(false); }, [viewSessionId]);
-  const canComposeNativeGoal = supportsNativeGoal && composerRoute.ready && runtimeReady && !isCompatibilityReadOnly;
+  const canComposeNativeGoal = supportsNativeGoal && composerRoute.ready && runtimeReady && !isCompatibilityReadOnly && !activeEngineRecovery;
   const canSubmitComposer = isParallelComposer
     ? composerRoute.ready && !parallel.submitting
     : canCompose;
@@ -2149,7 +2158,9 @@ export default function ChatView({
               if (!isCurrentLoad() || !isCurrentSnapshot()) return;
               const redirect = historyThreadRedirect(detail, targetSid);
               if (redirect) { selectSessionRef.current?.(redirect.id, redirect); return; }
-              observeNativeRun(targetSid, detail);
+              const recovery = detail?.engineSwitchRecovery;
+              setEngineRecovery(recovery ? { viewedSessionId: targetSid, recovery } : null);
+              if (!recovery) observeNativeRun(targetSid, detail);
               const permissionDetail = detail as (SessionHistoryDetail & {
                 permissionMode?: unknown;
                 nativePermissions?: UnifiedSessionSummary["nativePermissions"];
@@ -2354,7 +2365,9 @@ export default function ChatView({
               if (historyAgentType(targetSid) === "codex") scheduleCodexTraceRefresh(targetSid);
               return;
             }
-            observeNativeRun(targetSid, detail);
+            const recovery = detail?.engineSwitchRecovery;
+            setEngineRecovery(recovery ? { viewedSessionId: targetSid, recovery } : null);
+            if (!recovery) observeNativeRun(targetSid, detail);
             const refreshed = restoreSessionHistoryPage(detail);
             restoreSessionPlan(targetSid, detail);
             const current = getMessagesForSession(targetSid);
@@ -5728,6 +5741,23 @@ export default function ChatView({
         padding: "var(--chat-input-padding)",
         background: "var(--bg-workspace)",
       }}>
+        {activeEngineRecovery && (
+          <div role="status" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 9 }}>
+            <span style={{ color: "var(--text-muted)", fontSize: 12 }}>ZCode 会话已不可用。已保存的聊天记录仍可查看。</span>
+            <button
+              type="button"
+              style={{
+                border: "1px solid var(--border-default)", borderRadius: 6, padding: "5px 10px",
+                background: "var(--bg-surface)", color: "var(--text-primary)", fontSize: 12,
+                cursor: switchingEngine ? "wait" : "pointer",
+              }}
+              disabled={switchingEngine}
+              onClick={() => void switchEngine(activeEngineRecovery.targetAgentType, activeEngineRecovery.sourceSessionId)}
+            >
+              {switchingEngine ? "正在接续…" : "用 Qoder 继续"}
+            </button>
+          </div>
+        )}
         {isCompatibilityReadOnly && (
           <div style={{
             display: "flex",

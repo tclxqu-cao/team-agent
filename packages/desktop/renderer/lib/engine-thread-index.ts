@@ -60,8 +60,8 @@ export function activeThreadSession(entry: EngineThreadEntry): UnifiedSessionSum
 
 /** Resolve a stale saved selection without blocking ordinary history loading. */
 export function historyThreadRedirect(detail: unknown, requestedId: string): UnifiedSessionSummary | undefined {
-  const value = detail as (UnifiedSessionSummary & { threadKey?: string; activeSessionId?: string }) | null;
-  return value?.threadKey && value.id !== requestedId && value.activeSessionId === value.id ? value : undefined;
+  const value = detail as (UnifiedSessionSummary & { threadKey?: string; activeSessionId?: string; engineSwitchRecovery?: unknown }) | null;
+  return value?.threadKey && !value.engineSwitchRecovery && value.id !== requestedId && value.activeSessionId === value.id ? value : undefined;
 }
 
 /** One logical conversation; engine refs are not synthetic child conversations. */

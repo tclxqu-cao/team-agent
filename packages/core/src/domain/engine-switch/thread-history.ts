@@ -1,6 +1,6 @@
 import type { Message } from "../model/entities.js";
 import { sessionHistoryMessageId } from "../session/SessionQueryIndex.js";
-import type { ContextHandoff, EngineSwitchRecord, EngineSwitchSessionView } from "./entities.js";
+import type { ContextHandoff, EngineSwitchRecord, EngineSwitchSessionView, EngineSwitchThread } from "./entities.js";
 
 export const HANDOFF_INPUT_SEPARATOR = "\n\n[agentroam:current-user-message]\n";
 
@@ -9,6 +9,21 @@ export interface EngineThreadPhase {
   agentType: EngineSwitchSessionView["agentType"];
   messages: Message[];
   boundaryUncertain?: boolean;
+}
+
+/** A fresh ZCode switch with a still-pending handoff can return to a prior Qoder session. */
+export function missingZCodeSwitchRecoveryTarget(
+  thread: EngineSwitchThread,
+  records: readonly EngineSwitchRecord[],
+  handoff: ContextHandoff | null,
+): string | undefined {
+  const last = records.at(-1);
+  if (thread.currentAgentType !== "zcode" || last?.strategy !== "create"
+    || last.toSessionId !== thread.currentSessionId || last.toAgentType !== "zcode"
+    || handoff?.status !== "pending" || handoff.id !== last.handoffId
+    || handoff.toSessionId !== thread.currentSessionId || handoff.threadKey !== thread.threadKey) return;
+  const previous = [...records].reverse().find((record) => record.fromAgentType === "qoder" || record.toAgentType === "qoder");
+  return previous?.toAgentType === "qoder" ? previous.toSessionId : previous?.fromSessionId;
 }
 
 /** Remove our own transport envelope; never summarize a summary recursively. */

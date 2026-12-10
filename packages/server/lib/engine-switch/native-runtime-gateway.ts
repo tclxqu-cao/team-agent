@@ -5,8 +5,16 @@ import type {
   EngineSwitchRuntime,
   EngineSwitchSessionView,
 } from "@agent/core";
+import { decodeUnifiedSessionId, RuntimeSessionError } from "@agent/native-runtime";
 import { getNativeRuntimeService } from "../native-runtime-service";
 import { materializeEngineHistory } from "./history-artifact";
+
+export function isMissingZCodeSwitchSession(id: string, error: unknown): boolean {
+  if (!(error instanceof RuntimeSessionError) || error.code !== "NATIVE_PROTOCOL_ERROR") return false;
+  const { agentType, nativeSessionId } = decodeUnifiedSessionId(id);
+  return agentType === "zcode"
+    && (error.message === `Session is not available: ${nativeSessionId}` || error.message === `Session not found: ${nativeSessionId}`);
+}
 
 /**
  * Infrastructure adapter: the domain's EngineSwitchRuntime port on top of the
@@ -17,6 +25,7 @@ export function createNativeRuntimeEngineSwitchGateway(): EngineSwitchRuntime {
   const service = () => getNativeRuntimeService();
   return {
     materializeHistory: materializeEngineHistory,
+    isSessionMissing: isMissingZCodeSwitchSession,
     async health(): Promise<readonly EngineSwitchHealth[]> {
       const entries = await service().health();
       return entries.map((entry) => ({
