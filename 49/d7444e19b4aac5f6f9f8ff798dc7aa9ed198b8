@@ -1,0 +1,127 @@
+packages/server/app/api/agent-host.test.ts
+  s_432a0c05ecda75::t_053609856764e3 196-236,240-260,534-546,551-554,567,569-576
+  s_432a0c05ecda75::t_484eaf47adc417 237-239
+packages/ca-agent/src/interfaces/host/index.ts
+  s_432a0c05ecda75::t_709fe2912d9be5 15-18
+packages/desktop/renderer/components/MemoryViewer.tsx
+  s_432a0c05ecda75::t_6b18c8b274739c 6,150,166-171
+  s_432a0c05ecda75::t_623e333f602dae 23-26
+  s_432a0c05ecda75::t_6e658353f327b3 2,7,44,179,228
+  s_432a0c05ecda75::t_dacbdabbe1b75d 172
+packages/server/lib/personal-agent-tools.ts
+  s_432a0c05ecda75::t_92204ef41b5306 61-62,66,163,165
+packages/desktop/main/preload.ts
+  s_432a0c05ecda75::t_6e658353f327b3 161
+packages/server/lib/personal-agent.test.ts
+  s_432a0c05ecda75::t_053609856764e3 213-233
+packages/shared/src/contracts/agent-api.d.ts
+  s_432a0c05ecda75::t_6e658353f327b3 1,445
+packages/ca-agent/src/application/run/AgentLoop.ts
+  s_432a0c05ecda75::t_7b9ecb36f6e79f 382
+  s_432a0c05ecda75::t_6e658353f327b3 352-356
+packages/desktop/renderer/components/SessionExecutionTrace.test.tsx
+  s_51db01ca9c1e9c::t_368a9124aef4b9 5,8-21,23-24,28-29,35,42,51,56-93
+  s_51db01ca9c1e9c::t_476769ceb7a222 94
+packages/desktop/renderer/lib/session-execution-trace.ts
+  s_51db01ca9c1e9c::t_0f1fe71690fce3 3,7,15-21,138,143,146
+packages/server/lib/business-catalog.ts
+  s_432a0c05ecda75::t_6e658353f327b3 7,121,123-130,135-142
+  s_432a0c05ecda75::t_c9c3209d18c934 143
+packages/native-runtime/src/sub-agent-dispatcher.ts
+  s_432a0c05ecda75::t_02724f3f67b76d 15-17,458-463
+packages/desktop/renderer/styles/personal-agent.css
+  s_432a0c05ecda75::t_92204ef41b5306 562-566
+packages/server/app/api/memory/[key]/route.ts
+  s_432a0c05ecda75::t_93eae746776ed2 2,5-11,13,16-21,26,29-34
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_432a0c05ecda75::t_6e658353f327b3 1,1030
+packages/desktop/renderer/components/SessionExecutionTrace.tsx
+  s_51db01ca9c1e9c::t_5accc88158dae7 1,8,19,24,27
+packages/core/src/infrastructure/SQLiteDatabase.ts
+  s_432a0c05ecda75::t_053609856764e3 91,95-97,99-100,346,354-387
+  s_432a0c05ecda75::t_91efaf8cd57326 388-389
+packages/server/lib/shared-run-config.ts
+  s_432a0c05ecda75::t_bd5b51f43405ba 17-19,151-152,216-222
+packages/shared/src/contracts/personal-agent.ts
+  s_432a0c05ecda75::t_92204ef41b5306 20-21
+packages/ca-agent/src/domain/context/__tests__/ContextAssembler.test.ts
+  s_432a0c05ecda75::t_7b9ecb36f6e79f 46-66
+packages/server/app/api/memory/route.ts
+  s_432a0c05ecda75::t_93eae746776ed2 2,4,7-25,29-34,37,41,47,54-59
+  s_432a0c05ecda75::t_a5d494423921f1 60-61
+packages/desktop/renderer/components/PersonalAgentPanel.tsx
+  s_432a0c05ecda75::t_92204ef41b5306 226-238
+packages/server/lib/bot-conversation-engine.ts
+  s_432a0c05ecda75::t_92204ef41b5306 15,55-56,69
+  s_432a0c05ecda75::t_6e658353f327b3 52
+  s_432a0c05ecda75::t_ac0469ffd6d510 53
+packages/desktop/renderer/components/ChatView.tsx
+  s_51db01ca9c1e9c::t_b9ae129573b590 471,4822,5123-5125,5128-5129
+packages/desktop/renderer/components/ExecutionTrace.tsx
+  s_51db01ca9c1e9c::t_61f15cb291ef55 24,52,55-56,71-74
+packages/server/lib/personal-agent-store.ts
+  s_432a0c05ecda75::t_92204ef41b5306 44,288-289
+packages/ca-agent/src/infrastructure/tools/builtin/MemoryTool.ts
+  s_432a0c05ecda75::t_709fe2912d9be5 1-242
+packages/ca-agent/src/domain/context/ContextAssembler.ts
+  s_432a0c05ecda75::t_7b9ecb36f6e79f 82-89,91-94
+packages/core/src/domain/context/entities.ts
+  s_432a0c05ecda75::t_7b9ecb36f6e79f 49
+  s_432a0c05ecda75::t_ac0469ffd6d510 48
+packages/ca-agent/src/bootstrap/MemoryInjection.test.ts
+  s_e44926bc432e23::t_d00b103b565106 1-182
+packages/ca-agent/src/infrastructure/persistence/FileSystemMemoryStore.ts
+  s_e44926bc432e23::t_e8fcb174729433 1-10,14-18,34-35,45,53-54,64-65,84-87,89-90,92-94,96,99-104,111-112,121-122,131-136,141-143,170-180,187,193-197,201-202,208-212,219,245
+packages/core/src/domain/memory/__tests__/scoring.test.ts
+  s_90e21c3e55030d::t_ccb132251e6bb3 1-87
+packages/core/src/domain/memory/entities.ts
+  s_90e21c3e55030d::t_2c7a86baf8df37 5-20,26-29,34-37,44-50,52-53,55-59,61,63-69
+packages/core/src/domain/memory/index.ts
+  s_90e21c3e55030d::t_c5b45f5ea93fdf 2,4-5,7,9,12-19
+packages/core/src/domain/memory/scoring.ts
+  s_90e21c3e55030d::t_fe0b2b2aac08b4 1-134
+packages/core/src/domain/tool/permissions.ts
+  s_90e21c3e55030d::t_3a826f77c76a5f 54-56
+packages/core/src/infrastructure/SQLiteMemoryStore.test.ts
+  s_90e21c3e55030d::t_de80fbb057b392 1-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "49d7444e19b4aac5f6f9f8ff798dc7aa9ed198b8",
+  "prompts": {},
+  "sessions": {
+    "s_432a0c05ecda75": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ace-ac56-7df2-8828-5826f22d3541",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_51db01ca9c1e9c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2598c-e910-73d0-b9f5-5e919c94a58e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_90e21c3e55030d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25510-2941-73e3-a59e-3c54d3d26300",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e44926bc432e23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253ab-b94d-75c1-8f70-029b7e6fd008",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
