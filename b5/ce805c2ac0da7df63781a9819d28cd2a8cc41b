@@ -1,0 +1,47 @@
+packages/desktop/renderer/lib/engine-thread-index.ts
+  s_ff7244b574d569::t_0235eaa404feb2 63-64
+packages/desktop/renderer/lib/session-history.ts
+  s_ff7244b574d569::t_0235eaa404feb2 62
+packages/server/lib/engine-switch/history.ts
+  s_ff7244b574d569::t_1655291e1dd9d4 3,7,11,69-88,134,180,196,272,274
+  s_ff7244b574d569::t_d2980758d938cb 273
+packages/server/lib/engine-switch/history.test.ts
+  s_ff7244b574d569::t_a749e95fd19190 9,11,52-72,74-83
+  s_ff7244b574d569::t_d2980758d938cb 73
+packages/core/src/domain/engine-switch/thread-history.ts
+  s_ff7244b574d569::t_4a13295aa8e094 3,14-24,26
+  s_ff7244b574d569::t_27d9ddf955e6ea 25
+  s_ff7244b574d569::t_b170b62cd999a7 27-28
+packages/desktop/renderer/components/ChatView.tsx
+  s_ff7244b574d569::t_0235eaa404feb2 897-899,902,912-913,919,966,1077,1186,2161-2163,2368-2370,5744-5748,5754-5760
+  s_ff7244b574d569::t_0af1838b0d3804 946,968-970
+  s_ff7244b574d569::t_d2980758d938cb 900,5749-5753
+packages/core/src/domain/engine-switch/EngineSwitchRuntime.ts
+  s_ff7244b574d569::t_4a13295aa8e094 19
+packages/core/src/application/engine-switch/SwitchEngineUseCase.ts
+  s_ff7244b574d569::t_4a13295aa8e094 19,53-54,102,104,106-126,144-145
+packages/core/src/application/engine-switch/SwitchEngineUseCase.test.ts
+  s_ff7244b574d569::t_a749e95fd19190 103-106,168-197
+packages/desktop/renderer/lib/engine-thread-index.test.ts
+  s_ff7244b574d569::t_a749e95fd19190 53
+packages/server/app/api/sessions/[id]/switch-engine/route.ts
+  s_ff7244b574d569::t_1655291e1dd9d4 26,39,61
+packages/server/lib/engine-switch/native-runtime-gateway.ts
+  s_ff7244b574d569::t_1655291e1dd9d4 8,12-18,28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b5ce805c2ac0da7df63781a9819d28cd2a8cc41b",
+  "prompts": {},
+  "sessions": {
+    "s_ff7244b574d569": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ecc-8341-7330-9f59-7446daff7a88",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
