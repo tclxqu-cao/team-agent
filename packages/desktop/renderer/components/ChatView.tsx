@@ -2,6 +2,7 @@ import { usePageActive, isPageActive } from "../lib/page-activity";
 import { AGENT_LABELS } from "../lib/agent-catalog";
 import { completedTurnForkPoint } from "../lib/completed-turn-fork";
 import { HistoryPullGesture, shouldLoadOlderHistoryFromScroll, shouldLoadOlderHistoryFromWheel } from "../lib/history-pull-gesture";
+import { formatJsonCode } from "../lib/json-format";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -12,7 +13,7 @@ import {
   type SessionToolResultRef,
 } from "@agent/core";
 import { createTaskCompletionNotification } from "../../../core/src/application/notification/task-completion";
-import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Play, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
+import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Play, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
 import AgentBrandIcon from "./AgentBrandIcon";
 import SessionLoading from "./SessionLoading";
 import SessionTaskPanel, { SessionTaskPanelToggle } from "./SessionTaskPanel";
@@ -259,13 +260,14 @@ function renderRichInline(text: string, onOpenArtifact?: (path: string) => void)
     if (token.type === "artifact") {
       const mediaKind = !token.line && messageMediaKind(token.path);
       if (mediaKind) return <MessageMedia key={index} path={token.path} label={token.label} kind={mediaKind} onOpenArtifact={onOpenArtifact} />;
-      if (!onOpenArtifact) return <span key={index}>{token.raw}</span>;
+      if (!onOpenArtifact) return <span key={index}>{token.purpose === "source" ? token.label : token.raw}</span>;
       const accessibleLabel = token.label.replace(/^`([^`\n]+)`$/, "$1");
       return (
         <MessageArtifactLink
           key={index}
           path={token.path}
           line={token.line}
+          purpose={token.purpose}
           label={accessibleLabel}
           onOpen={onOpenArtifact}
         >
@@ -347,17 +349,33 @@ function renderMarkdownTable(headers: string[], rows: string[][], onOpenArtifact
 }
 
 /** Render a fenced code block (```lang ... ```) as a labeled code panel. */
-function renderCodeFence(lang: string, code: string, complete: boolean): React.ReactNode {
-  if (lang.toLowerCase() === "mermaid") {
+function CodeFence({ lang, code, complete }: { lang: string; code: string; complete: boolean }) {
+  const [formatAttempt, setFormatAttempt] = useState<{ source: string; text: string | null } | null>(null);
+  const language = lang.toLowerCase();
+  if (language === "mermaid") {
     return <MermaidBlock code={code} complete={complete} />;
   }
+  const attempt = complete && language === "json" && formatAttempt?.source === code ? formatAttempt : null;
+  const formatted = attempt?.text ?? null;
+  const formatLabel = formatted === null ? "格式化 JSON" : "恢复原始 JSON";
+  const displayedCode = formatted ?? code;
   return (
     <div style={{ margin: '8px 0', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)', overflow: 'hidden', background: 'var(--bg-surface)' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 10px', background: 'var(--bg-deep)', borderBottom: '1px solid var(--border-subtle)', fontSize: 10, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em' }}>
         {lang || 'code'}
-        <CodeFenceCopyButton code={code} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {attempt?.text === null && <span role="status">JSON 无效，无法格式化</span>}
+          {language === "json" && complete && (
+            <button type="button" className={`ui-icon-button${formatted === null ? "" : " is-active"}`} title={formatLabel} aria-label={formatLabel}
+              aria-pressed={formatted !== null}
+              onClick={() => setFormatAttempt(formatted === null ? { source: code, text: formatJsonCode(code) } : null)}>
+              <ListTree size={14} aria-hidden="true" />
+            </button>
+          )}
+          <CodeFenceCopyButton code={displayedCode} />
+        </div>
       </div>
-      <pre style={{ margin: 0, padding: '10px 12px', fontSize: 12, lineHeight: 1.6, fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflow: 'auto', maxHeight: 420 }}>{code}</pre>
+      <pre style={{ margin: 0, padding: '10px 12px', fontSize: 12, lineHeight: 1.6, fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflow: 'auto', maxHeight: 420 }}>{displayedCode}</pre>
     </div>
   );
 }
@@ -405,7 +423,7 @@ export function renderAssistantText(text: string, onOpenArtifact?: (path: string
       }
       const complete = i < lines.length;
       i++;
-      segments.push(<div key={`code-${segKey++}`}>{renderCodeFence(lang, codeLines.join('\n'), complete)}</div>);
+      segments.push(<div key={`code-${segKey++}`}><CodeFence lang={lang} code={codeLines.join('\n')} complete={complete} /></div>);
       continue;
     }
     // Detect table block: line starts with '|' and next line is separator

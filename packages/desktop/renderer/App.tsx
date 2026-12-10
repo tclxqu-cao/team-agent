@@ -73,6 +73,7 @@ import HostProjectPicker from "./components/HostProjectPicker";
 import AppActionNotice, { type AppActionNoticeValue } from "./components/AppActionNotice";
 import type { FileWorkspaceDrawerTab } from "./components/file-workspace/FileWorkspaceDrawer";
 import type { FileTreeRevealRequest } from "../../shared/src/file-workspace/fileTreeReveal";
+import type { FilePreviewSelection } from "../../shared/src/file-workspace/FilePreview";
 import type {
   AgentType,
   AgentWorkspace,
@@ -578,7 +579,8 @@ export default function App() {
   };
   const [fileDrawerOpen, setFileDrawerOpen] = useState(false);
   const [fileDrawerTab, setFileDrawerTab] = useState<FileWorkspaceDrawerTab>("files");
-  const [filePreviewPath, setFilePreviewPath] = useState<string | null>(null);
+  const [filePreview, setFilePreview] = useState<FilePreviewSelection | null>(null);
+  const filePreviewPath = filePreview?.path ?? null;
   const [fileRevealRequest, setFileRevealRequest] = useState<FileTreeRevealRequest | null>(null);
   const fileRevealRequestId = useRef(0);
   const fileWorkspaceGateway = useMemo(() => (
@@ -598,7 +600,7 @@ export default function App() {
     }
   };
   useEffect(() => {
-    setFilePreviewPath(null);
+    setFilePreview(null);
     setFileRevealRequest(null);
   }, [selectedProjectId]);
 
@@ -1261,7 +1263,7 @@ export default function App() {
       path = resolved;
     }
     setFileDrawerOpen(false);
-    setFilePreviewPath(path);
+    setFilePreview(current => current?.path === path && current.browserPreview ? current : { path, browserPreview: true });
     setFileRevealRequest(null);
   }, [addToast, fileWorkspaceGateway, webShell]);
 
@@ -1897,10 +1899,10 @@ export default function App() {
       tab={fileDrawerTab}
       gateway={fileWorkspaceGateway}
       cwd={selectedWorkspacePath}
-      selectedPath={filePreviewPath}
+      selection={filePreview}
       revealRequest={fileRevealRequest}
       onTabChange={setFileDrawerTab}
-      onSelectPath={setFilePreviewPath}
+      onSelectPath={path => setFilePreview(current => !path ? null : current?.path === path ? current : { path })}
       onClose={closeFileDrawer}
       onToggleTree={fileDrawerOpen && fileDrawerTab === "files" ? closeFileDrawer : openFileDrawer}
     /></Suspense>

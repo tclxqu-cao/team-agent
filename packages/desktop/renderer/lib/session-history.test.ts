@@ -725,6 +725,20 @@ describe("restoreSessionHistoryPage", () => {
     });
     expect(restored.agentName).toBeUndefined();
   });
+
+  it("restores a CA guide as steering while preserving a named user message", () => {
+    const [guide, named] = restoreSessionHistoryPage({
+      agentType: "customer-agent",
+      messages: [
+        { role: "user", content: "直接出图额", name: "__steer__", historyId: "guide" },
+        { role: "user", content: "核对报告", name: "分析助手", historyId: "named" },
+      ],
+    });
+    expect(guide).toMatchObject({ id: "guide", content: "直接出图额", isSteered: true });
+    expect(guide.agentName).toBeUndefined();
+    expect(named).toMatchObject({ id: "named", agentName: "分析助手" });
+    expect(named.isSteered).toBeUndefined();
+  });
 });
 
 function message(id: string, content: string): ChatMessage {
@@ -736,6 +750,20 @@ function assistant(id: string, content: string, toolCalls?: ChatMessage["toolCal
 }
 
 describe("mergeRefreshedSessionHistory", () => {
+  it("reconciles the live CA guide with its persisted steering marker", () => {
+    const input = message("history-message.v1.0.input", "整理结果");
+    const live = { ...message("local-guide", "直接出图额"), isSteered: true, awaitingHistory: true };
+    const refreshed = restoreSessionHistoryPage({ agentType: "customer-agent", messages: [
+      { ...input, historyId: input.id },
+      { role: "user", content: live.content, name: "__steer__", historyId: "history-message.v1.1.guide" },
+    ] });
+    const merged = mergeRefreshedSessionHistory([input, live], refreshed);
+    expect(merged).toHaveLength(2);
+    expect(merged[1]).toMatchObject({ id: "history-message.v1.1.guide", isSteered: true, sourceMessageId: live.id });
+    expect(merged[1].awaitingHistory).toBeUndefined();
+    expect(merged[1].agentName).toBeUndefined();
+  });
+
   it("keeps an admitted input and its live reply when an older ZCode snapshot arrives", () => {
     const old = [message("old-user", "previous"), assistant("old-answer", "previous answer")];
     const admitted = { ...message("local-input", "remember my cleanup preference"), awaitingHistory: true, images: ["data:image/png;base64,input"] };

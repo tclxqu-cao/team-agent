@@ -3,7 +3,7 @@ import { isWebMediaUrl } from "../../../core/src/domain/web-console/WebArtifactB
 export type MarkdownLinkToken =
   | { type: "text"; value: string }
   | { type: "link"; label: string; href: string }
-  | { type: "artifact"; label: string; path: string; line?: number; raw: string };
+  | { type: "artifact"; label: string; path: string; line?: number; purpose?: "source"; raw: string };
 
 export type RichInlineToken = MarkdownLinkToken | { type: "code"; value: string };
 
@@ -20,6 +20,7 @@ export function normalizeMessageLinks(text: string): string {
 const BARE_ARTIFACT_PATTERN = /https?:\/\/[^\s`<>"'()[\]，。；！？]+|(?:~\/|\/|[A-Za-z]:[\\/])[^\s`<>"'()[\]，。；！？]*\.[A-Za-z0-9]{1,10}(?::[1-9]\d*)?/gi;
 const CODEX_FILE_CITATION_PATTERN = /:codex-file-citation\{([^}\n]*)\}/g;
 const CODEX_FILE_CITATION_ATTRIBUTE_PATTERN = /([A-Za-z][\w-]*)="([^"\n]*)"/g;
+const CODEX_FILE_CITATION_ATTRIBUTES = new Set(["path", "purpose", "artifact_kind", "sheet", "range"]);
 const CODEX_VISUALIZE_PATTERN = /\uE200visualize\uE202([^\uE201\n]+)\uE201/g;
 
 type InlineLinkMatch = {
@@ -37,18 +38,23 @@ function parseArtifactTarget(target: string, allowRelative = false): { path: str
   return { path: lineMatch[1], line: Number(lineMatch[2]) };
 }
 
-function parseCodexFileCitation(attributesSource: string): { path: string; label: string } | null {
+function parseCodexFileCitation(attributesSource: string): { path: string; label: string; purpose?: "source" } | null {
   const attributes: Record<string, string> = {};
   for (const match of attributesSource.matchAll(CODEX_FILE_CITATION_ATTRIBUTE_PATTERN)) {
     const name = match[1];
-    if ((name !== "path" && name !== "purpose" && name !== "artifact_kind") || attributes[name] !== undefined) return null;
+    if (!CODEX_FILE_CITATION_ATTRIBUTES.has(name) || attributes[name] !== undefined) return null;
     attributes[name] = match[2];
   }
   if (attributesSource.replace(CODEX_FILE_CITATION_ATTRIBUTE_PATTERN, "").trim()) return null;
   const artifact = parseArtifactTarget(attributes.path ?? "");
   if (!artifact || artifact.line !== undefined) return null;
-  const label = artifact.path.slice(artifact.path.lastIndexOf("/") + 1) || artifact.path;
-  return { path: artifact.path, label };
+  const { sheet, range, purpose } = attributes;
+  let label = artifact.path.split(/[\\/]/).at(-1) || artifact.path;
+  if (sheet !== undefined || range !== undefined) {
+    if (attributes.artifact_kind !== "workbook" || !sheet?.trim() || !range?.trim()) return null;
+    label = `${label} · ${sheet}!${range}`;
+  }
+  return { path: artifact.path, label, ...(purpose === "source" ? { purpose } : {}) };
 }
 
 function parseCodexVisualize(payloadSource: string): { path: string; label: string } | null {
@@ -119,8 +125,7 @@ function parseInlineTokens(text: string, includeCode: boolean): RichInlineToken[
       const artifact = parseCodexFileCitation(match[1]);
       tokens.push(artifact ? {
         type: "artifact",
-        label: artifact.label,
-        path: artifact.path,
+        ...artifact,
         raw: match[0],
       } : { type: "text", value: match[0] });
       cursor = index + match[0].length;

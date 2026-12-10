@@ -36,6 +36,7 @@ import { readWebShellOpenBrowserLive } from "../../../core/src/domain/web-consol
 import { WEB_SHELL_NEW_TERMINAL_HASH, readWebShellOpenTerminal } from "../../../core/src/domain/web-console/WebShellTerminalBridge";
 import { readLiveFramePacket, LIVE_FRAME_PACKET_TYPE } from "../../../core/src/infrastructure/live-view/frame-packet";
 import type { FileTreeRevealRequest } from "./fileTreeReveal";
+import type { FilePreviewSelection } from "./FilePreview";
 import { useGateway } from "../../../shared/src/console/useGateway";
 import { useFrameActivity } from "./useFrameActivity";
 import AuthGate, { type WebAuthController } from "./AuthGate";
@@ -256,7 +257,8 @@ function AuthenticatedConsole({
   }, [activeTerminalId, rpc, tabs]);
   const [deviceStateLoaded, setDeviceStateLoaded] = useState(false);
   const [terminalScroll, setTerminalScroll] = useState<Record<string, number>>({});
-  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const [filePreview, setFilePreview] = useState<FilePreviewSelection | null>(null);
+  const previewPath = filePreview?.path ?? null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<"files"|"history">("files");
   const [fileTreeRoot,setFileTreeRoot]=useState<string|null>(null);
@@ -494,7 +496,10 @@ function AuthenticatedConsole({
         const showArtifact = (path: string) => {
           setDrawerTab("files");
           setDrawerOpen(!isWebMediaUrl(path));
-          setPreviewPath(artifactRequest.revealOnly ? null : path);
+          setFilePreview(current => {
+            if (artifactRequest.revealOnly) return null;
+            return current?.path === path && current.browserPreview ? current : { path, browserPreview: true };
+          });
           setFileTreeReveal(isWebMediaUrl(path) ? null : {
             scope: fileTreeScope,
             request: { path, requestId: artifactRequest.requestId, rootAtParent: artifactRequest.revealOnly },
@@ -654,7 +659,7 @@ function AuthenticatedConsole({
       const restoreDesktopPanels = !nativeConsole() && !window.matchMedia(PHONE_BOT_VIEWPORT).matches;
       if (deviceState?.drawerTab) setDrawerTab(deviceState.drawerTab);
       if (restoreDesktopPanels && typeof deviceState?.drawerOpen === "boolean") setDrawerOpen(deviceState.drawerOpen);
-      if (restoreDesktopPanels && deviceState?.selectedFile) setPreviewPath(deviceState.selectedFile);
+      if (restoreDesktopPanels && deviceState?.selectedFile) setFilePreview({ path: deviceState.selectedFile });
       if (deviceState?.fileTreeRoot) setFileTreeRoot(deviceState.fileTreeRoot);
       if (typeof deviceState?.fileTreeFollowMode === "boolean") setFileTreeFollow(deviceState.fileTreeFollowMode);
       if (deviceState?.terminalScroll && typeof deviceState.terminalScroll === "object") setTerminalScroll(deviceState.terminalScroll);
@@ -708,7 +713,7 @@ function AuthenticatedConsole({
 
   const openFile = useCallback((p: string) => {
     setFileTreeReveal(null);
-    setPreviewPath(p);
+    setFilePreview(current => current?.path === p ? current : { path: p });
     setDrawerOpen(false); // picking a file dismisses the drawer on phones
   }, []);
   const executeCommand = useCallback((command: string) => {
@@ -1123,9 +1128,9 @@ function AuthenticatedConsole({
         </aside>
 
         {/* preview — third column when a file is tapped */}
-        {previewPath && (
+        {filePreview && (
           <section className="preview-col" style={S.previewCol}>
-            <FilePreview path={previewPath} gateway={fileWorkspaceGateway} onClose={() => setPreviewPath(null)} />
+            <FilePreview selection={filePreview} gateway={fileWorkspaceGateway} onClose={() => setFilePreview(null)} />
           </section>
         )}
       </main>

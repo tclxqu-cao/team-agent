@@ -3,9 +3,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SessionTurnResults from "./SessionTurnResults";
 import MessageArtifactLink from "./MessageArtifactLink";
+import { renderAssistantText } from "./ChatView";
 
 describe("turn artifact actions", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("renders a workbook source as a file button with its original cell reference", () => {
+    const citation = ':codex-file-citation{path="/work/report.xlsx" purpose="source" artifact_kind="workbook" sheet="汇总" range="C27"}';
+    const html = renderToStaticMarkup(renderAssistantText(`数据见 ${citation}。`, vi.fn()));
+    expect(html).toContain('aria-label="打开来源文件 report.xlsx · 汇总!C27"');
+    expect(html).toContain('title="/work/report.xlsx"');
+    expect(html).not.toContain("codex-file-citation");
+    expect(renderToStaticMarkup(renderAssistantText(citation))).toContain("report.xlsx · 汇总!C27");
+  });
 
   it.each(["report.pdf", "report.docx"])("shows file manager and application selection for %s", file => {
     vi.stubGlobal("window", { agentApi: { artifactFileAction: vi.fn() } });

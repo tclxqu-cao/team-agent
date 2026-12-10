@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import type { FileWorkspaceGateway } from "../../../../core/src/application/file-workspace/FileWorkspaceGateway";
-import FilePreview from "../../../../shared/src/file-workspace/FilePreview";
+import FilePreview, { type FilePreviewSelection } from "../../../../shared/src/file-workspace/FilePreview";
 import FileTree from "../../../../shared/src/file-workspace/FileTree";
 import type { FileTreeRevealRequest } from "../../../../shared/src/file-workspace/fileTreeReveal";
 
@@ -11,7 +11,7 @@ interface Props {
   tab: FileWorkspaceDrawerTab;
   gateway: FileWorkspaceGateway;
   cwd: string | null;
-  selectedPath: string | null;
+  selection: FilePreviewSelection | null;
   revealRequest: FileTreeRevealRequest | null;
   onTabChange: (tab: FileWorkspaceDrawerTab) => void;
   onSelectPath: (path: string | null) => void;
@@ -24,13 +24,14 @@ export default function FileWorkspaceDrawer({
   tab,
   gateway,
   cwd,
-  selectedPath,
+  selection,
   revealRequest,
   onTabChange,
   onSelectPath,
   onClose,
   onToggleTree,
 }: Props) {
+  const selectedPath = selection?.path ?? null;
   if (!treeOpen && !selectedPath) return null;
   return (
     <section
@@ -81,10 +82,10 @@ export default function FileWorkspaceDrawer({
         )}
         <footer className="desktop-file-drawer-footer"><span />实时同步</footer>
       </aside>}
-      {selectedPath && (
+      {selection && (
         <div className="desktop-file-preview">
           <FilePreview
-            path={selectedPath}
+            selection={selection}
             gateway={gateway}
             onClose={() => onSelectPath(null)}
             treeOpen={treeOpen && tab === "files"}

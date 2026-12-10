@@ -24,6 +24,7 @@ import { restoreCustomerAgentDispatches } from "./customer-agent-dispatch";
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
 export const LATEST_SESSION_HISTORY_PAGE_SIZE = 1;
+const CA_STEERING_MESSAGE_NAME = "__steer__";
 
 export interface PersistedHistoryEvent {
   type?: string;
@@ -625,6 +626,7 @@ function restoreSessionMessages(
       if (
         message.role === "user"
         && message.name
+        && !message.isSteered
         && message.name !== "__compaction_checkpoint__"
         && !message.name.startsWith("__native_")
       ) {
@@ -990,7 +992,7 @@ function sessionHistoryUserBoundaryKey(message: ChatMessage): string {
   return JSON.stringify({
     role: message.role,
     content: message.content,
-    name: message.name?.startsWith("__native_") ? undefined : message.name,
+    name: message.name === CA_STEERING_MESSAGE_NAME || message.name?.startsWith("__native_") ? undefined : message.name,
     agentName: message.agentName,
     isCompactionSummary: message.isCompactionSummary,
   });
@@ -1036,7 +1038,8 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
     toolCallId: message.toolCallId,
     toolResultRef: message.toolResultRef,
     name: message.name,
-    ...(message.name?.startsWith("__native_steered:") || message.name === "__native_steering_pending" ? { isSteered: true } : {}),
+    ...((message.role === "user" && message.name === CA_STEERING_MESSAGE_NAME)
+      || message.name?.startsWith("__native_steered:") || message.name === "__native_steering_pending" ? { isSteered: true } : {}),
     presentation: message.presentation,
     ...(message.presentation?.question ? { askUser: {
       ...message.presentation.question,

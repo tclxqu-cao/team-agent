@@ -46,6 +46,11 @@ describe("Electron file workspace layout", () => {
     expect(headerButtonStyles).toMatch(/WebkitAppRegion:\s*"no-drag"/);
   });
 
+  it("requests browser preview when a message file is opened", () => {
+    expect(appSource).toContain("{ path, browserPreview: true }");
+    expect(filePreviewSource).toContain("selection.browserPreview === true && isBrowserPreviewPath(path)");
+  });
+
   it("does not take ownership of the WebApp drawer selectors", () => {
     expect(desktopStyles).not.toContain(".workspace.show-tree");
     expect(desktopStyles).not.toMatch(/(^|\n)\s*\.tree-col(?:\s|\{|\.|:)/);

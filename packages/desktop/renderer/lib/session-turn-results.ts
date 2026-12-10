@@ -181,7 +181,7 @@ export function collectTurnArtifacts(messages: readonly ChatMessage[], changes: 
       : message.content;
     const prose = normalizeMessageLinks(body).split(/^[ \t]*```.*$/m).filter((_, index) => index % 2 === 0).join("\n");
     for (const token of parseRichInlineTokens(prose)) {
-      if (token.type !== "artifact" || token.line !== undefined) continue;
+      if (token.type !== "artifact" || token.purpose === "source" || token.line !== undefined) continue;
       const path = resolveWebArtifactPath(token.path, workspacePath);
       const namedLink = token.raw.startsWith("[") && token.label !== token.path;
       if (path && (namedLink || !changedPaths.has(path))) artifacts.set(path, { path, label: token.label === token.path ? turnFileName(path) : token.label });
