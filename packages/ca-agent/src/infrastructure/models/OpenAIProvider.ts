@@ -9,7 +9,6 @@ const DEFAULT_BASE_URL = "https://api.openai.com";
 const DEFAULT_TIMEOUT_MS = 300_000;
 
 export class OpenAIProvider implements IModelProvider {
-  readonly providerId = "openai";
   readonly modelId: string;
   private readonly apiKey: string;
   private readonly baseUrl: string;
@@ -18,13 +17,16 @@ export class OpenAIProvider implements IModelProvider {
   private readonly timeoutMs: number;
   private localContext?: Promise<number | undefined>;
 
-  constructor(config: ModelProviderConfig) {
+  constructor(config: ModelProviderConfig, readonly providerId: "openai" | "magpie" = "openai") {
+    if (providerId === "magpie" && !config.baseUrl?.trim()) {
+      throw new Error("请配置 Magpie API 地址");
+    }
     this.apiKey = config.apiKey;
     this.baseUrl = openAIEndpoint(config.baseUrl || DEFAULT_BASE_URL);
     this.modelId = config.modelId;
     this.defaultMaxTokens = config.maxTokens === undefined ? 16384 : config.maxTokens;
     this.defaultTemperature = config.temperature ?? 0.7;
-    this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.timeoutMs = config.timeoutMs ?? (providerId === "magpie" ? 600_000 : DEFAULT_TIMEOUT_MS);
   }
 
   async *streamChat(
@@ -62,7 +64,8 @@ export class OpenAIProvider implements IModelProvider {
       }));
     }
 
-    const requestSignal = AbortSignal.timeout(this.timeoutMs);
+    const deadline = AbortSignal.timeout(this.timeoutMs);
+    const requestSignal = options?.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
     let response: Response;
     try {
       response = await fetchWithUsageFallback(this.baseUrl, {
@@ -74,7 +77,7 @@ export class OpenAIProvider implements IModelProvider {
         signal: requestSignal,
       }, body);
     } catch (error) {
-      if (isModelRequestTimeout(error, requestSignal)) {
+      if (isModelRequestTimeout(error, deadline) && !options?.signal?.aborted) {
         yield modelRequestTimeoutEvent("OpenAI", this.timeoutMs);
         return;
       }
@@ -118,7 +121,7 @@ export class OpenAIProvider implements IModelProvider {
               ? {
                   type: "error",
                   code: "tool_arguments_incomplete",
-                  message: `模型输出在工具 ${tc.name} 的参数生成完成前中断，参数 JSON 不完整，已拒绝执行。请重试，或提高该模型配置的单轮最大输出。`,
+                  message: `模型输出在工具 ${tc.name} 的参数生成完成前中断，参数 JSON 不完整，已拒绝执行。请重试，或改用支持更长输出的模型。`,
                 }
               : {
                   type: "error",
@@ -253,7 +256,7 @@ export class OpenAIProvider implements IModelProvider {
     } catch (err) {
       const usageEvent = usage.take(false);
       if (usageEvent) yield usageEvent;
-      if (isModelRequestTimeout(err, requestSignal)) {
+      if (isModelRequestTimeout(err, deadline) && !options?.signal?.aborted) {
         const reasoningEvent = takeReasoningBuffer();
         if (reasoningEvent) yield reasoningEvent;
         yield modelRequestTimeoutEvent("OpenAI", this.timeoutMs);
@@ -276,6 +279,7 @@ export class OpenAIProvider implements IModelProvider {
   }
 
   private async discoverLocalContext(): Promise<number | undefined> {
+    if (this.providerId === "magpie") return undefined;
     const endpoint = new URL(this.baseUrl);
     if (!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)) return undefined;
     try {
@@ -322,6 +326,7 @@ export class OpenAIProvider implements IModelProvider {
   }
 
   supportsModel(modelId: string): boolean {
+    if (this.providerId === "magpie") return modelId === this.modelId;
     return modelId.startsWith("gpt-") || modelId.startsWith("o1") || modelId.startsWith("o3") || modelId.startsWith("o4");
   }
 

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import AiHubPane from "./AiHubPane";
 import { resolveFlowStudioFrameUrl } from "./FlowStudioPane";
+import { parseWorkspaceSnapshot } from "./console-tabs";
 
 const source = readFileSync(new URL("./AiHubPane.tsx", import.meta.url), "utf8");
 const sitesSource = readFileSync(new URL("./aiHubSites.ts", import.meta.url), "utf8");
@@ -163,18 +164,13 @@ describe("AiHubPane", () => {
     expect(aiHubButton).toBeLessThan(drawerToggle);
   });
 
-  it("opens Flow Studio in a single internal console tab", () => {
-    const flowStudioButton = page.indexOf('aria-label="打开数字人"');
-    const aiHubButton = page.indexOf('aria-label="打开 AI Hub"');
-    expect(flowStudioButton).toBeGreaterThan(aiHubButton);
-    expect(page).toContain('title="数字人 · Flow Studio"');
-    expect(page).toContain('<Bot size={17} aria-hidden="true" />');
-    expect(page).not.toContain('<Workflow size={17} aria-hidden="true" />');
-    expect(page).toContain('kind: "flowstudio"');
-    expect(page).toContain('const FLOW_STUDIO_TAB = { id: "flow-studio", title: "Flow Studio", kind: "flowstudio" } as const;');
-    expect(page).toContain('current.find((tab) => tab.kind === "flowstudio")');
-    expect(page).toContain('const selectedUtility = tabsRef.current.find((tab) => tab.id === value && (tab.kind === "aihub" || tab.kind === "flowstudio"));');
-    expect(page).toContain("if (selectedUtility) return selectedUtility.id;");
+  it("keeps existing Flow Studio tabs usable after removing its toolbar entry", () => {
+    expect(page).not.toContain('id: "flow"');
+    expect(page).not.toContain('aria-label="打开数字人"');
+    expect(page).toContain('aria-label="打开 AI Hub"');
+    const savedTab = { id: "flow-studio", title: "Flow Studio", kind: "flowstudio" };
+    const snapshot = { tabs: [savedTab], activeTerminalId: savedTab.id };
+    expect(parseWorkspaceSnapshot(JSON.stringify(snapshot))).toEqual(snapshot);
     expect(page).toContain('<FlowStudioPane visible={tab.id === activeTerminalId} />');
     expect(page).not.toContain('window.open("", "_blank")');
     expect(page).toContain('if (activeTab?.kind && activeTab.kind !== "webapp") return;');

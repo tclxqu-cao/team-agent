@@ -61,7 +61,7 @@ function send(response: ServerResponse, code: number, data: unknown) {
 
 async function route(importSessions: ImportSessions, service: CaAgentService, settings: CaSettings, method: string, body: Record<string, unknown>) {
   switch (method) {
-    case "/health": return { version: CA_PROTOCOL_VERSION, hostRuns: true, model: await service.modelInfo() };
+    case "/health": return { version: CA_PROTOCOL_VERSION, hostRuns: true, magpieProvider: true, model: await service.modelInfo() };
     case "/tool/catalog": return caToolCatalog();
     case "/configure": {
       await settings.saveModel({

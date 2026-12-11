@@ -20,15 +20,14 @@ describe("ChatView goal mode visibility", () => {
     expect(jobsKey).not.toBe(queueKey);
   });
 
-  it("keeps active goal controls behind the header button and only waiting goals in the composer", () => {
+  it("keeps goal markers and the waiting queue without a session goal panel on desktop or Web", () => {
     const composerStart = chatView.indexOf('className="chat-input-area"');
     expect(composerStart).toBeGreaterThan(0);
-    const header = chatView.slice(chatView.indexOf('className="chat-top-bar"'), chatView.indexOf('className="chat-messages"'));
-    expect(header).toContain('aria-label="查看会话目标"');
-    expect(header).toContain('hasGoalDetails && showGoalDetails && <section');
-    expect(header).toContain("active={activeSessionGoal}");
+    expect(chatView).not.toContain("会话目标");
+    expect(chatView).not.toContain("<NativeGoalBar");
+    expect(chatView.slice(0, composerStart)).toMatch(/isGoalMessage && \([\s\S]*?msg-goal-marker[\s\S]*?aria-label="目标消息"/);
     const composer = chatView.slice(composerStart);
     expect(composer).toContain("queued={goalState.queued}");
-    expect(composer).not.toMatch(/<SessionGoalQueue[^>]*\sactive=|<NativeGoalBar|currentThreadGoal\.objective/);
+    expect(composer).toContain("onRemove={removeGoal} onReorder={reorderQueuedGoal}");
   });
 });

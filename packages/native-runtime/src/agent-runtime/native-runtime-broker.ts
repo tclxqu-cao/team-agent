@@ -1729,8 +1729,12 @@ export class NativeRuntimeBrokerHost {
       // Another client of the shared Codex app-server can run a turn without an external writer lock.
       const nativeRunning = live.sessions.some(session => session.id === id && session.status === "running"
         && (session.occupancy === "owned-externally" || (session.agentType === "codex" && session.occupancy === "available")));
-      if (activity) rows.set(id, { ...row, updated: activity.updated > row.updated ? activity.updated : row.updated,
-        status: activity.active || nativeRunning ? "running" : remembered.status === "running" ? "idle" : remembered.status });
+      if (!activity) continue;
+      // A newer Harness turn can finish in the shared engine without a broker run.
+      const newerHarnessActivity = row.agentType === "deepseek-harness" && row.updated > activity.updated;
+      const status = newerHarnessActivity ? row.status : remembered.status === "running" ? "idle" : remembered.status;
+      rows.set(id, { ...row, updated: activity.updated > row.updated ? activity.updated : row.updated,
+        status: activity.active || nativeRunning ? "running" : status });
     }
     const recent = Date.now() - 60_000;
     const sessions = this.state.filterHiddenSessions([...rows.values()].filter(session => session.status === "running"
@@ -4346,10 +4350,11 @@ function queryParam(params: Record<string, unknown>): SessionHistoryQuery | unde
   const anchor = stringParam(params, "anchor") || undefined;
   const limit = numberParam(params, "limit") ?? undefined;
   const view = params.view === "core" || params.view === "trace" ? params.view : undefined;
+  const imageView = view === "core" && params.imageView === "source" ? params.imageView : undefined;
   const revision = stringParam(params, "revision") || undefined;
   const turnId = stringParam(params, "turnId") || undefined;
   return before || after || anchor || limit !== undefined || view || revision || turnId
-    ? { before, after, anchor, limit, view, revision, turnId }
+    ? { before, after, anchor, limit, view, revision, turnId, ...(imageView ? { imageView } : {}) }
     : undefined;
 }
 

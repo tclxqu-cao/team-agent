@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import { HttpClient, UnauthorizedError } from "../../shared/src/infrastructure/http/http-client";
 import { installClientErrorReporter } from "./infrastructure/client-error-reporter";
 import { AgentHttpGateway } from "../../shared/src/infrastructure/http/agent-http-gateway";
+import { withCodexHistoryImageFallback } from "../../shared/src/infrastructure/http/codex-history-image-fallback";
 import { browserRunStreamPool, prepareNativeRunStreamUrl } from "./infrastructure/http/bounded-event-source";
 import { supportsWebTaskSplit } from "../../desktop/renderer/web/webTaskSplit";
 import { BrowserDictation } from "./infrastructure/voice/browser-dictation";
@@ -137,6 +138,7 @@ const gateway = new AgentHttpGateway(
   new BrowserDictation({ openSocket: () => openVoiceSocket("/ws/voice") }),
   { historyObservation: desktopWebStreams ? "polling" : "sse" },
 );
+withCodexHistoryImageFallback(gateway);
 window.browserLiveApi = browserBridge;
 
 const container = document.getElementById("root");

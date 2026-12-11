@@ -1,14 +1,17 @@
 import { useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { WebAppHeaderActionsContext } from "./browser-live-header-context";
-import { Bot, Check, Columns2, FolderOpen, LayoutGrid, LoaderCircle, Monitor, Unplug, UsersRound } from "lucide-react";
+import { Bot, Check, Columns2, FolderOpen, Image as ImageIcon, LayoutGrid, LoaderCircle, Monitor, Unplug, UsersRound } from "lucide-react";
 import { isDesktopLiveSetupPending } from "../lib/desktop-live-setup";
 import { isWebShell } from "../web/webLayout";
 import type { DesktopLiveStatus } from "../../../shared/src/contracts/agent-api";
 import MobilePairingButton from "./MobilePairingButton";
 import DesktopAppActions from "./DesktopAppActions";
 import DesktopHeaderActions, { type DesktopHeaderAction } from "./DesktopHeaderActions";
+import HeaderActionMenu from "./HeaderActionMenu";
 import { UpdateCheckButton, useUpdateCheck } from "./UpdateNotice";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
+import WelcomePortraitDialog from "../../../shared/src/console/WelcomePortraitDialog";
 
 /**
  * Tracks whether remote authorization still needs user action, so the header
@@ -44,7 +47,8 @@ function useDesktopLiveSetupPending(active: boolean): boolean {
   return pending;
 }
 
-interface ChatHeaderActionsProps {
+export interface ChatHeaderActionsProps {
+  desktopTarget?: HTMLElement | null;
   sessionActions?: DesktopHeaderAction[];
   onOpenBots?: () => void;
   onOpenCalendar?: () => void;
@@ -69,6 +73,7 @@ interface ChatHeaderActionsProps {
 }
 
 export default function ChatHeaderActions({
+  desktopTarget,
   sessionActions = [],
   onOpenBots,
   onOpenCalendar,
@@ -91,11 +96,19 @@ export default function ChatHeaderActions({
   onToggleAppearance,
   onOpenSettings,
 }: ChatHeaderActionsProps) {
+  const [welcomePortraitOpen, setWelcomePortraitOpen] = useState(false);
   const desktopLivePending = useDesktopLiveSetupPending(Boolean(onOpenDesktopLive));
   const webAppActions = useContext(WebAppHeaderActionsContext);
   const webShell = isWebShell();
   const update = useUpdateCheck();
   const label = (text: string) => !webShell && <span className="desktop-header-action-label">{text}</span>;
+  const welcomePortrait = <button type="button" className="ui-icon-button chat-header-action" title="首页形象" aria-label="首页形象"
+    aria-haspopup="dialog" onClick={() => setWelcomePortraitOpen(true)}>
+    <ImageIcon size={17} aria-hidden="true" /><span className="desktop-header-action-label">首页形象</span>
+  </button>;
+  const welcomePortraitDialog = welcomePortraitOpen && createPortal(
+    <WelcomePortraitDialog onClose={() => setWelcomePortraitOpen(false)} />, document.body,
+  );
   const bots = onOpenBots && <button type="button" className="ui-icon-button" title="我的 Bot" aria-label="我的 Bot" onClick={onOpenBots}>
     <Bot size={17} aria-hidden="true" />{label("我的 Bot")}
   </button>;
@@ -230,6 +243,10 @@ export default function ChatHeaderActions({
         </button>
       )}
     {background}{appearance}{settings}
+    {typeof window !== "undefined" && window.parent === window && <HeaderActionMenu>
+      <div className="desktop-header-menu__item">{welcomePortrait}</div>
+    </HeaderActionMenu>}
+    {welcomePortraitDialog}
   </div>;
 
   const actions: DesktopHeaderAction[] = [
@@ -244,9 +261,14 @@ export default function ChatHeaderActions({
     { id: "phone", label: "手机连接", group: "apps", control: phone },
     { id: "desktop-live", label: "桌面直播", group: "apps", control: live },
     { id: "appearance", label: "皮肤与布局", group: "settings", control: appearance },
+    { id: "welcome-portrait", label: "首页形象", group: "settings", control: welcomePortrait },
     { id: "update", label: "检查更新", group: "settings", control: update && <UpdateCheckButton className="ui-icon-button chat-header-action" labelled /> },
     { id: "settings", label: "设置", group: "settings", control: settings },
     { id: "background", label: "隐藏到后台", group: "settings", control: background },
   ];
-  return <DesktopHeaderActions actions={actions} engine={engine} />;
+  const desktopActions = <DesktopHeaderActions actions={actions} engine={engine} inWorkspaceTabs={Boolean(desktopTarget)} />;
+  return <>
+    {desktopTarget === undefined ? desktopActions : desktopTarget && createPortal(desktopActions, desktopTarget)}
+    {welcomePortraitDialog}
+  </>;
 }

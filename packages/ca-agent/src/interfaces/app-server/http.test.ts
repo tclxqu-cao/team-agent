@@ -9,6 +9,8 @@ import type { AgentEvent, IAgentLoop } from "@agent/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { CaRunPlan } from "../host/run-plan.js";
+import { CaAgentClient } from "../sdk/index.js";
+import { CA_PROTOCOL_VERSION } from "../protocol/contract.js";
 import { readAccessToken } from "../protocol/local-auth.js";
 import { CaSettings } from "../../infrastructure/persistence/settings.js";
 import type { CaAgentService } from "../../application/run/service.js";
@@ -125,6 +127,27 @@ describe("CA App Server host request lifetime", () => {
       },
     });
   }
+
+  it("uses the OpenAI-compatible transport when the running app server predates Magpie", async () => {
+    const health = vi.spyOn(CaAgentClient.prototype, "health").mockResolvedValue({
+      version: CA_PROTOCOL_VERSION, hostRuns: true, model: null,
+    });
+    try {
+      fetchModel.mockResolvedValueOnce(Response.json({ data: [] }))
+        .mockResolvedValueOnce(modelReply({ content: "Magpie response" }));
+      const run = await plan().withModel("magpie", {
+        modelId: "team/custom", baseUrl: "http://127.0.0.1:9999/v1", apiKey: "fixture-key",
+      }).build();
+      expect((await collect(run.run("fixture prompt", "test-magpie"))).at(-1))
+        .toMatchObject({ type: "done", finalText: "Magpie response" });
+      expect(fetchModel.mock.calls.map(([url]) => String(url))).toEqual([
+        "http://127.0.0.1:9999/v1/models", "http://127.0.0.1:9999/v1/chat/completions",
+      ]);
+      expect(JSON.parse(String(fetchModel.mock.calls.at(-1)?.[1]?.body)).model).toBe("team/custom");
+    } finally {
+      health.mockRestore();
+    }
+  });
 
   it("delivers a delayed gateway reply past the old HTTP deadline", async () => {
     fetchModel.mockResolvedValueOnce(modelTool(1)).mockResolvedValueOnce(modelReply({ content: "answer received" }));

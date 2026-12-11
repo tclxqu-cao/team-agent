@@ -646,6 +646,7 @@ export class AgentLoop implements IAgentLoop {
         runUsage.beginRequest();
         try {
           for await (const event of this.config.modelProvider.streamChat(requestMessages, {
+            signal,
             sessionId,
             workingDirectory: this.config.workingDirectory,
             tools: toolDefs.length > 0 ? toolDefs : undefined,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getNativeRunObservation,
+  resolveNativeSessionOccupancy,
   isObservedNativeRun,
   isNativeRunVisible,
   isNativeRuntimeSelection,
@@ -42,6 +43,14 @@ describe("native session view state", () => {
     expect(isNativeRunVisible(idle, "selected", false, { sessionId: "selected", running: true })).toBe(true);
     expect(isNativeRunVisible({ ...idle, status: "running", occupancy: "owned-externally" }, "selected", false,
       { sessionId: "selected", running: false })).toBe(false);
+  });
+
+  it("unlocks a finished DeepSeek session using the latest occupancy for that session", () => {
+    const occupied = { agentType: "deepseek-harness", status: "running", occupancy: "owned-externally", occupancyRevision: 5 } as const;
+    const released = getNativeRunObservation("selected", { ...occupied, status: "idle", occupancy: "available", occupancyRevision: 6 });
+    expect(resolveNativeSessionOccupancy(occupied, "selected", released)).toBe("available");
+    expect(resolveNativeSessionOccupancy(occupied, "other", released)).toBe("owned-externally");
+    expect(resolveNativeSessionOccupancy({ ...occupied, occupancyRevision: 7 }, "selected", released)).toBe("owned-externally");
   });
 
   it("keeps mobile-owned runs visible and ignores another session's observation", () => {

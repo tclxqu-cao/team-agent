@@ -13,15 +13,18 @@ import {
   personalAgentProjects, savePersonalAgentProfile,
   settledPersonalAgentJob,
 } from "./personal-agent";
+import { needsPersonalAgentDevice } from "./personal-agent-access";
 import { personalAgentComputerEnabled, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
 
 const fixtures = vi.hoisted(() => {
   return {
     dir: "",
+    isSessionRunning: vi.fn(),
     runtime: { create: vi.fn(), get: vi.fn(), health: vi.fn(), listWorkspaces: vi.fn(), setPermissionMode: vi.fn(), enqueueMessage: vi.fn(), messageSnapshot: vi.fn() },
   };
 });
 vi.mock("./server-data-dir", () => ({ getServerBaseDir: () => fixtures.dir }));
+vi.mock("../app/api/agent-host", () => ({ agentHost: { isSessionRunning: fixtures.isSessionRunning } }));
 vi.mock("./business-catalog", () => ({ businessCatalog: () => ({ call: async () => [{ name: "review" }] }) }));
 vi.mock("./collaboration/visibility", () => ({ collaborationSessionIds: () => new Set(["runtime:codex:internal"]) }));
 vi.mock("./native-runtime-service", () => ({
@@ -55,6 +58,66 @@ afterEach(() => {
 afterAll(() => { for (const dir of directories) rmSync(dir, { recursive: true, force: true }); });
 
 describe("personal agent", () => {
+  it("pages only the selected Bot's sessions, even if the cursor session has been removed", async () => {
+    const overview = await (await get()).json();
+    const botId = overview.bot.id;
+    const query = `?view=conversations&botId=${botId}`;
+    const { id: main } = await (await post({ action: "open", botId })).json();
+    const other = (await (await post({ action: "create-bot", profile })).json()).bot.id;
+    await post({ action: "new-conversation", botId: other, title: "另一个 Bot 的会话" });
+
+    const store = new SQLiteSessionStore(fixtures.dir);
+    const timestamp = "2026-12-10T09:00:00.000Z";
+    const ids = Array.from({ length: 21 }, (_, index) => "personal-agent:page-" + String(index).padStart(2, "0"));
+    for (const id of ids.slice(2)) {
+      await store.create({ id, title: id, projectId: "", metadata: { personalAgentBotId: botId },
+        status: "idle", messages: [], events: [], created: timestamp, updated: timestamp });
+    }
+    const exactlyTwenty = await (await get(query)).json();
+    expect(exactlyTwenty.items).toHaveLength(20);
+    expect(exactlyTwenty.nextCursor).toBeNull();
+
+    for (const id of ids.slice(0, 2)) {
+      await store.create({ id, title: id, projectId: "", metadata: { personalAgentBotId: botId },
+        status: "idle", messages: [], events: [], created: timestamp, updated: timestamp });
+    }
+    const first = await (await get(query)).json();
+    expect(first.items.map((item: { id: string }) => item.id)).toEqual([main, ...ids.slice(2).reverse()]);
+    expect(first.items[0]).toMatchObject({ main: true });
+    expect(first.nextCursor).toEqual(expect.any(String));
+    expect((await post({ action: "delete-conversation", botId, sessionId: ids[2] })).status).toBe(200);
+    const last = await (await get(`${query}&cursor=${first.nextCursor}`)).json();
+    expect(last.items.map((item: { id: string }) => item.id)).toEqual([ids[1], ids[0]]);
+    expect(last.nextCursor).toBeNull();
+    expect((await get(`${query}&cursor=invalid`)).status).toBe(400);
+  });
+
+  it("deletes the main transcript without deleting the Bot or exposing its private backing thread", async () => {
+    const { bot } = await (await post({ action: "create-bot", profile })).json();
+    const { id } = await (await post({ action: "open", botId: bot.id })).json();
+    const store = new SQLiteSessionStore(fixtures.dir);
+    const backing = "runtime:codex:private-bot-thread";
+    await store.update(id, { metadata: { personalAgentBotId: bot.id, personalAgentRuntimeIds: [backing] } });
+    await store.replaceMessages(id, [{ role: "user", content: "旧记录" }]);
+    await store.addEvent(id, { type: "done", finalText: "完成" });
+    const action = { action: "delete-conversation", botId: bot.id, sessionId: id };
+
+    expect((await post(action, { "content-type": "application/json" })).status).toBe(403);
+    expect((await post({ ...action, botId: "personal-agent" })).status).toBe(404);
+    fixtures.isSessionRunning.mockReturnValueOnce(true);
+    expect((await post(action)).status).toBe(409);
+    expect((await store.get(id))?.messages).toHaveLength(1);
+    expect((await post(action)).status).toBe(200);
+
+    const db = getDatabase(fixtures.dir).db;
+    expect(await store.get(id)).toBeNull();
+    expect(db.prepare("SELECT 1 FROM messages WHERE session_id = ?").get(id)).toBeUndefined();
+    expect(db.prepare("SELECT 1 FROM events WHERE session_id = ?").get(id)).toBeUndefined();
+    expect(needsPersonalAgentDevice(backing)).toBe(true);
+    expect((await (await get("?view=directory")).json()).bots).toContainEqual(bot);
+    expect(await (await get(`?view=conversations&botId=${bot.id}`)).json()).toEqual({ items: [], nextCursor: null });
+  });
+
   it("opens legacy Bot directories and adds the deletion marker without changing stored profiles", async () => {
     const db = getDatabase(fixtures.dir).db;
     db.exec(`CREATE TABLE personal_agent_bots (

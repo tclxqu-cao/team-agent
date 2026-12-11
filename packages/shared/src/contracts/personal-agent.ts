@@ -58,6 +58,12 @@ export interface PersonalAgentConversation {
   main: boolean;
 }
 
+export interface PersonalAgentConversationPage {
+  items: PersonalAgentConversation[];
+  nextCursor: string | null;
+  canDelete?: boolean;
+}
+
 export interface PersonalAgentSettingsOptions {
   projects: { id: string; name: string; path: string }[];
   skills: string[];

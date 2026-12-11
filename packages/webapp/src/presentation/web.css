@@ -1174,6 +1174,19 @@ body[data-web-shell="1"] {
     display: none;
   }
 
+  /* Keep the greeting's animated layers below the composer menus. The
+     size container also tracks space left when the keyboard opens. */
+  body[data-web-shell="1"] .chat-messages-frame:has(> .chat-messages > .empty-session-welcome) {
+    isolation: isolate;
+    container: empty-session-messages / size;
+  }
+
+  @container empty-session-messages (height < 280px) {
+    body[data-web-shell="1"] .chat-view:has(.composer-text-input:focus) .chat-messages > .empty-session-welcome {
+      display: none;
+    }
+  }
+
   body[data-web-shell="1"] .chat-message-content--user {
     max-width: 88% !important;
   }
@@ -1183,8 +1196,11 @@ body[data-web-shell="1"] {
   }
 
   body[data-web-shell="1"] .chat-message-content .msg-actions {
-    opacity: 1;
     gap: 0 !important;
+  }
+
+  body[data-web-shell="1"] .chat-message-content .msg-actions > .msg-action-button:not(.msg-goal-marker) {
+    opacity: 1;
   }
 
   body[data-web-shell="1"] .msg-action-button {
@@ -1198,6 +1214,7 @@ body[data-web-shell="1"] {
   }
 
   body[data-web-shell="1"] .chat-input-area {
+    flex-shrink: 0;
     padding: 0 max(10px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 8px) max(10px, env(safe-area-inset-left)) !important;
     background: var(--bg-workspace) !important;
     border-top: 0 !important;

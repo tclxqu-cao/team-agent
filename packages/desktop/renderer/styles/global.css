@@ -1606,32 +1606,8 @@ select:focus {
   background: var(--active-edge);
 }
 
-.tool-policy-manager { margin-top: 40px; }
-.tool-policy-manager .settings-head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.tool-policy-manager h3, .tool-policy-manager h4 { margin: 0; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
-.tool-policy-list { display: grid; gap: 8px; }
-.tool-policy-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); }
-.tool-policy-row strong, .tool-policy-row small { display: block; }
-.tool-policy-row small { margin-top: 3px; color: var(--text-muted); }
-.tool-policy-empty { padding: 18px; text-align: center; border: 1px dashed var(--border-subtle); color: var(--text-muted); }
-.tool-policy-form { display: grid; gap: 14px; margin-top: 14px; padding: 14px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); }
-.tool-policy-grid { display: grid; gap: 10px; }
-.tool-policy-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.tool-policy-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tool-policy-field { display: grid; gap: 6px; min-width: 0; color: var(--text-secondary); font-size: 12px; }
-.tool-policy-field input, .tool-policy-field select, .tool-policy-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-glass); color: var(--text-primary); font: inherit; }
-.tool-policy-field textarea { min-height: 72px; resize: vertical; }
-.tool-policy-check { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; }
-.tool-policy-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: 160px; overflow: auto; }
-.tool-policy-tools label { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
-.tool-policy-programs { display: grid; gap: 10px; }
-.tool-policy-program { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
-.tool-policy-program-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
-.tool-policy-actions { display: flex; gap: 8px; }
-.tool-policy-actions button, .tool-policy-button, .tool-policy-programs button { min-height: 30px; padding: 5px 10px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--bg-glass); color: var(--text-secondary); cursor: pointer; }
-.tool-policy-actions button.is-primary { background: var(--accent); color: var(--text-inverse); border-color: transparent; }
-.tool-policy-actions button.is-danger, .tool-policy-programs button.is-danger { color: var(--danger); }
-@media (max-width: 760px) { .tool-policy-grid.two, .tool-policy-grid.three, .tool-policy-tools { grid-template-columns: 1fr; } }
+.tool-policy-field input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-glass); color: var(--text-primary); font: inherit; }
 
 .appearance-panel {
   border-color: var(--hairline) !important;
@@ -1824,152 +1800,6 @@ select:focus {
   border-top-left-radius: 0 !important;
   border-top-right-radius: 0 !important;
 }
-
-.goal-queue {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 8px;
-  padding: 7px 8px;
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.goal-queue__header,
-.goal-queue__row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
-.goal-queue__header {
-  gap: 6px;
-  min-height: 24px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.goal-queue__count {
-  min-width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 9px;
-  background: var(--bg-deep);
-  color: var(--text-muted);
-  font-size: 10px;
-}
-
-.goal-queue__row {
-  gap: 7px;
-  min-height: 32px;
-  padding: 3px 2px;
-  border-radius: 5px;
-  color: var(--text-primary);
-  transition: opacity var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
-}
-
-.goal-queue__row.is-active {
-  color: var(--accent);
-}
-
-.goal-queue__row.is-queued {
-  cursor: grab;
-}
-
-.goal-queue__row.is-queued:active {
-  cursor: grabbing;
-}
-
-.goal-queue__row.is-dragging {
-  opacity: .45;
-}
-
-.goal-queue__grip {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-}
-
-.goal-queue__state {
-  flex: 0 0 42px;
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 650;
-}
-
-.goal-queue__objective {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.goal-queue__action {
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .goal-queue__row.is-queued:hover { background: var(--control-hover); }
-  .goal-queue__action:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
-}
-
-.thread-goal__usage {
-  margin-left: auto;
-  color: var(--text-muted);
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.thread-goal-setup__row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  color: var(--text-secondary);
-}
-
-.thread-goal-setup__input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  background: var(--bg-deep);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.thread-goal-setup__budget {
-  flex: 0 0 64px;
-  width: 64px;
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  background: var(--bg-deep);
-  color: var(--text-primary);
-  font-size: 12px;
-  text-align: right;
-}
-
-.thread-goal-setup__row .goal-queue__action:disabled { opacity: 0.4; cursor: default; }
 
 .queued-message-row {
   min-height: 38px;
@@ -2224,15 +2054,15 @@ input:focus, select:focus, textarea:focus {
 .message-card:focus-within {
   border-color: var(--border-default);
 }
-.chat-message-content .msg-actions {
+.chat-message-content .msg-actions > .msg-action-button:not(.msg-goal-marker) {
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-out);
 }
-.chat-message-content:hover .msg-actions,
-.chat-message-content:focus-within .msg-actions { opacity: 1; }
+.chat-message-content:hover .msg-actions > .msg-action-button:not(.msg-goal-marker),
+.chat-message-content:focus-within .msg-actions > .msg-action-button:not(.msg-goal-marker) { opacity: 1; }
 
 @media (hover: none) {
-  .chat-message-content .msg-actions { opacity: 1; }
+  .chat-message-content .msg-actions > .msg-action-button:not(.msg-goal-marker) { opacity: 1; }
 }
 
 .msg-action-button {
@@ -4082,6 +3912,9 @@ body:not([data-web-shell="1"]) .query-navigation-rail__marker {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  object-position: center bottom;
 }
 
 .empty-session-welcome__mouth {
@@ -4848,11 +4681,6 @@ body:not([data-web-shell="1"]) .query-navigation-rail__marker {
 @media (prefers-reduced-motion: reduce) {
   .chat-history-loading-dots i { animation: none; }
 }
-.native-goal-edit { display: flex; align-items: center; gap: 8px; padding: 4px 8px; flex-wrap: wrap; }
-.native-goal-edit > input { flex: 1; min-width: 140px; }
-.native-goal-edit input { color: inherit; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 6px; padding: 6px 8px; }
-.native-goal-edit label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-.native-goal-edit input[type="number"] { width: 76px; }
 .native-goal-error { padding: 4px 8px; color: var(--text-muted); font-size: 12px; }
 
 .memory-citations { margin-top: 8px; max-width: 100%; color: var(--text-muted); font-size: 12px; white-space: normal; overflow-wrap: anywhere; }

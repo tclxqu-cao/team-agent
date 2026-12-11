@@ -23,6 +23,7 @@ import type {
   WorkspaceGitHead,
 } from "../../domain/ports/agent-port";
 import type { DictationPort } from "../../domain/ports/dictation-port";
+import type { MagpieConnectionInput, MagpieModel } from "../../contracts/agent-api";
 import { ApiError, HttpClient, RequestTimeoutError, listOf } from "./http-client";
 import { createHttpUpdateApi } from "./http-update-api";
 
@@ -220,6 +221,20 @@ export class AgentHttpGateway {
 
   newPersonalAgentConversation(botId: string, title: string) {
     return this.http.post<MonitoredSession>("/api/personal-agent", { action: "new-conversation", botId, title });
+  }
+
+  async listPersonalAgentConversations(botId: string, { cursor, signal }: { cursor?: string; signal?: AbortSignal } = {}): Promise<import("../../contracts/personal-agent").PersonalAgentConversationPage> {
+    const query = new URLSearchParams({ view: "conversations", botId });
+    if (cursor) query.set("cursor", cursor);
+    const page = await this.http.get<
+      import("../../contracts/personal-agent").PersonalAgentConversationPage | import("../../contracts/personal-agent").PersonalAgentOverview
+    >(`/api/personal-agent?${query}`, { signal });
+    // Older gateways return the full overview for unknown views.
+    return "conversations" in page ? { items: page.conversations, nextCursor: null, canDelete: false } : page;
+  }
+
+  deletePersonalAgentConversation(botId: string, sessionId: string) {
+    return this.http.post<{ deleted: true }>("/api/personal-agent", { action: "delete-conversation", botId, sessionId });
   }
 
   getPersonalAgent({ botId, sessionId, signal }: { botId?: string; sessionId?: string; signal?: AbortSignal } = {}) {
@@ -1008,6 +1023,12 @@ export class AgentHttpGateway {
   async subscribe(): Promise<void> {}
   async handoffSession(id: string): Promise<unknown> { return this.http.post(`/api/sessions/${encodeURIComponent(id)}/handoff`, {}); }
   async saveSettings(update: Record<string, unknown>): Promise<any> { return this.http.post("/api/settings", update); }
+  listMagpieModels(input: MagpieConnectionInput): Promise<{ models: MagpieModel[] }> {
+    return this.http.post("/api/settings/magpie/models", input);
+  }
+  async saveMagpieModels(input: MagpieConnectionInput & { modelIds: string[]; revision?: number }): Promise<void> {
+    await this.http.patch("/api/settings/magpie/models", input);
+  }
   async setActiveProfile(profileId: string): Promise<any> { return this.http.post("/api/settings", { activeProfileId: profileId }); }
   async refreshServerModel(): Promise<void> {
     const settings = await this.getSettings();

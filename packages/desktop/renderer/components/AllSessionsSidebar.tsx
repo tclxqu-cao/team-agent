@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import type { CatalogSession, SessionCatalogPage } from "../../../core/src/domain/supervision/types";
 import { isPersonalAgentSessionId } from "../../../shared/src/contracts/personal-agent";
 import { readSessionCatalogPage, mergeCatalogSessions, mergeCatalogReceipts, catalogPageSessions, catalogSessionReceipt, refreshCatalogWindow, orderAllSessions, type CatalogSessionReceipt } from "../lib/all-sessions";
@@ -11,7 +11,7 @@ import SidebarSessionRow, { type SidebarDeleteAnchor } from "./SidebarSessionRow
 import SidebarRefreshButton from "./SidebarRefreshButton";
 import { useSessionActivity } from "../lib/use-session-activity";
 import { applySessionActivity } from "../lib/session-activity";
-import { buildSessionTree, type SessionTreeNode } from "../lib/session-tree";
+import { buildSessionTree, includeSessionAncestors, type SessionTreeNode } from "../lib/session-tree";
 import { useSessionDisclosure } from "../lib/use-session-disclosure";
 import "../styles/all-sessions.css";
 
@@ -23,6 +23,8 @@ interface Props {
   revision: number;
   pendingSession?: CatalogSessionReceipt | null;
   deletedSessionIds?: readonly string[];
+  desktop?: boolean;
+  searchAction?: ReactNode;
   onSelect(session: CatalogSession): void;
   onPin(sessionId: string): void;
   onDelete(session: CatalogSession, anchor: SidebarDeleteAnchor): void;
@@ -39,6 +41,7 @@ export default function AllSessionsSidebar(props: Props) {
   const [showingCache, setShowingCache] = useState(initialCache !== null);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
+  const [activeOnly, setActiveOnly] = useState(false);
   const disclosure = useSessionDisclosure();
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -168,7 +171,10 @@ export default function AllSessionsSidebar(props: Props) {
   const normalized = query.trim().toLocaleLowerCase();
   const deleted = useMemo(() => new Set(props.deletedSessionIds), [props.deletedSessionIds]);
   const visible = ordered.filter(session => !deleted.has(session.id) && !isPersonalAgentSessionId(session.id));
-  const tree = buildSessionTree(visible);
+  const filterActive = props.desktop && activeOnly;
+  const activeMatches = filterActive ? visible.filter(session => session.status === "running" || activeIds.includes(session.id)) : [];
+  const tree = buildSessionTree(filterActive ? includeSessionAncestors(activeMatches, visible) : visible);
+  const count = filterActive ? activeMatches.length : search ? total : Math.max(total, merged.length);
   const pinned = useMemo(() => new Set(props.pinnedIds), [props.pinnedIds]);
 
   const renderSession = ({ session, children }: SessionTreeNode<CatalogSession>): React.ReactNode => {
@@ -196,15 +202,20 @@ export default function AllSessionsSidebar(props: Props) {
     </div>;
   };
 
+  const searchField = <label className="sidebar-search-field all-sessions-search">
+    <Search size={15} aria-hidden="true" />
+    <input aria-label="搜索所有 Agent 的会话" placeholder="搜索会话标题或正文" value={query}
+      onChange={event => setQuery(event.target.value)} />
+  </label>;
   return <>
-    <label className="sidebar-search-field all-sessions-search">
-      <Search size={15} aria-hidden="true" />
-      <input aria-label="搜索所有 Agent 的会话" placeholder="搜索会话标题或正文" value={query}
-        onChange={event => setQuery(event.target.value)} />
-    </label>
+    {props.searchAction ? <div className="sidebar-search-row">{searchField}{props.searchAction}</div> : searchField}
     <div className="sidebar-project-toolbar">
-      <div className="sidebar-project-heading"><span className="sidebar-project-title">所有会话</span><span className="sidebar-project-count">{search ? total : Math.max(total, merged.length)}</span></div>
-      <div className="sidebar-project-actions"><span className="all-sessions-sort-label">进行中优先</span>
+      <div className="sidebar-project-heading"><span className="sidebar-project-title">所有会话</span><span className="sidebar-project-count">{count}</span></div>
+      <div className="sidebar-project-actions">
+        {props.desktop ? <button type="button" className="ui-icon-button" title={filterActive ? "显示所有会话" : "仅看进行中和待确认"}
+          aria-label="仅看进行中和待确认" aria-pressed={filterActive} onClick={() => setActiveOnly(value => !value)}>
+          <SlidersHorizontal size={15} aria-hidden="true" />
+        </button> : <span className="all-sessions-sort-label">进行中优先</span>}
         <SidebarRefreshButton loading={loading} error={error} subject="所有会话" onRefresh={() => void load(true)} />
       </div>
     </div>
@@ -215,7 +226,8 @@ export default function AllSessionsSidebar(props: Props) {
       }}>
       {error && <div role="alert" className="sidebar-load-error"><span>{error}</span><button onClick={() => void load(true)}>重试</button></div>}
       {(loading || discovering) && !tree.length && !showingCache && <p className="all-sessions-empty" role="status">正在加载所有会话…</p>}
-      {(!loading || showingCache) && !discovering && !error && !tree.length && <p className="all-sessions-empty">{normalized ? "没有匹配的会话" : "暂无会话，开始一个新任务吧"}</p>}
+      {(!loading || showingCache) && !discovering && !error && !tree.length && <p className="all-sessions-empty">{filterActive
+        ? "当前列表没有进行中或待确认的会话" : normalized ? "没有匹配的会话" : "暂无会话，开始一个新任务吧"}</p>}
       {normalized && indexing && <p className="sidebar-cache-state" role="status">正在索引历史正文</p>}
       {tree.map(renderSession)}
       {nextCursor && <button className="all-sessions-more" disabled={loading} onClick={() => void load(false)}>{loading ? "正在加载…" : "加载更早的会话"}</button>}

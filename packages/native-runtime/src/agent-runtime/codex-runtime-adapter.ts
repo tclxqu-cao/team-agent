@@ -174,6 +174,7 @@ interface CodexGoalTerminalState {
 interface CodexRunUsage {
   completedTurnIds: Set<string>;
   startedTurnIds: Set<string>;
+  inputTurnIds: Set<string>;
   initialTurnId?: string;
   awaitingCompaction?: boolean;
   completedPlanText?: string;
@@ -699,18 +700,15 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
         refreshTurnId: ascTurns.at(-1)?.id === turn.id ? turn.id : undefined,
         preserveRefreshedItems: summary.status === "running",
       });
-      let hydratedItems = mergeCodexGoalInput(
-        this.pagedTurnItems.get(nativeSessionId)?.turns.get(turn.id) ?? turn.items ?? [],
-        turn.items?.find(item => item.isGoal === true),
-        readHandoffs,
-      );
+      let hydratedItems = this.pagedTurnItems.get(nativeSessionId)?.turns.get(turn.id) ?? turn.items ?? [];
       if (meta.thread.path) {
         const commentary = await this.rolloutCommentaryReader.read(meta.thread.path, turn.id);
-        hydratedItems = mergeCodexRolloutCommentary(hydratedItems, commentary);
+        hydratedItems = mergeCodexRolloutCommentary(hydratedItems, commentary,
+          turn.items.filter(item => item.type === "contextCompaction"));
       }
       const hydratedTurn = {
         ...turn,
-        items: hydratedItems,
+        items: mergeCodexGoalInput(hydratedItems, turn.items.find(item => item.isGoal === true), readHandoffs),
         generatedImagePaths: undefined,
       };
       const messages = (await codexTurnsToMessages([hydratedTurn], {
@@ -1525,6 +1523,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       const runUsage: CodexRunUsage = {
         completedTurnIds: new Set(),
         startedTurnIds: new Set(),
+        inputTurnIds: new Set(),
         pendingNotifications: [],
         ...(compact ? { awaitingCompaction: true } : {}),
         partial: false,
@@ -1948,6 +1947,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     const replyItem = params.item as CodexItem | undefined;
     if ((message.method === "item/started" || message.method === "item/completed")
       && replyItem?.type === "userMessage") {
+      if (notificationTurnId) runUsage?.inputTurnIds.add(notificationTurnId);
       this.resolveAsyncInputReply(threadId, notificationTurnId, replyItem);
     }
     if (message.method === "turn/completed") {
@@ -2020,7 +2020,8 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     }
 
     const progressEvent = codexProgressNotificationToEvent(message);
-    if (progressEvent) queue.push(message.method === "turn/started" && eventTurnId
+    if (progressEvent) queue.push(eventTurnId && (message.method === "turn/started"
+      || (progressEvent.progressId === CONTEXT_COMPACTION_PROGRESS_ID && runUsage?.inputTurnIds.has(eventTurnId)))
       ? { ...progressEvent, turnId: eventTurnId } : progressEvent);
     const notificationItem = params.item as CodexItem | undefined;
     if (
@@ -2908,7 +2909,7 @@ function codexSummaryTurnsToMessages(
         });
         segmentIndex += 1;
       } else if (item.type === "contextCompaction") {
-        messages.push(codexCompactionMessage(item.id));
+        messages.push(codexCompactionMessage(item.id, turn.id, segmentIndex - 1));
       } else if (item.id && questionHistory.has(item.id)) {
         messages.push(...questionHistory.get(item.id)!);
       } else if (planText) {
@@ -3017,12 +3018,13 @@ function boundedToolArguments(
   };
 }
 
-function codexCompactionMessage(itemId?: string): Message {
+function codexCompactionMessage(itemId: string | undefined, turnId: string, segmentIndex: number): Message {
   return {
     role: "assistant",
     name: "__compaction_checkpoint__",
     content: JSON.stringify({ summary: "上下文已压缩" }),
     ...(itemId ? { historyId: `${CONTEXT_COMPACTION_PROGRESS_ID}:${itemId}` } : {}),
+    ...(segmentIndex >= 0 ? { presentation: { executionTrace: { turnId, segmentIndex } } } : {}),
   };
 }
 
@@ -3039,14 +3041,14 @@ export async function codexTurnsToMessages(
     for (const item of turn.items ?? []) {
       const planText = codexPlanText(item);
       if (item.type === "contextCompaction") {
-        messages.push(codexCompactionMessage(item.id));
+        messages.push(codexCompactionMessage(item.id, turn.id, options.toolResultMode ? segmentIndex : -1));
         continue;
       }
       if (item.type === "userMessage") {
-        segmentIndex += 1;
         const entries = item.content as Array<Record<string, unknown>> | undefined;
         const sourceText = codexUserMessageText(entries);
         if (sourceText) {
+          segmentIndex += 1;
           const normalized = normalizeCodexUserText(sourceText);
           const imagePaths = codexUserImagePaths(entries);
           const attachments = await Promise.all(imagePaths.map(loadCodexImageAttachment));
@@ -3181,7 +3183,8 @@ function isCodexExecutionMessage(message: Message): boolean {
     || (message.role === "assistant" && Boolean(
       message.toolCalls?.length
       || message.presentation?.reasoning?.length
-      || message.presentation?.agentMessagePhase === "commentary",
+      || message.presentation?.agentMessagePhase === "commentary"
+      || (message.name === "__compaction_checkpoint__" && message.presentation?.executionTrace),
     ));
 }
 
@@ -3247,10 +3250,16 @@ export function codexTraceHistoryId(
 function mergeCodexRolloutCommentary(
   items: CodexItem[],
   snapshot: CodexRolloutCommentarySnapshot,
+  compactions: CodexItem[],
 ): CodexItem[] {
-  if (snapshot.commentary.length === 0) return items;
+  if (snapshot.commentary.length === 0 && compactions.length === 0) return items;
+  const order = new Map(snapshot.itemOrder.map((itemId, index) => [itemId, index]));
   const merged = [...items];
   const existingIds = new Set(merged.flatMap((item) => typeof item.id === "string" ? [item.id] : []));
+  for (const item of compactions) {
+    if (item.id && order.has(item.id) && !existingIds.has(item.id)) merged.push(item);
+  }
+  if (merged.length === items.length && snapshot.commentary.length === 0) return items;
   for (const commentary of snapshot.commentary) {
     if (commentary.itemId && existingIds.has(commentary.itemId)) {
       const existingIndex = merged.findIndex((item) => item.id === commentary.itemId);
@@ -3272,7 +3281,6 @@ function mergeCodexRolloutCommentary(
     });
     if (commentary.itemId) existingIds.add(commentary.itemId);
   }
-  const order = new Map(snapshot.itemOrder.map((itemId, index) => [itemId, index]));
   return merged
     .map((item, index) => ({ item, index }))
     .sort((left, right) => {

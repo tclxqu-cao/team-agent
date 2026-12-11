@@ -42,6 +42,8 @@ export interface PersistedHistoryEvent {
   durationMs?: number;
   turnId?: string;
   itemId?: string;
+  progressId?: string;
+  label?: string;
   messagePhase?: "commentary" | "final_answer";
   sectionIndex?: number;
   delta?: string;
@@ -1027,6 +1029,7 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
       content: summary,
       name: message.name,
       isCompactionSummary: true,
+      presentation: message.presentation,
       timestamp: Date.now(),
     };
   }
@@ -1057,6 +1060,14 @@ function restoreCodexLiveExecutionEvents(
   return events.reduce((current, event) => {
     if (!event.turnId) return current;
     let liveEvent: CodexLiveExecutionEvent | null = null;
+    if (event.type === "runtime_progress" && event.progressId === CONTEXT_COMPACTION_PROGRESS_ID
+      && event.status === "completed" && event.itemId && event.label) {
+      const marker = current.find(message => message.id === `${CONTEXT_COMPACTION_PROGRESS_ID}:${event.itemId}`);
+      if (marker && !marker.presentation?.executionTrace) return current;
+      return applyCodexLiveExecutionEvent(current, event.turnId, {
+        type: "compaction_completed", itemId: event.itemId, label: event.label,
+      }, undefined, marker?.presentation?.executionTrace);
+    }
     if (
       event.type === "text_chunk"
       && event.messagePhase === "commentary"

@@ -14,7 +14,7 @@ export interface ModelProfile {
   id: string;
   /** Human-readable nickname, e.g. "GPT-4o" */
   name: string;
-  provider: string;      // "anthropic" | "openai" | "deepseek" | "aihub"
+  provider: string;      // "anthropic" | "openai" | "deepseek" | "aihub" | "magpie"
   modelId: string;
   apiKey: string;
   baseUrl: string;
@@ -22,6 +22,10 @@ export interface ModelProfile {
   maxOutputTokens?: number;
   /** Whole-request deadline in seconds. Undefined preserves the provider default. */
   requestTimeoutSeconds?: number;
+  /** Magpie models selected through the same gateway configuration. */
+  magpieConnectionId?: string;
+  /** Context size advertised by the model catalog, in tokens. */
+  contextWindowTokens?: number;
 }
 
 export interface SettingsData {

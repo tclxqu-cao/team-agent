@@ -31,6 +31,7 @@ export interface SharedRunOptions {
     baseUrl?: string;
     maxOutputTokens?: number;
     requestTimeoutSeconds?: number;
+    contextWindowTokens?: number;
   };
   /** Persisted profile selected in the conversation composer for this run. */
   profileId?: string;
@@ -124,6 +125,7 @@ export function resolveSharedRunModel(
         baseUrl: profile.baseUrl,
         maxOutputTokens: profile.maxOutputTokens,
         requestTimeoutSeconds: profile.requestTimeoutSeconds,
+        ...(profile.contextWindowTokens === undefined ? {} : { contextWindowTokens: profile.contextWindowTokens }),
       }
     : { provider: settings.modelProvider, apiKey: settings.apiKey, modelId: settings.modelId, baseUrl: settings.baseUrl };
 }
@@ -150,8 +152,12 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
   }
   const memoryEnabled = options.memoryEnabled !== false;
   builder.withMemoryStore(memoryEnabled ? catalog.memory : disabledMemoryStore)
-    .withMaxIterations(options.maxIterations ?? (definition?.maxIterations || settings.maxIterations))
-    .withMaxTokens(options.maxTokens ?? settings.contextWindow * 1000)
+    // Ordinary turns finish on the model's final response. Explicit run or Agent limits still apply.
+    .withMaxIterations(options.maxIterations ?? definition?.maxIterations ?? 0)
+    .withMaxTokens(Math.min(
+      options.maxTokens ?? model.contextWindowTokens ?? (model.provider === "magpie" ? 100_000 : settings.contextWindow * 1000),
+      model.contextWindowTokens ?? Infinity,
+    ))
     .withReasoningEffort(options.reasoningEffort ?? settings.reasoningEffort ?? "off");
   builder.withToolExecutionPolicy(options.toolExecutionPolicy);
   builder.withMaxOutputTokens(model.maxOutputTokens);

@@ -100,7 +100,13 @@ export class SharedSettingsService {
           for (const key of ["id", "name", "provider", "modelId", "baseUrl"]) if (typeof raw[key] !== "string") throw new SettingsValidationError(`profile.${key} 无效`);
           if (!raw.id || ids.has(raw.id)) throw new SettingsValidationError("profile.id 重复或为空");
           ids.add(raw.id);
-          if (!["openai", "anthropic", "deepseek", "aihub"].includes(raw.provider)) throw new SettingsValidationError("不支持的模型提供方");
+          if (!["openai", "anthropic", "deepseek", "aihub", "magpie"].includes(raw.provider)) throw new SettingsValidationError("不支持的模型提供方");
+          if (raw.magpieConnectionId !== undefined && (raw.provider !== "magpie" || typeof raw.magpieConnectionId !== "string" || !raw.magpieConnectionId)) {
+            throw new SettingsValidationError("profile.magpieConnectionId 无效");
+          }
+          if (raw.contextWindowTokens !== undefined && (!Number.isSafeInteger(raw.contextWindowTokens) || raw.contextWindowTokens < 1024 || raw.contextWindowTokens > 2_000_000)) {
+            throw new SettingsValidationError("profile.contextWindowTokens 超出范围");
+          }
           if (
             raw.maxOutputTokens !== undefined
             && (typeof raw.maxOutputTokens !== "number"
@@ -115,15 +121,23 @@ export class SharedSettingsService {
               || raw.requestTimeoutSeconds < 30
               || raw.requestTimeoutSeconds > 1_800)
           ) throw new SettingsValidationError("profile.requestTimeoutSeconds 超出范围");
+          const previous = current.profiles.find(profile => profile.id === raw.id);
+          const apiKey = preserveSecret(raw.apiKey,
+            raw.provider === "magpie" && previous?.baseUrl !== raw.baseUrl ? "" : previous?.apiKey || "");
+          if (raw.provider === "magpie" && (!raw.baseUrl || !apiKey)) {
+            throw new SettingsValidationError("请输入 Magpie API 地址和密钥");
+          }
           return {
             id: raw.id,
             name: raw.name,
             provider: raw.provider,
             modelId: raw.modelId,
             baseUrl: raw.baseUrl,
-            apiKey: preserveSecret(raw.apiKey, current.profiles.find((p) => p.id === raw.id)?.apiKey || ""),
+            apiKey,
             ...(raw.maxOutputTokens === undefined ? {} : { maxOutputTokens: raw.maxOutputTokens }),
             ...(raw.requestTimeoutSeconds === undefined ? {} : { requestTimeoutSeconds: raw.requestTimeoutSeconds }),
+            ...(raw.magpieConnectionId === undefined ? {} : { magpieConnectionId: raw.magpieConnectionId }),
+            ...(raw.contextWindowTokens === undefined ? {} : { contextWindowTokens: raw.contextWindowTokens }),
           };
         });
       }

@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import type { AgentEvent } from "@agent/core";
 import { DeepSeekHarnessClient, harnessRecord, type HarnessConnection, type HarnessRecord } from "./deepseek-harness-client.js";
 import { decodeHarnessHistory, harnessChunkEvent, harnessMessage, harnessToolCall } from "./deepseek-harness-codec.js";
+import { restoreHarnessUserImages } from "./deepseek-harness-history-images.js";
 import { decodeHarnessGoal } from "./deepseek-harness-goal-codec.js";
 import { HarnessInteractions } from "./deepseek-harness-interactions.js";
 import { harnessQuestionProjection } from "./deepseek-harness-interaction-codec.js";
@@ -164,11 +165,14 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
       records = [...previous, ...records]; hasMore = page.hasMore === true;
     }
     const header = harnessRecord(snapshot.header);
-    const history = decodeHarnessHistory(records);
+    const { messages, events, userImageBlocks } = decodeHarnessHistory(records);
     const questions = this.interactions.events(nativeSessionId, await this.readQuestionProjections(nativeSessionId));
     const warnings: AgentEvent[] = [];
-    const jobs = await new HarnessJobs(this.client, nativeSessionId, event => warnings.push(event)).snapshot();
-    return { ...summary, created: new Date(Number(header.createdAt)).toISOString(), ...history, events: [...history.events, ...questions, ...jobs, ...warnings] };
+    const [jobs] = await Promise.all([
+      new HarnessJobs(this.client, nativeSessionId, event => warnings.push(event)).snapshot(),
+      restoreHarnessUserImages(this.client, nativeSessionId, userImageBlocks),
+    ]);
+    return { ...summary, created: new Date(Number(header.createdAt)).toISOString(), messages, events: [...events, ...questions, ...jobs, ...warnings] };
   }
 
   private async readSessionRow(nativeSessionId: string): Promise<HarnessRecord> {
@@ -183,7 +187,13 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async create(options: CreateRuntimeSessionOptions): Promise<UnifiedSessionSummary> {
-    const result = harnessRecord(await this.client.request("session/create", { request: { cwd: options.cwd } }));
+    // The Host canonicalizes the path and reuses any workspace already registered for it.
+    const registration = harnessRecord(await this.client.request("workspace/create", { request: { path: options.cwd } }));
+    const { workspaceId } = harnessRecord(registration.workspace);
+    if (typeof workspaceId !== "string" || !workspaceId.trim()) {
+      throw new RuntimeSessionError("DeepSeek Harness 未确认会话工作区", "NATIVE_PROTOCOL_ERROR");
+    }
+    const result = harnessRecord(await this.client.request("session/create", { request: { workspaceId } }));
     const id = String(result.sessionId);
     if (options.title.trim()) await this.renameSession(id, options.title);
     const summary = (await this.discoverSessions()).find(row => row.nativeSessionId === id);
