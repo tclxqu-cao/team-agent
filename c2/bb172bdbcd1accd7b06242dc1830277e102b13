@@ -1,0 +1,28 @@
+packages/website/src/site.mjs
+  s_ec6364dbefa87d::t_9f503245042e87 1-3
+  s_ec6364dbefa87d::t_d2a83b1073a17c 16-20,22-24
+packages/website/src/pages.mjs
+  s_ec6364dbefa87d::t_0f3d1c3540500d 19-20
+packages/website/public/assets/sources.json
+  s_ec6364dbefa87d::t_9f503245042e87 2-3,5-11,13
+packages/website/src/build.mjs
+  s_ec6364dbefa87d::t_0f3d1c3540500d 6,27
+packages/website/public/style.css
+  s_ec6364dbefa87d::t_0f3d1c3540500d 1818-1819
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c2bb172bdbcd1accd7b06242dc1830277e102b13",
+  "prompts": {},
+  "sessions": {
+    "s_ec6364dbefa87d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25fdd-14b3-7401-9bc8-d31ee912a7ca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
