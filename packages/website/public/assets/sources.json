@@ -1,13 +1,13 @@
 {
   "capturedAt": "2026-12-11",
-  "source": "Local AgentRoam Desktop and WebApp running the current interface",
+  "source": "Local AgentRoam Desktop and WebApp running the current interface. New captures use the website’s navy and mint palette in the capture session.",
   "assets": {
     "workspace.webp": "Current Electron renderer with sample sessions and a sample Markdown document. Shows the docked file preview and aligned title bars.",
     "bot.webp": "Current Electron renderer with a sample Bot directory, conversation and execution panel.",
-    "mobile.webp": "Actual WebApp mobile layout at 390×844 CSS pixels, captured with the session list closed.",
+    "mobile.webp": "Shared AgentRoam renderer in mobile WebApp layout at 390×844 with a demo conversation and the session list closed.",
     "collaboration.webp": "Current Electron renderer showing the collaboration group list with a sample team.",
     "terminal.webp": "Actual WebApp terminal in a dedicated demo tab, running Node and npm version commands with a demo prompt.",
-    "remote.webp": "Existing 2026-10-15 live remote desktop viewer capture. Desktop content is blurred, and no remote input was used.",
-    "social.webp": "1200×630 crop of the current desktop workspace capture."
+    "remote.webp": "Current WebApp remote desktop viewer displaying a frame from the sample workspace. The capture uses a local demo transport.",
+    "social.webp": "Complete desktop workspace capture padded to 1200×630."
   }
 }

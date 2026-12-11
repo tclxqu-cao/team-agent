@@ -92,27 +92,4 @@ export function enhanceMotion() {
     });
     reduced.addEventListener("change", reset);
   });
-
-  const stage = document.querySelector(".device-stage");
-  if (!stage) return;
-  let visible = false;
-  let frame = 0;
-  const render = () => {
-    frame = 0;
-    if (!visible || reduced.matches || innerWidth < 760) {
-      stage.style.removeProperty("--depth");
-      return;
-    }
-    const rect = stage.getBoundingClientRect();
-    const progress = Math.max(-1, Math.min(1, (innerHeight / 2 - rect.top - rect.height / 2) / innerHeight));
-    stage.style.setProperty("--depth", `${progress * 48}px`);
-  };
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(render); };
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    schedule();
-  }).observe(stage);
-  window.addEventListener("scroll", () => { if (visible) schedule(); }, { passive: true });
-  window.addEventListener("resize", schedule, { passive: true });
-  reduced.addEventListener("change", schedule);
 }

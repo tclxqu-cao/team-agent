@@ -426,8 +426,10 @@ p {
 }
 .device-stage {
   position: relative;
-  padding: 0 55px 58px 0;
-  perspective: 1800px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 19%);
+  align-items: center;
+  gap: clamp(16px, 3vw, 36px);
 }
 .desktop-frame {
   border: 1px solid #4c656a;
@@ -435,7 +437,6 @@ p {
   background: #111d25;
   box-shadow: 0 20px 100px #0008;
   overflow: hidden;
-  transform: rotateY(2deg) rotateX(2deg);
 }
 .window-bar {
   height: 39px;
@@ -484,52 +485,22 @@ p {
 .screenshot img {
   width: 100%;
   height: auto;
-  transition: transform 0.6s;
 }
-.screenshot:hover img {
-  transform: scale(1.025);
+.screenshot:hover:not(:focus-visible) {
+  outline: 1px solid var(--mint);
+  outline-offset: -1px;
 }
 .phone-frame {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 23%;
-  border: 5px solid #2c3c44;
-  outline: 1px solid #6b7e87;
-  border-radius: 30px;
-  background: #111b22;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
   overflow: hidden;
-  box-shadow: -15px 18px 60px #000b;
-  transform: rotate(3deg);
-}
-.phone-frame:before {
-  content: "";
-  position: absolute;
-  top: 5px;
-  left: 34%;
-  width: 32%;
-  height: 13px;
-  background: #0a0f14;
-  border-radius: 20px;
-  z-index: 1;
-}
-.phone-frame .screenshot img {
-  aspect-ratio: 390/790;
-  object-fit: cover;
-  object-position: top;
-}
-.phone-home {
-  display: block;
-  height: 4px;
-  width: 35%;
-  border-radius: 5px;
-  background: #b9c5ca;
-  margin: 7px auto;
+  box-shadow: 0 15px 45px #0006;
 }
 .stage-note {
-  position: absolute;
-  left: 15px;
-  bottom: 15px;
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -564,7 +535,7 @@ p {
 }
 .feature-wide {
   display: grid;
-  grid-template-columns: 38% 62%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
   background: linear-gradient(120deg, #17282c, #111c23);
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -595,8 +566,8 @@ p {
   display: flex;
   align-items: center;
   position: relative;
-  padding: 45px 0 45px 15px;
-  overflow: hidden;
+  min-width: 0;
+  padding: clamp(16px, 2.8vw, 38px);
 }
 .feature-media:before {
   content: "";
@@ -606,16 +577,10 @@ p {
 }
 .feature-media .screenshot {
   position: relative;
-  min-width: 700px;
+  min-width: 0;
   border: 1px solid #3c5059;
   border-radius: 8px;
   box-shadow: 0 5px 40px #0004;
-  transform: rotate(-3deg);
-  transform-origin: left center;
-}
-.feature-media .screenshot img {
-  aspect-ratio: 1440/900;
-  object-fit: cover;
 }
 .feature-pair {
   display: grid;
@@ -627,7 +592,7 @@ p {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 9px;
-  padding: 35px 35px 0;
+  padding: 35px;
   overflow: hidden;
 }
 .card-top {
@@ -648,14 +613,8 @@ p {
 }
 .feature-card .screenshot {
   border: 1px solid #344650;
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: 6px;
   box-shadow: 0 0 40px #0005;
-}
-.feature-card .screenshot img {
-  aspect-ratio: 1.45;
-  object-fit: cover;
-  object-position: top left;
 }
 .local-section {
   display: grid;
@@ -1071,11 +1030,6 @@ footer small {
   border-radius: 8px;
   box-shadow: 0 15px 60px #0003;
 }
-.step-image img {
-  aspect-ratio: 1.6;
-  object-fit: cover;
-  object-position: top;
-}
 .mobile-step {
   justify-self: center;
   width: 180px;
@@ -1084,11 +1038,6 @@ footer small {
 }
 .mobile-step .screenshot {
   border-radius: 18px;
-}
-.mobile-step img {
-  aspect-ratio: 390/790;
-  object-fit: cover;
-  object-position: top;
 }
 .pair-visual {
   align-self: center;
@@ -1492,8 +1441,8 @@ footer small {
     font-size: 37px;
   }
   .device-stage {
-    padding-right: 24px;
-    padding-bottom: 38px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
   }
   .desktop-frame {
     border-radius: 6px;
@@ -1514,28 +1463,11 @@ footer small {
     height: 5px;
   }
   .phone-frame {
-    width: 27%;
-    border-width: 3px;
-    border-radius: 15px;
-    bottom: 10px;
-  }
-  .phone-frame:before {
-    height: 7px;
-    top: 3px;
-  }
-  .phone-home {
-    height: 2px;
-    margin: 4px auto;
+    width: min(68%, 240px);
+    justify-self: center;
   }
   .stage-note {
-    font-size: 5px;
-    left: 0;
-    bottom: 5px;
-    gap: 7px;
-  }
-  .stage-note .live-dot {
-    width: 4px;
-    height: 4px;
+    justify-content: center;
   }
   .agent-strip {
     padding: 30px 0 25px;
@@ -1571,11 +1503,7 @@ footer small {
     font-size: 11px;
   }
   .feature-media {
-    padding: 15px 0 25px 25px;
-    min-height: 180px;
-  }
-  .feature-media .screenshot {
-    min-width: 480px;
+    padding: 0 16px 16px;
   }
   .feature-pair {
     grid-template-columns: 1fr;
@@ -1583,13 +1511,10 @@ footer small {
     margin-top: 20px;
   }
   .feature-card {
-    padding: 28px 28px 0;
+    padding: 24px;
   }
   .feature-card h3 {
     font-size: 33px;
-  }
-  .feature-card .screenshot img {
-    aspect-ratio: 1.5;
   }
   .local-section {
     grid-template-columns: 1fr;

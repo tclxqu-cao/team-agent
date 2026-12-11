@@ -20,7 +20,11 @@ export function screenshotAsset(name) {
 }
 export function picture(name, alt, extra = "") {
   const file = screenshotAsset(name);
-  const [width, height] = name === "mobile.webp" ? [390, 844] : [1440, 900];
+  const dimensions = {
+    "mobile.webp": [390, 844],
+    "terminal.webp": [1200, 760],
+  };
+  const [width, height] = dimensions[name] ?? [1440, 900];
   return `<button class="screenshot ${extra}" data-lightbox="${file}" aria-label="放大查看：${alt}"><img src="assets/${file}" alt="${alt}" loading="lazy" width="${width}" height="${height}"></button>`;
 }
 export function command(value = site.command) {

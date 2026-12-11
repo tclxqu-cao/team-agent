@@ -38,12 +38,8 @@ body .planet {
   background: radial-gradient(ellipse, #68e6c519, transparent 65%);
 }
 body .desktop-frame {
-  transform: translateY(var(--depth, 0px)) rotateY(-2deg) rotateX(3deg);
   border-color: #6b928a;
   box-shadow: 0 40px 100px #0009, 0 0 0 8px #8ac5b504;
-}
-body .phone-frame {
-  translate: 0 calc(var(--depth, 0px) * -.65);
 }
 body .feature-wide, body .feature-card, body .download-card {
   transition: border-color .3s, box-shadow .3s, background-color .3s,
@@ -84,8 +80,6 @@ body .toast { transition-timing-function: cubic-bezier(.22, 1, .36, 1); transiti
 @keyframes veil-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes veil-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  body .desktop-frame { transform: none; }
-  body .phone-frame { translate: none; }
   .hero-copy > *, .page-hero > *, .orbit, .lightbox[open]::backdrop {
     animation: none;
   }
