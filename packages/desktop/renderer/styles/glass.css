@@ -47,11 +47,35 @@
   background: var(--glass-workspace-bg) !important;
 }
 
+:root[data-skin] [data-desktop-workspace] :is(.collab-desktop-overlay, .task-pane-surface-body, .cal-root, .aihub-workspace) {
+  background: var(--glass-workspace-bg) !important;
+}
+
+:root[data-skin] [data-desktop-workspace]
+  :is(.personal-agent-workspace--desktop, .collab-page, .collab-dashboard, .session-dashboard) {
+  background: transparent;
+}
+
+:root[data-skin] [data-desktop-workspace] .cal-aurora {
+  background: none;
+  animation: none;
+}
+
+:root[data-skin] [data-desktop-workspace]
+  :is(.personal-agent-workspace-sidebar, .personal-agent-inspector, .collab-sidebar, .collab-conversation-heading,
+      .collab-composer, .collab-group-card, .session-dashboard-stats, .session-dashboard-group, .session-dashboard-agent-session,
+      .cal-grid-wrap, .cal-detail, .cal-unscheduled, .aihub-topbar, .aihub-composer) {
+  background: var(--glass-surface) !important;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-border);
+}
+
 :root[data-skin] :is(.app-main, .app-chat-surface, .chat-view, .chat-messages-frame, .chat-messages, .chat-input-area) {
   background: transparent !important;
 }
 
-:root[data-skin] :is(.app-sidebar, .sidebar-agent-rail, .chat-top-bar, .composer-shell, .desktop-file-drawer, .desktop-file-drawer-header) {
+:root[data-skin] :is(.app-sidebar, .sidebar-agent-rail, .chat-top-bar, .collab-desktop-tabs--unified, .composer-shell, .desktop-file-drawer, .desktop-file-drawer-header) {
   background: var(--glass-surface) !important;
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -62,6 +86,10 @@
 :root[data-skin] :is(.sidebar-row-active, [role="tab"][aria-selected="true"]) {
   background: var(--glass-active) !important;
   color: var(--accent);
+}
+
+:root[data-skin] :is(.collab-desktop-tabs--unified, [data-desktop-workspace-tabs] :is(.app-sidebar, .sidebar-agent-rail, .chat-top-bar)) {
+  box-shadow: none;
 }
 
 :root[data-skin] :is(.sidebar-search-field, .sidebar-bottom-action) {

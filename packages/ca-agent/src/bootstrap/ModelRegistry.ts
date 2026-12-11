@@ -4,7 +4,7 @@ import { OpenAIProvider } from '../infrastructure/models/OpenAIProvider.js';
 import { DeepSeekProvider } from '../infrastructure/models/DeepSeekProvider.js';
 import { AiHubProvider } from '../infrastructure/models/AiHubProvider.js';
 
-export type ProviderType = "anthropic" | "openai" | "deepseek" | "aihub";
+export type ProviderType = "anthropic" | "openai" | "deepseek" | "aihub" | "magpie";
 
 export class ModelRegistry {
   private readonly providers = new Map<string, IModelProvider>();
@@ -24,7 +24,8 @@ export class ModelRegistry {
         provider = new AnthropicProvider(config);
         break;
       case "openai":
-        provider = new OpenAIProvider(config);
+      case "magpie":
+        provider = new OpenAIProvider(config, type);
         break;
       case "deepseek":
         provider = new DeepSeekProvider(config);

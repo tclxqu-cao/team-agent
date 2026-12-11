@@ -13,7 +13,7 @@ import {
   type SessionToolResultRef,
 } from "@agent/core";
 import { createTaskCompletionNotification } from "../../../core/src/application/notification/task-completion";
-import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Play, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
+import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
 import AgentBrandIcon from "./AgentBrandIcon";
 import SessionLoading from "./SessionLoading";
 import SessionTaskPanel, { SessionTaskPanelToggle } from "./SessionTaskPanel";
@@ -107,6 +107,7 @@ import {
   type ChatSubmission,
 } from "../lib/chat-submission";
 import {
+  NEW_SESSION_DRAFT_ID,
   clearSessionDraft,
   readSessionDraft,
   resolveSessionDraftAction,
@@ -148,6 +149,7 @@ import { historyThreadRedirect } from "../lib/engine-thread-index";
 import { resolveSessionAgentType, resolveSessionEventTarget } from "../lib/session-event-routing";
 import {
   getNativeRunObservation,
+  resolveNativeSessionOccupancy,
   isActiveNativeSession,
   isNativeRuntimeSelection,
   isNativeRunVisible,
@@ -485,6 +487,7 @@ import { updateSessionDesktopToolActivity } from "../lib/session-desktop-tool-ac
 import { reconcileCodexExecutionSegments } from "../lib/codex-execution-trace";
 import { resolveChatSessionId } from "../lib/session-search";
 import CodexExecutionTrace from "./CodexExecutionTrace";
+import CompactionBanner from "./CompactionBanner";
 import SessionExecutionTrace from "./SessionExecutionTrace";
 import { groupSessionExecutionMessages, sessionExecutionActivity, sessionExecutionTraceProps, type SessionExecutionMessage } from "../lib/session-execution-trace";
 import { codexExecutionTurnDurations } from "../lib/codex-execution-summary";
@@ -523,8 +526,7 @@ import {
   type OccupiedSendPayload,
   type OccupiedSessionRecovery,
 } from "../lib/occupied-session-fork";
-import type { AgentType, AgentWorkspace, NativeReasoningEffort, RuntimeHealth, RuntimeModelSelection, SessionGoalState, ThreadGoalInfo, ToolPermissionMode, UnifiedSessionSummary } from "../../../shared/src/contracts/agent-api";
-import { NativeGoalBar } from "./NativeGoalBar";
+import type { AgentType, AgentWorkspace, NativeReasoningEffort, RuntimeHealth, RuntimeModelSelection, SessionGoalState, ToolPermissionMode, UnifiedSessionSummary } from "../../../shared/src/contracts/agent-api";
 import { useNativeSessionGoal } from "../lib/use-native-session-goal";
 import { nativeGoalSubmission } from "../lib/native-goal-submission";
 
@@ -539,9 +541,19 @@ export interface ChatViewProps {
   onOpenTaskSplit?: () => void;
   onReplaceTask?: () => void;
   paneControls?: React.ReactNode;
+  desktopHeaderTarget?: HTMLElement | null;
+  desktopWorkspaceActive?: boolean;
+  workspaceHeaderActions?: import("./ChatHeaderActions").ChatHeaderActionsProps;
   chatHeaderLeading?: React.ReactNode;
   mobileBot?: {
     header: React.ReactNode;
+  };
+  desktopBot?: {
+    name?: string;
+    execution: HTMLElement | null;
+    files: HTMLElement | null;
+    onOpenFiles: (path: string) => void;
+    onShowQuestion: () => void;
   };
   onBotForked?: (session: UnifiedSessionSummary) => Promise<void>;
   renderBotDispatch?: (tool: NonNullable<ChatMessage["toolCalls"]>[number]) => React.ReactNode;
@@ -664,8 +676,12 @@ export default function ChatView({
   onOpenTaskSplit,
   onReplaceTask,
   paneControls,
+  desktopHeaderTarget,
+  desktopWorkspaceActive = true,
+  workspaceHeaderActions,
   chatHeaderLeading,
   mobileBot,
+  desktopBot,
   renderBotDispatch,
   onBotForked,
   assistantAvatar,
@@ -764,7 +780,6 @@ export default function ChatView({
     setCronTasks,
   } = useAgentStore();
   const [goalState, setGoalState] = useState<SessionGoalState>({ active: null, queued: [], history: [] });
-  const [threadGoal, setThreadGoal] = useState<ThreadGoalInfo | null>(null);
   const [codexTraceRefreshSignal, setCodexTraceRefreshSignal] = useState(0);
   const [sessionPlans, setSessionPlans] = useState<Record<string, TodoItem[]>>({});
   const sessionPlansRef = useRef<Record<string, TodoItem[]>>({});
@@ -807,6 +822,7 @@ export default function ChatView({
   const pendingQuestionMessages = ungroupedMessages.filter((message) => (
     message.askUser && !message.askUser.answered && !message.askUser.cancelled
   ));
+  const pendingQuestionsRef = useRef<HTMLDivElement>(null);
   const latestCodexExecutionTurnId = useMemo(
     () => ungroupedMessages.findLast((message) => message.executionTrace && !message.executionTrace.turnId.startsWith("engine-frozen:"))?.executionTrace?.turnId,
     [ungroupedMessages],
@@ -837,6 +853,7 @@ export default function ChatView({
     ? botProfileOverride ?? personalAgentModel.profileId ?? sharedProfileId
     : preferredProfileId && profiles.some(profile => profile.id === preferredProfileId) ? preferredProfileId : sharedProfileId;
   const selectedProfile = profiles.find(profile => profile.id === activeProfileId);
+  const webShell = isWebShell();
   const isConfigured = Boolean(nativeBotEngine) || ((botProfileOverride || personalAgentModel?.profileId)
     ? Boolean(selectedProfile && profileIsConfigured(selectedProfile))
     : desktopTaskPane && selectedProfile ? profileIsConfigured(selectedProfile) : sharedConfigured);
@@ -850,6 +867,9 @@ export default function ChatView({
   viewSessionIdRef.current = viewSessionId;
   /** No session is open yet: the first message creates one with the composer's agent + workspace. */
   const isNewSessionComposer = !selectedSessionId && !viewSessionId;
+  const composerDraftId = viewSessionId ?? (
+    isNewSessionComposer && !webShell && !desktopTaskPane ? NEW_SESSION_DRAFT_ID : null
+  );
   const [newSessionAgents, setNewSessionAgents] = useState<AgentType[]>([activeAgentType]);
   const [newSessionViewingAgent, setNewSessionViewingAgent] = useState<AgentType>(activeAgentType);
   useEffect(() => {
@@ -1086,6 +1106,12 @@ export default function ChatView({
 
   const hasDurableMessageQueue = sessionSummary?.messageQueueVersion === 1;
   const canSteerQueuedMessages = supportsMidTurnSteering(sessionSummary?.agentType);
+  const [nativeRunObservation, setNativeRunObservation] = useState<NativeRunObservation | null>(null);
+  const isDesktopDeepSeekSession = sessionSummary?.agentType === "deepseek-harness" && !isWebShell();
+  const composerOccupancy = isDesktopDeepSeekSession
+    ? resolveNativeSessionOccupancy(sessionSummary, viewSessionId, nativeRunObservation)
+    : sessionSummary?.occupancy;
+  const pollDeepSeekOccupancy = isDesktopDeepSeekSession && composerOccupancy === "owned-externally";
   const compatibilityStatus = directCompatibilitySessionId === viewSessionId
     ? "direct"
     : compatibilityFailure
@@ -1093,7 +1119,7 @@ export default function ChatView({
       : sessionSummary?.compatibility?.status;
   const isCompatibilityReadOnly = compatibilityStatus !== undefined && compatibilityStatus !== "direct";
   const isReadOnly = Boolean(activeEngineRecovery) || sessionSummary?.readOnly === true || isCompatibilityReadOnly || (
-    sessionSummary?.occupancy === "owned-externally"
+    sessionSummary && composerOccupancy === "owned-externally"
     && sessionSummary.agentType !== "codex"
     && !canGuideExternalSession(sessionSummary)
   );
@@ -1116,7 +1142,6 @@ export default function ChatView({
     agentActivityRef.current = "thinking";
     setAgentActivity("thinking");
   }, []);
-  const [nativeRunObservation, setNativeRunObservation] = useState<NativeRunObservation | null>(null);
   const observeNativeRun = useCallback((targetSessionId: string, detail: NativeSessionViewState | null | undefined) => {
     if (!detail?.agentType || detail.agentType === "customer-agent" || !detail.status) return;
     const observation = getNativeRunObservation(targetSessionId, detail);
@@ -1125,6 +1150,8 @@ export default function ChatView({
       && (terminal._nativeRunId ?? eventRunId(terminal)) === observation.controllableRunId) return;
     setNativeRunObservation(previous => previous?.sessionId === targetSessionId
       && previous.running === observation.running
+      && previous.occupancy === observation.occupancy
+      && previous.occupancyRevision === observation.occupancyRevision
       && previous.controllableRunId === observation.controllableRunId
       ? previous : observation);
   }, []);
@@ -1138,7 +1165,7 @@ export default function ChatView({
   const canStopRun = shouldQueueMessage;
   const isRunning = parallel.group ? parallel.isRunning(viewSessionId)
     : isNativeRunVisible(sessionSummary, viewSessionId, isLocallyRunning, nativeRunObservation);
-  const canInsertQueuedGoal = !!viewSessionId && canCompose && sessionSummary?.occupancy !== "owned-externally";
+  const canInsertQueuedGoal = !!viewSessionId && canCompose && composerOccupancy !== "owned-externally";
   const canSteerQueuedGoals = canInsertQueuedGoal && canSteerQueuedMessages && shouldQueueMessage;
   const desktopToolRunId = isRunning && viewSessionId ? desktopToolRuns.get(viewSessionId) : undefined;
   const sessionDesktop = useSessionDesktopProjection(desktopTaskPane || !pageActive || !sessionDesktopEnabled ? null : viewSessionId,
@@ -1154,6 +1181,12 @@ export default function ChatView({
   );
   const turnResults = useMemo(() => new Map(sessionTurnResults(renderedMessages, isRunning)
     .map(turn => [turn.footerId, turn])), [renderedMessages, isRunning]);
+  const lastBotUserIndex = desktopBot
+    ? renderedMessages.reduce((last, message, index) => message.role === "user" ? index : last, -1)
+    : -1;
+  const currentBotResultMessage = desktopBot?.files && renderedMessages.slice(lastBotUserIndex + 1)
+    .reverse().find(message => turnResults.has(message.id));
+  const currentBotResult = currentBotResultMessage ? turnResults.get(currentBotResultMessage.id) : undefined;
   const turnWorkspace = sessionSummary?.cwd || workspacePath;
   const visibleTurnChanges = useMemo(() => collectTurnChanges(visibleMessages.flatMap(message => (
     message.executionTrace?.liveMessages ?? [message]
@@ -1195,12 +1228,6 @@ export default function ChatView({
   const supportsNativeGoal = composerAgentType === "deepseek-harness" && sessionSummary?.nativeGoalSupported !== false;
   const supportsNativeModelSelection = sessionSummary?.nativeModelSelectionSupported !== false;
   const nativeGoal = useNativeSessionGoal(viewSessionId, supportsNativeGoal);
-  const goalDetailsId = useId();
-  const [showGoalDetails, setShowGoalDetails] = useState(false);
-  const activeSessionGoal = goalState.active?.sessionId === viewSessionId ? goalState.active : null;
-  const currentThreadGoal = threadGoal?.sessionId === viewSessionId ? threadGoal : null;
-  const hasGoalDetails = Boolean(activeSessionGoal || currentThreadGoal || (supportsNativeGoal && nativeGoal.goal));
-  useEffect(() => { setShowGoalDetails(false); }, [viewSessionId]);
   const canComposeNativeGoal = supportsNativeGoal && composerRoute.ready && runtimeReady && !isCompatibilityReadOnly && !activeEngineRecovery;
   const canSubmitComposer = isParallelComposer
     ? composerRoute.ready && !parallel.submitting
@@ -1310,7 +1337,7 @@ export default function ChatView({
   const toolResultLoadsRef = useRef<Map<string, Promise<Awaited<ReturnType<NonNullable<typeof window.agentApi>["getSessionToolResult"]>>>>>(new Map());
   const seenNativeEventKeysRef = useRef<Set<string>>(new Set());
   const runTerminalBySessionRef = useRef(new Map<string, StreamEvent>());
-  const draftSessionRef = useRef<string | null>(null);
+  const draftOwnerRef = useRef<string | null>(null);
   const createdSessionDraftRef = useRef<string | null>(null);
   const composerDraftRef = useRef({ text: input, images: pendingImages });
   composerDraftRef.current = { text: input, images: pendingImages };
@@ -1507,9 +1534,9 @@ export default function ChatView({
   }, []);
 
   useEffect(() => {
-    const previousOwner = draftSessionRef.current;
-    const action = resolveSessionDraftAction(previousOwner, viewSessionId, input);
-    draftSessionRef.current = action.ownerSessionId;
+    const previousOwner = draftOwnerRef.current;
+    const action = resolveSessionDraftAction(previousOwner, composerDraftId, input);
+    draftOwnerRef.current = action.ownerSessionId;
     if (action.type === "inactive") {
       if (previousOwner) {
         imageDraftRestoringSessionRef.current = null;
@@ -1524,6 +1551,10 @@ export default function ChatView({
         // The composer stayed editable while creation was pending. Its current
         // draft belongs to the new session, rather than an empty stored draft.
         writeSessionDraft(action.ownerSessionId, input);
+        if (previousOwner === NEW_SESSION_DRAFT_ID) {
+          clearSessionDraft(previousOwner);
+          void imageDraftCoordinator.clear(previousOwner);
+        }
         imageDraftRestoringSessionRef.current = null;
         void imageDraftCoordinator.adopt(action.ownerSessionId, composerDraftRef.current.images);
         return;
@@ -1537,7 +1568,7 @@ export default function ChatView({
       setPendingImages([]);
       imageDraftRestoringSessionRef.current = action.ownerSessionId;
       void imageDraftCoordinator.restore(action.ownerSessionId).then((restored) => {
-        if (!restored || draftSessionRef.current !== restored.sessionId) return;
+        if (!restored || draftOwnerRef.current !== restored.sessionId) return;
         if (imageDraftRestoringSessionRef.current === restored.sessionId) {
           imageDraftRestoringSessionRef.current = null;
         }
@@ -1552,20 +1583,20 @@ export default function ChatView({
       return;
     }
     writeSessionDraft(action.ownerSessionId, action.value);
-  }, [imageDraftCoordinator, input, viewSessionId]);
+  }, [composerDraftId, imageDraftCoordinator, input]);
 
   useEffect(() => {
-    if (!viewSessionId || draftSessionRef.current !== viewSessionId) return;
-    if (imageDraftRestoringSessionRef.current === viewSessionId) return;
+    if (!composerDraftId || draftOwnerRef.current !== composerDraftId) return;
+    if (imageDraftRestoringSessionRef.current === composerDraftId) return;
     if (
-      preserveNativeImageDraftSessionRef.current === viewSessionId
+      preserveNativeImageDraftSessionRef.current === composerDraftId
       && pendingImages.length === 0
     ) {
       preserveNativeImageDraftSessionRef.current = null;
       return;
     }
-    void imageDraftCoordinator.saveSelected(viewSessionId, pendingImages);
-  }, [imageDraftCoordinator, pendingImages, viewSessionId]);
+    void imageDraftCoordinator.saveSelected(composerDraftId, pendingImages);
+  }, [composerDraftId, imageDraftCoordinator, pendingImages]);
 
   const handleHistoryScroll = () => {
     const container = messagesScrollRef.current;
@@ -1702,35 +1733,6 @@ export default function ChatView({
   useEffect(() => {
     void loadGoalState(viewSessionId);
   }, [viewSessionId, loadGoalState]);
-  const loadThreadGoal = useCallback(async (targetSessionId?: string | null) => {
-    const id = targetSessionId || selectedSessionIdRef.current || sessionIdRef.current;
-    if (!id || typeof window.agentApi?.getThreadGoal !== "function") {
-      setThreadGoal(null);
-      return;
-    }
-    try {
-      setThreadGoal(await window.agentApi.getThreadGoal(id));
-    } catch {
-      setThreadGoal(null);
-    }
-  }, []);
-  useEffect(() => {
-    void loadThreadGoal(viewSessionId);
-  }, [viewSessionId, loadThreadGoal]);
-  const handleThreadGoalAction = useCallback(async (action: "pause" | "resume" | "clear") => {
-    const id = selectedSessionIdRef.current || sessionIdRef.current;
-    if (!id || typeof window.agentApi?.clearThreadGoal !== "function") return;
-    try {
-      if (action === "clear") {
-        await window.agentApi.clearThreadGoal(id);
-        setThreadGoal(null);
-      } else if (typeof window.agentApi.updateThreadGoal === "function") {
-        setThreadGoal(await window.agentApi.updateThreadGoal(id, action));
-      }
-    } catch (goalError) {
-      setError(goalError instanceof Error ? goalError.message : "目标模式操作失败");
-    }
-  }, [setError]);
   const updateAgentActivity = useCallback((next: "idle" | "thinking" | "tools") => {
     const activitySessionId = selectedSessionIdRef.current || sessionIdRef.current;
     if (
@@ -1970,7 +1972,7 @@ export default function ChatView({
       }
       if (prepared.images.length > 0) {
         setPendingImages((previous) => [...previous, ...prepared.images]);
-        if (!isNativeRuntime && !personalAgentModel) autoSwitchVisionProfile();
+        if (webShell && !isNativeRuntime && !personalAgentModel) autoSwitchVisionProfile();
       }
       const failed = [...prepared.unsupportedImages, ...prepared.failedImages];
       if (failed.length > 0) {
@@ -2018,10 +2020,9 @@ export default function ChatView({
   const VISION_MODEL_RE = /claude-3|gpt-4-vision|gpt-4o|gpt-4-turbo|gemini|deepseek-vl/i;
   const isVisionModel = (modelId: string) => VISION_MODEL_RE.test(modelId);
 
-  /** Auto-switch to a vision-capable profile when images are added */
+  /** Preserve the web composer's existing model selection behavior. */
   const autoSwitchVisionProfile = () => {
-    const currentProfile = profiles.find((p) => p.id === activeProfileId);
-    if (currentProfile && isVisionModel(currentProfile.modelId)) return;
+    if (selectedProfile && isVisionModel(selectedProfile.modelId)) return;
     const visionProfile = profiles.find((p) => isVisionModel(p.modelId));
     if (visionProfile) switchActiveProfile(visionProfile.id);
   };
@@ -2502,7 +2503,7 @@ export default function ChatView({
     };
     const startTransport = () => {
       if (disposed || !isPageActive()) return;
-      if (prefersNativeHistoryPolling(sessionSummary) || !observerAvailable) {
+      if (pollDeepSeekOccupancy || prefersNativeHistoryPolling(sessionSummary) || !observerAvailable) {
         if (shouldPollFallback) startPolling();
         return;
       }
@@ -2539,6 +2540,7 @@ export default function ChatView({
     };
   }, [
     pageActive,
+    pollDeepSeekOccupancy,
     refreshLatestHistory,
     selectedSessionId,
     runningSessionId,
@@ -2983,7 +2985,7 @@ export default function ChatView({
             }
             commitOccupiedRecovery(undefined, eventSid);
           }
-          if (isViewed && draftSessionRef.current === eventSid) {
+          if (isViewed && draftOwnerRef.current === eventSid) {
             const draft = composerDraftRef.current;
             writeSessionDraft(eventSid, draft.text);
             void imageDraftCoordinator.save(eventSid, draft.images);
@@ -3103,7 +3105,11 @@ export default function ChatView({
           if (eventSid && progress.progressId === CONTEXT_COMPACTION_PROGRESS_ID
             && progress.status === "completed" && event.itemId && historyAgentType(eventSid) === "codex") {
             const id = `${progress.progressId}:${event.itemId}`;
-            if (!getMessagesForSession(eventSid).some(message => message.id === id)) {
+            if (event.turnId) {
+              applyCodexExecutionEvent(event.turnId, {
+                type: "compaction_completed", itemId: event.itemId, label: progress.label,
+              }, eventSid);
+            } else if (!getMessagesForSession(eventSid).some(message => message.id === id)) {
               addMessage({
                 id,
                 role: "assistant",
@@ -3364,7 +3370,6 @@ export default function ChatView({
           } else {
             scheduleQueuedMessageAfterTerminal(eventSid);
           }
-          void loadThreadGoal(eventSid);
           if (["deepseek-harness", "codex"].includes(historyAgentType(eventSid) ?? "")) {
             void refreshLatestHistory(eventSid);
           }
@@ -3562,7 +3567,6 @@ export default function ChatView({
           } else {
             scheduleQueuedMessageAfterTerminal(eventSid);
           }
-          void loadThreadGoal(eventSid);
         }
         break;
       case "turn_aborted":
@@ -3576,17 +3580,6 @@ export default function ChatView({
         if (useAgentStore.getState().runningSessionId === eventSid) setRunningSession(null);
         if (isViewed) {
           updateAgentActivity("idle");
-        }
-        void loadThreadGoal(eventSid);
-        break;
-      case "goal_updated":
-        if (eventSid === (selectedSessionIdRef.current || sessionIdRef.current)) {
-          setThreadGoal((event as { goal?: ThreadGoalInfo }).goal ?? null);
-        }
-        break;
-      case "goal_cleared":
-        if (eventSid === (selectedSessionIdRef.current || sessionIdRef.current)) {
-          setThreadGoal(null);
         }
         break;
     }
@@ -4455,6 +4448,10 @@ export default function ChatView({
     const goalObjective = explicitGoal
       ? explicitGoal[1]?.trim() ?? ""
       : submission.applyGoalMode && goalMode ? finalMsg : null;
+    if (goalObjective === "") {
+      setError("请输入目标内容");
+      return;
+    }
     if (explicitGoal && supportsNativeGoal) {
       const initialScope = composerScopeRef.current;
       let targetSessionId = viewSessionId;
@@ -4463,12 +4460,6 @@ export default function ChatView({
       try {
         if (submission.images?.length) throw new Error("Harness 原生目标暂不接收附件，请先发送附件，再设置目标");
         const mutation = nativeGoalSubmission(finalMsg, nativeGoal.goal);
-        if (mutation === "show") {
-          if (viewSessionId && await nativeGoal.refresh(viewSessionId) && isCurrentGoalSubmission()) {
-            setShowGoalDetails(true);
-          }
-          return;
-        }
         if (!targetSessionId) {
           if (mutation.action !== "create") throw new Error("请先选择已有目标的会话");
           const created = await createComposerSession(mutation.objective.slice(0, 60), selectedProjectId || undefined);
@@ -4494,11 +4485,6 @@ export default function ChatView({
       }
       return;
     }
-    if (goalObjective !== null && !goalObjective) {
-      setError("请输入目标内容");
-      return;
-    }
-
     const agentNamesLabel = submission.agentName;
     const imagesToSend = submission.images;
     const agentIdsToSend = submission.agentIds ?? [];
@@ -4822,13 +4808,6 @@ export default function ChatView({
     />
   );
 
-  const goalAction = hasGoalDetails && <button type="button" className="ui-icon-button" title="会话目标"
-    aria-label="查看会话目标" aria-controls={goalDetailsId} aria-expanded={showGoalDetails}
-    style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-    onClick={() => setShowGoalDetails(open => !open)}>
-    <Target size={16} aria-hidden="true" />
-    {desktopHeader && <span className="desktop-header-action-label">会话目标</span>}
-  </button>;
   const sessionDesktopAction = sessionDesktop.available && <button type="button"
     className={`ui-icon-button session-desktop-header-button${sessionDesktop.runId ? " is-active" : ""}`}
     aria-label="查看会话桌面" aria-expanded={sessionDesktop.showPreview} title={sessionDesktop.status} onClick={sessionDesktop.open}>
@@ -4847,7 +4826,6 @@ export default function ChatView({
   const sessionHeaderActions: DesktopHeaderAction[] = [
     { id: "changes", label: "变更与计划", group: "workspace", control: changesAction },
     { id: "replace-task", label: "更换任务", group: "workspace", control: replaceAction },
-    { id: "goal", label: "会话目标", group: "workspace", control: goalAction },
     { id: "session-desktop", label: "会话桌面", group: "workspace", control: sessionDesktopAction },
   ];
   const timedExecutionTurns = new Set<string>();
@@ -4855,6 +4833,18 @@ export default function ChatView({
   return (
     <AgentStoreProvider store={agentStore}>
     <MessageMediaWorkspace.Provider value={sessionSummary?.cwd ?? workspacePath ?? null}>
+    {desktopBot?.files && currentBotResult && createPortal(
+      <SessionTurnResults key={currentBotResult.footerId} turn={currentBotResult} workspacePath={turnWorkspace}
+        loadTrace={loadCodexExecutionTrace} onLoadResult={fetchToolResult} onOpenArtifact={desktopBot.onOpenFiles} deliverablesOnly />,
+      desktopBot.files,
+    )}
+    {desktopBot?.execution && pendingQuestionMessages.length > 0 && createPortal(
+      <button className="ui-quiet-button personal-agent-review-question" type="button" onClick={() => {
+        desktopBot.onShowQuestion();
+        window.requestAnimationFrame(() => pendingQuestionsRef.current?.focus());
+      }}>查看待确认事项</button>,
+      desktopBot.execution,
+    )}
     <div ref={chatRootRef} className={`chat-view chat-view--unified-history${desktopTaskPane ? " chat-view--task-pane" : ""}`} style={{
       display: "flex",
       flexDirection: "column",
@@ -4885,7 +4875,10 @@ export default function ChatView({
           {sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
         </button>}
         {!mobileBot && assistantAvatar && <span className="chat-header-assistant-avatar">{assistantAvatar}</span>}
-        {mobileBot?.header ?? <span className={showWorkspaceTitle ? "desktop-chat-title" : undefined} style={{
+        {mobileBot?.header ?? (desktopBot ? <span className="personal-agent-chat-title">
+          <strong title={sessionTitle}>{sessionTitle || "会话"}</strong>
+          {desktopBot.name && desktopBot.name !== sessionTitle && <small>{desktopBot.name}</small>}
+        </span> : <span className={showWorkspaceTitle ? "desktop-chat-title" : undefined} style={{
           flex: 1,
           minWidth: desktopHeader && !desktopTaskPane ? "min(120px, 20%)" : 0,
           fontSize: 14,
@@ -4900,13 +4893,14 @@ export default function ChatView({
             <span className="desktop-chat-title__session" title={sessionTitle}>{sessionTitle || "会话"}</span>
             {turnWorkspace && !sessionNavigationPending && <DesktopSessionGitHead key={turnWorkspace} path={turnWorkspace} running={isRunning} />}
           </> : sessionTitle || "会话"}
-        </span>}
-        {!desktopHeader && <>{goalAction}{sessionDesktopAction}{changesAction}{replaceAction}</>}
+        </span>)}
+        {!desktopHeader && <>{sessionDesktopAction}{changesAction}{replaceAction}</>}
         {desktopHeader && desktopTaskPane && <DesktopHeaderActions actions={sessionHeaderActions} />}
         {paneControls}
         {!desktopTaskPane && (desktopHeader || (onOpenSettings && onHideToBackground && onToggleAppearance)) && (
           <ChatHeaderActions
-            sessionActions={desktopHeader ? sessionHeaderActions : undefined}
+            desktopTarget={desktopHeaderTarget}
+            sessionActions={desktopHeader && desktopWorkspaceActive ? sessionHeaderActions : undefined}
             onOpenBots={onOpenBots}
             onOpenCalendar={onOpenCalendar}
             appearanceOpen={appearanceOpen}
@@ -4922,7 +4916,7 @@ export default function ChatView({
             onReleaseCodex={sessionSummary?.agentType === "codex" && sessionSummary.occupancy !== "owned-externally"
               ? () => { void handleCodexRelease(); }
               : undefined}
-            mobileEngineSwitcher={canSwitchSessionEngine && !onReplaceTask ? <ComposerAgentPicker
+            mobileEngineSwitcher={desktopWorkspaceActive && canSwitchSessionEngine && !onReplaceTask ? <ComposerAgentPicker
               value={composerAgentType}
               health={runtimeHealth}
               placement="header"
@@ -4936,72 +4930,12 @@ export default function ChatView({
             onOpenTaskSplit={onOpenTaskSplit}
             onToggleAppearance={onToggleAppearance}
             onOpenSettings={onOpenSettings}
+            {...workspaceHeaderActions}
           />
         )}
       </div>
 
-      {hasGoalDetails && showGoalDetails && <section id={goalDetailsId} aria-label="会话目标">
-        {supportsNativeGoal && <NativeGoalBar
-          goal={nativeGoal.goal} pending={nativeGoal.pending} error={nativeGoal.error}
-          onMutate={mutation => viewSessionId ? nativeGoal.mutate(viewSessionId, mutation) : Promise.reject(new Error("请先选择会话"))}
-        />}
-        {currentThreadGoal && (() => {
-          const statusLabel: Record<ThreadGoalInfo["status"], string> = {
-            active: "推进中",
-            paused: "已暂停",
-            blocked: "已受阻",
-            usage_limited: "用量受限",
-            budget_limited: "预算耗尽",
-            complete: "已完成",
-          };
-          const canResume = currentThreadGoal.status !== "active" && currentThreadGoal.status !== "complete";
-          return (
-            <div className={`goal-queue thread-goal is-${currentThreadGoal.status}`} aria-label="目标模式">
-              <div className="goal-queue__header">
-                <Target size={14} strokeWidth={1.9} aria-hidden="true" />
-                <span>目标模式</span>
-                <span className="goal-queue__count">{statusLabel[currentThreadGoal.status]}</span>
-                <span className="thread-goal__usage">
-                  {currentThreadGoal.tokenBudget !== null
-                    ? `${currentThreadGoal.tokensUsed}/${currentThreadGoal.tokenBudget} tokens · ${currentThreadGoal.turnCount} 轮`
-                    : `${currentThreadGoal.tokensUsed} tokens · ${currentThreadGoal.turnCount} 轮`}
-                </span>
-              </div>
-              <div className="goal-queue__row is-active">
-                <span className="goal-queue__objective" title={currentThreadGoal.objective}>{currentThreadGoal.objective}</span>
-                {currentThreadGoal.status === "active" && (
-                  <button
-                    type="button"
-                    className="goal-queue__action"
-                    onClick={() => { void handleThreadGoalAction("pause"); }}
-                    title="暂停目标续跑"
-                    aria-label="暂停目标续跑"
-                  >⏸</button>
-                )}
-                {canResume && (
-                  <button
-                    type="button"
-                    className="goal-queue__action"
-                    onClick={() => { void handleThreadGoalAction("resume"); }}
-                    title="恢复目标续跑"
-                    aria-label="恢复目标续跑"
-                  ><Play size={12} strokeWidth={2} aria-hidden="true" /></button>
-                )}
-                <button
-                  type="button"
-                  className="goal-queue__action"
-                  onClick={() => { void handleThreadGoalAction("clear"); }}
-                  title="清除目标，停止续跑"
-                  aria-label="清除目标，停止续跑"
-                ><Trash2 size={12} strokeWidth={2} aria-hidden="true" /></button>
-              </div>
-            </div>
-          );
-        })()}
-        {activeSessionGoal && <SessionGoalQueue key={`active-goal:${viewSessionId}:${activeSessionGoal.id}`}
-          active={activeSessionGoal} onEdit={editGoal} onRemove={removeGoal} />}
-      </section>}
-      {supportsNativeGoal && nativeGoal.error && !(hasGoalDetails && showGoalDetails) && (
+      {supportsNativeGoal && nativeGoal.error && (
         <div className="native-goal-error" role="alert">{nativeGoal.error}</div>
       )}
 
@@ -5135,6 +5069,7 @@ export default function ChatView({
             onOpenArtifact={onOpenArtifact}
             deliverablesOnly={Boolean(mobileBot)}
           />;
+          const botExecution = desktopBot?.execution && i > lastBotUserIndex ? desktopBot.execution : null;
           if (chatMsg.askUser) {
             return chatMsg.askUser.answered || chatMsg.askUser.cancelled
               ? <div key={msg.id} data-message-id={msg.id}>{renderQuestionCard(chatMsg)}</div>
@@ -5154,9 +5089,7 @@ export default function ChatView({
             const trace = executionMessages.length > 0 && sessionExecutionTraceProps({
               ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning,
             }, timedExecutionTurns);
-            return (
-              <Fragment key={msg.id}>
-              {trace && <SessionExecutionTrace
+            const traceView = trace && <SessionExecutionTrace
                 {...trace}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
                 renderContent={renderMessageContent}
@@ -5166,16 +5099,17 @@ export default function ChatView({
                 onSelectSession={onSelectSession}
                 workspacePath={workspacePath}
                 onOpenArtifact={onOpenArtifact}
-              />}
+              />;
+            return (
+              <Fragment key={msg.id}>
+              {botExecution && traceView ? createPortal(traceView, botExecution, msg.id) : traceView}
               {dispatchNotices}
               {turnFooter}
               </Fragment>
             );
           }
           if (chatMsg.executionTrace) {
-            return (
-              <Fragment key={msg.id}>
-              <CodexExecutionTrace
+            const traceView = <CodexExecutionTrace
                 trace={chatMsg.executionTrace}
                 loadTrace={loadCodexExecutionTrace}
                 loadToolResult={fetchToolResult}
@@ -5193,7 +5127,10 @@ export default function ChatView({
                   && !codexTurnDurations.has(chatMsg.executionTrace.turnId)}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
                 durationMs={codexTurnDurations.get(chatMsg.executionTrace.turnId)}
-              />
+              />;
+            return (
+              <Fragment key={msg.id}>
+              {botExecution ? createPortal(traceView, botExecution, msg.id) : traceView}
               {turnFooter}
               </Fragment>
             );
@@ -5203,42 +5140,8 @@ export default function ChatView({
           const actionPolicy = messageActionPolicy(renderedMessages, i, isRunning);
           const runResult = chatMsg.presentation?.runResult;
 
-          // ── Compaction banner ──────────────────────────────────────────
           if (chatMsg.isCompactionSummary) {
-            return (
-              <div key={msg.id} style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                margin: "20px 0",
-                color: "var(--text-muted)",
-                fontSize: 12,
-              }}>
-                <div style={{ flex: 1, height: 1, background: "var(--border-subtle)" }} />
-                <div style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "4px 12px",
-                  borderRadius: 20,
-                  border: "1px solid var(--border-subtle)",
-                  background: "var(--bg-deep)",
-                  color: "var(--text-muted)",
-                  fontSize: 11,
-                  cursor: "default",
-                  userSelect: "none",
-                }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="17 1 21 5 17 9"/>
-                    <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-                    <polyline points="7 23 3 19 7 15"/>
-                    <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-                  </svg>
-                  上下文已压缩
-                </div>
-                <div style={{ flex: 1, height: 1, background: "var(--border-subtle)" }} />
-              </div>
-            );
+            return <CompactionBanner key={msg.id} />;
           }
 
           // ── Widget card ────────────────────────────────────────
@@ -5967,8 +5870,11 @@ export default function ChatView({
           </div>
         )}
         {(attachedFiles.length > 0 || pendingImages.length > 0) && (() => {
-          const currentProfile = profiles.find((p) => p.id === activeProfileId);
-          const noVision = !isNativeRuntime && (!currentProfile || !isVisionModel(currentProfile.modelId));
+          // Desktop uses the selected provider's image support. OpenAI-compatible
+          // model names do not reliably reveal their input capabilities.
+          const noVision = !isNativeRuntime && (webShell
+            ? !selectedProfile || !isVisionModel(selectedProfile.modelId)
+            : selectedProfile?.provider === "deepseek");
           return (
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
               {pendingImages.length > 0 && noVision && (
@@ -5983,7 +5889,7 @@ export default function ChatView({
                     <line x1="12" y1="9" x2="12" y2="13"/>
                     <line x1="12" y1="17" x2="12.01" y2="17"/>
                   </svg>
-                  当前模型（{currentProfile?.modelId ?? "未配置"}）不支持图片，发送前请切换到支持视觉的模型（如 claude-3、gpt-4o）
+                  当前模型（{selectedProfile?.modelId ?? "未配置"}）不支持图片，发送前请切换到支持视觉的模型（如 claude-3、gpt-4o）
                 </div>
               )}
               <div className="composer-attachment-grid">
@@ -6190,7 +6096,8 @@ export default function ChatView({
 
         {/* Input box */}
         {pendingQuestionMessages.length > 0 && (
-          <div className="chat-pending-questions" role="region" aria-label="待回答的问题" style={{ maxHeight: "min(50vh, 480px)", overflowY: "auto", flexShrink: 0 }}>
+          <div ref={pendingQuestionsRef} className="chat-pending-questions" role="region" aria-label="待回答的问题"
+            tabIndex={desktopBot ? -1 : undefined} style={{ maxHeight: "min(50vh, 480px)", overflowY: "auto", flexShrink: 0 }}>
             {pendingQuestionMessages.map(renderQuestionCard)}
           </div>
         )}

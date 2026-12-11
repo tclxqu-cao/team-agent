@@ -8,6 +8,10 @@
   gap: 4px;
 }
 
+[data-desktop-workspace-tabs] .app-chat-surface :is(.chat-view:not(.chat-view--task-pane) > .chat-top-bar--desktop, .task-workspace-toolbar--desktop) {
+  min-height: var(--workspace-title-row-height);
+}
+
 .desktop-chat-title {
   display: flex;
   align-items: baseline;
@@ -49,6 +53,17 @@
 }
 
 .desktop-header-pin { flex: none; }
+.desktop-header-pins { display: contents; }
+.collab-desktop-tab-actions .desktop-header-actions { flex-wrap: nowrap; min-width: 0; }
+.collab-desktop-tab-actions .desktop-header-pins {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  padding-block: 2px;
+  scrollbar-width: none;
+}
+.collab-desktop-tab-actions .header-action-menu-trigger { flex: none; }
 .desktop-header-actions :is(.desktop-header-pin button, .header-action-menu-trigger) {
   width: 32px;
   height: 32px;

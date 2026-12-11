@@ -3,6 +3,7 @@ export interface NativeSessionViewState {
   agentType?: AgentType;
   status?: "active" | "idle" | "running" | "completed" | "failed";
   occupancy?: "available" | "owned-by-customer-agent" | "owned-externally";
+  occupancyRevision?: number;
   snapshotRunId?: string | null;
   snapshotRunStatus?: "active" | "terminal" | null;
 }
@@ -33,6 +34,8 @@ export function isObservedNativeRun(session: NativeSessionViewState | null | und
 export interface NativeRunObservation {
   sessionId: string;
   running: boolean;
+  occupancy?: NativeSessionViewState["occupancy"];
+  occupancyRevision?: number;
   controllableRunId?: string;
 }
 
@@ -43,7 +46,19 @@ export function getNativeRunObservation(sessionId: string, session: NativeSessio
     && session.snapshotRunStatus === "active"
     ? session.snapshotRunId ?? undefined
     : undefined;
-  return { sessionId, running, controllableRunId };
+  return { sessionId, running, occupancy: session.occupancy, occupancyRevision: session.occupancyRevision, controllableRunId };
+}
+
+export function resolveNativeSessionOccupancy(
+  summary: NativeSessionViewState | undefined,
+  sessionId: string | null,
+  observation: NativeRunObservation | null,
+): NativeSessionViewState["occupancy"] {
+  if (observation?.sessionId === sessionId && observation.occupancy !== undefined
+    && (observation.occupancyRevision ?? 0) >= (summary?.occupancyRevision ?? 0)) {
+    return observation.occupancy;
+  }
+  return summary?.occupancy;
 }
 
 /** Detail polling is fresher than a cached sidebar summary; local runs retain priority. */

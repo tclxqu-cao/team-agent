@@ -2,9 +2,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 const headerActions = [
-  "changes", "files", "replace-task", "receipts", "goal", "session-desktop",
+  "changes", "files", "replace-task", "receipts", "session-desktop",
   "running", "split", "groups", "hub", "bots", "calendar", "phone", "desktop-live",
-  "appearance", "settings", "update", "background",
+  "appearance", "welcome-portrait", "settings", "update", "background",
 ] as const;
 
 export type DesktopHeaderActionId = typeof headerActions[number];

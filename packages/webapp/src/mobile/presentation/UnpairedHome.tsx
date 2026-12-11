@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
-import { ArrowUp, Bot, Camera, ChevronLeft, LayoutGrid, Menu, MonitorUp, Palette, PanelRight, Plus, RefreshCw, UsersRound } from "lucide-react";
+import { ArrowUp, Camera, ChevronLeft, LayoutGrid, Menu, MonitorUp, Palette, PanelRight, Plus, RefreshCw, UsersRound } from "lucide-react";
 import ResponsiveToolbar from "../../../../shared/src/console/ResponsiveToolbar";
 import WorkspaceBoot from "../../../../shared/src/console/WorkspaceBoot";
 import { CONSOLE_CSS } from "../../../../shared/src/console/console-styles";
@@ -12,7 +12,7 @@ import "./unpaired-home.css";
 const SCAN_HINT = "请点击扫码按钮扫码";
 const TOOLS = [
   ["刷新页面", RefreshCw], ["打开群聊看板", UsersRound], ["打开远程桌面", MonitorUp],
-  ["打开 AI Hub", LayoutGrid], ["打开数字人", Bot], ["皮肤", Palette], ["打开我的文件", PanelRight],
+  ["打开 AI Hub", LayoutGrid], ["皮肤", Palette], ["打开我的文件", PanelRight],
 ] as const;
 
 /** This surface has no gateway, subscriptions, or saved workspace data. */

@@ -17,9 +17,10 @@ const GROUPS = [
   { id: "settings", label: "" },
 ] as const;
 
-export default function DesktopHeaderActions({ actions, engine }: {
+export default function DesktopHeaderActions({ actions, engine, inWorkspaceTabs }: {
   actions: DesktopHeaderAction[];
   engine?: ReactNode;
+  inWorkspaceTabs?: boolean;
 }) {
   const pinned = useDesktopHeaderStore(state => state.pinned);
   const togglePinned = useDesktopHeaderStore(state => state.togglePinned);
@@ -31,8 +32,10 @@ export default function DesktopHeaderActions({ actions, engine }: {
 
   if (!availableActions.length && !engine) return null;
   return <div className="desktop-header-actions">
-    {topActions.map(action => <div key={action.id} className="desktop-header-pin" data-header-action={action.id}>{action.control}</div>)}
-    <HeaderActionMenu onClose={stopEditing}>
+    <div className="desktop-header-pins">
+      {topActions.map(action => <div key={action.id} className="desktop-header-pin" data-header-action={action.id}>{action.control}</div>)}
+    </div>
+    <HeaderActionMenu onClose={stopEditing} aboveWorkspace={inWorkspaceTabs}>
       <div className="desktop-header-menu">
         <div className="desktop-header-menu__actions" hidden={editing}>
           {GROUPS.map(({ id, label }) => {

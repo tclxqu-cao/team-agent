@@ -1097,6 +1097,24 @@ describe("Codex terminal token usage", () => {
     expect(history.map(message => message.content)).toEqual(["无问题"]);
   });
 
+  it("scopes live compaction feedback after native user input to its turn", async () => {
+    const { adapter, threadId } = setup((notify, id) => {
+      const scope = { threadId: "cx-usage", turnId: id };
+      notify({ method: "turn/started", params: { ...scope, turn: { id } } });
+      for (const item of [
+        { type: "contextCompaction", id: "before-input" },
+        { type: "userMessage", id: "input", content: [{ type: "text", text: "继续" }] },
+        { type: "contextCompaction", id: "during-turn" },
+      ]) notify({ method: "item/completed", params: { ...scope, item } });
+      notify({ method: "turn/completed", params: { ...scope, turn: { id, status: "completed", items: [] } } });
+    });
+    const events = await drain(adapter.run(threadId, "继续"));
+    expect(events.flatMap(event => event.type === "runtime_progress" && event.progressId === "context-compaction"
+      ? [[event.itemId, event.turnId]] : [])).toEqual([
+      ["before-input", undefined], ["during-turn", "usage-turn-1"],
+    ]);
+  });
+
   it("projects native plan notifications and ignores updates from another turn", async () => {
     const { adapter, threadId } = setup((notify, id) => {
       notify({ method: "turn/started", params: { threadId: "cx-usage", turn: { id } } });
@@ -3487,6 +3505,7 @@ describe("Codex native paged history", () => {
     ]);
     expect(compacted.messages[1]).toMatchObject({
       name: "__compaction_checkpoint__", historyId: "context-compaction:compact-1",
+      presentation: { executionTrace: { turnId, segmentIndex: 0 } },
     });
     const index = await adapter.getQueryIndex("cx-paged");
     expect(index?.entries.map(entry => entry.messageId)).toEqual([
@@ -3501,6 +3520,37 @@ describe("Codex native paged history", () => {
     expect(answered.status).toBe("idle");
     expect(answered.messages.at(-1)?.content).toBe("真正的回复");
     expect(requests.filter(request => request.params.itemsView === "full")).toHaveLength(0);
+  });
+
+  it("restores compactions among trace items when app-server omits them from history", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "codex-compaction-trace-"));
+    temporaryDirectories.push(directory);
+    const path = join(directory, "rollout.jsonl");
+    const turnId = "live";
+    const input = turn(turnId, 1).items[0];
+    const compaction = (id: string) => ({ type: "ContextCompaction", id });
+    const progress = (id: string) => ({
+      type: "AgentMessage", id, phase: "commentary", content: [{ type: "Text", text: id }],
+    });
+    await writeFile(path, [compaction("pre"), { ...input, type: "UserMessage" }, progress("first"),
+      compaction("one"), progress("second"), compaction("two"), progress("third")].map(item => JSON.stringify({
+        type: "event_msg", payload: { type: "item_completed", turn_id: turnId, item },
+      })).join("\n") + "\n");
+    const adapter = new CodexRuntimeAdapter({
+      client: pagingClientFor([], {
+        sourceTurns: [{ id: turnId, status: "inProgress", items: [input] }], threadStatus: "active", threadPath: path,
+      }) as never,
+    });
+
+    const core = await adapter.getSessionPaged("cx-paged", { view: "core" });
+    expect(core.messages[0].historyId).toBe("context-compaction:pre");
+    expect(core.messages[0].presentation?.executionTrace).toBeUndefined();
+    const trace = await adapter.getSessionPaged("cx-paged", { view: "trace", turnId, revision: core.history!.revision });
+    expect(trace.messages.map(message => message.historyId)).toEqual([
+      "codex-trace:live:agent:first", "context-compaction:one", "codex-trace:live:agent:second",
+      "context-compaction:two", "codex-trace:live:agent:third",
+    ]);
+    expect(trace.messages.every(message => message.presentation?.executionTrace?.segmentIndex === 0)).toBe(true);
   });
 
   it("keeps before-pages contiguous with the latest page", async () => {

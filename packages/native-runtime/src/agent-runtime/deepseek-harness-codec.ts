@@ -41,7 +41,11 @@ export function harnessMessage(event: HarnessRecord): Message | null {
 }
 
 /** Replay official surface replacements before projecting the shared chat model. */
-export function decodeHarnessHistory(records: HarnessRecord[]): { messages: Message[]; events: AgentEvent[] } {
+export function decodeHarnessHistory(records: HarnessRecord[]): {
+  messages: Message[];
+  events: AgentEvent[];
+  userImageBlocks: Map<Message, HarnessRecord[]>;
+} {
   const surface: Array<{ event: HarnessRecord; message: Message }> = [];
   const events: AgentEvent[] = [];
   let activeTurn: number | null = null;
@@ -78,7 +82,18 @@ export function decodeHarnessHistory(records: HarnessRecord[]): { messages: Mess
   }
   // Keep injected records in the replay surface so replacements and tool
   // ownership retain their native sequence, but do not show them as user input.
-  return { messages: surface.map(item => item.message).filter(message => !isHarnessContextMessage(message)), events };
+  const messages: Message[] = [];
+  const userImageBlocks = new Map<Message, HarnessRecord[]>();
+  for (const { event, message } of surface) {
+    if (isHarnessContextMessage(message)) continue;
+    messages.push(message);
+    if (message.role !== "user") continue;
+    const content = harnessRecord(event.data).content;
+    if (!Array.isArray(content)) continue;
+    const images = content.map(harnessRecord).filter(block => block.type === "image");
+    if (images.length) userImageBlocks.set(message, images);
+  }
+  return { messages, events, userImageBlocks };
 }
 
 export function harnessChunkEvent(frame: HarnessRecord): AgentEvent | null {

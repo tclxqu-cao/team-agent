@@ -453,7 +453,6 @@ export default function App() {
     if (window.parent !== window) window.parent.postMessage({ type: SESSION_DASHBOARD_APPLIED, sessionId }, window.location.origin);
   }, []);
   const chatNavigationInstance = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  const hasWorkspaceTabs = botsTab !== "closed" || sessionDashboardVisible || collaborationDashboardVisible || collaborationTabs.length > 0;
   const leaveBotsTab = () => setBotsTab(current => current === "active" ? "inactive" : current);
   const openSessionDashboard = () => {
     setCalendarOpen(false);
@@ -558,6 +557,16 @@ export default function App() {
   // ── Web shell (packages/webapp): drawer sidebar on phone-width screens ──
   // Gated on the web-shell flag so the Electron app keeps its exact layout.
   const webShell = isWebShell();
+  const hasWorkspaceTabs = botsTab !== "closed" || sessionDashboardVisible || collaborationDashboardVisible || collaborationTabs.length > 0;
+  const hasDesktopWorkspaceTabs = !webShell && hasWorkspaceTabs;
+  const [workspaceActionsTarget, setWorkspaceActionsTarget] = useState<HTMLDivElement | null>(null);
+  const activeWorkspaceTab = botsTabActive ? "bots" : sessionDashboardOpen ? "sessions" : collaborationDashboardOpen ? "dashboard" : activeCollaboration ?? "assistant";
+  const selectWorkspaceTab = (id: string) => {
+    if (id === "bots") setBotsTab("active"); else leaveBotsTab();
+    setSessionDashboardOpen(id === "sessions");
+    setCollaborationDashboardOpen(id === "dashboard");
+    setActiveCollaboration(["assistant", "dashboard", "sessions", "bots"].includes(id) ? null : id);
+  };
   const notifications = useNotificationToasts(!webShell);
   useEffect(() => {
     if (!webShell || window.parent === window) return;
@@ -1908,12 +1917,53 @@ export default function App() {
     /></Suspense>
   );
 
+  const chatHeaderProps = {
+    onOpenSettings: toggleSettings,
+    settingsOpen: showSettings,
+    desktopLiveOpen: showDesktopLive,
+    appearanceOpen: showAppearance,
+    onToggleAppearance: toggleAppearance,
+    onHideToBackground: () => void hideToBackground(),
+    hideToBackgroundTitle: wakeEnabled ? `隐藏到后台（说“${wakeWord}”唤醒）` : "隐藏到后台",
+    onOpenBots: window.parent === window ? () => dashboardNavigation.current({ kind: "bots" }) : undefined,
+    onOpenSessionDashboard: !webShell ? openSessionDashboard : undefined,
+    onOpenCollaborationDashboard: !webShell ? openCollaborationDashboard : undefined,
+    onOpenDesktopLive: !webShell && window.agentApi?.desktopLiveGetStatus ? () => setShowDesktopLive(true) : undefined,
+    onToggleFiles: fileWorkspaceGateway ? () => {
+      if (hasDesktopWorkspaceTabs && activeWorkspaceTab !== "bots") selectWorkspaceTab("assistant");
+      if (fileDrawerOpen) closeFileDrawer(); else openFileDrawer();
+    } : undefined,
+    onOpenHub: window.agentApi?.hubGetConfig ? () => {
+      if (hasDesktopWorkspaceTabs) selectWorkspaceTab("assistant");
+      setCalendarOpen(false);
+      setHubOpen(true);
+    } : undefined,
+    onOpenCalendar: !webShell ? () => {
+      if (hasDesktopWorkspaceTabs) selectWorkspaceTab("assistant");
+      openCalendar();
+    } : undefined,
+  };
+
+  const sidebarSearch = <button
+    type="button"
+    className="sidebar-search-field"
+    onClick={() => { searchSessionDisclosure.collapseAll(); setSearchOpen(true); setSearchListLimit(10); }}
+    title="搜索会话"
+    aria-label="搜索会话"
+  >
+    <Search size={15} aria-hidden="true" />
+    <span>搜索会话</span>
+    <kbd>⌘ K</kbd>
+  </button>;
+
   return (
     <UpdateNotice api={window.agentApi} enabled={document.body.dataset.nativeApp !== "1" && (!webShell || window.parent === window)}
       product={webShell ? "AgentRoam CLI" : "AgentRoam"} scope={webShell ? "cli" : "desktop"}
       hint={webShell ? "更新期间电脑服务会短暂重启" : undefined}>
     <div className={`app-shell${sidebarHidden ? " is-sidebar-collapsed" : ""}${sidebarDragging ? " is-sidebar-dragging" : ""}${hasWorkspaceTabs ? " has-workspace-tabs" : ""}`}
       data-desktop-platform={!webShell && /Mac/.test(navigator.platform) ? "darwin" : undefined}
+      data-desktop-workspace={!webShell ? "" : undefined}
+      data-desktop-workspace-tabs={hasDesktopWorkspaceTabs ? "" : undefined}
       style={{
       display: "flex",
       height: webShell ? "100dvh" : "100vh",
@@ -1936,17 +1986,14 @@ export default function App() {
         }}
       />, document.body)}
       {hasWorkspaceTabs && <DesktopWorkspaceTabs
+        desktopAppearance={!webShell}
         groups={collaborationTabs}
         dashboardVisible={collaborationDashboardVisible}
         sessionDashboardVisible={sessionDashboardVisible}
         botsVisible={botsTab !== "closed"}
-        activeId={botsTabActive ? "bots" : sessionDashboardOpen ? "sessions" : collaborationDashboardOpen ? "dashboard" : activeCollaboration ?? "assistant"}
-        onSelect={id => {
-          if (id === "bots") setBotsTab("active"); else leaveBotsTab();
-          setSessionDashboardOpen(id === "sessions");
-          setCollaborationDashboardOpen(id === "dashboard");
-          setActiveCollaboration(["assistant", "dashboard", "sessions", "bots"].includes(id) ? null : id);
-        }}
+        activeId={activeWorkspaceTab}
+        onActionsTarget={hasDesktopWorkspaceTabs ? setWorkspaceActionsTarget : undefined}
+        onSelect={selectWorkspaceTab}
         onClose={id => {
           if (id === "bots") {
             setBotsTab("closed");
@@ -1964,6 +2011,9 @@ export default function App() {
       {botsTab !== "closed" && <div className="collab-desktop-overlay" style={{ display: botsTabActive ? undefined : "none" }}>
         <Suspense fallback={<SessionLoading label="正在打开 Bot" />}>
           <PersonalAgentWorkspace visible={botsTabActive} onOpenExecution={session => dashboardNavigation.current({ kind: "session", session })}
+            workspaceHeaderActions={hasDesktopWorkspaceTabs ? {
+              ...chatHeaderProps, filesOpen: fileDrawerOpen, desktopTarget: botsTabActive ? workspaceActionsTarget : null,
+            } : undefined}
             onOpenArtifact={openArtifact} fileWorkspace={botsTabActive ? fileWorkspaceContent : undefined} />
         </Suspense>
       </div>}
@@ -2048,7 +2098,7 @@ export default function App() {
           flexDirection: "column",
           background: "var(--bg-surface)",
           borderRight: "1px solid var(--border-subtle)",
-          padding: webShell ? "12px 0 0" : "56px 0 0",
+          paddingTop: hasDesktopWorkspaceTabs ? 0 : webShell ? 12 : 56,
           position: "relative",
           zIndex: 10,
           overflow: "hidden",
@@ -2066,9 +2116,9 @@ export default function App() {
           } : {}),
         }}
       >
-        {!webShell && <div className="sidebar-window-drag-region" aria-hidden="true" />}
+        {!webShell && !hasDesktopWorkspaceTabs && <div className="sidebar-window-drag-region" aria-hidden="true" />}
         {/* Logo / brand */}
-        {navigationLayout === "agent-rail" ? <AgentWorkspaceHeader
+        {!hasDesktopWorkspaceTabs && (navigationLayout === "agent-rail" ? <AgentWorkspaceHeader
           value={activeAgent}
           health={runtimeHealth}
           onClose={mobileDrawer || webShell && document.body.dataset.nativeApp === "1"
@@ -2089,7 +2139,7 @@ export default function App() {
                 : <SidebarLayoutSwitcher />}
             </div>
           </div>
-        </div>}
+        </div>)}
 
         {allSessionsLayout ? <AllSessionsSidebar
           deletedSessionIds={deletedSessionIds}
@@ -2099,10 +2149,15 @@ export default function App() {
           needsInput={sessionsNeedingInput}
           pinnedIds={pinnedSessionIds}
           revision={allSessionsRevision}
+          desktop={!webShell}
+          searchAction={hasDesktopWorkspaceTabs ? <SidebarLayoutSwitcher /> : undefined}
           onSelect={session => dashboardNavigation.current({ kind: "session", session })}
           onPin={togglePinnedSession}
           onDelete={requestDeleteSession}
         /> : <>
+        {!webShell && (hasDesktopWorkspaceTabs
+          ? <div className="sidebar-search-row">{sidebarSearch}<SidebarLayoutSwitcher /></div>
+          : sidebarSearch)}
         <AgentWorkspaceSwitcher
           vertical={navigationLayout === "agent-rail"}
           value={activeAgent}
@@ -2110,17 +2165,7 @@ export default function App() {
           onChange={handleAgentChange}
         />
 
-        <button
-          type="button"
-          className="sidebar-search-field"
-          onClick={() => { searchSessionDisclosure.collapseAll(); setSearchOpen(true); setSearchListLimit(10); }}
-          title="搜索会话"
-          aria-label="搜索会话"
-        >
-          <Search size={15} aria-hidden="true" />
-          <span>搜索会话</span>
-          <kbd>⌘ K</kbd>
-        </button>
+        {webShell && sidebarSearch}
 
         <div className="sidebar-project-toolbar">
           <div className="sidebar-project-heading">
@@ -2646,6 +2691,10 @@ export default function App() {
               setAllSessionsRevision(revision => revision + 1);
             }}
           ><ChatView
+            {...chatHeaderProps}
+            desktopHeaderTarget={hasDesktopWorkspaceTabs ? (botsTabActive ? null : workspaceActionsTarget) : undefined}
+            desktopWorkspaceActive={activeWorkspaceTab === "assistant"}
+            onOpenTaskSplit={hasDesktopWorkspaceTabs ? () => selectWorkspaceTab("assistant") : undefined}
             sidebarCollapsed={sidebarHidden}
             onToggleSidebar={!mobileDrawer ? () => {
               if (layout === "focus") {
@@ -2654,8 +2703,6 @@ export default function App() {
               }
               else toggleSidebar();
             } : undefined}
-            onOpenCollaborationDashboard={!webShell ? openCollaborationDashboard : undefined}
-            onOpenSessionDashboard={!webShell ? openSessionDashboard : undefined}
             activeAgentType={activeAgent}
             selectedProjectId={selectedProjectId}
             selectedSessionId={selectedSessionId}
@@ -2684,20 +2731,8 @@ export default function App() {
             onPickWorkspaceFolder={() => void handleImportProject()}
             focusComposerNonce={newSessionFocusNonce}
             voiceCommand={voiceCommand}
-            onOpenSettings={toggleSettings}
-            settingsOpen={showSettings}
-            desktopLiveOpen={showDesktopLive}
             fileDrawerOpen={fileDrawerOpen}
             onOpenArtifact={openArtifact}
-            onToggleFiles={fileWorkspaceGateway ? (fileDrawerOpen ? closeFileDrawer : openFileDrawer) : undefined}
-            onOpenDesktopLive={!webShell && window.agentApi?.desktopLiveGetStatus ? () => setShowDesktopLive(true) : undefined}
-            onHideToBackground={() => void hideToBackground()}
-            onOpenHub={window.agentApi?.hubGetConfig ? () => { setCalendarOpen(false); setHubOpen(true); } : undefined}
-            onOpenBots={window.parent === window ? () => dashboardNavigation.current({ kind: "bots" }) : undefined}
-            onOpenCalendar={!webShell ? openCalendar : undefined}
-            onToggleAppearance={toggleAppearance}
-            appearanceOpen={showAppearance}
-            hideToBackgroundTitle={wakeEnabled ? `隐藏到后台（说“${wakeWord}”唤醒）` : "隐藏到后台"}
             onSessionCreated={(sessionId, pendingSession) => {
               setCreatedSessionReceipt(pendingSession ?? null);
               const projectId = selectedProjectIdRef.current;

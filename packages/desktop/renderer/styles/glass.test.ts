@@ -17,8 +17,17 @@ describe("shared glass stylesheet", () => {
   it("does not change layout metrics or history message visibility", () => {
     const materialOnly = css.split('@media (max-width: 899px)')[0];
     expect(materialOnly).not.toMatch(/(?:^|[;{])\s*(?:padding(?:-\w+)?|margin(?:-\w+)?|width|height|display|position|opacity|filter)\s*:/m);
-    expect(css).toContain("--chat-history-text: #263e48");
+    expect(css).toContain("color: var(--chat-history-text)");
     expect(css).toContain(".chat-message-bubble--assistant, .message-card");
+  });
+
+  it("carries the current skin through desktop workspace pages and panels", () => {
+    expect(css).toContain("[data-desktop-workspace] :is(.collab-desktop-overlay, .task-pane-surface-body, .cal-root, .aihub-workspace) {\n  background: var(--glass-workspace-bg)");
+    expect(css).toContain(":is(.personal-agent-workspace--desktop, .collab-page, .collab-dashboard, .session-dashboard) {\n  background: transparent");
+    const panels = css.slice(css.indexOf(":is(.personal-agent-workspace-sidebar,")).split("}")[0];
+    expect(panels).toContain(".personal-agent-inspector");
+    expect(panels).toContain("background: var(--glass-surface)");
+    expect(panels).toContain("backdrop-filter: var(--glass-blur)");
   });
 
   it("styles both portaled file and more buttons", () => {

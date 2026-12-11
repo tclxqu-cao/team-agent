@@ -28,6 +28,78 @@
 .personal-agent-delete-dialog .personal-agent-notice { padding: 0 14px; }
 .personal-agent-delete-action { color: var(--status-error, #c43f51); }
 
+.personal-agent-conversation-delete-dialog {
+  width: min(400px, calc(100% - 32px));
+  padding: 24px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--glass-surface, var(--bg-surface)) 70%, var(--bg-surface));
+  backdrop-filter: var(--glass-blur, none);
+  overflow: auto;
+}
+
+.personal-agent-conversation-delete-dialog::backdrop {
+  background: rgb(13 20 31 / 25%);
+}
+
+.personal-agent-conversation-delete-content {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.personal-agent-conversation-delete-icon {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 11px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.personal-agent-conversation-delete-content h2 {
+  margin: 0;
+  font: 600 16px/1.45 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.personal-agent-conversation-delete-content p {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.personal-agent-conversation-delete-dialog .personal-agent-notice {
+  flex: 0 0 auto;
+  margin-top: 14px;
+}
+
+.personal-agent-conversation-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.personal-agent-conversation-delete-actions > .ui-quiet-button {
+  min-width: 72px;
+  min-height: 36px;
+  justify-content: center;
+  padding-inline: 14px;
+  font-weight: 600;
+}
+
+.personal-agent-conversation-delete-actions > .personal-agent-conversation-delete-confirm {
+  background: var(--danger);
+  color: var(--text-inverse);
+}
+
+.personal-agent-conversation-delete-actions > .personal-agent-conversation-delete-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 88%, var(--text-primary));
+  color: var(--text-inverse);
+}
+
 .personal-agent-header {
   display: flex;
   flex-shrink: 0;
@@ -158,6 +230,156 @@
 .personal-agent-workspace-empty-header { display: flex; align-items: center; padding: 0 14px; height: 52px; }
 .personal-agent-workspace > .desktop-file-workspace { flex: 0 0 min(320px, 35%); min-width: 0; }
 .personal-agent-workspace > .desktop-file-workspace.has-preview { flex-basis: min(540px, 50%); }
+
+.personal-agent-workspace--desktop .personal-agent-workspace-sidebar { background: var(--bg-sidebar, var(--bg-deep)); }
+.personal-agent-workspace--desktop .personal-agent-workspace-header { padding: 8px 16px; min-height: 60px; }
+.personal-agent-workspace--desktop .personal-agent-search { margin: 0 16px 12px; background: var(--bg-surface); }
+.personal-agent-workspace--desktop .personal-agent-search input { min-height: 36px; }
+.personal-agent-workspace--desktop .personal-agent-workspace-list { padding: 0 12px 12px; overflow-y: auto; }
+.personal-agent-workspace--desktop .personal-agent-list-row {
+  min-height: 0;
+  margin-bottom: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+}
+.personal-agent-workspace--desktop .personal-agent-list-row.sidebar-row-active {
+  background: var(--bg-elevated);
+  border-color: var(--border-subtle);
+  box-shadow: inset 2px 0 var(--accent);
+}
+.personal-agent-workspace--desktop .personal-agent-open { min-height: 48px; gap: 8px; padding: 8px 12px; font-size: 14px; font-weight: 600; }
+.personal-agent-workspace--desktop .personal-agent-open .personal-agent-avatar {
+  --bot-avatar-size: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-dim);
+}
+.personal-agent-workspace--desktop .personal-agent-bot-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.personal-agent-bot-state::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
+.personal-agent-bot-state[data-waiting="true"]::before { background: var(--warning); }
+.personal-agent-defaults {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 14px var(--font-body);
+  text-align: start;
+  cursor: pointer;
+}
+.personal-agent-defaults > svg { flex: none; }
+.personal-agent-defaults:hover { background: var(--control-hover); color: var(--text-primary); }
+.personal-agent-conversation-row { gap: 4px; }
+.personal-agent-conversation-row .personal-agent-open > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.personal-agent-conversation-row > .personal-agent-conversation-delete {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: 6px;
+  opacity: 0;
+}
+.personal-agent-conversation-row:is(:hover, :focus-within) > .personal-agent-conversation-delete { opacity: 1; }
+.personal-agent-more-conversations { margin: 4px 8px; }
+.personal-agent-defaults {
+  min-height: 48px;
+  flex-shrink: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+.personal-agent-defaults > span { flex: 1; }
+.personal-agent-workspace--desktop .chat-top-bar { min-height: 60px; }
+.personal-agent-chat-title { display: grid; gap: 4px; flex: 1; min-width: 0; line-height: 1.25; color: var(--text-primary); }
+.personal-agent-chat-title > strong,
+.personal-agent-chat-title > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.personal-agent-chat-title > strong { font: 600 15px var(--font-display); }
+.personal-agent-chat-title > small { color: var(--text-secondary); font: 400 12px var(--font-body); }
+.personal-agent-chat-actions { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; -webkit-app-region: no-drag; }
+.personal-agent-chat-actions [aria-expanded="true"] { background: var(--accent-dim); color: var(--accent); }
+.personal-agent-inspector {
+  display: flex;
+  flex: 0 0 min(320px, 35%);
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-workspace);
+  border-inline-start: 1px solid var(--border-subtle);
+}
+.personal-agent-inspector-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.personal-agent-inspector-tabs { display: flex; align-self: stretch; gap: 16px; }
+.personal-agent-inspector-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 14px var(--font-body);
+  cursor: pointer;
+}
+.personal-agent-inspector-tabs button[aria-pressed="true"] { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: 600; }
+.personal-agent-inspector-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
+.personal-agent-inspector-scroll h3 { margin: 0 0 12px; font: 600 15px var(--font-display); }
+.personal-agent-inspector-content { display: grid; gap: 12px; min-width: 0; }
+.personal-agent-inspector-content > :is(.execution-trace, .turn-results) { width: 100%; max-width: none; margin: 0; }
+.personal-agent-inspector-content.chat-view--unified-history > .execution-trace {
+  --execution-trace-font-size: 14px;
+  --execution-trace-line-height: 1.6;
+  --execution-trace-muted: var(--text-secondary);
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.personal-agent-inspector-content.chat-view--unified-history .execution-trace__summary {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
+  margin-bottom: 0;
+  font-size: 13px;
+}
+.personal-agent-inspector-content.chat-view--unified-history .execution-trace__summary[aria-expanded="true"] { margin-bottom: 8px; }
+.personal-agent-inspector-content.chat-view--unified-history :is(.execution-trace__timeline, .execution-trace__item) { gap: 8px; }
+.personal-agent-inspector-content:not(:empty) + .personal-agent-inspector-empty { display: none; }
+.personal-agent-inspector-empty { margin: 0; font: 400 12px var(--font-body); color: var(--text-secondary); }
+.personal-agent-review-question { justify-self: start; color: var(--text-primary); }
+.personal-agent-context { padding: 12px 16px; border-top: 1px solid var(--border-subtle); font: 400 12px var(--font-body); }
+.personal-agent-context > summary { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; list-style: none; }
+.personal-agent-context > summary::-webkit-details-marker { display: none; }
+.personal-agent-context[open] > summary > svg { transform: rotate(90deg); }
+.personal-agent-context meter { display: block; grid-column: 1 / -1; width: 100%; height: 8px; }
+.personal-agent-context meter::-webkit-meter-bar { height: 4px; border: 0; background: var(--accent-dim); }
+.personal-agent-context meter::-webkit-meter-optimum-value { background: var(--accent); }
+.personal-agent-context dl { margin: 8px 0 0; color: var(--text-secondary); }
+.personal-agent-context dl div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.personal-agent-context dd { margin: 0; font-family: var(--font-mono); }
+.personal-agent-workspace--desktop :is(.personal-agent-defaults, .personal-agent-inspector-tabs button, .personal-agent-context summary):focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+@media (max-width: 899px) {
+  .personal-agent-workspace--desktop .personal-agent-inspector { position: absolute; z-index: 21; inset: 0 0 0 auto; width: min(85%, 320px); background: var(--bg-surface); }
+}
+
 .personal-agent-workspace .personal-agent-workspace-placeholder { position: absolute; inset: 48px 0 0; height: auto; min-height: 0; background: var(--chat-history-bg); }
 .personal-agent-workspace-error {
   position: absolute;

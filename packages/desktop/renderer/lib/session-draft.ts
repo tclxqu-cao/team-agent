@@ -1,4 +1,5 @@
 const DRAFT_PREFIX = "agentroam:draft:";
+export const NEW_SESSION_DRAFT_ID = "new-session";
 
 export type SessionDraftAction =
   | { type: "inactive"; ownerSessionId: null }

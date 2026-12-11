@@ -30,6 +30,7 @@ export function latestExecutionSummary(messages: readonly ChatMessage[]): string
 
 export type ExecutionActivityRow =
   | { kind: "commentary"; id: string; content: string }
+  | { kind: "compaction"; id: string }
   | { kind: "activity"; id: string; summary: string; toolCalls: ChatToolCall[] };
 
 /** Fold mixed operations between visible paragraphs without rewriting native history. */
@@ -52,7 +53,10 @@ export function executionActivityRows(messages: readonly ChatMessage[]): Executi
       flush();
       summary = undefined;
       scope = nextScope;
-      if (boundary) continue;
+      if (boundary) {
+        if (message.isCompactionSummary) rows.push({ kind: "compaction", id: message.id });
+        continue;
+      }
     }
     if (nextScope !== undefined) scope = nextScope;
     if (message.presentation?.agentMessagePhase === "commentary" && message.content.trim()) {

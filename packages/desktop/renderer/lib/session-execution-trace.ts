@@ -91,7 +91,15 @@ export function groupSessionExecutionMessages(
   source: readonly ChatMessage[],
   isRunning: boolean,
 ): SessionExecutionMessage[] {
-  const messages = reconcileCodexCommentary(source);
+  const messages = reconcileCodexCommentary(source).filter((message) => {
+    const owner = message.presentation?.executionTrace;
+    // The core page retains the checkpoint's history ID. The owning trace
+    // renders it in order with the native work before and after the checkpoint.
+    return !(message.isCompactionSummary && owner && source.some((entry) => (
+      entry.executionTrace?.turnId === owner.turnId
+      && (entry.executionTrace.segmentIndex ?? 0) === (owner.segmentIndex ?? 0)
+    )));
+  });
   const result: SessionExecutionMessage[] = [];
   let index = 0;
   while (index < messages.length) {

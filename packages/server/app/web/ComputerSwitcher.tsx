@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Check, Globe, Layers, Monitor, Pencil, Plus, X, Trash2, ExternalLink, ChevronLeft, ChevronDown, ChevronRight, SlidersHorizontal, MessagesSquare, RefreshCw, MonitorUp, Palette, PanelRight, LayoutGrid, Bot, Smartphone, UsersRound, CalendarDays } from "lucide-react";
+import { Camera, Check, Globe, Layers, Monitor, Pencil, Plus, X, Trash2, ExternalLink, ChevronLeft, ChevronDown, ChevronRight, SlidersHorizontal, MessagesSquare, RefreshCw, MonitorUp, Palette, PanelRight, LayoutGrid, Smartphone, UsersRound, CalendarDays } from "lucide-react";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 import CodexSharingStatus from "./CodexSharingStatus";
 import ComputerPageDialog, { type ComputerPage } from "./ComputerPageDialog";
@@ -30,7 +30,6 @@ const TOOL_OPTIONS = [
   { id: "files", name: "文件树", Icon: PanelRight },
   { id: "calendar", name: "日历", Icon: CalendarDays },
   { id: "ai-hub", name: "AI Hub", Icon: LayoutGrid },
-  { id: "flow", name: "数字人", Icon: Bot },
   { id: "install", name: "添加到主屏幕", Icon: Smartphone },
 ] satisfies { id: ComputerToolId; name: string; Icon: typeof RefreshCw }[];
 
@@ -75,7 +74,6 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
   const selectableComputers = connectedComputer && !computers.some(computer => computer.origin === origin)
     ? [connectedComputer, ...computers] : computers;
   const readingAgentsComputers = !directory.loaded && !directory.error;
-  const toolOptions = mobile || nativeConsole() ? TOOL_OPTIONS.filter(({ id }) => id !== "flow") : TOOL_OPTIONS;
   const mobileAnchor = agentsChooserOpen ? null : mobileMenu?.anchor;
   const openedFromToolbar = Boolean(toolbarPanel);
   const open = !pageDialog && (agentsChooserOpen || openedFromToolbar || (mobileMenu ? Boolean(mobileAnchor) : !hideTrigger && toolbarOpen));
@@ -342,7 +340,7 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
       </>}
       {view === "codex" && <CodexSharingStatus csrfToken={csrfToken} checkOnly computerName={connectedComputer?.name} />}
       {view === "tools" && <div className="computer-tools-list">
-        {toolOptions.map(({ id, name, Icon }) => <label key={id} className="computer-tool-option"><Icon size={17} aria-hidden="true" /><span>{name}</span><input type="checkbox" aria-label={`显示${name}`} checked={configuration.settings.visibleTools.includes(id)} disabled={!configuration.loaded || configuration.saving} onChange={event => {
+        {TOOL_OPTIONS.map(({ id, name, Icon }) => <label key={id} className="computer-tool-option"><Icon size={17} aria-hidden="true" /><span>{name}</span><input type="checkbox" aria-label={`显示${name}`} checked={configuration.settings.visibleTools.includes(id)} disabled={!configuration.loaded || configuration.saving} onChange={event => {
           const tools = configuration.settings.visibleTools;
           void configuration.setVisibleTools(event.target.checked ? [...tools, id] : tools.filter(tool => tool !== id)).catch(() => {});
         }} /></label>)}

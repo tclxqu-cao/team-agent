@@ -28,7 +28,7 @@ import { SkillRegistry } from '../domain/skill/SkillRegistry.js';
 import { ContextLoader } from '../infrastructure/filesystem/ContextLoader.js';
 import { ContextAssembler } from '../domain/context/ContextAssembler.js';
 import { FileSystemMemoryStore } from '../infrastructure/persistence/FileSystemMemoryStore.js';
-import { ModelRegistry } from './ModelRegistry.js';
+import { ModelRegistry, type ProviderType } from './ModelRegistry.js';
 import { describeRemoteTool } from '../infrastructure/tools/builtin/RemoteProjectActionTool.js';
 import { ToolOutputStore } from '../infrastructure/persistence/tool-output.js';
 
@@ -117,7 +117,7 @@ export class AgentBuilder {
     timeoutMs?: number;
   }): this {
     this.modelProvider = this.modelRegistry.createAndRegister(
-      providerId as "anthropic" | "openai" | "deepseek" | "aihub",
+      providerId as ProviderType,
       config,
     );
     return this;

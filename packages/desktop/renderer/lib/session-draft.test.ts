@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  NEW_SESSION_DRAFT_ID,
   clearSessionDraft,
   readSessionDraft,
   resolveSessionDraftAction,
@@ -27,6 +28,22 @@ describe("session drafts", () => {
 
     expect(readSessionDraft("runtime:codex:first")).toBe("first draft");
     expect(readSessionDraft("runtime:claude-code:second")).toBe("second draft");
+  });
+
+  it("keeps the new-session draft separate while switching between conversations", () => {
+    const first = "runtime:codex:first";
+    const second = "runtime:codex:second";
+    writeSessionDraft(NEW_SESSION_DRAFT_ID, "unfinished new message");
+    writeSessionDraft(first, "first conversation draft");
+    writeSessionDraft(second, "second conversation draft");
+
+    expect(resolveSessionDraftAction(first, NEW_SESSION_DRAFT_ID, readSessionDraft(first)))
+      .toEqual({ type: "restore", ownerSessionId: NEW_SESSION_DRAFT_ID });
+    expect(readSessionDraft(NEW_SESSION_DRAFT_ID)).toBe("unfinished new message");
+
+    clearSessionDraft(NEW_SESSION_DRAFT_ID);
+    expect(readSessionDraft(first)).toBe("first conversation draft");
+    expect(readSessionDraft(second)).toBe("second conversation draft");
   });
 
   it("clears only the accepted session draft", () => {

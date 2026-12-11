@@ -72,6 +72,18 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+export async function resizePortraitImage(file: Blob, maxEdge: number): Promise<Blob> {
+  const image = await browserImageNormalizer.decode(file);
+  try {
+    const { width, height } = constrainedImageSize(image.width, image.height, maxEdge);
+    const portrait = await browserImageNormalizer.encode(image, width, height, "image/webp", 0.88);
+    if (!portrait) throw new Error("无法处理图片");
+    return portrait;
+  } finally {
+    image.dispose();
+  }
+}
+
 export async function cropSquareImage(file: Blob, size: number): Promise<Blob> {
   const image = await browserImageNormalizer.decode(file);
   try {

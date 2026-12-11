@@ -6,6 +6,7 @@ import { executionActivityRows, latestExecutionSummary } from "../lib/execution-
 import { toolRuntimeProgress } from "../lib/native-runtime-progress";
 import { formatSessionWorkDuration } from "../lib/session-execution-summary";
 import { ToolCallActivity, type ToolCallGroupItem } from "./ToolCallCard";
+import CompactionBanner from "./CompactionBanner";
 
 export function useExecutionTraceDisclosure(scope: string, isRunning: boolean) {
   const [expanded, setExpanded] = useState(isRunning);
@@ -143,7 +144,7 @@ export function ExecutionTraceContent({
   const rows = useMemo(() => {
     const previousReadResults = new Map<string, string>();
     return executionActivityRows(messages).map((row) => {
-      if (row.kind === "commentary") return row;
+      if (row.kind !== "activity") return row;
       const items = row.toolCalls.map((toolCall) => {
         const filePath = typeof toolCall.arguments.file_path === "string"
           ? toolCall.arguments.file_path
@@ -177,9 +178,10 @@ export function ExecutionTraceContent({
   return (
     <div className="execution-trace__timeline">
       {rows.map((row) => <div key={`${row.kind}:${row.id}`} className="execution-trace__item">
+        {row.kind === "compaction" && <CompactionBanner />}
         {row.kind === "commentary"
           ? <div className="execution-trace__commentary">{renderContent(row.content)}</div>
-          : <ExecutionActivityBlock id={row.id} summary={row.summary} items={row.items} active={active && row === lastRow}
+          : row.kind === "activity" && <ExecutionActivityBlock id={row.id} summary={row.summary} items={row.items} active={active && row === lastRow}
               onSelectSession={onSelectSession} workspacePath={workspacePath} onOpenArtifact={onOpenArtifact} onLoadResult={onLoadResult} />}
       </div>)}
       {pendingSummary && <ExecutionActivityPlaceholder summary={latestExecutionSummary(messages.slice(Math.max(0, summaryStart)))} />}

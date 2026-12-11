@@ -362,7 +362,7 @@ export default function AIHubView({ onExit, conversationId }: AIHubViewProps) {
   }
 
   return (
-    <div style={{ position: "absolute", inset: 0, zIndex: 30, display: "flex", flexDirection: "column", background: "var(--bg-workspace)" }}>
+    <div className="aihub-workspace" style={{ position: "absolute", inset: 0, zIndex: 30, display: "flex", flexDirection: "column", background: "var(--bg-workspace)" }}>
       {/* 顶栏（与全局拖拽区重叠，按钮需 no-drag） */}
       <div
         className="aihub-topbar"
@@ -504,7 +504,7 @@ export default function AIHubView({ onExit, conversationId }: AIHubViewProps) {
       </div>
 
       {/* 输入区必须为下拉预留真实高度，避免 WebContentsView 覆盖 DOM 菜单。 */}
-      <div style={{ borderTop: "1px solid var(--border-subtle)", padding: "8px 12px 10px", display: "flex", flexDirection: "column", gap: 8, background: "var(--bg-surface)" }}>
+      <div className="aihub-composer" style={{ borderTop: "1px solid var(--border-subtle)", padding: "8px 12px 10px", display: "flex", flexDirection: "column", gap: 8, background: "var(--bg-surface)" }}>
         <div
           ref={pickerRef}
           style={{ position: "relative", display: "flex", flexDirection: "column", gap: 8 }}

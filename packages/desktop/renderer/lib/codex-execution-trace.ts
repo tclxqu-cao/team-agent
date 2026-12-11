@@ -1,10 +1,10 @@
 import type { AgentEvent, ReasoningSummarySection } from "@agent/core";
 import type { ChatMessage } from "../stores/agentStore";
-import { mergeReasoningSummaryDelta } from "./native-runtime-progress";
+import { CONTEXT_COMPACTION_PROGRESS_ID, mergeReasoningSummaryDelta } from "./native-runtime-progress";
 
 export type CodexLiveExecutionEvent = Extract<AgentEvent, {
   type: "text_chunk" | "reasoning_summary_delta" | "tool_call" | "tool_result";
-}>;
+}> | { type: "compaction_completed"; itemId: string; label: string };
 
 function persistedCodexReplyId(message: ChatMessage): string | undefined {
   const id = message.presentation?.nativeMessageId;
@@ -175,7 +175,8 @@ export function isCodexExecutionCarrier(message: ChatMessage): boolean {
   return message.role === "assistant" && Boolean(
     message.toolCalls?.length
     || message.presentation?.reasoning?.length
-    || message.presentation?.agentMessagePhase === "commentary",
+    || message.presentation?.agentMessagePhase === "commentary"
+    || (message.isCompactionSummary && message.presentation?.executionTrace),
   );
 }
 
@@ -211,6 +212,14 @@ function applyLiveEventToMessages(
   timestamp: number,
   turnId: string,
 ): ChatMessage[] {
+  if (event.type === "compaction_completed") {
+    const id = `${CONTEXT_COMPACTION_PROGRESS_ID}:${event.itemId}`;
+    if (messages.some(message => message.id === id)) return [...messages];
+    return [...messages, {
+      id, role: "assistant", content: event.label, isCompactionSummary: true, timestamp,
+    }];
+  }
+
   if (event.type === "text_chunk") {
     if (!event.text || event.messagePhase !== "commentary") return [...messages];
     const id = event.itemId
@@ -389,6 +398,9 @@ function traceContainsEvent(
   messages: readonly ChatMessage[],
   event: CodexLiveExecutionEvent,
 ): boolean {
+  if (event.type === "compaction_completed") {
+    return messages.some(message => message.id === `${CONTEXT_COMPACTION_PROGRESS_ID}:${event.itemId}`);
+  }
   if (event.type === "text_chunk") {
     if (!event.itemId) return false;
     return messages.some((message) => message.id === `codex-trace:${event.turnId}:agent:${event.itemId}`);
@@ -439,6 +451,7 @@ function mergeReasoningSections(
 }
 
 function executionKeys(message: ChatMessage): string[] {
+  if (message.isCompactionSummary) return [message.id];
   return [
     ...(message.presentation?.agentMessagePhase === "commentary"
       ? [`agent:${message.id}`]
@@ -451,6 +464,7 @@ function executionKeys(message: ChatMessage): string[] {
 }
 
 function executionEventKeys(turnId: string, event: CodexLiveExecutionEvent): string[] {
+  if (event.type === "compaction_completed") return [`${CONTEXT_COMPACTION_PROGRESS_ID}:${event.itemId}`];
   if (event.type === "text_chunk") return event.itemId ? [`agent:codex-trace:${turnId}:agent:${event.itemId}`] : [];
   if (event.type === "reasoning_summary_delta") return [`reasoning:${event.itemId}:${event.sectionIndex}`];
   const toolCallId = event.type === "tool_call" ? event.toolCall.id : event.result.toolCallId;
@@ -467,11 +481,17 @@ function isFallbackCommentaryMatch(left: ChatMessage, right: ChatMessage): boole
 
 function deduplicateExecutionMessages(messages: ChatMessage[]): ChatMessage[] {
   const result: ChatMessage[] = [];
+  const compactionIds = new Set<string>();
   const commentaryById = new Map<string, number>();
   const reasoningByKey = new Map<string, { messageIndex: number; sectionIndex: number }>();
   const toolById = new Map<string, { messageIndex: number; toolIndex: number }>();
 
   for (const source of messages) {
+    if (source.isCompactionSummary) {
+      if (!compactionIds.has(source.id)) result.push(source);
+      compactionIds.add(source.id);
+      continue;
+    }
     if (source.presentation?.agentMessagePhase === "commentary") {
       const existingIndex = commentaryById.get(source.id);
       if (existingIndex !== undefined) {
@@ -639,7 +659,7 @@ export function mergeCodexExecutionMessages(
   history: readonly ChatMessage[],
   live: readonly ChatMessage[],
 ): ChatMessage[] {
-  const merged = history.map((message) => ({
+  const merged: ChatMessage[] = history.map((message) => ({
     ...message,
     toolCalls: message.toolCalls?.map((toolCall) => ({ ...toolCall })),
     presentation: message.presentation?.reasoning
@@ -648,6 +668,10 @@ export function mergeCodexExecutionMessages(
   }));
 
   for (const liveMessage of live) {
+    if (liveMessage.isCompactionSummary) {
+      merged.push(liveMessage);
+      continue;
+    }
     if (liveMessage.presentation?.agentMessagePhase === "commentary") {
       const targetIndex = merged.findIndex((message) => (
         message.id === liveMessage.id

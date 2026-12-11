@@ -7,12 +7,13 @@ import dynamic from "next/dynamic";
 import { CONSOLE_CSS } from "../../../shared/src/console/console-styles";
 import { consoleFrameUrl, consoleOrigin, nativeConsole } from "../../../shared/src/console/console-environment";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, Globe, House, SlidersHorizontal, X, LayoutGrid, MonitorUp, Plus, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
+import { Activity, ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, Globe, House, Image as ImageIcon, SlidersHorizontal, X, LayoutGrid, MonitorUp, Plus, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 import PwaInstallButton from "./PwaInstallButton";
 import ComputerSwitcher, { type ComputerToolbarPanel } from "./ComputerSwitcher";
 import ComputerPagePane from "./ComputerPagePane";
 import DefaultHomeDialog from "./DefaultHomeDialog";
+import WelcomePortraitDialog from "../../../shared/src/console/WelcomePortraitDialog";
 import { DEFAULT_WEB_CONSOLE_HOME, readWebConsoleHome, type WebConsoleHome } from "../../../core/src/domain/web-console/default-home";
 import type { ComputerPage } from "./ComputerPageDialog";
 import ResponsiveToolbar, { type ToolbarAction, type ToolbarItem } from "../../../shared/src/console/ResponsiveToolbar";
@@ -88,7 +89,6 @@ const WEBAPP_TAB = { id: "webapp-agent", title: "智能助手", kind: "webapp" }
 // AI Hub tab (multi-AI comparison workbench) — opened from the tab-bar icon;
 // reusable, never duplicated.
 const AI_HUB_TAB = { id: "ai-hub", title: "AI Hub", kind: "aihub" } as const;
-const FLOW_STUDIO_TAB = { id: "flow-studio", title: "Flow Studio", kind: "flowstudio" } as const;
 const PHONE_BOT_VIEWPORT = "(max-width: 768px) and (pointer: coarse)";
 
 function putBotsFirst(tabs: ConsoleTab[]): ConsoleTab[] {
@@ -178,6 +178,7 @@ function AuthenticatedConsole({
   const initialHomeApplied = useRef(false);
   const [defaultHome, setDefaultHome] = useState<WebConsoleHome>(DEFAULT_WEB_CONSOLE_HOME);
   const [defaultHomeDialogOpen, setDefaultHomeDialogOpen] = useState(false);
+  const [welcomePortraitDialogOpen, setWelcomePortraitDialogOpen] = useState(false);
   const [agentsEntryRequest, setAgentsEntryRequest] = useState(0);
   const [agentsAwaitingDevice, setAgentsAwaitingDevice] = useState(false);
   const [botMenuAnchor, setBotMenuAnchor] = useState<{ left: number; centerY: number } | null>(null);
@@ -818,19 +819,6 @@ function AuthenticatedConsole({
     });
   }, []);
 
-  // Flow Studio shares the console workspace but never creates a terminal process.
-  const openFlowStudioTab = useCallback(() => {
-    setTabs((current) => {
-      const existing = current.find((tab) => tab.kind === "flowstudio");
-      if (existing) {
-        setActiveTerminalId(existing.id);
-        return current;
-      }
-      setActiveTerminalId(FLOW_STUDIO_TAB.id);
-      return [...current, { ...FLOW_STUDIO_TAB }];
-    });
-  }, []);
-
   const openRemoteDesktopTab = useCallback(() => {
     setTabs(withRemoteDesktopTab);
     setActiveTerminalId(REMOTE_DESKTOP_TAB.id);
@@ -956,7 +944,6 @@ function AuthenticatedConsole({
     { id: "install", content: <PwaInstallButton />, mobilePinnedContent: <PwaInstallButton listenForGuide={false} /> },
     { id: "remote", content: <button type="button" className="file-drawer-toggle" aria-label="打开远程桌面" title="远程桌面 · 浏览器直播" onClick={() => { setSelectedPage(null); openRemoteDesktopTab(); }}><MonitorUp size={17} aria-hidden="true" /></button> },
     { id: "ai-hub", content: <button type="button" className="file-drawer-toggle" aria-label="打开 AI Hub" title="AI Hub · 多模型对比" onClick={() => { setSelectedPage(null); openAiHubTab(); }}><LayoutGrid size={17} aria-hidden="true" /></button> },
-    { id: "flow", content: <button type="button" className="file-drawer-toggle" aria-label="打开数字人" title="数字人 · Flow Studio" onClick={() => { setSelectedPage(null); openFlowStudioTab(); }}><Bot size={17} aria-hidden="true" /></button> },
     { id: "theme", content: <ThemePicker themeId={themeId} onThemeChange={setThemeId} /> },
     { id: "files", content: <button type="button" className="file-drawer-toggle" aria-label={drawerOpen ? "关闭我的文件" : "打开我的文件"} title="我的文件" aria-expanded={drawerOpen} onClick={toggleFileDrawer}><FolderOpen size={17} aria-hidden="true" /></button> },
     { id: "calendar", content: <button type="button" className="file-drawer-toggle" aria-label="打开智能体日历" title="日历 · 定时任务与待办" onClick={() => { setSelectedPage(null); openCalendarTab(); }}><CalendarDays size={17} aria-hidden="true" /></button> },
@@ -966,6 +953,9 @@ function AuthenticatedConsole({
     { id: "default-home", label: "默认首页", content:
       <button type="button" className="file-drawer-toggle" aria-label="默认首页" title="默认首页"
         disabled={!preferencesLoaded} onClick={openDefaultHomeDialog}><House size={17} aria-hidden="true" /></button> },
+    { id: "welcome-portrait", label: "首页形象", content:
+      <button type="button" className="file-drawer-toggle" aria-label="首页形象" title="首页形象" aria-haspopup="dialog"
+        onClick={() => setWelcomePortraitDialogOpen(true)}><ImageIcon size={17} aria-hidden="true" /></button> },
     { id: "shortcuts", label: "快捷链接", content:
       <button type="button" className="file-drawer-toggle" aria-label="快捷链接" title="快捷链接"
         onClick={() => setComputerToolbarPanel("shortcuts")}><Globe size={17} aria-hidden="true" /></button> },
@@ -980,6 +970,10 @@ function AuthenticatedConsole({
     <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}`} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
       {defaultHomeDialogOpen && <DefaultHomeDialog value={defaultHome} onSave={saveDefaultHome} onClose={closeDefaultHomeDialog} />}
+      {welcomePortraitDialogOpen && <WelcomePortraitDialog onClose={() => {
+        setWelcomePortraitDialogOpen(false);
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="更多功能"]')?.focus());
+      }} />}
 
       <div className="terminal-tabs">
         {selectedPage && <div className="computer-page-heading"><button type="button" className="file-drawer-toggle" aria-label="返回电脑会话" title="返回电脑会话" onClick={() => setSelectedPage(null)}><ArrowLeft size={18} /></button><span>{selectedPage.name}</span><a className="file-drawer-toggle" href={selectedPage.url} target="_blank" rel="noopener noreferrer" aria-label="在新页面打开当前页面" title="打开原页面"><ExternalLink size={16} /></a></div>}

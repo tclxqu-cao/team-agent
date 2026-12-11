@@ -479,6 +479,31 @@ describe("NativeRuntimeBrokerHost", () => {
     } finally { await restarted.stop(); }
   });
 
+  it.each(["deepseek-harness", "codex"] as const)("shows newer %s activity after a rejected broker send", async agentType => {
+    const id = encodeUnifiedSessionId(agentType, "shared-session");
+    const native = { ...summary(), id, agentType, nativeSessionId: "shared-session" };
+    const runtime = new FakeNativeRuntime();
+    runtime.get = async () => ({ ...native, messages: [], events: [] });
+    runtime.throwSessionOccupiedOn.add(id);
+    const live = vi.fn(async () => ({ sessions: [native] as UnifiedSessionSummary[], agentTypes: [native.agentType] }));
+    Object.assign(runtime, { liveSessions: live });
+    const host = new NativeRuntimeBrokerHost(await directory(), runtime as unknown as UnifiedSessionService);
+    const status = async () => (await host.liveSessions()).sessions.find(row => row.id === id)?.status;
+    try {
+      await host.startRun(id, "rejected send");
+      await waitFor(async () => expect(await status()).toBe("failed"));
+      const updated = new Date(Date.now() + 1_000).toISOString();
+      live.mockResolvedValue({ sessions: [{ ...native, updated, status: "running",
+        occupancy: agentType === "codex" ? "available" : "owned-externally" }], agentTypes: [native.agentType] });
+      expect(await status()).toBe("running");
+      live.mockResolvedValue({ sessions: [{ ...native, updated }], agentTypes: [native.agentType] });
+      expect(await status()).toBe("idle");
+      expect(host.snapshot(id).events).toEqual(expect.arrayContaining([expect.objectContaining({
+        event: expect.objectContaining({ type: "error", code: "SESSION_OCCUPIED" }),
+      })]));
+    } finally { await host.stop(); }
+  });
+
   it.each(["deepseek-harness", "codex", "zcode"] as const)(
     "links the accepted queue input to its source only for Harness (%s)", async agentType => {
       const id = encodeUnifiedSessionId(agentType, "queued-input");
@@ -918,6 +943,24 @@ describe("NativeRuntimeBrokerHost", () => {
       const page = await host.get(sessionId, { limit: 2 });
       expect(page.messages).toEqual(messages);
       expect((await host.get(sessionId, { limit: 2 })).messages).toEqual(messages);
+    } finally { await host.stop(); }
+  });
+
+  it("forwards the core image source request through the broker", async () => {
+    const path = await directory();
+    const getPagedDetail = vi.fn(async () => ({ ...summary(), messages: [], events: [] }));
+    const runtime = Object.assign(new FakeNativeRuntime(), { getPagedDetail });
+    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    await host.start();
+    try {
+      const client = new NativeRuntimeBrokerClient({ directory: path });
+      await client.get(sessionId, { view: "core", limit: 20, imageView: "source" });
+      expect(getPagedDetail).toHaveBeenLastCalledWith(sessionId, {
+        view: "core", limit: 20, imageView: "source",
+      });
+
+      await client.get(sessionId, { view: "core", limit: 20 });
+      expect(getPagedDetail).toHaveBeenLastCalledWith(sessionId, { view: "core", limit: 20 });
     } finally { await host.stop(); }
   });
 
