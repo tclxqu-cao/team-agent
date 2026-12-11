@@ -1,6 +1,7 @@
 import type {
-  AgentConfig, IAgentLoop, ITool, ReasoningEffort, RemoteToolStore, SkillMeta, ToolExecutionPolicy,
+  AgentConfig, IAgentLoop, ITool, MemoryScopeRef, ReasoningEffort, RemoteToolStore, SkillMeta, ToolExecutionPolicy,
 } from "@agent/core";
+import { memoryScopesForRun } from "../../domain/memory/scopes.js";
 import { ToolRegistry } from "../../domain/tool/ToolRegistry.js";
 import type { ToolPermissionGate } from "../../domain/tool/ToolPermissionGate.js";
 import { describeRemoteTool, RemoteProjectActionTool } from "../../infrastructure/tools/builtin/RemoteProjectActionTool.js";
@@ -21,6 +22,7 @@ export class CaRunPlan {
   private readonly disabledSkills = new Set<string>();
   private history?: AgentConfig["sessionStore"];
   private memory?: AgentConfig["memoryStore"];
+  private memoryScopes: MemoryScopeRef[] = [];
   private gate?: Pick<ToolPermissionGate, "authorize">;
   private observer?: Observer;
   private remote?: { store: RemoteToolStore; projectId: string };
@@ -65,6 +67,15 @@ export class CaRunPlan {
     return this;
   }
 
+  /** Extra memory scopes for this run; the project scope is implied by the working directory. */
+  withMemoryScope(value: MemoryScopeRef): this {
+    this.memoryScopes = [
+      ...this.memoryScopes.filter((scope) => scope.scope !== value.scope || scope.scopeId !== value.scopeId),
+      value,
+    ];
+    return this;
+  }
+
   withToolPermissionGate(value: Pick<ToolPermissionGate, "authorize">): this {
     this.gate = value;
     this.options.authorize = true;
@@ -106,6 +117,7 @@ export class CaRunPlan {
       ports = this.createPorts(sessionId);
       return {
         ...this.options, input, sessionId, images, attachments,
+        memoryScopes: this.memoryScopes,
         systemPrompt: ports.systemPrompt,
         tools: ports.tools.getAll().map(({ name, description, parameters, authorization, networkAccess }) =>
           ({
@@ -116,6 +128,15 @@ export class CaRunPlan {
         disabledSkills: [...this.disabledSkills],
       };
     }, (call, signal) => ports!.invoke(call, signal));
+  }
+
+  /** Narrowest first: this session, then whatever the caller declared, then the project. */
+  private resolveMemoryScopes(sessionId: string): MemoryScopeRef[] {
+    return memoryScopesForRun({
+      projectRoot: this.options.cwd,
+      sessionId,
+      extra: this.memoryScopes,
+    });
   }
 
   private createPorts(sessionId: string) {
@@ -139,7 +160,9 @@ export class CaRunPlan {
             return history ? { messages: history.messages } : null;
           }
           case "append": await this.history?.addMessage(sessionId, call.input); return null;
-          case "memory": return this.memory?.generateContext(call.input.query, call.input.maxTokens);
+          case "memory": return this.memory?.generateContext(call.input.query, call.input.maxTokens, {
+            scopes: call.input.scopes ?? this.resolveMemoryScopes(sessionId),
+          });
           case "authorize": return this.gate?.authorize(call.input.tool, call.input.args, context);
           case "observe": this.observer?.(sessionId, call.input); return null;
           case "tool": {

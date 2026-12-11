@@ -7,8 +7,18 @@ export function applySessionActivity(rows: readonly CatalogSession[], activity: 
   if (!activity) return [...rows];
   const known = new Set(activity.agentTypes);
   const fresh = new Map(activity.sessions.map(session => [session.id, session]));
-  const merged = mergeCatalogSessions(rows.map(session => fresh.get(session.id) ?? (known.has(session.agentType) && session.status === "running"
-    ? { ...session, status: "idle" as const } : session)), activity.sessions);
+  const current = rows.map(session => {
+    const observed = fresh.get(session.id);
+    if (observed) {
+      fresh.delete(session.id);
+      const catalogIsNewer = observed.status !== "running" && session.status !== "running"
+        && Date.parse(session.updated) > Date.parse(observed.updated);
+      return catalogIsNewer ? session : observed;
+    }
+    return known.has(session.agentType) && session.status === "running"
+      ? { ...session, status: "idle" as const } : session;
+  });
+  const merged = mergeCatalogSessions(current, [...fresh.values()]);
   const search = query.trim().toLocaleLowerCase();
   if (!search) return merged;
   const matchesFromCatalog = preserveSearchMatches ? new Set(rows.map(session => session.id)) : undefined;
@@ -43,7 +53,6 @@ export function createSessionActivityStore(
     if (server) {
       for (const session of applySessionActivity([...seen.values()], server)) seen.set(session.id, session);
     }
-    for (const [id, entry] of local) seen.set(id, entry.session);
     if (seen.size > 256) {
       for (const [id, session] of seen) {
         if (seen.size <= 256) break;
@@ -51,6 +60,7 @@ export function createSessionActivityStore(
       }
     }
     const rows = new Map(seen);
+    for (const [id, entry] of local) rows.set(id, entry.session);
     snapshot = server || rows.size ? { sessions: [...rows.values()], agentTypes: server?.agentTypes ?? [], updatedAt: new Date().toISOString() } : null;
     subscribers.forEach(entry => entry.notify());
   };

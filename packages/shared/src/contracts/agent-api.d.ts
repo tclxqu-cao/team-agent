@@ -1,4 +1,4 @@
-import type { SessionForkPoint } from "@agent/core";
+import type { MemoryScopeRef, SessionForkPoint } from "@agent/core";
 import type { CreateParallelSessionsInput, ParallelSessionGroup, SessionMessageRunOptions } from "@agent/core";
 export type { CreateParallelSessionsInput, SessionMessageRunOptions } from "@agent/core";
 import type { AgentType } from "@agent/core";
@@ -64,6 +64,20 @@ export interface ModelProfile {
   baseUrl: string;
   maxOutputTokens?: number;
   requestTimeoutSeconds?: number;
+  magpieConnectionId?: string;
+  contextWindowTokens?: number;
+}
+
+export interface MagpieModel {
+  id: string;
+  name: string;
+}
+
+export interface MagpieConnectionInput {
+  connectionId?: string;
+  legacyProfileId?: string;
+  baseUrl: string;
+  apiKey: string;
 }
 
 export interface ContextPlaceholder {
@@ -305,6 +319,8 @@ export interface AgentApi {
   listPersonalAgents(options?: { signal?: AbortSignal }): Promise<import("./personal-agent").PersonalAgentDirectory>;
   openPersonalAgent(botId?: string, sessionId?: string): Promise<import("@agent/core/domain/supervision/types").MonitoredSession>;
   newPersonalAgentConversation(botId: string, title: string): Promise<import("@agent/core/domain/supervision/types").MonitoredSession>;
+  listPersonalAgentConversations(botId: string, options?: { cursor?: string; signal?: AbortSignal }): Promise<import("./personal-agent").PersonalAgentConversationPage>;
+  deletePersonalAgentConversation(botId: string, sessionId: string): Promise<{ deleted: true }>;
   getPersonalAgent(options?: { botId?: string; sessionId?: string; signal?: AbortSignal }): Promise<import("./personal-agent").PersonalAgentOverview>;
   createPersonalAgent(profile: import("./personal-agent").PersonalAgentProfile): Promise<{ bot: import("./personal-agent").PersonalAgentBot }>;
   deletePersonalAgent(botId: string): Promise<{ deleted: true }>;
@@ -340,6 +356,8 @@ export interface AgentApi {
   }>;
   setSetting(key: string, value: string): Promise<void>;
   saveSettings(settings: Record<string, unknown>): Promise<void>;
+  listMagpieModels(input: MagpieConnectionInput): Promise<{ models: MagpieModel[] }>;
+  saveMagpieModels(input: MagpieConnectionInput & { modelIds: string[]; revision?: number }): Promise<void>;
   setActiveProfile(profileId: string): Promise<void>;
   listToolPolicies(): Promise<{ policies: ToolExecutionPolicyView[]; tools: string[] }>;
   saveToolPolicy(policy: Record<string, unknown>, exists: boolean): Promise<ToolExecutionPolicyView>;
@@ -442,7 +460,7 @@ export interface AgentApi {
   listMemories(): Promise<unknown[]>;
   getMemory(name: string): Promise<unknown>;
   setMemory(entry: Record<string, unknown>): Promise<void>;
-  deleteMemory(name: string): Promise<void>;
+  deleteMemory(name: string, scope?: MemoryScopeRef): Promise<void>;
   searchMemories(query: string): Promise<unknown[]>;
   mcpList(): Promise<MCPServer[]>;
   mcpSave(server: Omit<MCPServer, 'transport'> & { transport?: string }): Promise<void>;

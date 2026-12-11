@@ -84,8 +84,14 @@ export async function serveHostRun(
       addMessage: async (_id, message) => { await call("append", message); },
     });
     if (options.readMemory) builder.withMemoryStore({
-      generateContext: (query, maxTokens) => call("memory", { query, maxTokens }),
+      generateContext: (query, maxTokens, queryOptions) =>
+        call("memory", { query, maxTokens, scopes: queryOptions?.scopes }),
     });
+    if (options.readMemory) {
+      // Session scratch notes stay inside this conversation; the project scope is implied by the cwd.
+      builder.withMemoryScope({ scope: "session", scopeId: options.sessionId });
+      for (const scope of options.memoryScopes ?? []) builder.withMemoryScope(scope);
+    }
     if (options.authorize) builder.withToolPermissionGate({
       authorize: (tool, args) => call("authorize", { tool, args }),
     });

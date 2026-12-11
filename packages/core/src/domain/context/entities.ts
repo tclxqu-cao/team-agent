@@ -45,6 +45,8 @@ export interface AssembleInput {
   history: Message[];
   tools: string; // serialized tool definitions
   memoryContext: string;
+  /** Memory tools available to the model for this run. */
+  memoryToolNames?: readonly string[];
   skillPrompts: string;
   systemPrompt?: string; // override
   maxTokens?: number;

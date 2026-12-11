@@ -3,6 +3,7 @@ import { DeepSeekHarnessRuntimeAdapter } from "./deepseek-harness-runtime-adapte
 import { decodeHarnessHistory } from "./deepseek-harness-codec.js";
 import { harnessRecord, type HarnessConnection, type HarnessRecord } from "./deepseek-harness-client.js";
 import { AsyncEventQueue } from "./async-event-queue.js";
+import { RuntimeSessionError } from "./types.js";
 
 const event = (type: string, seq: number, data: HarnessRecord) => ({ type: "event", event: { type, seq, data } });
 const assistant = event("assistant/message", 3, { turn: 1, step: 1, message: { role: "assistant", content: [{ type: "reasoning", text: "考虑" }, { type: "text", text: "回答" }] } });
@@ -117,6 +118,88 @@ describe("DeepSeek Harness mid-turn steering", () => {
 });
 
 describe("DeepSeek Harness native adapter", () => {
+  it.each([false, true])("registers the session in the Harness workspace returned for cwd (created: %s)", async created => {
+    const mock = mockConnection([]);
+    mock.request.mockImplementation(async method => {
+      if (method === "workspace/create") {
+        return { workspace: { workspaceId: "harness-workspace", path: "/repo" }, created };
+      }
+      if (method === "session/create") return { sessionId: "native" };
+      if (method === "session/list") return { items: [nativeRow] };
+      return {};
+    });
+
+    const adapter = new DeepSeekHarnessRuntimeAdapter(mock.client);
+    await expect(adapter.create({ cwd: "/repo", title: "Created", projectId: "agentroam-project" })).resolves.toMatchObject({
+      nativeSessionId: "native", projectId: "agentroam-project", cwd: "/repo",
+    });
+    expect(mock.request).toHaveBeenNthCalledWith(1, "workspace/create", { request: { path: "/repo" } });
+    expect(mock.request).toHaveBeenNthCalledWith(2, "session/create", { request: { workspaceId: "harness-workspace" } });
+    expect(mock.request).toHaveBeenCalledWith("session/rename", { request: { sessionId: "native", title: "Created" } });
+  });
+
+  it("surfaces workspace registration failure before creating the session", async () => {
+    const mock = mockConnection([]);
+    mock.request.mockRejectedValueOnce(new Error("Workspace directory unavailable"));
+    await expect(new DeepSeekHarnessRuntimeAdapter(mock.client).create({ cwd: "/repo", title: "" }))
+      .rejects.toThrow("Workspace directory unavailable");
+    expect(mock.request.mock.calls).toEqual([["workspace/create", { request: { path: "/repo" } }]]);
+  });
+
+  it("restores a desktop image-only input and keeps missing attachments visible", async () => {
+    const attachment = { attachmentId: "original", mediaType: "image/jpeg", width: 1, height: 1, bytes: 4, name: "image.png" };
+    const missing = { ...attachment, attachmentId: "deleted", name: "deleted.png" };
+    const imageBlock = { type: "image", attachment };
+    const mock = mockConnection([{ type: "snapshot", header: { createdAt: 1 }, records: [
+      event("user/message", 1, { role: "user", source: { kind: "user" }, content: [imageBlock] }),
+      event("user/message", 2, { role: "user", source: { kind: "user" }, content: [
+        { type: "text", text: "More images" }, { type: "image", attachment: missing }, imageBlock,
+        { type: "image", mediaType: "image/png", data: "iVBORw0KGgoB" },
+      ] }),
+    ] }]);
+    mock.request.mockImplementation(async (method, args) => {
+      if (method === "session/list") return { items: [nativeRow] };
+      if (method !== "session/attachment") return {};
+      const request = harnessRecord(args?.request);
+      expect(request.sessionId).toBe("native");
+      if (request.attachmentId === "deleted") throw new Error("attachment not found");
+      if (request.attachmentId === "original") {
+        throw new RuntimeSessionError('typert gateway: session/attachment: wire field "request" failed boundary validation', "NATIVE_PROTOCOL_ERROR");
+      }
+      expect(request.attachment).toEqual(attachment);
+      return { attachment, data: "/9j/AA==" };
+    });
+    const detail = await new DeepSeekHarnessRuntimeAdapter(mock.client).getSession("native");
+    const restored = { type: "image", name: "image.png", dataUrl: "data:image/jpeg;base64,/9j/AA==" };
+    expect(detail.messages).toEqual([
+      { role: "user", content: "", historyId: "dsh:1", presentation: { attachments: [restored] } },
+      { role: "user", content: "More images", historyId: "dsh:2", presentation: { attachments: [
+        { type: "image", name: "deleted.png", unavailable: true }, restored,
+        { type: "image", name: "图片 3", dataUrl: "data:image/png;base64,iVBORw0KGgoB" },
+      ] } },
+    ]);
+    expect(mock.request.mock.calls.filter(([method]) => method === "session/attachment")).toHaveLength(3);
+  });
+
+  it("requests only images in the visible replay with the attachment ID", async () => {
+    const picture = (attachmentId: string) => ({ type: "image", attachment: { attachmentId } });
+    const replacement = event("user/message", 3, { role: "user", source: { kind: "user" }, content: [picture("current")] });
+    const mock = mockConnection([{ type: "snapshot", header: { createdAt: 1 }, records: [
+      event("user/message", 1, { role: "user", content: [picture("replaced")] }),
+      { ...replacement, event: { ...replacement.event, surfaceOp: { op: "replace", startSeq: 1, endSeq: 1 } } },
+      event("user/message", 4, { role: "user", source: { kind: "runtime-context" }, content: [picture("hidden")] }),
+    ] }]);
+    mock.request.mockImplementation(async method => method === "session/list" ? { items: [nativeRow] }
+      : method === "session/attachment" ? { attachment: { attachmentId: "current", mediaType: "image/png" }, data: "iVBORw0KGgoB" } : {});
+    const detail = await new DeepSeekHarnessRuntimeAdapter(mock.client).getSession("native");
+    expect(detail.messages).toMatchObject([{ historyId: "dsh:3", presentation: { attachments: [
+      { name: "图片 1", dataUrl: "data:image/png;base64,iVBORw0KGgoB" },
+    ] } }]);
+    expect(mock.request.mock.calls.filter(([method]) => method === "session/attachment")).toEqual([
+      ["session/attachment", { request: { sessionId: "native", attachmentId: "current" } }],
+    ]);
+  });
+
   it("loads subagent history and older pages through its durable direct-parent address", async () => {
     const child = { ...nativeRow, origin: "subagent", parentSessionId: "parent",
       projections: { values: { title: "Research", subagent: { mode: "continuable" } } } };

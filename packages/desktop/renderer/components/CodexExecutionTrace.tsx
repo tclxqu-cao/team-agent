@@ -8,6 +8,7 @@ import type {
 import { CircleAlert, LoaderCircle, Workflow } from "lucide-react";
 import type { ChatMessage } from "../stores/agentStore";
 import { executionActivityRows } from "../lib/execution-activity-blocks";
+import { CONTEXT_COMPACTION_PROGRESS_ID } from "../lib/native-runtime-progress";
 import {
   applyCodexExecutionToolResult,
   codexExecutionSegmentMessages,
@@ -169,7 +170,8 @@ export default function CodexExecutionTrace({
   // Unknown native history stays lazy; hide only a completed, known-empty trace.
   const hasUnloadedHistory = messages === null && !trace.revision.startsWith("live:")
     && (trace.historyItemKeys === undefined
-      || trace.historyItemKeys.some((key) => key.startsWith("agent:") || key.startsWith("tool:")));
+      || trace.historyItemKeys.some((key) => key.startsWith("agent:") || key.startsWith("tool:")
+        || key.startsWith(`${CONTEXT_COMPACTION_PROGRESS_ID}:`)));
   if (!isRunning && !hasActivity && !hasUnloadedHistory && !error) return null;
 
   return (

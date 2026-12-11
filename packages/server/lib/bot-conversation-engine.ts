@@ -12,7 +12,7 @@ function persona(profile: PersonalAgentProfile): string {
     "你是 AgentRoam 的 Bot：" + profile.name,
     "按原对话中的语言回复用户。仅在用户授权的范围内使用当前引擎的工具。",
     profile.instructions ? "用户设置的工作规则：\n" + profile.instructions : "",
-    profile.memory ? "用户的记忆：\n" + profile.memory : "",
+    profile.memoryEnabled !== false && profile.memory ? "用户的记忆：\n" + profile.memory : "",
   ].filter(Boolean).join("\n\n");
 }
 
@@ -49,8 +49,11 @@ export class BotConversationEngine implements IAgentLoop {
 
   private async startBackingSession(session: Session) {
     const current = session.metadata[BOT_RUNTIME_MARKER];
+    // Earlier native turns contain the injected persona in their own history.
+    // Toggling memory starts a fresh backing thread and transfers only visible chat.
     if (current && typeof current === "object" && "engine" in current && current.engine === this.engine
-      && "id" in current && typeof current.id === "string") {
+      && "id" in current && typeof current.id === "string"
+      && (!("memoryEnabled" in current) || current.memoryEnabled !== false) === (this.bot.memoryEnabled !== false)) {
       return { id: current.id, fresh: false };
     }
     return this.createBackingSession(session.id);
@@ -63,7 +66,7 @@ export class BotConversationEngine implements IAgentLoop {
     const ids = Array.isArray(current.metadata[BOT_RUNTIME_IDS]) ? current.metadata[BOT_RUNTIME_IDS] : [];
     await this.store.update(sessionId, { metadata: {
       ...current.metadata,
-      [BOT_RUNTIME_MARKER]: { id: created.id, engine: this.engine },
+      [BOT_RUNTIME_MARKER]: { id: created.id, engine: this.engine, memoryEnabled: this.bot.memoryEnabled !== false },
       [BOT_RUNTIME_IDS]: [...ids, created.id],
     } });
     return { id: created.id, fresh: true };

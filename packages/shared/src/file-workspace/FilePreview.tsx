@@ -213,15 +213,22 @@ export function kindOf(path: string): Kind {
   return "hex"; // still viewable as a dump
 }
 
+export interface FilePreviewSelection {
+  path: string;
+  browserPreview?: boolean;
+}
+
 interface Props {
-  path: string | null;
+  selection: FilePreviewSelection;
   gateway: FileWorkspaceGateway;
   onClose: () => void;
   treeOpen?: boolean;
   onToggleTree?: () => void;
 }
 
-export default function FilePreview({ path, gateway, onClose, treeOpen = false, onToggleTree }: Props) {
+export default function FilePreview({ selection, gateway, onClose, treeOpen = false, onToggleTree }: Props) {
+  const { path } = selection;
+  const initialBrowserPreview = selection.browserPreview === true && isBrowserPreviewPath(path);
   const rpc = gateway.request;
   const [textChunks, setTextChunks] = useState<string[]>([]);
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
@@ -244,7 +251,7 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
   const [diffLoading, setDiffLoading] = useState(false);
   const [diffError, setDiffError] = useState<string | null>(null);
   const [view, setView] = useState<"diff" | "file">("file");
-  const [previewMode, setPreviewMode] = useState(false);
+  const [previewMode, setPreviewMode] = useState(initialBrowserPreview);
   const [markdownTheme, setMarkdownTheme] = useState("");
   const [editable, setEditable] = useState(false);
   const [editLoading, setEditLoading] = useState(false);
@@ -262,8 +269,9 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
   const chunkInFlightRef = useRef(false);
   const decoderRef = useRef(new TextDecoder("utf-8", { fatal: false }));
   const mediaTicketRef = useRef<string | null>(null);
+  const mediaLoadGenerationRef = useRef<number | null>(null);
   const activeMediaUrlRef = useRef<string | null>(null);
-  const previewModeRef = useRef(false);
+  const previewModeRef = useRef(initialBrowserPreview);
 
   const kind = path ? kindOf(path) : "unsupported";
   const remoteMedia = path ? isWebMediaUrl(path) : false;
@@ -324,10 +332,12 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
         setLoadedBytes(nextOffset);
         setTextChunks((current) => (fromStart ? [chunk] : [...current, chunk]));
         setMeta((current) => ({ size: res.size, mtime: current?.mtime ?? 0 }));
-        setErr(null);
-        setPhase("ready");
+        if (!previewModeRef.current) {
+          setErr(null);
+          setPhase("ready");
+        }
       } catch (e: any) {
-        if (generation !== generationRef.current) return;
+        if (generation !== generationRef.current || previewModeRef.current) return;
         const message = e.message ?? String(e);
         if (fromStart) {
           setErr(message);
@@ -357,6 +367,8 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
 
   const loadMedia = useCallback(
     async (target: string, generation = generationRef.current) => {
+      if (mediaLoadGenerationRef.current === generation) return;
+      mediaLoadGenerationRef.current = generation;
       revokeMediaTicket();
       setPhase("initial-loading");
       setErr(null);
@@ -371,9 +383,11 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
         setMediaUrl(res.url);
         setMeta({ size: res.size, mtime: res.mtime });
       } catch (e: any) {
-        if (generation !== generationRef.current) return;
+        if (generation !== generationRef.current || (isBrowserPreviewPath(target) && !previewModeRef.current)) return;
         setErr(e.message ?? String(e));
         setPhase("error");
+      } finally {
+        if (mediaLoadGenerationRef.current === generation) mediaLoadGenerationRef.current = null;
       }
     },
     [revokeMediaTicket, rpc],
@@ -441,8 +455,8 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
 
   useEffect(() => {
     if (!path) return;
-    previewModeRef.current = false;
-    setPreviewMode(false);
+    previewModeRef.current = initialBrowserPreview;
+    setPreviewMode(initialBrowserPreview);
     startPreview(path, kind);
     return () => {
       generationRef.current++;
@@ -450,7 +464,7 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
       revokeMediaTicket();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  }, [path, initialBrowserPreview]);
 
   // live refresh while previewing
   useEffect(() => {
@@ -488,13 +502,13 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
   useEffect(() => {
     const sentinel = loadMoreRef.current;
     const root = bodyRef.current;
-    if (!sentinel || !root || !path || kind !== "text" || eof || editing || view !== "file" || phase !== "ready" || loadMoreError) return;
+    if (!sentinel || !root || !path || kind !== "text" || eof || editing || previewMode || view !== "file" || phase !== "ready" || loadMoreError) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void loadChunk(path);
     }, { root, rootMargin: "0px 0px 360px 0px" });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [editing, eof, kind, loadChunk, loadMoreError, path, phase, view]);
+  }, [editing, eof, kind, loadChunk, loadMoreError, path, phase, previewMode, view]);
 
   const downloadBlob = useCallback((blob: Blob, target: string) => {
     const url = URL.createObjectURL(blob);
@@ -624,8 +638,17 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
     const next = !previewMode;
     previewModeRef.current = next;
     setPreviewMode(next);
-    if (next && !mediaUrl) void loadMedia(path, generationRef.current);
-  }, [loadMedia, mediaUrl, path, previewMode]);
+    setErr(null);
+    if (next) {
+      setPhase("initial-loading");
+      if (!mediaUrl) void loadMedia(path, generationRef.current);
+    } else if (textChunks.length) {
+      setPhase("ready");
+    } else {
+      setPhase("initial-loading");
+      void loadChunk(path, true, generationRef.current);
+    }
+  }, [loadChunk, loadMedia, mediaUrl, path, previewMode, textChunks.length]);
 
   const markMediaReady = useCallback((expectedUrl: string) => {
     if (activeMediaUrlRef.current !== expectedUrl) return;
@@ -902,7 +925,7 @@ export default function FilePreview({ path, gateway, onClose, treeOpen = false, 
           />
         )}
 
-        {kind === "text" && !editing && !err && hasDiff && view === "diff" && (
+        {kind === "text" && !editing && !previewMode && !err && hasDiff && view === "diff" && (
           diffError
             ? <CenteredStatus label={diffError} actionLabel="重试" onAction={() => void selectDiffView()} tone="error" />
             : diffLoading

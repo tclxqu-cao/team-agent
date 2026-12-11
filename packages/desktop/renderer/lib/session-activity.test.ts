@@ -35,6 +35,12 @@ describe("live session activity", () => {
     expect(applySessionActivity(previous, activity([], ["codex"])).map(session => session.status)).toEqual(["idle", "running"]);
   });
 
+  it("keeps a newer catalog completion when the activity stream has an older failure", () => {
+    const failed = row("codex", "failed");
+    const completed = { ...failed, status: "completed" as const, updated: "2026-11-17T12:01:00Z" };
+    expect(applySessionActivity([completed], activity([failed]))).toEqual([completed]);
+  });
+
   it("publishes simultaneous creation/admission receipts synchronously and rejects stale snapshots", async () => {
     vi.useFakeTimers();
     let complete!: (value: SessionActivitySnapshot) => void;
@@ -110,6 +116,22 @@ describe("live session activity", () => {
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(store.getSnapshot()!.sessions).toEqual([expect.objectContaining({ id: row("codex").id, status: "idle" })]);
+    stop();
+  });
+
+  it("does not keep a transient streamed failure after its overlay expires", async () => {
+    vi.useFakeTimers();
+    const session = row("codex");
+    const read = vi.fn().mockResolvedValueOnce(activity([session])).mockResolvedValue(activity([]));
+    const store = createSessionActivityStore(read, () => () => {});
+    const stop = store.subscribe(vi.fn(), true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    store.receive({ type: "error", _sid: session.id });
+    expect(store.getSnapshot()?.sessions[0].status).toBe("failed");
+
+    await vi.advanceTimersByTimeAsync(32_000);
+    expect(store.getSnapshot()?.sessions[0]).toMatchObject({ id: session.id, status: "idle" });
     stop();
   });
 });

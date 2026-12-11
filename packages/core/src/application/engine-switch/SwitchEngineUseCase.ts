@@ -16,7 +16,7 @@
 //   - a switch only happens at a turn boundary (no in-flight turn).
 
 import { isNativeAgentType, type AgentType } from "../../domain/agent/agent-type.js";
-import { cleanEngineHistory, engineThreadPhases } from "../../domain/engine-switch/thread-history.js";
+import { cleanEngineHistory, engineThreadPhases, missingZCodeSwitchRecoveryTarget } from "../../domain/engine-switch/thread-history.js";
 import { renderContextHandoff } from "../../domain/engine-switch/handoff-renderer.js";
 import type {
   ContextHandoff,
@@ -50,6 +50,8 @@ export interface SwitchEngineCommand {
   threadKey?: string;
   /** Explicitly request a clean target context (force strategy "create"). */
   clean?: boolean;
+  /** Return from a confirmed missing switch target to an existing session. */
+  recoverMissing?: boolean;
   /** Handoff budget in tokens. */
   budgetTokens?: number;
 }
@@ -97,12 +99,33 @@ export class SwitchEngineUseCase {
       const health = await runtime.health();
       const targetHealth = health.find((entry) => entry.agentType === targetAgentType);
       if (targetHealth && !targetHealth.available) throw new EngineSwitchError("RUNTIME_UNAVAILABLE", `目标引擎不可用：${targetHealth.error ?? targetAgentType}`);
+      const records = repository.records.list(threadKey);
       let source: EngineSwitchSessionView;
+      let recoveryTarget: EngineSwitchSessionView | null = null;
       try { source = await runtime.getSession(sourceSessionId); }
-      catch { throw new EngineSwitchError("SOURCE_NOT_FOUND", "源会话不存在或无法读取"); }
+      catch (error) {
+        const recoveryId = existing && command.recoverMissing && !command.clean && targetAgentType === "qoder"
+          && runtime.isSessionMissing?.(sourceSessionId, error)
+          ? missingZCodeSwitchRecoveryTarget(existing, records, repository.handoffs.pendingForSession(sourceSessionId))
+          : undefined;
+        if (!recoveryId) throw new EngineSwitchError("SOURCE_NOT_FOUND", "源会话不存在或无法读取");
+        const candidate = await runtime.getSession(recoveryId).catch(() => null);
+        if (!candidate || candidate.agentType !== "qoder" || candidate.canResume === false || candidate.readOnly) {
+          throw new EngineSwitchError("SOURCE_NOT_FOUND", "原 Qoder 会话当前无法接续");
+        }
+        this.assertIdle(candidate);
+        recoveryTarget = candidate;
+        source = {
+          id: sourceSessionId, agentType: "zcode", status: "idle", occupancy: "available",
+          title: candidate.title, cwd: candidate.cwd, projectId: candidate.projectId,
+          messages: [], historyItemCount: 0,
+        };
+      }
+      if (command.recoverMissing && !recoveryTarget) {
+        throw new EngineSwitchError("STALE_THREAD", "当前会话已恢复可用，请刷新会话");
+      }
       this.assertIdle(source);
       if (source.agentType === targetAgentType && !command.clean) throw new EngineSwitchError("INVALID_SESSION_ID", "当前会话已在使用该引擎");
-      const records = repository.records.list(threadKey);
       const handoffs = records.flatMap((record) => {
         const handoff = repository.handoffs.byRecord(record.id);
         return handoff ? [handoff] : [];
@@ -118,8 +141,8 @@ export class SwitchEngineUseCase {
       const previous = command.clean ? null : repository.records.latestInvolving(threadKey, targetAgentType);
       const previousSessionId = previous
         ? previous.toAgentType === targetAgentType ? previous.toSessionId : previous.fromSessionId : null;
-      let target: EngineSwitchCreatedSession | null = null;
-      if (previousSessionId) {
+      let target: EngineSwitchCreatedSession | null = recoveryTarget;
+      if (!target && previousSessionId) {
         let view: EngineSwitchSessionView | null = null;
         try { view = await runtime.getSession(previousSessionId); } catch { /* deleted native session */ }
         if (view && view.agentType === targetAgentType) {

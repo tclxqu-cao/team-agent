@@ -60,5 +60,5 @@ export function useNativeSessionGoal(sessionId: string | null, enabled: boolean)
       throw failure;
     } finally { mutationRef.current = false; setPending(false); }
   }, [refresh]);
-  return { goal, error, pending, refresh, mutate };
+  return { goal, error, pending, mutate };
 }

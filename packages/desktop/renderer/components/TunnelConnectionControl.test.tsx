@@ -8,13 +8,14 @@ import { pairingRouteOptions } from "../lib/pairing-route-options";
 const lan: TunnelStatus = { phase: "idle", mode: "lan", provider: "lan", accessUrl: "http://192.168.1.10:3000/web" };
 const render = (status: TunnelStatus) => renderToStaticMarkup(<TunnelConnectionControl connection={{ status, requesting: false, failure: "", connect: vi.fn() }} />);
 describe("shared desktop public connection controls", () => {
-  it("shows all five methods before the first invitation and route response", () => {
+  it("shows the available method categories while loading, without a separate VPN entry", () => {
     const html = renderToStaticMarkup(<PairingRoutePicker api={{ pairingRoutes: vi.fn() }} busy value="" onChange={vi.fn()} />);
     expect(html).toContain("扫码连接方式");
-    for (const label of ["自建 VPN", "局域网", "Tailscale", "本机网络 IP", "Cloudflare"]) expect(html).toContain(label);
-    expect(html.match(/<option\b[^>]*\bdisabled/g)).toHaveLength(5);
+    for (const label of ["局域网", "Tailscale", "本机网络 IP", "Cloudflare"]) expect(html).toContain(label);
+    expect(html).not.toContain("自建 VPN");
+    expect(html.match(/<option\b[^>]*\bdisabled/g)).toHaveLength(4);
   });
-  it("offers VPN, LAN, Tailscale and raw NIC addresses using the backend's original route IDs", () => {
+  it("offers LAN, Tailscale, raw IP addresses and HTTPS relays using the original route IDs", () => {
     const options = pairingRouteOptions([
       { id: "10.0.0.2", kind: "lan", address: "10.0.0.2", interfaceName: "wg0" },
       { id: "192.168.1.2", kind: "lan", address: "192.168.1.2", interfaceName: "en0" },
@@ -23,7 +24,8 @@ describe("shared desktop public connection controls", () => {
       { id: "cloudflare", kind: "cloudflare" }, { id: "self-hosted", kind: "self-hosted" },
     ], "后台未提供");
     const ids = (prefix: string) => options.filter(o => o.label.startsWith(prefix)).map(o => o.route?.id);
-    expect(ids("自建 VPN")).toEqual(["10.0.0.2", "headscale"]);
+    expect(ids("自建 VPN")).toEqual([]);
+    expect(options.some(option => option.route?.id === "headscale")).toBe(false);
     expect(ids("局域网")).toEqual(["192.168.1.2"]);
     expect(ids("Tailscale")).toEqual(["100.64.0.2"]);
     expect(ids("本机网络 IP")).toEqual(["10.0.0.2", "192.168.1.2", "100.64.0.2"]);

@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, MessagesSquare, PanelLeftOpen, Plus, Search, Settings2, Trash2, X } from "lucide-react";
+import { Activity, ChevronDown, ChevronLeft, ChevronRight, Files, MessagesSquare, PanelLeftOpen, PanelRight, Plus, Search, Settings2, SquarePen, Trash2, X } from "lucide-react";
 import { postDashboardIntent } from "../lib/dashboard-navigation-delivery";
 import { resolveDashboardSession } from "../lib/dashboard-session-navigation";
 import { personalAgentDispatchTarget, readPersonalAgentDelegationReceipt, readPersonalAgentDispatchReceipt } from "../lib/personal-agent-dispatch";
 import type { SessionHistorySeed } from "../lib/session-history";
 import { createAgentStore, type ChatMessage } from "../stores/agentStore";
+import { useSettingsStore } from "../stores/settingsStore";
 import { useUIStore } from "../stores/uiStore";
 import type { MonitoredSession } from "../../../core/src/domain/supervision/types";
 import type { UnifiedSessionSummary } from "../../../shared/src/contracts/agent-api";
 import { postWebArtifactOpen } from "../../../shared/src/browser/artifact-links";
-import { PERSONAL_AGENT_SESSION_ID, type PersonalAgentBot, type PersonalAgentDirectory } from "../../../shared/src/contracts/personal-agent";
+import { PERSONAL_AGENT_SESSION_ID, type PersonalAgentBot, type PersonalAgentConversation, type PersonalAgentConversationPage, type PersonalAgentDirectory } from "../../../shared/src/contracts/personal-agent";
 import { MOBILE_BOT_HOME, MOBILE_BOT_MORE, MOBILE_BOT_SETTINGS, type MobileBotHome } from "../../../shared/src/console/mobile-bot-home";
 import ChatView from "./ChatView";
+import ChatHeaderActions, { type ChatHeaderActionsProps } from "./ChatHeaderActions";
+import { buildContextUsageView } from "./ContextUsageBar";
 import DesktopSessionPreviewBridge from "./DesktopSessionPreviewBridge";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import AgentDispatchNotice from "./AgentDispatchNotice";
@@ -19,16 +22,19 @@ import PersonalAgentPanel, { type PersonalAgentPanelView } from "./PersonalAgent
 import BotGlobalSettings from "./BotGlobalSettings";
 import SessionCompletionTracker from "./SessionCompletionTracker";
 import SessionLoading from "./SessionLoading";
+import { isWebShell, useNarrowViewport } from "../web/webLayout";
 import "../styles/personal-agent.css";
 
 type Selection = { botId: string; session: UnifiedSessionSummary; initialHistory: SessionHistorySeed };
 type ToolCall = NonNullable<ChatMessage["toolCalls"]>[number];
+type ConversationList = PersonalAgentConversationPage & { botId: string; loading: boolean; error?: string };
 
 interface WorkspaceProps {
   onOpenExecution?: (session: MonitoredSession) => void;
   onOpenArtifact?: (path: string) => void;
   fileWorkspace?: ReactNode;
   visible?: boolean;
+  workspaceHeaderActions?: ChatHeaderActionsProps;
 }
 
 export default function PersonalAgentWorkspace(props: WorkspaceProps) {
@@ -39,7 +45,7 @@ export default function PersonalAgentWorkspace(props: WorkspaceProps) {
   return <PersonalAgentWorkspaceContent {...props} />;
 }
 
-function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWorkspace, visible = true }: WorkspaceProps) {
+function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions }: WorkspaceProps) {
   const skin = useUIStore(state => state.skin);
   const layout = useUIStore(state => state.layout);
   useEffect(() => { document.documentElement.dataset.skin = skin; }, [skin]);
@@ -50,18 +56,46 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
   const [filter, setFilter] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileHome, setMobileHome] = useState<MobileBotHome | null>(null);
+  const narrow = useNarrowViewport(900);
+  const desktopBot = !mobileHome && (!isWebShell() || !narrow);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>();
+  const [inspectorTab, setInspectorTab] = useState<"execution" | "files">("execution");
+  const [executionTarget, setExecutionTarget] = useState<HTMLDivElement | null>(null);
+  const [filesTarget, setFilesTarget] = useState<HTMLDivElement | null>(null);
+  const [selectedDesktopBot, setSelectedDesktopBot] = useState(PERSONAL_AGENT_SESSION_ID);
+  const [conversations, setConversations] = useState<ConversationList>();
+  const conversationRequest = useRef<AbortController>();
+  const selectFirstConversation = useRef<string | undefined>(PERSONAL_AGENT_SESSION_ID);
+  const [conversationToDelete, setConversationToDelete] = useState<PersonalAgentConversation>();
+  const [deletingConversation, setDeletingConversation] = useState(false);
+  const [conversationDeleteError, setConversationDeleteError] = useState("");
+  const conversationDeleteDialog = useRef<HTMLDialogElement>(null);
+  const [creatingConversation, setCreatingConversation] = useState(false);
+  const [conversationsRevision, setConversationsRevision] = useState(0);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [panel, setPanel] = useState<PersonalAgentPanelView>();
   const [deleteTarget, setDeleteTarget] = useState<PersonalAgentBot>();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const deleteDialog = useRef<HTMLDialogElement>(null);
+  const conversationDeleteTitle = useId();
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const openRequest = useRef<AbortController | null>(null);
   const sidebarId = useId();
   const railId = useId();
+  const inspectorId = useId();
+  const inspectorVisible = desktopBot && !fileWorkspace && (inspectorOpen ?? !narrow);
+  const directoryReady = Boolean(directory);
+  const activeBotId = desktopBot ? selectedDesktopBot : current?.botId;
+  const activeSessionId = current?.session.id;
+  const sessionRunning = agentStore(state => desktopBot && Boolean(activeSessionId && state.runningSessionId === activeSessionId));
+  const waitingForAnswer = agentStore(state => desktopBot && Boolean(activeSessionId && state.messagesBySession[activeSessionId]?.some(
+    message => message.askUser && !message.askUser.answered && !message.askUser.cancelled,
+  )));
+  const usage = agentStore(state => desktopBot && activeSessionId ? state.contextUsageBySession[activeSessionId] : undefined);
+  const contextWindow = useSettingsStore(state => state.contextWindow);
 
   useEffect(() => {
     if (window.parent === window) return;
@@ -84,14 +118,14 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
     return () => window.removeEventListener("message", receive);
   }, []);
 
-  const openChat = useCallback(async (botId: string, target?: MonitoredSession) => {
+  const openChat = useCallback(async (botId: string, target?: MonitoredSession, sessionId?: string) => {
     openRequest.current?.abort();
     const controller = new AbortController();
     openRequest.current = controller;
     setError("");
     setOpening(true);
     try {
-      const sessionTarget = target ?? await window.agentApi.openPersonalAgent(botId);
+      const sessionTarget = target ?? await window.agentApi.openPersonalAgent(botId, sessionId);
       const { session, initialHistory } = await resolveDashboardSession(window.agentApi, sessionTarget, controller.signal);
       if (!controller.signal.aborted) setCurrent({ botId, session, initialHistory });
     } catch (cause) {
@@ -101,19 +135,73 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
     }
   }, []);
 
+  const loadConversations = useCallback(async (botId: string, cursor?: string) => {
+    conversationRequest.current?.abort();
+    const controller = new AbortController();
+    conversationRequest.current = controller;
+    setConversations(list => ({
+      botId, items: list?.botId === botId ? list.items : [],
+      nextCursor: cursor ?? null, loading: true,
+    }));
+    try {
+      const page = await window.agentApi.listPersonalAgentConversations(botId, { cursor, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(page.items)) throw new Error("当前服务版本需要更新才能加载 Bot 会话。");
+      setConversations(list => {
+        const previous = cursor && list?.botId === botId ? list.items : [];
+        const ids = new Set(previous.map(chat => chat.id));
+        return { ...page, botId, loading: false, items: [...previous, ...page.items.filter(chat => !ids.has(chat.id))] };
+      });
+      if (selectFirstConversation.current === botId && page.items[0]) {
+        selectFirstConversation.current = undefined;
+        void openChat(botId, undefined, page.items[0].id);
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setConversations(list => list?.botId === botId ? {
+        ...list, loading: false, error: cause instanceof Error ? cause.message : "无法加载 Bot 会话",
+      } : list);
+    }
+  }, [openChat]);
+
+  useEffect(() => {
+    if (!visible || !desktopBot || !directoryReady || !activeBotId) return;
+    void loadConversations(activeBotId);
+    return () => conversationRequest.current?.abort();
+  }, [visible, desktopBot, directoryReady, activeBotId, conversationsRevision, loadConversations]);
+
+  function openBot(botId: string) {
+    setDrawerOpen(false);
+    if (!desktopBot) {
+      void openChat(botId);
+      return;
+    }
+    if (botId === activeBotId) return;
+    openRequest.current?.abort();
+    openRequest.current = new AbortController();
+    conversationRequest.current?.abort();
+    selectFirstConversation.current = botId;
+    setSelectedDesktopBot(botId);
+    setCurrent(undefined);
+    setError("");
+    setOpening(false);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     setError("");
     void window.agentApi.listPersonalAgents({ signal: controller.signal }).then(result => {
       if (controller.signal.aborted) return;
       setDirectory(result);
-      if (result.bots.length) void openChat(PERSONAL_AGENT_SESSION_ID);
+      if (result.bots.length) {
+        if (!desktopBot) void openChat(PERSONAL_AGENT_SESSION_ID);
+      }
       else setDrawerOpen(true);
     }).catch(cause => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "无法加载 Bot 列表");
     });
     return () => { controller.abort(); openRequest.current?.abort(); };
-  }, [openChat, revision]);
+  }, [desktopBot, openChat, revision]);
 
   useEffect(() => {
     if (!deleteTarget) return;
@@ -132,7 +220,9 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
       setDirectory(data => data && ({ ...data, bots: data.bots.filter(bot => bot.id !== botId) }));
       setPanel(view => view?.botId === botId ? undefined : view);
       setDeleteTarget(undefined);
-      if (opening || current?.botId === botId) {
+      if (desktopBot && activeBotId === botId) {
+        openBot(PERSONAL_AGENT_SESSION_ID);
+      } else if (!desktopBot && (opening || current?.botId === botId)) {
         if (current?.botId === botId) setCurrent(undefined);
         void openChat(current?.botId && current.botId !== botId ? current.botId : PERSONAL_AGENT_SESSION_ID);
       }
@@ -176,6 +266,25 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
     } else openPanelSession(session);
   }
 
+  async function createConversation() {
+    if (!activeBotId || creatingConversation || opening) return;
+    const previousRequest = openRequest.current;
+    setCreatingConversation(true);
+    setError("");
+    try {
+      const session = await window.agentApi.newPersonalAgentConversation(activeBotId, "新会话");
+      if (openRequest.current === previousRequest && !previousRequest?.signal.aborted) {
+        selectFirstConversation.current = undefined;
+        openPanelSession(session, activeBotId);
+      }
+      setConversationsRevision(value => value + 1);
+    } catch (cause) {
+      if (openRequest.current === previousRequest) setError(cause instanceof Error ? cause.message : "无法新建 Bot 会话");
+    } finally {
+      setCreatingConversation(false);
+    }
+  }
+
   function saveBot(bot: PersonalAgentBot, created: boolean) {
     setDirectory(existing => existing && ({
       ...existing, bots: created ? [...existing.bots, bot] : existing.bots.map(item => item.id === bot.id ? bot : item),
@@ -184,7 +293,7 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
       setPanel(undefined);
       setDrawerOpen(false);
       setFilter("");
-      void openChat(bot.id);
+      openBot(bot.id);
     } else {
       setCurrent(selection => selection?.session.id === bot.mainSessionId
         ? { ...selection, session: { ...selection.session, title: bot.name } } : selection);
@@ -200,12 +309,49 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
     if (openRequest.current === from) {
       setDrawerOpen(false);
       setFilter("");
+      if (desktopBot) {
+        selectFirstConversation.current = undefined;
+        setSelectedDesktopBot(bot.id);
+        setCurrent(undefined);
+      }
       void openChat(bot.id, session);
     }
   }
 
   const bots = directory?.bots.filter(bot => bot.name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
-  const activeBot = directory?.bots.find(bot => bot.id === current?.botId);
+  const activeBot = directory?.bots.find(bot => bot.id === activeBotId);
+  const activeBotMatchesSearch = bots?.some(bot => bot.id === activeBotId);
+  const conversationList = conversations?.botId === activeBotId ? conversations : undefined;
+
+  useEffect(() => {
+    if (!visible || !conversationToDelete) return;
+    const dialog = conversationDeleteDialog.current;
+    dialog?.showModal?.();
+    return () => { if (dialog?.open) dialog.close?.(); };
+  }, [visible, conversationToDelete]);
+
+  async function removeConversation() {
+    if (!activeBotId || !conversationToDelete || deletingConversation) return;
+    const { id } = conversationToDelete;
+    const request = openRequest.current;
+    setDeletingConversation(true);
+    setConversationDeleteError("");
+    try {
+      await window.agentApi.deletePersonalAgentConversation(activeBotId, id);
+      setConversations(list => list?.botId === activeBotId ? { ...list, items: list.items.filter(chat => chat.id !== id) } : list);
+      setConversationToDelete(undefined);
+      if (activeSessionId === id && openRequest.current === request) {
+        setCurrent(undefined);
+        const next = conversationList?.items.find(chat => chat.id !== id);
+        if (next) void openChat(activeBotId, undefined, next.id);
+      }
+    } catch (cause) {
+      setConversationDeleteError(cause instanceof Error ? cause.message : "无法删除会话");
+    } finally {
+      setDeletingConversation(false);
+    }
+  }
+  const context = usage && buildContextUsageView(usage, contextWindow);
   function renderDispatch(tool: ToolCall) {
     const delegation = readPersonalAgentDelegationReceipt(tool);
     if (delegation) {
@@ -235,13 +381,31 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
     <PersonalAgentAvatar src={activeBot.avatarDataUrl} botId={activeBot.id} /><span>{activeBot.name}</span><ChevronDown size={15} aria-hidden="true" />
   </button> : <span className="personal-agent-bot-pill">我的 Bot</span>);
   const openListButton = <button className="ui-icon-button personal-agent-workspace-menu" type="button" aria-label="打开 Bot 列表"
-    aria-controls={sidebarId} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
+    aria-controls={sidebarId} aria-expanded={drawerOpen} onClick={() => {
+      setDrawerOpen(true);
+      if (desktopBot && narrow) setInspectorOpen(false);
+    }}>
     <PanelLeftOpen size={17} aria-hidden="true" />
   </button>;
 
-  return <section className={`personal-agent-workspace layout-${layout}${mobileHome ? ` personal-agent-workspace--mobile${railCollapsed ? " is-rail-collapsed" : ""}` : ""}`} aria-label="我的 Bot">
+  const openArtifact = onOpenArtifact ?? postWebArtifactOpen;
+  const openBotArtifact = (path: string) => {
+    setInspectorTab("files");
+    openArtifact(path);
+  };
+  const desktopHeaderActions = desktopBot && <div className="personal-agent-chat-actions">
+    {activeBot && <button type="button" className="ui-icon-button" aria-label={"编辑 " + activeBot.name} title="当前 Bot 设置"
+      onClick={() => setPanel({ kind: "settings", botId: activeBot.id })}><Settings2 size={16} aria-hidden="true" /></button>}
+    {!fileWorkspace && <button type="button" className="ui-icon-button" aria-label="会话详情" title="会话详情"
+      aria-controls={inspectorId} aria-expanded={inspectorVisible}
+      onClick={() => { setDrawerOpen(false); setInspectorOpen(!inspectorVisible); }}
+    ><PanelRight size={17} aria-hidden="true" /></button>}
+  </div>;
+
+  return <section className={`personal-agent-workspace layout-${layout}${desktopBot ? " personal-agent-workspace--desktop" : ""}${mobileHome ? ` personal-agent-workspace--mobile${railCollapsed ? " is-rail-collapsed" : ""}` : ""}`} aria-label="我的 Bot">
     <SessionCompletionTracker viewedSessionId={visible && !opening ? current?.session.id ?? null : null} />
     {!mobileHome && drawerOpen && <button type="button" className="personal-agent-workspace-scrim" aria-label="收起 Bot 列表" onClick={() => setDrawerOpen(false)} />}
+    {narrow && inspectorVisible && <button type="button" className="personal-agent-workspace-scrim" aria-label="收起会话详情" onClick={() => setInspectorOpen(false)} />}
     {mobileHome ? <aside className="personal-agent-mobile-rail" aria-label="Bot 栏">
       <button type="button" className="personal-agent-mobile-rail-toggle" aria-controls={railId} aria-expanded={!railCollapsed}
         aria-label={railCollapsed ? "展开 Bot 栏" : "收起 Bot 栏"} onClick={() => setRailCollapsed(value => !value)}>
@@ -267,8 +431,15 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
     </aside> : <aside id={sidebarId} className={`personal-agent-workspace-sidebar${drawerOpen ? " is-open" : ""}`} aria-label="Bot 列表">
       <header className="personal-agent-workspace-header">
         <h2>我的 Bot</h2>
+        {desktopBot && activeBot && <button type="button" className="ui-icon-button" aria-label="新建会话" title="新建会话"
+          disabled={creatingConversation || opening} onClick={() => void createConversation()}><SquarePen size={16} aria-hidden="true" /></button>}
         <button className="ui-icon-button" type="button" disabled={!directory} title="新建 Bot" aria-label="新建 Bot"
           onClick={() => setPanel({ kind: "settings" })}><Plus size={17} aria-hidden="true" /></button>
+        {desktopBot && activeBot && activeBot.id !== PERSONAL_AGENT_SESSION_ID &&
+          <button type="button" className="ui-icon-button ui-icon-button--danger"
+            aria-label={`删除 Bot「${activeBot.name}」`} title="删除 Bot" onClick={() => requestDelete(activeBot)}>
+            <Trash2 size={15} aria-hidden="true" />
+          </button>}
         <button className="ui-icon-button personal-agent-workspace-menu" type="button" aria-label="关闭 Bot 列表"
           onClick={() => setDrawerOpen(false)}><X size={16} aria-hidden="true" /></button>
       </header>
@@ -278,18 +449,62 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
       <div className="app-sidebar-scroll personal-agent-workspace-list">
         {bots?.length === 0 && <p className="personal-agent-empty">{filter.trim() ? "没有匹配的 Bot。" : "还没有 Bot。"}</p>}
         <ul className="personal-agent-list">
-          {bots?.map(bot => <li key={bot.id} className={`sidebar-row personal-agent-list-row${current?.botId === bot.id ? " sidebar-row-active" : ""}`}>
-            <BotAvatarButton className="personal-agent-open" bot={bot} selected={current?.botId === bot.id} onDelete={requestDelete}
-              onOpen={() => { setDrawerOpen(false); void openChat(bot.id); }}>
-              <PersonalAgentAvatar src={bot.avatarDataUrl} /><span>{bot.name}</span>
+          {bots?.filter(bot => !desktopBot || activeBotId !== bot.id).map(bot => <li key={bot.id} className={`sidebar-row personal-agent-list-row${activeBotId === bot.id ? " sidebar-row-active" : ""}`}>
+            <BotAvatarButton className="personal-agent-open" bot={bot} selected={activeBotId === bot.id} onDelete={requestDelete}
+              onOpen={() => openBot(bot.id)}>
+              <PersonalAgentAvatar src={bot.avatarDataUrl} botId={desktopBot ? bot.id : undefined} />
+              <span>{bot.name}</span>
             </BotAvatarButton>
-            <button type="button" className="ui-icon-button" title="会话列表" aria-label={`查看 ${bot.name} 的会话`}
+            {!desktopBot && <><button type="button" className="ui-icon-button" title="会话列表" aria-label={`查看 ${bot.name} 的会话`}
               onClick={() => setPanel({ kind: "conversations", botId: bot.id })}><MessagesSquare size={16} aria-hidden="true" /></button>
             <button type="button" className="ui-icon-button" title="编辑 Bot" aria-label={`编辑 ${bot.name}`}
-              onClick={() => setPanel({ kind: "settings", botId: bot.id })}><Settings2 size={16} aria-hidden="true" /></button>
+              onClick={() => setPanel({ kind: "settings", botId: bot.id })}><Settings2 size={16} aria-hidden="true" /></button></>}
           </li>)}
+          {desktopBot && activeBot && activeBotMatchesSearch && conversationList?.items.map(chat => {
+            const selected = activeSessionId === chat.id;
+            const running = selected && sessionRunning;
+            return <li key={chat.id} className={`sidebar-row personal-agent-list-row personal-agent-conversation-row${selected ? " sidebar-row-active" : ""}`}>
+              <button type="button" className="personal-agent-open" aria-current={selected ? "true" : undefined}
+                title={activeBot.name} onClick={() => {
+                  setDrawerOpen(false);
+                  if (!selected || opening) void openChat(activeBot.id, undefined, chat.id);
+                }}>
+                <PersonalAgentAvatar src={activeBot.avatarDataUrl} botId={activeBot.id} />
+                <span>{activeBot.name}{selected && (waitingForAnswer || sessionRunning) &&
+                  <small className="personal-agent-bot-state" data-waiting={waitingForAnswer}>{waitingForAnswer ? "等待确认" : "正在执行"}</small>}</span>
+              </button>
+              {conversationList.canDelete !== false && <button type="button" className="ui-icon-button ui-icon-button--danger personal-agent-conversation-delete"
+                aria-label={`删除「${activeBot.name}」的会话`} title={running ? "会话正在执行" : "删除会话"}
+                disabled={opening || running || conversationList.loading || creatingConversation}
+                onClick={() => { setConversationDeleteError(""); setConversationToDelete({ ...chat, title: activeBot.name }); }}>
+                <Trash2 size={14} aria-hidden="true" />
+              </button>}
+            </li>;
+          })}
+          {desktopBot && activeBot && activeBotMatchesSearch && conversationList
+            && !conversationList.loading && !conversationList.error && !conversationList.items.length &&
+            <li className="sidebar-row personal-agent-list-row sidebar-row-active">
+              <button type="button" className="personal-agent-open" aria-label={`为「${activeBot.name}」新建会话`}
+                disabled={creatingConversation || opening} onClick={() => void createConversation()}>
+                <PersonalAgentAvatar src={activeBot.avatarDataUrl} botId={activeBot.id} /><span>{activeBot.name}</span>
+              </button>
+            </li>}
         </ul>
+        {desktopBot && activeBot && activeBotMatchesSearch && <>
+          {conversationList?.error && <p className="personal-agent-empty" role="status">{conversationList.error}</p>}
+          {conversationList && (conversationList.nextCursor || conversationList.error) ? (
+            <button className="ui-quiet-button personal-agent-more-conversations" type="button" disabled={conversationList.loading}
+              onClick={() => void loadConversations(activeBot.id, conversationList.nextCursor ?? undefined)}>
+              {conversationList.loading ? "正在加载…" : conversationList.error ? "重试" : "加载更多"}
+            </button>
+          ) : !conversationList || conversationList.loading ? (
+            <p className="personal-agent-empty" role="status">正在加载会话…</p>
+          ) : conversationList.items.length === 0 && <p className="personal-agent-empty">暂无会话</p>}
+        </>}
       </div>
+      {desktopBot && <button type="button" className="personal-agent-defaults" onClick={() => setGlobalSettingsOpen(true)}>
+        <Settings2 size={16} aria-hidden="true" /><span>Bot 默认设置</span><ChevronRight size={16} aria-hidden="true" />
+      </button>}
     </aside>}
     <div className="personal-agent-workspace-chat">
       {current ? <ChatView agentStore={agentStore} selectedSessionId={current.session.id} sessionTitle={current.session.title}
@@ -301,10 +516,20 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
             ? setPanel({ kind: "settings", botId: current.botId }) : setGlobalSettingsOpen(true),
         }}
         sessionDesktopEnabled={visible}
-        sessionNavigationPending={opening} onOpenArtifact={onOpenArtifact ?? postWebArtifactOpen}
+        sessionNavigationPending={opening} onOpenArtifact={desktopBot ? openBotArtifact : openArtifact}
         chatHeaderLeading={mobileHome ? undefined : openListButton}
+        paneControls={desktopHeaderActions}
+        workspaceHeaderActions={workspaceHeaderActions}
+        desktopBot={desktopBot ? {
+          name: activeBot?.name,
+          execution: inspectorVisible && inspectorTab === "execution" ? executionTarget : null,
+          files: inspectorVisible && inspectorTab === "files" ? filesTarget : null,
+          onOpenFiles: openBotArtifact,
+          onShowQuestion: () => { if (narrow) setInspectorOpen(false); },
+        } : undefined}
         mobileBot={mobileHome ? { header: botHeader } : undefined} renderBotDispatch={renderDispatch} onBotForked={openForkedBot} />
-      : <div className="chat-top-bar personal-agent-workspace-empty-header">{mobileHome ? botHeader : <>{openListButton}<span>会话</span></>}</div>}
+      : <div className="chat-top-bar personal-agent-workspace-empty-header">{mobileHome ? botHeader : <>{openListButton}<span>{desktopBot ? activeBot?.name ?? "会话" : "会话"}</span>{desktopHeaderActions}</>}</div>}
+      {!current && workspaceHeaderActions && <ChatHeaderActions {...workspaceHeaderActions} />}
       {opening || (!directory && !error) ? <SessionLoading className="personal-agent-workspace-placeholder" label="正在打开 Bot" /> : null}
       {error && <div className="personal-agent-workspace-error" role="alert">
         <span>{error}</span>
@@ -312,6 +537,33 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
       </div>}
     </div>
     {fileWorkspace}
+    {inspectorVisible && <aside id={inspectorId} className="personal-agent-inspector" aria-label="会话详情">
+      <header className="personal-agent-inspector-header">
+        <div className="personal-agent-inspector-tabs" role="group" aria-label="详情视图">
+          <button type="button" aria-pressed={inspectorTab === "execution"} onClick={() => setInspectorTab("execution")}><Activity size={16} aria-hidden="true" />执行</button>
+          <button type="button" aria-pressed={inspectorTab === "files"} onClick={() => setInspectorTab("files")}><Files size={16} aria-hidden="true" />文件</button>
+        </div>
+        <button type="button" className="ui-icon-button" aria-label="关闭会话详情" onClick={() => setInspectorOpen(false)}><X size={16} aria-hidden="true" /></button>
+      </header>
+      <div className="personal-agent-inspector-scroll">
+        {inspectorTab === "execution" ? <>
+          <h3>本轮执行</h3>
+          <div className="personal-agent-inspector-content chat-view--unified-history" ref={setExecutionTarget} />
+          <p className="personal-agent-inspector-empty">本轮暂无执行步骤</p>
+        </> : <>
+          <h3>本轮交付物</h3>
+          <div className="personal-agent-inspector-content" ref={setFilesTarget} />
+          <p className="personal-agent-inspector-empty">本轮暂无交付物</p>
+        </>}
+      </div>
+      {context && <details className="personal-agent-context">
+        <summary>
+          <span>上下文占用</span><span>{context.percentLabel}</span><ChevronRight size={14} aria-hidden="true" />
+          <meter min={0} max={100} value={context.percent} aria-label="上下文占用" />
+        </summary>
+        <dl>{context.groups.map(group => <div key={group.key}><dt>{group.label}</dt><dd>{group.tokens.toLocaleString()}</dd></div>)}</dl>
+      </details>}
+    </aside>}
     {deleteTarget && <dialog ref={deleteDialog} className="personal-agent-panel personal-agent-delete-dialog" aria-label={`删除 ${deleteTarget.name}`}
       open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
       onCancel={event => { event.preventDefault(); if (!deleting) setDeleteTarget(undefined); }}>
@@ -324,7 +576,26 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
         </button>
       </footer>
     </dialog>}
-    {visible && panel && <PersonalAgentPanel view={panel} mobileHome={Boolean(mobileHome)}
+    {visible && conversationToDelete && <dialog ref={conversationDeleteDialog}
+      className="personal-agent-panel personal-agent-conversation-delete-dialog"
+      aria-labelledby={conversationDeleteTitle}
+      open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
+      onCancel={event => { event.preventDefault(); if (!deletingConversation) setConversationToDelete(undefined); }}>
+      <div className="personal-agent-conversation-delete-content">
+        <span className="personal-agent-conversation-delete-icon" aria-hidden="true"><Trash2 size={20} /></span>
+        <h2 id={conversationDeleteTitle}>删除会话「{conversationToDelete.title}」？</h2>
+      </div>
+      {conversationDeleteError && <p className="personal-agent-notice" data-error="true" role="alert">{conversationDeleteError}</p>}
+      <footer className="personal-agent-conversation-delete-actions">
+        <button type="button" className="ui-quiet-button" autoFocus disabled={deletingConversation}
+          onClick={() => setConversationToDelete(undefined)}>取消</button>
+        <button type="button" className="ui-quiet-button personal-agent-conversation-delete-confirm" disabled={deletingConversation}
+          onClick={() => void removeConversation()}>
+          {deletingConversation ? "删除中…" : "删除会话"}
+        </button>
+      </footer>
+    </dialog>}
+    {visible && panel && <PersonalAgentPanel view={panel} mobileHome={Boolean(mobileHome)} availableDevices={directory?.devices}
       onClose={() => setPanel(undefined)} onOpenSession={openPanelSession} onSaveBot={saveBot} />}
     {visible && globalSettingsOpen && <BotGlobalSettings mobileHome={Boolean(mobileHome)} onClose={() => setGlobalSettingsOpen(false)} />}
   </section>;

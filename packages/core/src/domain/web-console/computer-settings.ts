@@ -1,6 +1,7 @@
-export const COMPUTER_TOOLS = ["refresh", "dashboard", "collaboration", "remote", "theme", "files", "ai-hub", "flow", "install", "calendar"] as const;
+export const COMPUTER_TOOLS = ["refresh", "dashboard", "collaboration", "remote", "theme", "files", "ai-hub", "install", "calendar"] as const;
 export type ComputerToolId = typeof COMPUTER_TOOLS[number];
 export const DEFAULT_COMPUTER_TOOLS: readonly ComputerToolId[] = ["refresh", "remote", "theme", "files", "calendar"];
+const RETIRED_COMPUTER_TOOLS = ["messaging", "flow"];
 
 export interface SavedComputerPage {
   id: string;
@@ -23,12 +24,13 @@ export function defaultComputerSettings(userId: string): ComputerSettings {
 }
 
 export function validateComputerTools(value: unknown): ComputerToolId[] {
-  // Old saved toolbars may contain the retired messaging entry.
-  if (!Array.isArray(value) || value.length > COMPUTER_TOOLS.length + 1 || value.some(id => id !== "messaging" && !COMPUTER_TOOLS.includes(id))) {
+  // Older saved toolbars can still include retired tools.
+  if (!Array.isArray(value) || value.length > COMPUTER_TOOLS.length + RETIRED_COMPUTER_TOOLS.length
+    || value.some(id => !RETIRED_COMPUTER_TOOLS.includes(id) && !COMPUTER_TOOLS.includes(id))) {
     throw new Error("顶部工具包含未知选项。");
   }
   if (new Set(value).size !== value.length) throw new Error("顶部工具不能重复。");
-  return value.filter(id => id !== "messaging") as ComputerToolId[];
+  return value.filter(id => !RETIRED_COMPUTER_TOOLS.includes(id)) as ComputerToolId[];
 }
 
 export function validateSavedComputerPages(value: unknown): SavedComputerPage[] {

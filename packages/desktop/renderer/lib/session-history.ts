@@ -24,6 +24,7 @@ import { restoreCustomerAgentDispatches } from "./customer-agent-dispatch";
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
 export const LATEST_SESSION_HISTORY_PAGE_SIZE = 1;
+const CA_STEERING_MESSAGE_NAME = "__steer__";
 
 export interface PersistedHistoryEvent {
   type?: string;
@@ -41,6 +42,8 @@ export interface PersistedHistoryEvent {
   durationMs?: number;
   turnId?: string;
   itemId?: string;
+  progressId?: string;
+  label?: string;
   messagePhase?: "commentary" | "final_answer";
   sectionIndex?: number;
   delta?: string;
@@ -59,6 +62,7 @@ export interface SessionHistoryDetail extends NativeSessionViewState {
   id?: string;
   threadKey?: string;
   activeSessionId?: string;
+  engineSwitchRecovery?: { sourceSessionId: string; targetAgentType: "qoder" };
   segments?: Array<{ sessionId: string; agentType: string }>;
   nativePermissions?: UnifiedSessionSummary["nativePermissions"];
   messages?: Array<{
@@ -624,6 +628,7 @@ function restoreSessionMessages(
       if (
         message.role === "user"
         && message.name
+        && !message.isSteered
         && message.name !== "__compaction_checkpoint__"
         && !message.name.startsWith("__native_")
       ) {
@@ -989,7 +994,7 @@ function sessionHistoryUserBoundaryKey(message: ChatMessage): string {
   return JSON.stringify({
     role: message.role,
     content: message.content,
-    name: message.name?.startsWith("__native_") ? undefined : message.name,
+    name: message.name === CA_STEERING_MESSAGE_NAME || message.name?.startsWith("__native_") ? undefined : message.name,
     agentName: message.agentName,
     isCompactionSummary: message.isCompactionSummary,
   });
@@ -1024,6 +1029,7 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
       content: summary,
       name: message.name,
       isCompactionSummary: true,
+      presentation: message.presentation,
       timestamp: Date.now(),
     };
   }
@@ -1035,7 +1041,8 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
     toolCallId: message.toolCallId,
     toolResultRef: message.toolResultRef,
     name: message.name,
-    ...(message.name?.startsWith("__native_steered:") || message.name === "__native_steering_pending" ? { isSteered: true } : {}),
+    ...((message.role === "user" && message.name === CA_STEERING_MESSAGE_NAME)
+      || message.name?.startsWith("__native_steered:") || message.name === "__native_steering_pending" ? { isSteered: true } : {}),
     presentation: message.presentation,
     ...(message.presentation?.question ? { askUser: {
       ...message.presentation.question,
@@ -1053,6 +1060,14 @@ function restoreCodexLiveExecutionEvents(
   return events.reduce((current, event) => {
     if (!event.turnId) return current;
     let liveEvent: CodexLiveExecutionEvent | null = null;
+    if (event.type === "runtime_progress" && event.progressId === CONTEXT_COMPACTION_PROGRESS_ID
+      && event.status === "completed" && event.itemId && event.label) {
+      const marker = current.find(message => message.id === `${CONTEXT_COMPACTION_PROGRESS_ID}:${event.itemId}`);
+      if (marker && !marker.presentation?.executionTrace) return current;
+      return applyCodexLiveExecutionEvent(current, event.turnId, {
+        type: "compaction_completed", itemId: event.itemId, label: event.label,
+      }, undefined, marker?.presentation?.executionTrace);
+    }
     if (
       event.type === "text_chunk"
       && event.messagePhase === "commentary"

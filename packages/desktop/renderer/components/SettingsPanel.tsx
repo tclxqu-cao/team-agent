@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSettingsStore } from "../stores/settingsStore";
-import type { ModelProfile } from "../../../shared/src/contracts/agent-api.d.ts";
-import { parseMaxIterationsDraft } from "../lib/settings-validation";
+import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../shared/src/contracts/agent-api.d.ts";
 import AppActionNotice, { type AppActionNoticeValue } from "./AppActionNotice";
-import ToolPolicyManager from "./ToolPolicyManager";
 import BotGlobalSettings from "./BotGlobalSettings";
+import { isWebShell } from "../web/webLayout";
 
 const PROVIDERS = [
+  { value: "magpie", label: "Magpie" },
   { value: "anthropic", label: "Anthropic" },
   { value: "openai", label: "OpenAI" },
   { value: "deepseek", label: "DeepSeek" },
@@ -20,42 +20,32 @@ const PROVIDER_DEFAULT_MODELS: Record<string, string> = {
   aihub: "deepseek",
 };
 
-const PROVIDER_DEFAULT_REQUEST_TIMEOUT_SECONDS: Record<string, number> = {
-  anthropic: 120,
-  openai: 300,
-  deepseek: 300,
-  aihub: 240,
-};
-
 function emptyProfile(): Omit<ModelProfile, "id"> {
   return {
     name: "",
-    provider: "anthropic",
-    modelId: "claude-sonnet-4-6",
+    provider: "magpie",
+    modelId: "",
     apiKey: "",
     baseUrl: "",
-    maxOutputTokens: 16_384,
-    requestTimeoutSeconds: PROVIDER_DEFAULT_REQUEST_TIMEOUT_SECONDS.anthropic,
   };
+}
+
+function isStoredKey(apiKey: string) {
+  return ["managed", "__agentroam_stored_secret__"].includes(apiKey);
 }
 
 export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boolean } = {}) {
   const {
-    maxIterations, contextWindow, isConfigured,
+    revision, isConfigured,
     profiles, activeProfileId,
     taskNotifications,
     setField, loadFromSystem, saveToSystem,
-    addProfile, updateProfile, deleteProfile, switchActiveProfile,
+    addProfile, updateProfile, switchActiveProfile,
   } = useSettingsStore();
 
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeType, setNoticeType] = useState<"success" | "error">("success");
   const [actionNotice, setActionNotice] = useState<AppActionNoticeValue | null>(null);
-  const [maxIterationsDraft, setMaxIterationsDraft] = useState(String(maxIterations));
-  const [contextTokensDraft, setContextTokensDraft] = useState(String(Math.round((contextWindow ?? 100) * 1000)));
-  useEffect(() => { setMaxIterationsDraft(String(maxIterations)); }, [maxIterations]);
-  useEffect(() => { setContextTokensDraft(String(Math.round((contextWindow ?? 100) * 1000))); }, [contextWindow]);
-
   // Profile editor state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [botDefaultsOpen, setBotDefaultsOpen] = useState(false);
@@ -77,12 +67,10 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
       name: p.name,
       provider: p.provider,
       modelId: p.modelId,
-      apiKey: ["managed", "__agentroam_stored_secret__"].includes(p.apiKey) ? "" : p.apiKey,
+      apiKey: isStoredKey(p.apiKey) ? "" : p.apiKey,
       baseUrl: p.baseUrl,
-      maxOutputTokens: p.maxOutputTokens ?? 16_384,
-      requestTimeoutSeconds: p.requestTimeoutSeconds
-        ?? PROVIDER_DEFAULT_REQUEST_TIMEOUT_SECONDS[p.provider]
-        ?? 300,
+      maxOutputTokens: p.maxOutputTokens,
+      requestTimeoutSeconds: p.requestTimeoutSeconds,
     });
   };
 
@@ -92,29 +80,9 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
     // aihub 模型来源（桌面 AI Hub 网页模型）不需要 API Key
     const apiKeyRequired = draft.provider !== "aihub";
     const editingProfile = editingId ? profiles.find((profile) => profile.id === editingId) : undefined;
-    const hasStoredApiKey = editingProfile
-      ? ["managed", "__agentroam_stored_secret__"].includes(editingProfile.apiKey)
-      : false;
+    const hasStoredApiKey = Boolean(editingProfile && isStoredKey(editingProfile.apiKey));
     if (!draft.name.trim() || (apiKeyRequired && !draft.apiKey.trim() && !hasStoredApiKey) || !draft.modelId.trim()) {
       setNotice(apiKeyRequired ? "名称、API Key 和模型 ID 为必填项" : "名称和模型 ID（AI Hub 站点 ID）为必填项");
-      setNoticeType("error");
-      return;
-    }
-    if (
-      draft.maxOutputTokens !== undefined
-      && (!Number.isInteger(draft.maxOutputTokens) || draft.maxOutputTokens < 256 || draft.maxOutputTokens > 131_072)
-    ) {
-      setNotice("单轮最大输出请输入 256 到 131072 之间的整数 tokens");
-      setNoticeType("error");
-      return;
-    }
-    if (
-      draft.requestTimeoutSeconds !== undefined
-      && (!Number.isInteger(draft.requestTimeoutSeconds)
-        || draft.requestTimeoutSeconds < 30
-        || draft.requestTimeoutSeconds > 1_800)
-    ) {
-      setNotice("单次请求超时请输入 30 到 1800 之间的整数秒");
       setNoticeType("error");
       return;
     }
@@ -131,9 +99,26 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
     }
   };
 
-  const handleDelete = async (id: string) => {
-    deleteProfile(id);
-    setTimeout(() => saveToSystem(), 0);
+  const handleDelete = async (ids: string[]) => {
+    const remaining = profiles.filter(profile => !ids.includes(profile.id));
+    const active = ids.includes(activeProfileId) ? remaining[0]?.id ?? "" : activeProfileId;
+    try {
+      await window.agentApi.saveSettings({
+        revision, profiles: remaining, activeProfileId: active,
+        ...(remaining.length === 0 ? { modelId: "" } : {}),
+      });
+      if (editingId && ids.includes(editingId)) cancelEdit();
+      await loadFromSystem();
+    } catch (error) {
+      setActionNotice({ message: error instanceof Error ? error.message : "删除失败", type: "error" });
+    }
+  };
+
+  const onMagpieSaved = async () => {
+    await loadFromSystem();
+    cancelEdit();
+    setNotice(null);
+    setActionNotice({ message: "Magpie 模型已保存，可在输入框中切换", type: "success" });
   };
 
   const handleSwitch = async (id: string) => {
@@ -145,21 +130,6 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
 
   const handleSaveGeneral = async () => {
     setNotice(null);
-    const parsedMaxIterations = parseMaxIterationsDraft(maxIterationsDraft);
-    if (parsedMaxIterations === null) {
-      setNotice("最大迭代次数不能为空，请输入非负整数；0 表示无限制。");
-      setNoticeType("error");
-      return;
-    }
-    const tokens = Number(contextTokensDraft);
-    if (!Number.isInteger(tokens) || tokens < 1024 || tokens > 2_000_000) {
-      setNotice("上下文窗口请输入 1024 到 2000000 之间的整数 tokens，例如 8192。");
-      setNoticeType("error");
-      return;
-    }
-    setField("maxIterations", parsedMaxIterations);
-    // Persist K tokens for compatibility with existing settings and consumers.
-    setField("contextWindow", tokens / 1000);
     try {
       await saveToSystem();
       setNotice(null);
@@ -185,8 +155,8 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
         设置
       </h2>
       <p style={{ color: "var(--text-muted)", fontSize: 14, marginBottom: 36 }}>
-        管理模型提供商和运行参数。工作目录在项目设置中配置。
-        <button type="button" className="ui-quiet-button" onClick={() => setBotDefaultsOpen(true)}>Bot 全局配置</button>
+        管理输入框中可选的模型。
+        {isWebShell() && <button type="button" className="ui-quiet-button" onClick={() => setBotDefaultsOpen(true)}>Bot 全局配置</button>}
       </p>
       {botDefaultsOpen && <BotGlobalSettings onClose={() => setBotDefaultsOpen(false)} />}
       </>}
@@ -218,9 +188,14 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
           )}
 
           {profiles.map((p) => {
-            const isActive = p.id === activeProfileId;
+            const group = p.magpieConnectionId
+              ? profiles.filter(profile => profile.magpieConnectionId === p.magpieConnectionId)
+              : [p];
+            if (p !== group[0]) return null;
+            const isMagpie = p.provider === "magpie";
+            const isActive = group.some(profile => profile.id === activeProfileId);
             const isEditing = p.id === editingId;
-            const hasStoredApiKey = ["managed", "__agentroam_stored_secret__"].includes(p.apiKey);
+            const hasStoredApiKey = isStoredKey(p.apiKey);
             return (
               <div key={p.id} style={{
                 borderRadius: "var(--radius-sm)",
@@ -248,10 +223,10 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {p.name || p.modelId}
+                      {isMagpie ? "Magpie" : p.name || p.modelId}
                     </div>
                     <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {p.modelId}
+                      {isMagpie ? `${group.length} 个模型 · ${p.baseUrl}` : p.modelId}
                     </div>
                   </div>
 
@@ -260,14 +235,14 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
                   )}
 
                   <div className="profile-row-actions" style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    {!isActive && (
+                    {!isActive && !isMagpie && (
                       <button onClick={() => handleSwitch(p.id)} style={btnXsStyle}>切换</button>
                     )}
                     <button onClick={() => isEditing ? cancelEdit() : startEdit(p)} style={btnXsStyle}>
                       {isEditing ? "收起" : "编辑"}
                     </button>
                     <button
-                      onClick={() => handleDelete(p.id)}
+                      onClick={() => void handleDelete(group.map(profile => profile.id))}
                       style={{ ...btnXsStyle, color: "var(--danger)", borderColor: "rgba(244,63,94,0.25)" }}
                     >
                       删除
@@ -276,9 +251,19 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
                 </div>
 
                 {/* Inline edit form */}
-                {isEditing && (
-                  <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={hasStoredApiKey} onSave={saveDraft} onCancel={cancelEdit} />
-                )}
+                {isEditing && (isMagpie || draft.provider === "magpie" ? (
+                  <MagpieForm
+                    savedProfiles={group} initialConnection={isMagpie ? undefined : draft}
+                    revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit}
+                  />
+                ) : (
+                  <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={hasStoredApiKey} editProvider
+                    onSave={saveDraft} onCancel={cancelEdit}
+                    onLoadMagpie={p.provider === "openai" && p.baseUrl.trim()
+                      ? () => setDraft(current => ({ ...current, provider: "magpie" }))
+                      : undefined}
+                  />
+                ))}
               </div>
             );
           })}
@@ -293,44 +278,22 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
               <div style={{ padding: "10px 14px 0", fontSize: 13, fontWeight: 600, color: "var(--accent)" }}>
                 新建提供商
               </div>
-              <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={false} onSave={saveDraft} onCancel={cancelEdit} />
+              <div style={{ padding: "12px 14px 0" }}>
+                <ProviderSelect value={draft.provider} onChange={provider => setDraft({
+                  ...emptyProfile(), provider, modelId: PROVIDER_DEFAULT_MODELS[provider] ?? "",
+                })} />
+              </div>
+              {draft.provider === "magpie" ? (
+                <MagpieForm revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit} />
+              ) : (
+                <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={false} onSave={saveDraft} onCancel={cancelEdit} />
+              )}
             </div>
           )}
         </div>
       </section>
 
       {!modelsOnly && <>
-      {/* ── General ── */}
-      <section>
-        <h3 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 14 }}>
-          常规
-        </h3>
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <Field label="最大迭代次数">
-            <input
-              type="number"
-              value={maxIterationsDraft}
-              onChange={(e) => setMaxIterationsDraft(e.target.value)}
-              min={0} step={1}
-              style={inputStyle}
-            />
-            <div style={{ fontSize: 12, opacity: 0.65 }}>输入 0 表示不限制迭代次数。</div>
-          </Field>
-          <Field label="上下文窗口（tokens，输入与输出合计）">
-            <input
-              type="number"
-              value={contextTokensDraft}
-              onChange={(e) => setContextTokensDraft(e.target.value)}
-              min={1024} max={2000000} step={1}
-              style={inputStyle}
-            />
-            <div style={{ fontSize: 12, opacity: 0.65 }}>8K 模型填 8192；不能超过模型服务实际启动的上下文大小。</div>
-          </Field>
-
-
-        </div>
-      </section>
-
       <section style={{ marginTop: 40 }}>
         <h3 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 14 }}>
           桌面提醒
@@ -354,9 +317,6 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
           ))}
         </div>
       </section>
-
-      <ToolPolicyManager onNotice={(message, type) => setActionNotice({ message, type })} />
-
 
       <div style={{ marginTop: 28, display: "flex", gap: 14, alignItems: "center" }}>
         <button onClick={handleSaveGeneral} style={btnPrimaryStyle}>保存</button>
@@ -394,72 +354,167 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
 
 // ── ProfileForm ──────────────────────────────────────────────────────────────
 
+function ProviderSelect({ value, onChange, includeMagpie = true }: {
+  value: string;
+  onChange: (provider: string) => void;
+  includeMagpie?: boolean;
+}) {
+  return (
+    <Field label="提供商">
+      <select aria-label="提供商" value={value} onChange={event => onChange(event.target.value)} style={inputStyle}>
+        {PROVIDERS.filter(provider => includeMagpie || provider.value !== "magpie")
+          .map(provider => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
+      </select>
+    </Field>
+  );
+}
+
+function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, onCancel }: {
+  savedProfiles?: ModelProfile[];
+  initialConnection?: Pick<MagpieConnectionInput, "baseUrl" | "apiKey">;
+  revision?: number;
+  onSaved: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const saved = savedProfiles[0];
+  const connectionId = saved?.magpieConnectionId;
+  const legacyProfileId = saved?.provider === "openai" ? saved.id : undefined;
+  const savedBaseUrl = saved?.baseUrl;
+  const savedKeyAvailable = Boolean(saved?.apiKey);
+  const initialBaseUrl = initialConnection?.baseUrl ?? savedBaseUrl ?? "";
+  const initialApiKey = initialConnection?.apiKey ?? "";
+  const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
+  const [apiKey, setApiKey] = useState(initialApiKey);
+  const [models, setModels] = useState<MagpieModel[] | null>(null);
+  const [selected, setSelected] = useState(() => new Set(savedProfiles.map(profile => profile.modelId)));
+  const [pending, setPending] = useState<"list" | "save" | null>(null);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const hasStoredKey = savedKeyAvailable && baseUrl.trim() === savedBaseUrl;
+  const canFetch = Boolean(baseUrl.trim() && (apiKey.trim() || hasStoredKey));
+  const input = { baseUrl, apiKey, connectionId, legacyProfileId };
+  const available = models?.filter(model => {
+    const query = search.trim().toLowerCase();
+    return model.name.toLowerCase().includes(query) || model.id.toLowerCase().includes(query);
+  });
+  const missing = models ? [...selected].filter(id => !models.some(model => model.id === id)) : [];
+
+  const listModels = useCallback(async (connection: MagpieConnectionInput) => {
+    setPending("list");
+    setError("");
+    try {
+      setModels((await window.agentApi.listMagpieModels(connection)).models);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "拉取模型失败");
+    } finally {
+      setPending(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initialBaseUrl.trim() && (initialApiKey.trim() || (savedKeyAvailable && initialBaseUrl.trim() === savedBaseUrl))) {
+      void listModels({ baseUrl: initialBaseUrl, apiKey: initialApiKey, connectionId, legacyProfileId });
+    }
+  }, [connectionId, initialBaseUrl, initialApiKey, legacyProfileId, listModels, savedBaseUrl, savedKeyAvailable]);
+
+  const save = async () => {
+    setPending("save");
+    setError("");
+    try {
+      await window.agentApi.saveMagpieModels({ ...input, modelIds: [...selected], revision });
+      await onSaved();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "保存模型失败");
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const toggle = (id: string, checked: boolean) => setSelected(current => {
+    const next = new Set(current);
+    if (checked) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+
+  return (
+    <div style={formStyle}>
+      <Field label="接口地址">
+        <input aria-label="接口地址" value={baseUrl} disabled={Boolean(pending)} style={inputStyle}
+          onChange={event => { setBaseUrl(event.target.value); setModels(null); setError(""); }} />
+      </Field>
+      <Field label="API 密钥">
+        <input aria-label="API 密钥" type="password" value={apiKey} disabled={Boolean(pending)} style={inputStyle}
+          placeholder={hasStoredKey ? "已保存" : undefined}
+          onChange={event => { setApiKey(event.target.value); setModels(null); setError(""); }} />
+      </Field>
+      <div>
+        <button type="button" style={btnSmallStyle} disabled={!canFetch || Boolean(pending)} onClick={() => void listModels(input)}>
+          {pending === "list" ? "正在拉取…" : saved ? "重新拉取模型" : "拉取模型"}
+        </button>
+      </div>
+      {models && (
+        <>
+          {models.length > 0 ? (
+            <Field label={`选择模型（已选 ${selected.size}）`}>
+              <input aria-label="搜索模型" placeholder="搜索模型" value={search} onChange={event => setSearch(event.target.value)} style={inputStyle} />
+              <div style={{ maxHeight: 248, overflowY: "auto", marginTop: 8 }}>
+                {available?.map(model => (
+                  <label key={model.id} style={modelChoiceStyle}>
+                    <input type="checkbox" checked={selected.has(model.id)} disabled={Boolean(pending)}
+                      onChange={event => toggle(model.id, event.target.checked)} />
+                    <span style={{ overflowWrap: "anywhere" }}>{model.name} {model.name !== model.id && <small style={{ color: "var(--text-muted)" }}>{model.id}</small>}</span>
+                  </label>
+                ))}
+                {!available?.length && <span>没有匹配的模型</span>}
+              </div>
+            </Field>
+          ) : <span>Magpie 当前没有可选模型</span>}
+          {missing.length > 0 && (
+            <Field label="勾选中的模型已从目录下架，请取消勾选">
+              {missing.map(id => (
+                <label key={id} style={modelChoiceStyle}>
+                  <input type="checkbox" checked onChange={() => toggle(id, false)} /> {id}
+                </label>
+              ))}
+            </Field>
+          )}
+        </>
+      )}
+      {error && <div role="alert" style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" style={btnPrimaryStyle} disabled={!models || !selected.size || Boolean(missing.length) || Boolean(pending)}
+          onClick={() => void save()}>{pending === "save" ? "正在保存…" : "保存模型"}</button>
+        <button type="button" style={btnSecondaryStyle} disabled={Boolean(pending)} onClick={onCancel}>取消</button>
+      </div>
+    </div>
+  );
+}
+
 interface ProfileFormProps {
   draft: Omit<ModelProfile, "id">;
   setDraft: React.Dispatch<React.SetStateAction<Omit<ModelProfile, "id">>>;
   hasStoredApiKey: boolean;
+  editProvider?: boolean;
+  onLoadMagpie?: () => void;
   onSave: () => void;
   onCancel: () => void;
 }
 
-function ProfileForm({ draft, setDraft, hasStoredApiKey, onSave, onCancel }: ProfileFormProps) {
-  const set = (key: keyof typeof draft, val: string) =>
-    setDraft((d) => {
-      const next = { ...d, [key]: val };
-      if (key === "provider" && !d.modelId) {
-        next.modelId = PROVIDER_DEFAULT_MODELS[val] ?? "";
-      }
-      return next;
-    });
+function ProfileForm({ draft, setDraft, hasStoredApiKey, editProvider, onLoadMagpie, onSave, onCancel }: ProfileFormProps) {
+  const set = (key: "name" | "modelId" | "apiKey" | "baseUrl", value: string) =>
+    setDraft(current => ({ ...current, [key]: value }));
 
   return (
-    <div style={{ padding: "12px 14px 14px", display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <Field label="名称">
-          <input value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="我的 Claude" style={inputStyle} />
-        </Field>
-        <Field label="提供商">
-          <select
-            value={draft.provider}
-            onChange={(e) => {
-              const provider = e.target.value;
-              setDraft((current) => ({
-                ...current,
-                provider,
-                modelId: PROVIDER_DEFAULT_MODELS[provider] ?? "",
-                requestTimeoutSeconds: PROVIDER_DEFAULT_REQUEST_TIMEOUT_SECONDS[provider] ?? 300,
-              }));
-            }}
-            style={inputStyle}
-          >
-            {PROVIDERS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-        </Field>
-      </div>
+    <div style={formStyle}>
+      {editProvider && <ProviderSelect value={draft.provider} includeMagpie={false} onChange={provider => setDraft(current => ({
+        ...current, provider, modelId: PROVIDER_DEFAULT_MODELS[provider] ?? "", requestTimeoutSeconds: undefined,
+      }))} />}
+      <Field label="名称">
+        <input aria-label="名称" value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="我的 Claude" style={inputStyle} />
+      </Field>
       <Field label="模型 ID">
-        <input value={draft.modelId} onChange={(e) => set("modelId", e.target.value)} placeholder={draft.provider === "aihub" ? "deepseek" : "claude-sonnet-4-6"} style={inputStyle} />
-      </Field>
-      <Field label="单轮最大输出（tokens）">
-        <input
-          type="number"
-          value={draft.maxOutputTokens ?? 16_384}
-          onChange={(e) => setDraft((current) => ({ ...current, maxOutputTokens: Number(e.target.value) }))}
-          min={256}
-          max={131072}
-          step={1024}
-          style={inputStyle}
-        />
-      </Field>
-      <Field label="单次请求超时（秒）">
-        <input
-          type="number"
-          value={draft.requestTimeoutSeconds ?? PROVIDER_DEFAULT_REQUEST_TIMEOUT_SECONDS[draft.provider] ?? 300}
-          onChange={(e) => setDraft((current) => ({ ...current, requestTimeoutSeconds: Number(e.target.value) }))}
-          min={30}
-          max={1800}
-          step={30}
-          style={inputStyle}
-        />
+        <input aria-label="模型 ID" value={draft.modelId} onChange={(e) => set("modelId", e.target.value)} placeholder={PROVIDER_DEFAULT_MODELS[draft.provider]} style={inputStyle} />
       </Field>
       {draft.provider === "aihub" ? (
         <div style={{ padding: "8px 10px", background: "rgba(96,165,250,0.08)", border: "1px solid rgba(96,165,250,0.2)", borderRadius: 8, fontSize: 12, lineHeight: 1.6 }}>
@@ -481,6 +536,11 @@ function ProfileForm({ draft, setDraft, hasStoredApiKey, onSave, onCancel }: Pro
           <Field label="接口地址（可选）">
             <input value={draft.baseUrl} onChange={(e) => set("baseUrl", e.target.value)} placeholder="https://api.anthropic.com" style={inputStyle} />
           </Field>
+          {onLoadMagpie && (
+            <div>
+              <button type="button" style={btnSmallStyle} onClick={onLoadMagpie}>重新拉取 Magpie 模型</button>
+            </div>
+          )}
         </>
       )}
       <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
@@ -492,6 +552,9 @@ function ProfileForm({ draft, setDraft, hasStoredApiKey, onSave, onCancel }: Pro
 }
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
+
+const formStyle: React.CSSProperties = { padding: "12px 14px 14px", display: "flex", flexDirection: "column", gap: 12 };
+const modelChoiceStyle: React.CSSProperties = { display: "flex", alignItems: "baseline", gap: 8, padding: "6px 0", fontSize: 13 };
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (

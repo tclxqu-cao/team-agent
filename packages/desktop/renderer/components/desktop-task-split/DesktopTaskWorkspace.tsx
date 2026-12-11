@@ -422,7 +422,10 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
   };
 
   return <>
-    {!open ? cloneElement(children, { onOpenTaskSplit: () => { void initialize(); }, onReplaceTask: () => setPicker("single") }) : <div className={`desktop-task-workspace${webShell ? "" : " desktop-task-workspace--native"}`}>
+    {!open ? cloneElement(children, { onOpenTaskSplit: () => {
+      props.onOpenTaskSplit?.();
+      void initialize();
+    }, onReplaceTask: () => setPicker("single") }) : <div className={`desktop-task-workspace${webShell ? "" : " desktop-task-workspace--native"}`}>
       <header className={`task-workspace-toolbar${webShell ? "" : " task-workspace-toolbar--desktop"}`}>
         {props.onToggleSidebar && <button className="ui-icon-button" type="button" onClick={props.onToggleSidebar} aria-label="切换任务侧栏"><PanelLeftOpen size={17} /></button>}
         <span className="task-workspace-label"><Columns2 size={16} />任务分屏{state ? <small>{state.panes.length}</small> : null}</span>
@@ -436,13 +439,19 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
           <button type="button" onClick={exit} title="退出任务分屏" aria-label="退出任务分屏"><LogOut size={16} aria-hidden="true" /><span>退出分屏</span></button>
         </div>
         {props.onOpenSettings && props.onHideToBackground && props.onToggleAppearance && <ChatHeaderActions
-          onOpenBots={props.onOpenBots} onOpenCalendar={!webShell && onOpenCalendar ? () => openSurface("calendar", onOpenCalendar) : undefined}
+          desktopTarget={props.desktopHeaderTarget}
+          onOpenBots={props.onOpenBots} onOpenCalendar={!webShell && onOpenCalendar
+            ? () => props.desktopWorkspaceActive === false ? props.onOpenCalendar?.() : openSurface("calendar", onOpenCalendar)
+            : undefined}
           appearanceOpen={Boolean(props.appearanceOpen)} settingsOpen={Boolean(props.settingsOpen)}
           showSettings={!webShell || activePaneAgent === "customer-agent"}
           onHideToBackground={props.onHideToBackground} onToggleAppearance={props.onToggleAppearance} onOpenSettings={props.onOpenSettings}
-          onOpenSessionDashboard={embeddedWebShell ? undefined : () => openSurface("dashboard", props.onOpenSessionDashboard)}
-          onOpenCollaborationDashboard={embeddedWebShell ? undefined : () => openSurface("groups", props.onOpenCollaborationDashboard)}
-          onOpenDesktopLive={embeddedWebShell ? undefined : () => openSurface("remote-desktop", props.onOpenDesktopLive)} desktopLiveOpen={props.desktopLiveOpen}
+          onOpenSessionDashboard={embeddedWebShell ? undefined : () => props.desktopWorkspaceActive === false
+            ? props.onOpenSessionDashboard?.() : openSurface("dashboard", props.onOpenSessionDashboard)}
+          onOpenCollaborationDashboard={embeddedWebShell ? undefined : () => props.desktopWorkspaceActive === false
+            ? props.onOpenCollaborationDashboard?.() : openSurface("groups", props.onOpenCollaborationDashboard)}
+          onOpenDesktopLive={embeddedWebShell ? undefined : () => props.desktopWorkspaceActive === false
+            ? props.onOpenDesktopLive?.() : openSurface("remote-desktop", props.onOpenDesktopLive)} desktopLiveOpen={props.desktopLiveOpen}
           onToggleFiles={props.onToggleFiles} filesOpen={props.fileDrawerOpen} onOpenHub={props.onOpenHub}
         />}
       </header>

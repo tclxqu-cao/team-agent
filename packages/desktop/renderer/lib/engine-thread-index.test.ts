@@ -50,6 +50,7 @@ describe("engine thread presentation", () => {
   it("redirects a saved switched selection without changing ordinary session identity checks", () => {
     const current = { ...session("B", "claude-code"), threadKey: "t", activeSessionId: "B" };
     expect(historyThreadRedirect(current, "A")?.id).toBe("B");
+    expect(historyThreadRedirect({ ...current, engineSwitchRecovery: { sourceSessionId: "B", targetAgentType: "qoder" } }, "A")).toBeUndefined();
     expect(historyThreadRedirect(session("ordinary", "codex"), "other")).toBeUndefined();
     expect(historyThreadRedirect(null, "other")).toBeUndefined();
   });

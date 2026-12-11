@@ -2,8 +2,8 @@ import { AGENT_LABELS } from "../lib/agent-catalog";
 import { BookOpen, Lightbulb, Wrench } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { AgentType } from "../../../shared/src/contracts/agent-api";
+import { useWelcomePortrait } from "../../../shared/src/console/welcome-portraits";
 
-const WELCOME_PORTRAIT = new URL("../assets/agentroam-welcome.webp", import.meta.url).href;
 const SPEAKING_MOUTH = new URL("../assets/agentroam-welcome-speaking.webp", import.meta.url).href;
 
 export const EMPTY_SESSION_STARTERS = [
@@ -52,6 +52,7 @@ export default function EmptySessionWelcome({
   now,
   onSelectPrompt,
 }: EmptySessionWelcomeProps) {
+  const portrait = useWelcomePortrait();
   const agentLabel = AGENT_LABELS[agentType];
   const greeting = welcomeGreetingForHour((now ?? new Date()).getHours());
   const prompt = connectionRequired ? "扫码连接电脑后，就能开始。" : ready ? greeting.prompt : "配置好 API Key 后，我就能开始。";
@@ -72,8 +73,8 @@ export default function EmptySessionWelcome({
         <div className="empty-session-welcome__portrait" aria-hidden="true">
           <div className="empty-session-welcome__orbit" />
           <div className="empty-session-welcome__portrait-motion">
-            <img className="empty-session-welcome__portrait-image" src={WELCOME_PORTRAIT} alt="" width={640} height={640} />
-            <img className="empty-session-welcome__mouth" src={SPEAKING_MOUTH} alt="" width={200} height={150} style={speakingTiming} />
+            <img className="empty-session-welcome__portrait-image" src={portrait.src} alt="" width={640} height={640} />
+            {portrait.speaking && <img className="empty-session-welcome__mouth" src={SPEAKING_MOUTH} alt="" width={200} height={150} style={speakingTiming} />}
           </div>
         </div>
         <div className="empty-session-welcome__copy">

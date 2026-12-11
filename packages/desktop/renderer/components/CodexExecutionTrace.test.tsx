@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { mergeCodexExecutionMessages } from "../lib/codex-execution-trace";
+import { restoreCodexExecutionTrace, restoreSessionHistoryPage } from "../lib/session-history";
+import { groupSessionExecutionMessages } from "../lib/session-execution-trace";
 import CodexExecutionTrace from "./CodexExecutionTrace";
 import { ExecutionTraceContent } from "./ExecutionTrace";
 
@@ -180,6 +183,54 @@ describe("CodexExecutionTrace", () => {
     expect(source).toContain("if (!needsHistory) return");
     expect(source).toContain("if (!expanded || error || (!hasMessages && !autoLoad) || refreshSignal === 0) return");
     expect(source).toContain("void ensureLoaded(true)");
+  });
+
+  it("renders each compaction between its surrounding progress in live and restored history", () => {
+    const turnId = "turn-1";
+    const owner = { executionTrace: { turnId, segmentIndex: 0 } };
+    const checkpoint = (id: string) => ({
+      role: "assistant", name: "__compaction_checkpoint__", historyId: `context-compaction:${id}`,
+      content: '{"summary":"上下文已压缩"}', presentation: owner,
+    });
+    const timeline = ["开始排查", "继续排查", "核对完成"];
+    const comment = (index: number) => ({
+      historyId: `codex-trace:${turnId}:agent:message-${index}`,
+      role: "assistant", content: timeline[index],
+      presentation: { ...owner, agentMessagePhase: "commentary" as const },
+    });
+    const progressEvents = ["one", "two"].flatMap((itemId, index) => [{
+      type: "text_chunk", turnId, itemId: `message-${index}`, text: timeline[index], messagePhase: "commentary" as const,
+    }, {
+      type: "runtime_progress", turnId, itemId, progressId: "context-compaction", status: "completed", label: "上下文已压缩",
+    }]);
+    const core = restoreSessionHistoryPage({
+      history: { revision: "r1", delivery: "core" },
+      messages: [
+        { ...checkpoint("manual"), presentation: undefined },
+        { role: "user", content: "排查问题", historyId: "user", presentation: owner },
+        checkpoint("one"), checkpoint("two"),
+      ],
+      events: [...progressEvents, {
+        type: "text_chunk", turnId, itemId: "message-2", text: timeline[2], messagePhase: "commentary",
+      }],
+    });
+    const visible = groupSessionExecutionMessages(core, true);
+    expect(visible.map(message => message.id)).toEqual(["context-compaction:manual", "user", "codex-execution-trace:turn-1"]);
+    const live = visible.find(message => message.executionTrace)?.executionTrace?.liveMessages ?? [];
+    const history = restoreCodexExecutionTrace({
+      messages: [comment(0), checkpoint("one"), comment(1), checkpoint("two"), comment(2)],
+    });
+    for (const messages of [live, history, mergeCodexExecutionMessages(history, live)]) {
+      const html = renderToStaticMarkup(<ExecutionTraceContent messages={messages}
+        renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} />);
+      const first = html.indexOf("上下文已压缩");
+      const last = html.lastIndexOf("上下文已压缩");
+      expect(html.match(/上下文已压缩/g)).toHaveLength(2);
+      expect(html.indexOf(timeline[0])).toBeLessThan(first);
+      expect(first).toBeLessThan(html.indexOf(timeline[1]));
+      expect(html.indexOf(timeline[1])).toBeLessThan(last);
+      expect(last).toBeLessThan(html.indexOf(timeline[2]));
+    }
   });
 
   it("keeps history loading visible alongside already recovered live commentary", () => {

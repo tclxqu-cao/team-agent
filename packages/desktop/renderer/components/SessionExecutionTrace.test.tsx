@@ -2,35 +2,44 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import SessionExecutionTrace from "./SessionExecutionTrace";
 import { ExecutionTraceContent } from "./ExecutionTrace";
-import { groupSessionExecutionMessages } from "../lib/session-execution-trace";
+import { groupSessionExecutionMessages, sessionExecutionTraceProps, type SessionExecutionGroup } from "../lib/session-execution-trace";
 import type { ChatMessage } from "../stores/agentStore";
 
+function renderTrace(group: SessionExecutionGroup, timedTurns = new Set<string>()) {
+  const trace = sessionExecutionTraceProps(group, timedTurns);
+  return trace && <SessionExecutionTrace key={group.id} {...trace}
+    renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} onLoadResult={vi.fn()}
+  />;
+}
+
+function renderTranscript(messages: ChatMessage[], isRunning: boolean) {
+  const timedTurns = new Set<string>();
+  return renderToStaticMarkup(<>{groupSessionExecutionMessages(messages, isRunning).map(message => message.executionGroup
+    ? renderTrace(message.executionGroup, timedTurns)
+    : <div key={message.id}>{message.askUser?.answer ?? message.content}</div>)}</>);
+}
+
 function render(isRunning: boolean, durationMs?: number) {
-  return renderToStaticMarkup(<SessionExecutionTrace
-    group={{ id: "session-execution:user:0", isRunning, durationMs, messages: [{
+  return renderToStaticMarkup(renderTrace({
+    id: "session-execution:user:0", turnId: "session-execution:user", isRunning, durationMs, messages: [{
       id: "progress", role: "assistant", content: "核对发送入口",
       timestamp: 1, presentation: { agentMessagePhase: "commentary" },
       toolCalls: [{ id: "call", name: "shell", arguments: { command: "rg sendTurn" }, result: "" }],
-    }] }}
-    renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} onLoadResult={vi.fn()}
-  />);
+    }],
+  }));
 }
 
 describe("SessionExecutionTrace", () => {
   it.each([false, true])("hides an empty completed process after a question reply (running: %s)", (isRunning) => {
     const answer = "收到，我现在发送协议，并逐条核对发送记录。";
-    const projected = groupSessionExecutionMessages([
+    const html = renderTranscript([
       { id: "user", role: "user", content: "发送协议", timestamp: 1 },
       { id: "question", role: "assistant", content: "", timestamp: 2,
         askUser: { questionId: "q", question: "请解锁电脑", answered: true, answer: "已解锁" } },
       { id: "answer", role: "assistant", content: answer, timestamp: 3,
         presentation: { agentMessagePhase: "final_answer", completionDurationMs: 1_000,
           reasoning: [{ sectionIndex: 0, text: "根据用户回复继续" }] } },
-    ] satisfies ChatMessage[], isRunning);
-    const html = renderToStaticMarkup(<>{projected.map(message => message.executionGroup
-      ? <SessionExecutionTrace key={message.id} group={message.executionGroup}
-          renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} onLoadResult={vi.fn()} />
-      : <div key={message.id}>{message.askUser?.answer ?? message.content}</div>)}</>);
+    ], isRunning);
     expect(html).toContain("已解锁");
     expect(html).toContain(answer);
     expect(html).not.toContain("已工作");
@@ -39,12 +48,48 @@ describe("SessionExecutionTrace", () => {
 
   it.each([{ messages: [] }, { messages: [{ id: "thinking", role: "assistant" as const, content: "", timestamp: 1,
     presentation: { reasoning: [{ sectionIndex: 0, text: "核对用户回复" }] } }] }])("keeps running activity visible before tools arrive: %j", ({ messages }) => {
-    const html = renderToStaticMarkup(<SessionExecutionTrace
-      group={{ id: "pending", isRunning: true, messages }}
-      renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} onLoadResult={vi.fn()}
-    />);
+    const html = renderToStaticMarkup(renderTrace({ id: "pending", turnId: "turn", isRunning: true, messages }));
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("已工作 0 秒");
+  });
+
+  it("shows one clock across compaction in both live and completed turns", () => {
+    const messages: ChatMessage[] = [
+      { id: "user", role: "user", content: "查 Wiki", timestamp: 1 },
+      { id: "before", role: "assistant", content: "搜索工作区", timestamp: 2,
+        presentation: { agentMessagePhase: "commentary" } },
+      { id: "compact", role: "assistant", content: "上下文已压缩", timestamp: 3, isCompactionSummary: true },
+      { id: "after", role: "assistant", content: "核对仓库", timestamp: 4,
+        presentation: { agentMessagePhase: "commentary" } },
+    ];
+    const running = renderTranscript(messages, true);
+    expect(running.match(/已工作/g)).toHaveLength(1);
+    expect(running).toContain("搜索工作区");
+    expect(running).toContain("核对仓库");
+    expect(running.indexOf("已工作")).toBeLessThan(running.indexOf("上下文已压缩"));
+    expect(running.indexOf("上下文已压缩")).toBeLessThan(running.indexOf("执行过程"));
+
+    const completed = renderTranscript([...messages, {
+      id: "answer", role: "assistant", content: "仓库已找到", timestamp: 5,
+      presentation: { agentMessagePhase: "final_answer", completionDurationMs: 27_000 },
+    }], false);
+    expect(completed.match(/已工作 27 秒/g)).toHaveLength(1);
+    expect(completed.match(/aria-expanded="false"/g)).toHaveLength(2);
+  });
+
+  it("gives the clock to visible activity when an earlier completed segment has only reasoning", () => {
+    const html = renderTranscript([
+      { id: "user", role: "user", content: "查 Wiki", timestamp: 1 },
+      { id: "thinking", role: "assistant", content: "", timestamp: 2,
+        presentation: { reasoning: [{ sectionIndex: 0, text: "准备搜索" }] } },
+      { id: "compact", role: "assistant", content: "上下文已压缩", timestamp: 3, isCompactionSummary: true },
+      { id: "after", role: "assistant", content: "核对仓库", timestamp: 4,
+        presentation: { agentMessagePhase: "commentary" } },
+      { id: "answer", role: "assistant", content: "仓库已找到", timestamp: 5,
+        presentation: { agentMessagePhase: "final_answer", completionDurationMs: 27_000 } },
+    ], false);
+    expect(html.match(/已工作 27 秒/g)).toHaveLength(1);
+    expect(html).not.toContain("执行过程");
   });
 
   it("keeps a running process visible", () => {

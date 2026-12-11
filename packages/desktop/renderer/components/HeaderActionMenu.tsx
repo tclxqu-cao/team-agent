@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
 
-export default function HeaderActionMenu({ children, onClose }: { children: ReactNode; onClose?: () => void }) {
+export default function HeaderActionMenu({ children, onClose, aboveWorkspace }: { children: ReactNode; onClose?: () => void; aboveWorkspace?: boolean }) {
   const [open, setOpen] = useState(false);
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const [position, setPosition] = useState<{ top: number; left: number; maxHeight?: number }>({ top: 0, left: 0 });
@@ -64,7 +64,7 @@ export default function HeaderActionMenu({ children, onClose }: { children: Reac
   }, [open, close]);
 
   // Keep controls mounted: pairing and other actions own portalled dialogs.
-  const content = <div ref={panel} id={panelId} className="header-action-menu-panel" role="dialog" aria-label="更多功能" hidden={!open} style={{ position: "fixed", ...position }}
+  const content = <div ref={panel} id={panelId} className="header-action-menu-panel" data-above-workspace={aboveWorkspace ? "" : undefined} role="dialog" aria-label="更多功能" hidden={!open} style={{ position: "fixed", ...position }}
     onClick={event => {
       if (event.target instanceof Element && event.currentTarget.contains(event.target)
         && event.target.closest(".desktop-header-menu__item button")) close();

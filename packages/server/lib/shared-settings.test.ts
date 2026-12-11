@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SharedSettingsService, STORED_SECRET } from "./shared-settings";
+import { resolveMagpieConnection, selectMagpieProfiles } from "./magpie-models";
 
 const directories: string[] = [];
 const temp = () => { const path = mkdtempSync(join(tmpdir(), "shared-settings-")); directories.push(path); return path; };
@@ -90,5 +91,63 @@ describe("shared customer settings", () => {
     expect(() => service.save({ profiles: [{ ...profile, maxOutputTokens: 131_073 }] })).toThrow("profile.maxOutputTokens");
     expect(() => service.save({ profiles: [{ ...profile, requestTimeoutSeconds: 29 }] })).toThrow("profile.requestTimeoutSeconds");
     expect(() => service.save({ profiles: [{ ...profile, requestTimeoutSeconds: 1_801 }] })).toThrow("profile.requestTimeoutSeconds");
+  });
+
+  it("keeps Magpie model IDs stable when changing the selection with a saved key", () => {
+    const service = new SharedSettingsService(temp(), {});
+    const input = { baseUrl: "https://gateway.example/prefix/v1/", apiKey: "magpie-test-key" };
+    const catalog = [
+      { id: "team/a", name: "Model A", contextWindowTokens: 512_000, maxOutputTokens: 65_536 },
+      { id: "team/b", name: "Model B" },
+      { id: "team/c", name: "Model C" },
+    ];
+    const initial = service.read();
+    const first = service.save(selectMagpieProfiles(
+      { modelIds: ["team/a", "team/b"] }, resolveMagpieConnection(input, initial), catalog, initial,
+    ));
+    const [a, b] = first.profiles;
+    expect(a).toMatchObject({
+      baseUrl: "https://gateway.example/prefix/v1",
+      apiKey: STORED_SECRET,
+      contextWindowTokens: 512_000,
+      maxOutputTokens: 65_536,
+    });
+
+    const edit = { ...input, connectionId: a.magpieConnectionId, apiKey: "" };
+    const latest = service.read();
+    expect(() => resolveMagpieConnection({ ...edit, baseUrl: "https://another.example" }, latest)).toThrow("API 密钥");
+    const second = service.save(selectMagpieProfiles(
+      { modelIds: ["team/b", "team/c"] }, resolveMagpieConnection(edit, latest), catalog, latest,
+    ));
+    expect(second.profiles.map(profile => profile.modelId)).toEqual(["team/b", "team/c"]);
+    expect(second.activeProfileId).toBe(b.id);
+    expect(service.read().profiles[1].apiKey).toBe("magpie-test-key");
+  });
+
+  it("refreshes a legacy OpenAI-compatible Magpie profile with its stored key and preserves its references on save", () => {
+    const service = new SharedSettingsService(temp(), {});
+    const legacy = {
+      id: "legacy-magpie", name: "My Magpie", provider: "openai", modelId: "group/free-model",
+      baseUrl: "http://localhost:3444", apiKey: "legacy-key",
+    };
+    service.save({ profiles: [legacy], activeProfileId: legacy.id });
+    const settings = service.read();
+    const input = { legacyProfileId: legacy.id, baseUrl: "http://localhost:3444/v1/", apiKey: "" };
+    const connection = resolveMagpieConnection(input, settings);
+    expect(connection.apiKey).toBe("legacy-key");
+    expect(service.read().profiles[0].provider).toBe("openai");
+    expect(() => resolveMagpieConnection({ ...input, baseUrl: "http://localhost:3445" }, settings)).toThrow("API 密钥");
+    const saved = service.save(selectMagpieProfiles({ modelIds: ["group/free-model", "vendor/other"] }, connection, [
+      { id: "group/free-model", name: "Free Model", contextWindowTokens: 512_000 },
+      { id: "vendor/other", name: "Other Model" },
+    ], settings));
+    expect(saved.activeProfileId).toBe(legacy.id);
+    expect(saved.profiles[0]).toMatchObject({
+      id: legacy.id, name: legacy.name, provider: "magpie", modelId: legacy.modelId,
+      apiKey: STORED_SECRET, contextWindowTokens: 512_000,
+    });
+    expect(saved.profiles[1].magpieConnectionId).toBe(saved.profiles[0].magpieConnectionId);
+    expect(resolveMagpieConnection({ connectionId: saved.profiles[0].magpieConnectionId, baseUrl: input.baseUrl, apiKey: "" }, service.read()).apiKey)
+      .toBe("legacy-key");
   });
 });

@@ -17,6 +17,8 @@ export interface PersonalAgentProfile {
   conversationEngine?: AgentType;
   instructions: string;
   memory: string;
+  /** Profiles saved before this setting was added keep memory enabled. */
+  memoryEnabled?: boolean;
   computerEnabled?: boolean;
   deviceIds?: string[];
   agentTypes?: NativeAgentType[];
@@ -56,6 +58,12 @@ export interface PersonalAgentConversation {
   id: string;
   title: string;
   main: boolean;
+}
+
+export interface PersonalAgentConversationPage {
+  items: PersonalAgentConversation[];
+  nextCursor: string | null;
+  canDelete?: boolean;
 }
 
 export interface PersonalAgentSettingsOptions {

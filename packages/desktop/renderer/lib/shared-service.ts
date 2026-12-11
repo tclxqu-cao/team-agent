@@ -1,4 +1,5 @@
 import { AgentHttpGateway } from "../../../shared/src/infrastructure/http/agent-http-gateway";
+import { withCodexHistoryImageFallback } from "../../../shared/src/infrastructure/http/codex-history-image-fallback";
 import { HttpClient } from "../../../shared/src/infrastructure/http/http-client";
 import { LocalSettingsRepository } from "../../../shared/src/infrastructure/local/local-settings-repository";
 import type { AgentApi } from "../../../shared/src/contracts/agent-api";
@@ -111,6 +112,7 @@ export function createSharedAgentApi(api: SharedServiceApi, device: AgentApi): A
     } catch (error) { window.dispatchEvent(new Event("shared-service:offline")); throw error; }
   };
   const gateway = new AgentHttpGateway(new HttpClient(transport), new LocalSettingsRepository(), undefined, (url) => new ServiceEventSource(url, api) as unknown as EventSource);
+  withCodexHistoryImageFallback(gateway);
   const localNames = new Set([
     "openFileDialog",
     "showDirectoryContextMenu",

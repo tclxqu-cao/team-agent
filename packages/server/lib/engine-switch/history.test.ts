@@ -6,8 +6,9 @@ import { buildSessionQueryIndex, EngineSwitchLedger, paginateSessionHistory, sco
   SQLiteDatabase, SQLiteEngineSwitchRepository, type EngineSwitchRecord, type Message,
   type SessionHistoryQuery } from "@agent/core";
 import { EngineHistoryStore } from "./history-store";
+import { encodeUnifiedSessionId, RuntimeSessionError } from "@agent/native-runtime";
 const mocks = vi.hoisted(() => ({ ledger: null as unknown, store: null as unknown,
-  get: vi.fn(), getQueryIndex: vi.fn(), getSessionToolResult: vi.fn() }));
+  get: vi.fn(), getSummary: vi.fn(), getQueryIndex: vi.fn(), getSessionToolResult: vi.fn() }));
 vi.mock("./container", () => ({ getEngineSwitchContainer: () => ({ ledger: mocks.ledger }) }));
 vi.mock("./history-store", async (original) => ({ ...await original<typeof import("./history-store")>(), getEngineHistoryStore: () => mocks.store }));
 vi.mock("../native-runtime-service", () => ({ getNativeRuntimeService: () => mocks }));
@@ -48,6 +49,38 @@ beforeEach(() => {
 afterEach(() => { db.close(); rmSync(directory, { recursive: true, force: true }); });
 
 describe("switched thread history performance and identity", () => {
+  it("returns paged snapshots for a missing pending ZCode target and preserves other failures", async () => {
+    const zcode = encodeUnifiedSessionId("zcode", "sess-missing");
+    repository.records.append({ ...record("ab", "A", zcode, [msg("first"), msg("second")]), fromAgentType: "qoder",
+      toAgentType: "zcode", handoffId: "handoff" });
+    repository.threads.ensure({ threadKey: "t", currentSessionId: zcode, currentAgentType: "zcode", created: "now", updated: "now" });
+    repository.handoffs.insert({ id: "handoff", threadKey: "t", fromSessionId: "A", fromAgentType: "qoder",
+      toSessionId: zcode, toAgentType: "zcode", strategy: "full", summaryText: "", omittedHistoryIds: [],
+      status: "pending", createdBy: "system", created: "now", consumedAt: null });
+    mocks.getSummary.mockResolvedValue({ title: "Original", cwd: "/tmp/original" });
+    const missing = new RuntimeSessionError("Session is not available: sess-missing", "NATIVE_PROTOCOL_ERROR");
+    mocks.get.mockRejectedValue(missing);
+
+    const response = await GET(new Request("http://localhost/api/history?limit=1"), { params: { id: "A" } });
+    expect(response.status).toBe(200);
+    const detail = await response.json();
+    expect(detail).toMatchObject({ id: zcode, readOnly: true, title: "Original",
+      engineSwitchRecovery: { sourceSessionId: zcode, targetAgentType: "qoder" },
+      history: { totalItems: 2 }, messages: [{ content: "second" }] });
+    const older = await loadEngineThreadHistory("A", { before: detail.history.olderCursor, limit: 1 });
+    expect(older?.messages.map(item => item.content)).toEqual(["first"]);
+    const index = await loadEngineThreadQueryIndex("A");
+    expect(index?.sessionId).toBe("A");
+    expect(index?.entries.map(item => item.preview)).toEqual(["first", "second"]);
+    expect(mocks.getQueryIndex).not.toHaveBeenCalled();
+
+    const timeout = new RuntimeSessionError("Timed out connecting to native runtime broker", "RUNTIME_UNAVAILABLE");
+    mocks.get.mockRejectedValueOnce(timeout);
+    await expect(loadEngineThreadHistory("A")).rejects.toBe(timeout);
+    repository.handoffs.markConsumed("handoff", "now");
+    await expect(loadEngineThreadHistory("A")).rejects.toBe(missing);
+  });
+
   it("pages 300 frozen items without rereading snapshots or full native history", async () => {
     setup(Array.from({ length: 300 }, (_, index) => msg(`item-${index}`)));
     const raw = vi.spyOn(store, "raw");

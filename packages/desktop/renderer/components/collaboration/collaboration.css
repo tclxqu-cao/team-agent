@@ -917,27 +917,102 @@
   background: var(--bg-deep);
   -webkit-app-region: no-drag;
 }
+.collab-desktop-tabs--unified {
+  gap: 0;
+  align-items: stretch;
+  padding: 0 16px;
+  overflow: hidden;
+  border-bottom: 0;
+  background: var(--bg-surface);
+}
 .collab-desktop-tabs-drag-space { flex: 1; min-width: 32px; -webkit-app-region: drag; }
+.collab-desktop-tabs--unified .collab-desktop-tabs-drag-space { min-width: 16px; }
+.collab-desktop-tab-list { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.collab-desktop-tab-actions { display: flex; align-items: center; flex: 0 1 auto; max-width: 55%; min-width: 0; }
+.collab-desktop-brand {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding-inline-end: 24px;
+  color: var(--text-primary);
+  font: 600 14px var(--font-display);
+  -webkit-app-region: drag;
+}
+.collab-desktop-brand .sidebar-brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+}
 .app-shell[data-desktop-platform="darwin"] .collab-desktop-tabs {
   padding-left: 92px;
 }
-.collab-desktop-tabs button,
 .collab-desktop-tab {
-  -webkit-app-region: no-drag;
-}
-.collab-desktop-tabs button {
+  display: flex;
+  flex: none;
   border: 1px solid var(--border-subtle);
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
+  -webkit-app-region: no-drag;
+}
+.collab-desktop-tab.is-active { background: var(--bg-surface); }
+.collab-desktop-tab button {
+  border: 0;
+  border-radius: 0;
   padding: 10px 14px;
   background: transparent;
   color: var(--text-primary);
   white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
 }
-.collab-desktop-tab.is-active {
-  background: var(--bg-surface, #ffffff);
-  color: var(--accent);
+.collab-desktop-tab button.collab-desktop-tab-close {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  padding: 0 8px;
 }
+.collab-desktop-tabs--unified .collab-desktop-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.collab-desktop-tabs--unified .collab-desktop-tab.is-active {
+  background: var(--control-active);
+  border-bottom-color: var(--accent);
+}
+.collab-desktop-tabs--unified .collab-desktop-tab button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 14px var(--font-body);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.collab-desktop-tabs--unified .collab-desktop-tab-select span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collab-desktop-tabs--unified .collab-desktop-tab.is-active .collab-desktop-tab-select {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.collab-desktop-tabs--unified .collab-desktop-tab.is-active .collab-desktop-tab-select > svg { color: var(--accent); }
+.collab-desktop-tabs--unified .collab-desktop-tab:not(.is-active):hover { background: var(--control-hover); }
+.collab-desktop-tabs--unified .collab-desktop-tab button:hover { color: var(--text-primary); }
+.collab-desktop-tabs--unified .collab-desktop-tab button:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
+.collab-desktop-tabs--unified .collab-desktop-tab button.collab-desktop-tab-close {
+  justify-content: center;
+  min-width: 28px;
+  padding: 0 4px;
+}
+.collab-desktop-tabs--unified > .ui-icon-button { align-self: center; flex: none; }
 .collab-desktop-body {
   flex: 1;
   min-height: 0;
@@ -1129,27 +1204,6 @@
     scroll-behavior: auto;
   }
 }
-
-.collab-desktop-tab {
-  display: flex;
-  flex-shrink: 0;
-  border: 1px solid var(--border-subtle);
-  border-bottom: 0;
-  border-radius: 8px 8px 0 0;
-}
-.collab-desktop-tab button {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.collab-desktop-tab button.collab-desktop-tab-close {
-  display: grid;
-  place-items: center;
-  padding: 0 8px;
-  min-width: 28px;
-  cursor: pointer;
-}
-.collab-desktop-tab button { cursor: pointer; }
 
 /* 讨论模式开关（编排 / @直聊） */
 .collab-mode-toggle {

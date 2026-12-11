@@ -14,6 +14,9 @@ import {
   LspHoverTool,
   LspDefinitionTool,
   LspReferencesTool,
+  MemorySearchTool,
+  MemorySaveTool,
+  MemoryForgetTool,
 } from "ca-agent/host";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import { businessCatalog } from "./business-catalog";
@@ -28,6 +31,7 @@ export interface SharedRunOptions {
     baseUrl?: string;
     maxOutputTokens?: number;
     requestTimeoutSeconds?: number;
+    contextWindowTokens?: number;
   };
   /** Persisted profile selected in the conversation composer for this run. */
   profileId?: string;
@@ -121,6 +125,7 @@ export function resolveSharedRunModel(
         baseUrl: profile.baseUrl,
         maxOutputTokens: profile.maxOutputTokens,
         requestTimeoutSeconds: profile.requestTimeoutSeconds,
+        ...(profile.contextWindowTokens === undefined ? {} : { contextWindowTokens: profile.contextWindowTokens }),
       }
     : { provider: settings.modelProvider, apiKey: settings.apiKey, modelId: settings.modelId, baseUrl: settings.baseUrl };
 }
@@ -145,9 +150,14 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
         : model.requestTimeoutSeconds * 1_000,
     });
   }
-  builder.withMemoryStore(options.memoryEnabled === false ? disabledMemoryStore : catalog.memory)
-    .withMaxIterations(options.maxIterations ?? (definition?.maxIterations || settings.maxIterations))
-    .withMaxTokens(options.maxTokens ?? settings.contextWindow * 1000)
+  const memoryEnabled = options.memoryEnabled !== false;
+  builder.withMemoryStore(memoryEnabled ? catalog.memory : disabledMemoryStore)
+    // Ordinary turns finish on the model's final response. Explicit run or Agent limits still apply.
+    .withMaxIterations(options.maxIterations ?? definition?.maxIterations ?? 0)
+    .withMaxTokens(Math.min(
+      options.maxTokens ?? model.contextWindowTokens ?? (model.provider === "magpie" ? 100_000 : settings.contextWindow * 1000),
+      model.contextWindowTokens ?? Infinity,
+    ))
     .withReasoningEffort(options.reasoningEffort ?? settings.reasoningEffort ?? "off");
   builder.withToolExecutionPolicy(options.toolExecutionPolicy);
   builder.withMaxOutputTokens(model.maxOutputTokens);
@@ -209,6 +219,13 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
       for (const tool of tools.getAll()) builder.withTool(tool);
     }
   } catch (error) { await close(); throw error; }
+  if (memoryEnabled) {
+    const memoryOptions = { agentId: definitionId };
+    builder.withTool(new MemorySearchTool(catalog.memory, memoryOptions))
+      .withTool(new MemorySaveTool(catalog.memory, memoryOptions))
+      .withTool(new MemoryForgetTool(catalog.memory, memoryOptions));
+    if (definitionId) builder.withMemoryScope({ scope: "agent", scopeId: definitionId });
+  }
   const getConfigs = () => catalog.lsp.list();
   builder.withTool(new LspDiagnosticsTool(lsp, getConfigs)).withTool(new LspHoverTool(lsp, getConfigs))
     .withTool(new LspDefinitionTool(lsp, getConfigs)).withTool(new LspReferencesTool(lsp, getConfigs));

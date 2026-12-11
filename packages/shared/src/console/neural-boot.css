@@ -13,6 +13,8 @@
   color: var(--ui-text, #111827);
 }
 
+.cloud-tab-icon { display: none; }
+
 [data-web-theme="glass"] {
   --ui-glass-surface: rgba(248, 251, 252, 0.72);
   --ui-glass-solid: #eef4f5;
@@ -451,6 +453,30 @@
   [data-web-theme] .terminal-tab.active { background: var(--ui-glass-active); color: var(--ui-tab-accent); box-shadow: inset 0 0 0 1px var(--ui-glass-border); }
   [data-web-theme] .terminal-tab::before { display: none; }
   [data-web-theme] .terminal-add { width: 36px; height: 36px; padding: 0; margin: 0; border: 0; border-radius: 12px; background: var(--ui-glass-cell); }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] { align-items: stretch; padding-inline: 16px; box-shadow: none; }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab-group,
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab-list { align-items: stretch; gap: 0; }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-add { align-self: center; }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab {
+    height: auto;
+    max-width: 210px;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    font-size: 14px;
+    gap: 8px;
+  }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab.active {
+    color: var(--ui-tab-active-text);
+    background: color-mix(in srgb, var(--ui-tab-accent) 10%, transparent);
+    border-bottom-color: var(--ui-tab-accent);
+    box-shadow: none;
+    font-weight: 600;
+  }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab:not(.active):hover { background: var(--ui-glass-active); }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .cloud-tab-icon { display: block; flex: none; }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab.active .cloud-tab-icon { color: var(--ui-tab-accent); }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab button { flex: none; width: 24px; height: 28px; cursor: pointer; }
+  [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab button:hover { color: var(--ui-tab-active-text); background: var(--ui-glass-active); }
   [data-web-theme] .terminal-tab-group .terminal-add { background: transparent; }
   [data-web-theme] .terminal-connection { flex: 0 0 auto; min-width: 0; margin-left: auto; padding: 0; background: transparent; }
   [data-web-theme] .glass-desktop-toolbar { flex: 0 0 auto; min-width: 0; gap: var(--toolbar-avatar-gap); }

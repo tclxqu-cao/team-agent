@@ -44,7 +44,8 @@ describe("web console file drawer layout", () => {
     expect(pageSource).toContain("readWebArtifactOpenRequest(");
     expect(pageSource).toContain('setDrawerTab("files")');
     expect(pageSource).toContain("setDrawerOpen(!isWebMediaUrl(path))");
-    expect(pageSource).toContain("setPreviewPath(artifactRequest.revealOnly ? null : path)");
+    expect(pageSource).toContain("if (artifactRequest.revealOnly) return null");
+    expect(pageSource).toContain("{ path, browserPreview: true }");
     expect(pageSource).toContain("rootAtParent: artifactRequest.revealOnly");
     expect(pageSource).toContain("selectedPath={previewPath ?? fileTreeRevealRequest?.path ?? null}");
     expect(pageSource).toContain("revealRequest={fileTreeRevealRequest}");

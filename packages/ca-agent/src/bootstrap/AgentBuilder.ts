@@ -9,9 +9,11 @@ import {
   type IModelProvider,
   type ITool,
   type IToolExecutor,
+  type MemoryScopeRef,
   type RemoteToolStore,
   type ToolExecutionPolicy,
 } from '@agent/core';
+import { memoryScopesForRun } from '../domain/memory/scopes.js';
 import { PermissionAwareToolExecutor, type ToolPermissionGate } from '../domain/tool/ToolPermissionGate.js';
 import { PolicyAwareToolExecutor } from '../infrastructure/tools/policy-executor.js';
 import { AgentFactory } from '../application/run/AgentFactory.js';
@@ -26,7 +28,7 @@ import { SkillRegistry } from '../domain/skill/SkillRegistry.js';
 import { ContextLoader } from '../infrastructure/filesystem/ContextLoader.js';
 import { ContextAssembler } from '../domain/context/ContextAssembler.js';
 import { FileSystemMemoryStore } from '../infrastructure/persistence/FileSystemMemoryStore.js';
-import { ModelRegistry } from './ModelRegistry.js';
+import { ModelRegistry, type ProviderType } from './ModelRegistry.js';
 import { describeRemoteTool } from '../infrastructure/tools/builtin/RemoteProjectActionTool.js';
 import { ToolOutputStore } from '../infrastructure/persistence/tool-output.js';
 
@@ -62,6 +64,7 @@ export class AgentBuilder {
   private skillRegistry = new SkillRegistry(this.skillLoader);
   private contextLoader: IContextLoader = new ContextLoader();
   private memoryStore: AgentConfig["memoryStore"] | null = null;
+  private memoryScopes: MemoryScopeRef[] = [];
   private maxIterations = 10;
   private maxTokens = 100_000;
   private maxOutputTokens: number | undefined;
@@ -114,7 +117,7 @@ export class AgentBuilder {
     timeoutMs?: number;
   }): this {
     this.modelProvider = this.modelRegistry.createAndRegister(
-      providerId as "anthropic" | "openai" | "deepseek" | "aihub",
+      providerId as ProviderType,
       config,
     );
     return this;
@@ -162,6 +165,19 @@ export class AgentBuilder {
 
   withMemoryStore(store: AgentConfig["memoryStore"]): this {
     this.memoryStore = store;
+    return this;
+  }
+
+  /** Project scope is always implied by the working directory so every run is project-aware. */
+  private resolveMemoryScopes(): MemoryScopeRef[] {
+    return memoryScopesForRun({ projectRoot: this.workingDirectory, extra: this.memoryScopes });
+  }
+
+  /** Add a memory scope this run may read. The project scope is always implied by the working directory. */
+  withMemoryScope(scope: MemoryScopeRef): this {
+    this.memoryScopes = [...this.memoryScopes.filter(
+      (existing) => existing.scope !== scope.scope || existing.scopeId !== scope.scopeId,
+    ), scope];
     return this;
   }
 
@@ -347,6 +363,7 @@ export class AgentBuilder {
       contextAssembler,
       skillRegistry: this.skillRegistry,
       memoryStore,
+      memoryScopes: this.resolveMemoryScopes(),
       sessionStore: this.sessionStore,
       workingDirectory: this.workingDirectory,
       maxIterations: this.maxIterations,
@@ -417,6 +434,7 @@ export class AgentBuilder {
       contextAssembler,
       skillRegistry: this.skillRegistry,
       memoryStore,
+      memoryScopes: this.resolveMemoryScopes(),
       sessionStore: this.sessionStore,
       workingDirectory: this.workingDirectory,
       maxIterations: this.maxIterations,

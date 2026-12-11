@@ -43,12 +43,18 @@ export class CaHostRun implements IAgentLoop {
       if (signal.aborted) { yield { type: "turn_aborted" }; return; }
       await this.client.connectOrStart();
       if (signal.aborted) { yield { type: "turn_aborted" }; return; }
-      if (!(await this.client.health()).hostRuns) {
+      const health = await this.client.health();
+      if (!health.hostRuns) {
         throw new CaRpcError("INCOMPATIBLE_PROTOCOL", "Restart CA App Server with the version bundled with this AgentRoam installation");
       }
       const directory = this.client.dataDirectory;
       const token = await readAccessToken(directory);
-      const frame = hostFrame({ type: "start", run: { ...this.makeRun(input, sessionId, images, attachments), turnId } });
+      const run = this.makeRun(input, sessionId, images, attachments);
+      if (run.model?.provider === "magpie" && !health.magpieProvider) {
+        // Existing CA App Servers already speak the gateway's OpenAI-compatible protocol.
+        run.model = { ...run.model, provider: "openai" };
+      }
+      const frame = hostFrame({ type: "start", run: { ...run, turnId } });
       response = await new Promise<IncomingMessage>((resolve, reject) => {
         const outgoing = request({
           socketPath: caSocketPath(directory), path: "/run/host", method: "POST",

@@ -1,11 +1,11 @@
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { NativeSubagentActivity, RuntimeProgress, SessionToolResultRef } from "@agent/core";
 import type { SessionExecutionGroup } from "../lib/session-execution-trace";
-import { executionActivityRows } from "../lib/execution-activity-blocks";
 import ExecutionTrace, { ExecutionTraceContent, useExecutionTraceDisclosure } from "./ExecutionTrace";
 
 interface SessionExecutionTraceProps {
   group: SessionExecutionGroup;
+  showWorkDuration: boolean;
   active?: boolean;
   renderContent: (text: string) => ReactNode;
   runtimeProgress: RuntimeProgress[];
@@ -16,15 +16,15 @@ interface SessionExecutionTraceProps {
   onOpenArtifact?: (path: string) => void;
 }
 
-export default function SessionExecutionTrace({ group, active = group.isRunning, ...contentProps }: SessionExecutionTraceProps) {
+export default function SessionExecutionTrace({ group, showWorkDuration, active = group.isRunning, ...contentProps }: SessionExecutionTraceProps) {
   const { expanded, setExpanded } = useExecutionTraceDisclosure(group.id, group.isRunning);
-  const hasActivity = useMemo(() => executionActivityRows(group.messages).length > 0, [group.messages]);
-  if (!group.isRunning && !hasActivity) return null;
   return (
     <ExecutionTrace
       messageId={group.id}
+      turnId={group.turnId}
       isRunning={group.isRunning}
       durationMs={group.durationMs}
+      summaryLabel={showWorkDuration ? undefined : "执行过程"}
       expanded={expanded}
       onToggle={() => setExpanded((value) => !value)}
     >

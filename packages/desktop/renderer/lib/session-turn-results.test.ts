@@ -57,10 +57,14 @@ describe("turn results", () => {
   });
 
   it("keeps a named report while skipping source citations and paths inside command output", () => {
+    const workbookSource = ':codex-file-citation{path="/repo/input.xlsx" purpose="source" artifact_kind="workbook" sheet="汇总" range="C27"}';
+    const workbookOutput = ':codex-file-citation{path="/repo/output.xlsx" purpose="output" artifact_kind="workbook"}';
     const messages = [tools("tools", [
       { id: "check", name: "shell", arguments: { command: "npm run test:unit" }, result: "FAIL /repo/runner.log", isError: true },
-    ]), answer("reply", "[验收报告](/repo/report.md) [源文件](/repo/code.ts:10)")];
-    expect(collectTurnArtifacts(messages, [], "/repo")).toEqual([{ path: "/repo/report.md", label: "验收报告" }]);
+    ]), answer("reply", `[验收报告](/repo/report.md) [源文件](/repo/code.ts:10)\n${workbookSource}\n${workbookOutput}`)];
+    expect(collectTurnArtifacts(messages, [], "/repo")).toEqual([
+      { path: "/repo/report.md", label: "验收报告" }, { path: "/repo/output.xlsx", label: "output.xlsx" },
+    ]);
   });
 
   it("recovers files omitted from a bounded Codex patch without loading unrelated tool bodies", async () => {

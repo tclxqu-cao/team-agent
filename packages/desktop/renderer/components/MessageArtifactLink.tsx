@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { requestArtifactFileContextMenu } from "../lib/artifact-file-context-menu";
 import { MessageLinkActions, useMessageLinkActions } from "./MessageLinkActions";
 
-export default function MessageArtifactLink({ path, label, line, onOpen, children }: {
+export default function MessageArtifactLink({ path, label, line, purpose, onOpen, children }: {
   path: string;
   label: string;
   line?: number;
+  purpose?: "source";
   onOpen(path: string): void;
   children: ReactNode;
 }) {
@@ -19,7 +20,7 @@ export default function MessageArtifactLink({ path, label, line, onOpen, childre
       type="button"
       className="chat-message-artifact-link"
       title={location}
-      aria-label={`打开交付物 ${label}`}
+      aria-label={purpose === "source" ? `打开来源文件 ${label}` : `打开交付物 ${label}`}
       {...actions.handlers}
       onClick={(event) => { if (!actions.consumeClick(event)) onOpen(path); }}
       onContextMenu={(event) => actions.handlers.onContextMenu(event, () => {

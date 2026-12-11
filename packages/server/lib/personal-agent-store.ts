@@ -14,6 +14,7 @@ import {
   PERSONAL_AGENT_SESSION_PREFIX,
   type PersonalAgentBot,
   type PersonalAgentConversation,
+  type PersonalAgentConversationPage,
   type PersonalAgentProfile,
 } from "../../shared/src/contracts/personal-agent";
 import { BOT_RUNTIME_IDS } from "./bot-conversation-engine";
@@ -41,6 +42,7 @@ export const personalAgentProfileSchema = z.object({
   conversationEngine: z.custom<AgentType>(isAgentType).optional(),
   instructions: z.string().trim().max(4000),
   memory: z.string().trim().max(8000),
+  memoryEnabled: z.boolean().optional(),
   computerEnabled: z.boolean().optional(),
   deviceIds: z.array(z.string().uuid()).max(64).transform(ids => [...new Set(ids)]).optional(),
   agentTypes: z.array(z.custom<NativeAgentType>(isNativeAgentType)).max(20)
@@ -84,6 +86,7 @@ export function personalAgentDatabase() {
         bot_id TEXT NOT NULL DEFAULT 'personal-agent', source_session_id TEXT NOT NULL DEFAULT 'personal-agent'
       );
       CREATE TABLE IF NOT EXISTS personal_agent_watches (todo_id TEXT PRIMARY KEY NOT NULL, session_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS personal_agent_detached_threads (id TEXT PRIMARY KEY NOT NULL);
     `);
     const botColumns = db.prepare("PRAGMA table_info(personal_agent_bots)").all() as { name: string }[];
     if (!botColumns.some(column => column.name === "deleted_at")) db.exec("ALTER TABLE personal_agent_bots ADD COLUMN deleted_at INTEGER");
@@ -219,10 +222,11 @@ export function readPersonalAgentProfile(botId = PERSONAL_AGENT_SESSION_ID): Per
 }
 
 export function personalAgentRuntimeIds(): string[] {
-  const rows = getDatabase(getServerBaseDir()).db.prepare(`
+  const rows = personalAgentDatabase().prepare(`
     SELECT backing.value AS id FROM sessions, json_each(sessions.metadata, ?) AS backing
     WHERE (sessions.id = 'personal-agent' OR (sessions.id >= 'personal-agent:' AND sessions.id < 'personal-agent;'))
       AND backing.type = 'text'
+    UNION SELECT id FROM personal_agent_detached_threads
   `).all("$." + BOT_RUNTIME_IDS) as Array<{ id: string }>;
   return rows.map(row => row.id);
 }
@@ -285,7 +289,8 @@ export function rememberPersonalAgentPreference(note: string, botId = PERSONAL_A
   const db = personalAgentDatabase();
   return db.transaction(() => {
     if (sourceSessionId && personalAgentBotForSession(sourceSessionId) !== botId) throw new Error("Bot 会话身份不匹配");
-    const { memory } = readPersonalAgentProfile(botId);
+    const { memory, memoryEnabled } = readPersonalAgentProfile(botId);
+    if (memoryEnabled === false) throw new Error("此 Bot 的长期记忆已关闭");
     if (memory === note || memory.split("\n").includes(note)) return memory;
     const next = [memory, note].filter(Boolean).join("\n");
     if (next.length > 8000) throw new Error("记忆已满，请在 Bot 设置中整理");
@@ -300,6 +305,53 @@ export function listPersonalAgentConversations(bot: PersonalAgentBot): PersonalA
     WHERE id != ? AND id LIKE 'personal-agent:%' AND json_extract(metadata, '$.personalAgentBotId') = ?
     ORDER BY updated DESC, id`).all(bot.mainSessionId, bot.id) as { id: string; title: string }[];
   return [{ id: bot.mainSessionId, title: bot.name, main: true }, ...rows.map(row => ({ ...row, main: false }))];
+}
+
+const conversationCursor = z.tuple([z.string().min(1).max(64), z.string().min(1).max(200)]);
+const conversationsPerPage = 20;
+
+export function pagePersonalAgentConversations(botId: string, cursor?: string): PersonalAgentConversationPage {
+  const bot = readPersonalAgentBot(botId);
+  const db = personalAgentDatabase();
+  const boundary = cursor === undefined
+    ? undefined
+    : conversationCursor.parse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
+  const main = !boundary && db.prepare("SELECT 1 FROM sessions WHERE id = ?").get(bot.mainSessionId)
+    ? [{ id: bot.mainSessionId, title: bot.name, main: true }]
+    : [];
+  const limit = conversationsPerPage - main.length;
+  const rows = db.prepare(`SELECT id, title, updated FROM sessions
+    WHERE id >= 'personal-agent:' AND id < 'personal-agent;' AND id != ?
+      AND json_extract(metadata, '$.personalAgentBotId') = ?
+      ${boundary ? "AND (updated, id) < (?, ?)" : ""}
+    ORDER BY updated DESC, id DESC LIMIT ?`)
+    .all(bot.mainSessionId, bot.id, ...(boundary ?? []), limit + 1) as { id: string; title: string; updated: string }[];
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    items: [...main, ...page.map(({ id, title }) => ({ id, title, main: false }))],
+    nextCursor: rows.length > limit && last
+      ? Buffer.from(JSON.stringify([last.updated, last.id])).toString("base64url")
+      : null,
+  };
+}
+
+export function deletePersonalAgentConversation(botId: string, sessionId: string): boolean {
+  const bot = readPersonalAgentBot(botId);
+  if (!isPersonalAgentSessionId(sessionId)) return false;
+  const db = personalAgentDatabase();
+  return db.transaction(() => {
+    const owned = db.prepare(`SELECT metadata FROM sessions WHERE id = ?
+      AND (id = ? OR json_extract(metadata, '$.personalAgentBotId') = ?)`)
+      .get(sessionId, bot.mainSessionId, bot.id) as { metadata: string } | undefined;
+    if (!owned) return false;
+    // Keep previously private native transcripts out of the general session catalog.
+    db.prepare(`INSERT OR IGNORE INTO personal_agent_detached_threads
+      SELECT value FROM json_each(?, ?) WHERE type = 'text'`).run(owned.metadata, "$." + BOT_RUNTIME_IDS);
+    db.prepare("DELETE FROM personal_agent_watches WHERE session_id = ?").run(sessionId);
+    db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+    return true;
+  }).immediate();
 }
 
 export async function openPersonalAgentSession(botId = PERSONAL_AGENT_SESSION_ID, sessionId?: string, newTitle?: string) {

@@ -16,6 +16,7 @@ import type {
 export interface EngineSwitchRuntime {
   health(): Promise<readonly EngineSwitchHealth[]>;
   getSession(sessionId: string): Promise<EngineSwitchSessionView>;
+  isSessionMissing?(sessionId: string, error: unknown): boolean;
   materializeHistory(input: { id: string; messages: Message[]; workStateText: string }): Promise<string>;
   createSession(options: {
     agentType: AgentType;

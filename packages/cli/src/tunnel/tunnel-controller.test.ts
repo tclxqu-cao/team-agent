@@ -14,7 +14,10 @@ function fixture(localOnly = false, selfHosted = false) {
   const readiness = vi.fn(async () => {});
   const published: TunnelStatus[] = [];
   const lanUrl = vi.fn(async () => "http://192.168.1.10:43210");
-  const cli = parseArgs(localOnly ? ["--local-only"] : selfHosted ? ["--relay", "self-hosted"] : []);
+  const cli = parseArgs([
+    ...(localOnly ? ["--local-only"] : []),
+    ...(selfHosted ? ["--relay", "self-hosted", "--relay-url", "https://relay.example"] : []),
+  ]);
   const controller = new TunnelController({
     relay: { cli, target: "windows-amd64", localUrl: "http://127.0.0.1:43210", port: 43210, log: vi.fn(),
       timeoutMs: 30_000, readiness, providerFactories: { [selfHosted ? "self-hosted" : "cloudflare"]: async () => ({ start }) } },
@@ -134,6 +137,18 @@ describe("independent tunnel lifetime", () => {
     expect(f.start).not.toHaveBeenCalled();
     expect(await f.controller.connect()).toMatchObject({ phase: "ready", mode: "public" });
     expect(f.cli.localOnly).toBe(true);
+  });
+  it("opens the selected HTTPS relay when requested during local-only startup", async () => {
+    const f = fixture(true, true);
+    const startup = f.controller.connect(false);
+    const first = f.controller.pairingUrl("self-hosted");
+    const second = f.controller.pairingUrl("self-hosted");
+
+    await expect(startup).resolves.toMatchObject({ phase: "idle", mode: "lan" });
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      "https://working.example/web", "https://working.example/web",
+    ]);
+    expect(f.start).toHaveBeenCalledOnce();
   });
   it("aborts pending work on service shutdown and never publishes a late public address", async () => {
     vi.useFakeTimers();

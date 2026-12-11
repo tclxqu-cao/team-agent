@@ -1,12 +1,14 @@
 import {
   cleanEngineHistory, decodeSessionHistoryAnchor, encodeSessionHistoryAnchor,
-  historyDeltaStart, scopedHistory, StaleSessionAnchorError,
+  historyDeltaStart, missingZCodeSwitchRecoveryTarget, scopedHistory, StaleSessionAnchorError,
   type EngineSwitchRecord, type Message, type SessionHistoryQuery, type SessionQueryIndex,
   type SessionToolResultRef,
 } from "@agent/core";
+import { decodeUnifiedSessionId, type UnifiedSessionDetail } from "@agent/native-runtime";
 import { getEngineSwitchContainer } from "./container";
 import { getNativeRuntimeService } from "../native-runtime-service";
 import { getEngineHistoryStore } from "./history-store";
+import { isMissingZCodeSwitchSession } from "./native-runtime-gateway";
 
 const CURSOR = "engine-history.v1.";
 const nativeCursor = (ordinal: number) => `history.v1.${ordinal}`;
@@ -64,9 +66,26 @@ async function context(sessionId: string, limit = 1) {
     }
     store.install(record, messages, uncertain, !raw.phaseMessages);
   }
-  const active = await service.get(thread.currentSessionId, {
-    limit, ...(thread.currentAgentType === "codex" ? { view: "core" as const } : {}),
-  });
+  let active: UnifiedSessionDetail;
+  let engineSwitchRecovery: { sourceSessionId: string; targetAgentType: "qoder" } | undefined;
+  try {
+    active = await service.get(thread.currentSessionId, {
+      limit, ...(thread.currentAgentType === "codex" ? { view: "core" as const } : {}),
+    });
+  } catch (error) {
+    if (!isMissingZCodeSwitchSession(thread.currentSessionId, error)) throw error;
+    const recoveryId = missingZCodeSwitchRecoveryTarget(thread, records, ledger.pendingHandoff(thread.currentSessionId));
+    if (!recoveryId) throw error;
+    const original = await service.getSummary(recoveryId).catch(() => undefined);
+    engineSwitchRecovery = { sourceSessionId: thread.currentSessionId, targetAgentType: "qoder" };
+    active = {
+      id: thread.currentSessionId, agentType: "zcode", sourceLabel: "ZCode",
+      nativeSessionId: decodeUnifiedSessionId(thread.currentSessionId).nativeSessionId,
+      title: original?.title ?? "ZCode", cwd: original?.cwd ?? "", projectId: original?.projectId,
+      status: "idle", occupancy: "available", created: thread.created, updated: thread.updated,
+      readOnly: true, canResume: false, canDelete: false, messages: [], events: [],
+    };
+  }
   const totalNative = active.history?.totalItems ?? active.messages.filter(visible).length;
   const previous = [...records].reverse().find((record) => record.fromSessionId === active.id);
   let boundary = 0;
@@ -112,7 +131,7 @@ async function context(sessionId: string, limit = 1) {
   append(active.id, active.agentType, Math.max(0, totalNative - boundary), activeUncertain);
   const epoch = records.at(-1)!.id;
   const revision = `engine:${epoch}:${active.history?.revision ?? totalNative}:${boundary}`;
-  return { thread, records, store, service, active, boundary, boundaryLastId: previous?.sourceHistoryLastId,
+  return { thread, records, store, service, active, engineSwitchRecovery, boundary, boundaryLastId: previous?.sourceHistoryLastId,
     segments, total: offset, epoch, revision };
 }
 type Context = NonNullable<Awaited<ReturnType<typeof context>>>;
@@ -158,6 +177,7 @@ function detail(ctx: Context, messages: Message[], start: number, end: number, k
       // Mixed threads can contain frozen Codex traces even while another engine owns the tail.
       delivery: "core" as const },
     threadKey: ctx.thread.threadKey, activeSessionId: ctx.thread.currentSessionId,
+    ...(ctx.engineSwitchRecovery ? { engineSwitchRecovery: ctx.engineSwitchRecovery } : {}),
     segments: ctx.segments.map((segment) => ({ sessionId: segment.sessionId, agentType: segment.agentType,
       messageCount: segment.count, boundaryUncertain: segment.boundaryUncertain })),
   };
@@ -173,6 +193,7 @@ export async function loadEngineThreadHistory(sessionId: string, query: SessionH
     const record = ctx.records.find((record) => query.turnId!.startsWith(`engine-frozen:${encodeURIComponent(record.id)}:`));
     if (record) return { ...detail(ctx, ctx.store.trace(record.id, query.turnId), 0, 0, "anchored", []),
       history: { ...detail(ctx, [], 0, 0, "anchored").history, delivery: "trace" as const } };
+    if (ctx.engineSwitchRecovery) throw new StaleSessionAnchorError();
     const trace = await ctx.service.get(ctx.active.id, { view: "trace", turnId: query.turnId, revision: ctx.active.history?.revision });
     return { ...detail(ctx, trace.messages, 0, 0, "anchored", trace.events),
       history: { ...detail(ctx, [], 0, 0, "anchored").history, delivery: "trace" as const } };
@@ -247,6 +268,9 @@ export async function loadEngineThreadQueryIndex(sessionId: string): Promise<Ses
       messageId: entry.history_id, ordinal: entries.length + 1, preview: entry.preview,
       pageToken: encodeSessionHistoryAnchor(ctx.revision, segment.contentStart + entry.ordinal),
     });
+  }
+  if (ctx.engineSwitchRecovery) {
+    return { sessionId, revision: ctx.revision, totalQueries: entries.length, entries };
   }
   const activeIndex = await ctx.service.getQueryIndex(ctx.active.id);
   if (activeIndex.revision !== ctx.active.history?.revision) throw new StaleSessionAnchorError();

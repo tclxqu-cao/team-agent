@@ -186,6 +186,38 @@ describe('cross-session quality evidence', () => {
     expect(analyze(structured)).toMatchObject([{ kind: 'tool-error', severe: false }]);
     expect(analyze(unstructured)).toMatchObject([{ kind: 'tool-error', severe: false }]);
   });
+  it('escalates three distinct genuine tool failures from one run', () => {
+    const q = run('tool-error-burst');
+    call(q, 1, 'ENOENT: missing source file', 'read_file', true);
+    call(q, 2, 'Command failed: rg missing symbol', 'bash', true);
+    call(q, 3, 'No valid hunks found in patch', 'apply_patch', true);
+
+    expect(analyze(q)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'tool-error', severe: false }),
+      expect.objectContaining({ kind: 'tool-error-burst', severe: true }),
+    ]));
+  });
+  it('retains earlier tool failures when the bounded observation window rolls over', () => {
+    const q = run('tool-error-burst-after-rollover');
+    q.findings = [
+      { key: 'tool-error:first', kind: 'tool-error', detail: 'first failure', severe: false },
+      { key: 'tool-error:second', kind: 'tool-error', detail: 'second failure', severe: false },
+    ];
+    call(q, 1, 'No valid hunks found in patch', 'apply_patch', true);
+
+    expect(analyze(q)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'tool-error-burst', severe: true }),
+    ]));
+  });
+  it('does not count policy denials, bounded waits, or fewer than three failures as a burst', () => {
+    const q = run('not-a-tool-error-burst');
+    call(q, 1, JSON.stringify({ code: 'TOOL_POLICY_DENIED', message: 'command denied' }), 'bash', true);
+    call(q, 2, 'Error: wait_agent timed out', 'wait_agent', true);
+    call(q, 3, 'ENOENT: missing source file', 'read_file', true);
+    call(q, 4, 'No valid hunks found in patch', 'apply_patch', true);
+
+    expect(analyze(q).some(finding => finding.kind === 'tool-error-burst')).toBe(false);
+  });
   it('persists across owners/restarts, counts sessions rather than turns, and separates runtime cohorts', () => {
     const dir = mkdtempSync(join(tmpdir(), 'quality-store-'));
     try {
@@ -208,7 +240,7 @@ describe('cross-session quality evidence', () => {
 
 import { vi } from 'vitest';
 import { HarnessCompanion } from './daemon-service.js';
-import type { HarnessConfig } from './supervisor.js';
+import type { HarnessConfig, HarnessTask } from './supervisor.js';
 it('dispatches across three distinct sessions, survives restart, and does not blame a clean new runtime', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'quality-companion-'));
   const repair = vi.fn(async () => ({ status: 'blocked' as const, runDirectory: dir, attempts: [], detail: 'review required' }));
@@ -246,6 +278,35 @@ it('sends an emitted error for immediate diagnosis without waiting for another s
     service.receive({ type: 'progress', id: 'one', eventType: 'error', data: { type: 'error', code: 'context_limit', message: 'exceeded' } });
     expect(repair).toHaveBeenCalledTimes(1);
     expect(JSON.parse(repair.mock.calls[0][1]).summary.sessions).toBe(1);
+  } finally { await service.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+it('sends a same-session tool failure burst for immediate diagnosis', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'quality-tool-error-burst-'));
+  const repair = vi.fn(async (_task: HarnessTask, _message: string, _signal: AbortSignal) => ({
+    status: 'blocked' as const, runDirectory: dir, attempts: [], detail: 'review required',
+  }));
+  const store = new QualityStore(dir);
+  const service = new HarnessCompanion({ sourceRoot: process.cwd(), idleTimeoutMs: 1000 } as HarnessConfig, () => {}, repair, store);
+  const failure = (callId: string, tool: string, preview: string) => {
+    service.receive({ type: 'progress', id: 'burst', eventType: 'tool_call', data: {
+      type: 'tool_call', tool, callId, argumentsHash: callId,
+    } });
+    service.receive({ type: 'progress', id: 'burst', eventType: 'tool_result', data: {
+      type: 'tool_result', callId, resultHash: preview, preview, isError: true,
+    } });
+  };
+  try {
+    service.receive({ type: 'begin', id: 'burst', sessionId: 'burst-session', input: 'test', workingDirectory: '/tmp', runtimeVersion: 'v1' });
+    failure('read-1', 'read_file', 'ENOENT: missing source file');
+    failure('bash-2', 'bash', 'Command failed: rg missing symbol');
+    expect(repair).not.toHaveBeenCalled();
+    failure('patch-3', 'apply_patch', 'No valid hunks found in patch');
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(repair).toHaveBeenCalledTimes(1);
+    const evidence = JSON.parse(repair.mock.calls[0][1]);
+    expect(evidence.hypothesis).toMatch(/^tool-error-burst:/);
+    expect(evidence.representatives[0].sessionId).toBe('burst-session');
   } finally { await service.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 it('records invalid model credentials without dispatching a source repair', async () => {

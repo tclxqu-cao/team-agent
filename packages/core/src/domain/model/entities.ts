@@ -110,6 +110,7 @@ export interface ToolResult {
 export type ReasoningEffort = "off" | "low" | "medium" | "high";
 
 export interface StreamOptions {
+  signal?: AbortSignal;
   /** Owning agent session, used by stateful transports such as AI Hub. */
   sessionId?: string;
   /** Active project directory. Stateful text transports must preserve it verbatim. */

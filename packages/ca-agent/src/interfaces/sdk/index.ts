@@ -59,7 +59,7 @@ export class CaAgentClient {
   }
 
   async health() {
-    const health = await this.call<{ version: number; hostRuns?: boolean; model: { id: string; provider: string } | null }>("/health");
+    const health = await this.call<{ version: number; hostRuns?: boolean; magpieProvider?: boolean; model: { id: string; provider: string } | null }>("/health");
     if (health.version !== CA_PROTOCOL_VERSION) throw new CaRpcError("INCOMPATIBLE_PROTOCOL", "CA app-server version is incompatible");
     return health;
   }

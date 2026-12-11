@@ -14,15 +14,15 @@ export type PersonalAgentPanelView =
 
 const emptyProfile: PersonalAgentProfile = { name: "", instructions: "", memory: "", projectIds: [], skills: [] };
 const avatarTypes = ["image/png", "image/jpeg", "image/webp"];
-export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSession, onSaveBot }: {
+export default function PersonalAgentPanel({ view, mobileHome, availableDevices, onClose, onOpenSession, onSaveBot }: {
   view: PersonalAgentPanelView;
   mobileHome?: boolean;
+  availableDevices?: PersonalAgentOverview["devices"];
   onClose: () => void;
   onOpenSession: (session: MonitoredSession, botId?: string) => void;
   onSaveBot?: (bot: PersonalAgentBot, created: boolean) => void;
 }) {
   const [overview, setOverview] = useState<PersonalAgentOverview>();
-  const [devices, setDevices] = useState<PersonalAgentOverview["devices"]>();
   const [draft, setDraft] = useState<PersonalAgentProfile | undefined>(() =>
     view.kind === "settings" && !view.botId ? emptyProfile : undefined);
   const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
@@ -150,7 +150,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
           </button>
         </li>)}
       </ul>}
-      {view.kind === "settings" && draft && <PersonalAgentSettings draft={draft} setDraft={setDraft} devices={devices}
+      {view.kind === "settings" && draft && <PersonalAgentSettings draft={draft} setDraft={setDraft} devices={overview?.devices ?? availableDevices}
         busy={busy} formId={formId} onSave={save} onSelectAvatar={selectAvatar} />}
     </div>
     {(notice || view.kind === "settings" && draft) && <footer className="personal-agent-footer">
@@ -200,7 +200,7 @@ function PersonalAgentSettings({ draft, setDraft, devices, busy, formId, onSave,
       <summary className="personal-agent-setting-row"><Monitor size={17} aria-hidden="true" /><span>可用电脑</span>
         <small>{devices.filter(device => draft.deviceIds?.includes(device.id)).length} 台已选</small><ChevronDown size={15} aria-hidden="true" />
       </summary>
-      {!devices.length && <small>还没有电脑登录此账号。</small>}
+      {!devices.length && <p className="personal-agent-empty">还没有电脑登录此账号。</p>}
       {devices.map(device => <label className="personal-agent-choice sidebar-row" key={device.id}>
         <span>{device.name} · {device.online ? "在线" : "离线"}</span>
         <input type="checkbox" disabled={busy} checked={draft.deviceIds?.includes(device.id) ?? false}
@@ -210,15 +210,6 @@ function PersonalAgentSettings({ draft, setDraft, devices, busy, formId, onSave,
           }} />
       </label>)}
     </details>}
-    <label className="personal-agent-setting-row">
-      <span>派发权限</span>
-      <select disabled={busy} value={draft.dispatchPermissionMode ?? DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION} onChange={event => setDraft({
-        ...draft, dispatchPermissionMode: event.currentTarget.value === "full-access" ? "full-access" : "request-approval",
-      })}>
-        <option value="request-approval">请求审批</option>
-        <option value="full-access">完全访问</option>
-      </select>
-    </label>
     <label className="personal-agent-setting-row">
       <span>对话引擎</span>
       <select disabled={busy} value={draft.conversationEngine ?? DEFAULT_BOT_CONVERSATION_ENGINE} onChange={event => {
@@ -248,11 +239,19 @@ function PersonalAgentSettings({ draft, setDraft, devices, busy, formId, onSave,
         <option value="full-access">完全访问</option>
       </select>
     </label>
-    <details className="personal-agent-setting-group">
-      <summary className="personal-agent-setting-row"><Database size={17} aria-hidden="true" /><span>长期记忆</span><ChevronDown size={15} aria-hidden="true" /></summary>
-      <textarea className="personal-agent-setting-text" aria-label="长期记忆" maxLength={8000} rows={3} disabled={busy}
-        value={draft.memory} onChange={event => setDraft({ ...draft, memory: event.target.value })} />
-    </details>
+    <div className="personal-agent-setting-group">
+      <label className="personal-agent-setting-row">
+        <Database size={17} aria-hidden="true" /><span>长期记忆</span>
+        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
+          checked={draft.memoryEnabled !== false}
+          onChange={event => setDraft({ ...draft, memoryEnabled: event.currentTarget.checked })} />
+      </label>
+      {draft.memoryEnabled === false
+        ? <p className="personal-agent-memory-help">关闭后保留已保存的记忆，从下一轮起停止使用。</p>
+        : <textarea className="personal-agent-setting-text" aria-label="已保存的长期记忆" placeholder="还没有长期记忆，可以在此添加"
+          maxLength={8000} rows={3} disabled={busy} value={draft.memory}
+          onChange={event => setDraft({ ...draft, memory: event.target.value })} />}
+    </div>
     <details className="personal-agent-setting-group">
       <summary className="personal-agent-setting-row"><UserRound size={17} aria-hidden="true" /><span>身份与规则</span><ChevronDown size={15} aria-hidden="true" /></summary>
       <textarea className="personal-agent-setting-text" aria-label="身份与规则" maxLength={4000} rows={3} disabled={busy}

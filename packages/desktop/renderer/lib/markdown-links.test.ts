@@ -130,6 +130,25 @@ describe("parseMarkdownLinks", () => {
     expect(parseRichInlineTokens(raw)).toEqual(expected);
   });
 
+  it("shows the sheet and range of a workbook source citation without changing the file target", () => {
+    const path = "/tmp/国内机票 出低价取数.xlsx";
+    const raw = `:codex-file-citation{path="${path}" artifact_kind="workbook" purpose="source" sheet="出低价取数" range="A166:I166"}`;
+    const expected = [{ type: "artifact", label: "国内机票 出低价取数.xlsx · 出低价取数!A166:I166", path, purpose: "source", raw }];
+    expect(parseMarkdownLinks(raw)).toEqual(expected);
+    expect(parseRichInlineTokens(raw)).toEqual(expected);
+  });
+
+  it.each([
+    'artifact_kind="workbook" sheet="汇总"',
+    'artifact_kind="workbook" range="C27"',
+    'artifact_kind="workbook" sheet=" " range="C27"',
+    'artifact_kind="document" sheet="汇总" range="C27"',
+    'artifact_kind="workbook" sheet="汇总" range="C27" range="C28"',
+  ])("leaves invalid workbook locators as text: %s", attributes => {
+    const raw = `:codex-file-citation{path="/tmp/report.xlsx" purpose="source" ${attributes}}`;
+    expect(parseRichInlineTokens(raw)).toEqual([{ type: "text", value: raw }]);
+  });
+
   it("rejects unsafe paths and duplicate metadata even with artifact kind", () => {
     for (const raw of [
       ':codex-file-citation{path="outputs/report.xlsx" artifact_kind="workbook" purpose="output"}',

@@ -1,10 +1,9 @@
 import type { NativeGoalMutation, NativeSessionGoal } from "../../../shared/src/contracts/agent-api";
 
 /** Only explicit slash commands interpret control words; ordinary goals keep their text. */
-export function nativeGoalSubmission(text: string, current: NativeSessionGoal | null): NativeGoalMutation | "show" {
+export function nativeGoalSubmission(text: string, current: NativeSessionGoal | null): NativeGoalMutation {
   const slash = text.match(/^\/goal(?:\s+([\s\S]+))?$/i);
   const input = slash ? slash[1]?.trim() ?? "" : text.trim();
-  if (slash && !input) return "show";
   const control = slash ? input.toLowerCase() : "";
   const ref = current ? { id: current.id, revision: current.revision } : null;
   if (["pause", "resume", "clear", "complete"].includes(control)) {

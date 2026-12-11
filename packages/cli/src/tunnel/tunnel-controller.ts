@@ -13,7 +13,7 @@ export class TunnelController {
   private readonly abort = new AbortController();
   private selection: RelaySelection | null = null;
   private pairingRelays = new Map<PairingRelay, Promise<RelaySelection>>();
-  private pending: Promise<TunnelStatus> | null = null;
+  private pending: { localOnly: boolean; result: Promise<TunnelStatus> } | null = null;
   private accountRefresh: Promise<TunnelStatus> | null = null;
   private stopped = false;
   private observers = new Set<(status: TunnelStatus) => void>();
@@ -100,16 +100,21 @@ export class TunnelController {
     return this.accountRefresh ?? this.connectCurrent(forcePublic);
   }
   private connectCurrent(forcePublic: boolean): Promise<TunnelStatus> {
-    if (this.pending) return this.pending;
+    if (this.pending) {
+      const { localOnly, result } = this.pending;
+      return forcePublic && localOnly ? result.then(() => this.connect()) : result;
+    }
     if (this.stopped || this.state.phase === "ready" || this.state.phase === "unsupported") return Promise.resolve(this.status());
     this.set({ ...this.state, phase: "connecting", stage: "connecting", error: undefined });
-    this.pending = this.attempt(forcePublic).finally(() => { this.pending = null; });
-    return this.pending;
+    const localOnly = this.options.relay.cli.localOnly && !forcePublic;
+    const result = this.attempt(localOnly).finally(() => { this.pending = null; });
+    this.pending = { localOnly, result };
+    return result;
   }
   refreshAccount(): Promise<TunnelStatus> {
     if (this.accountRefresh) return this.accountRefresh;
     this.accountRefresh = (async () => {
-      await this.pending;
+      await this.pending?.result;
       if (this.stopped || this.state.phase === "unsupported") return this.status();
       const previous = this.selection;
       this.selection = null;
@@ -119,7 +124,7 @@ export class TunnelController {
     })().finally(() => { this.accountRefresh = null; });
     return this.accountRefresh;
   }
-  private async attempt(forcePublic: boolean): Promise<TunnelStatus> {
+  private async attempt(localOnly: boolean): Promise<TunnelStatus> {
     let lanUrl = this.options.relay.localUrl;
     try {
       lanUrl = await this.options.lanUrl();
@@ -128,7 +133,7 @@ export class TunnelController {
       await this.persist();
       const result = await (this.options.select ?? selectRelay)({
         ...this.options.relay, lanUrl, signal: this.abort.signal,
-        cli: { ...this.options.relay.cli, localOnly: forcePublic ? false : this.options.relay.cli.localOnly },
+        cli: { ...this.options.relay.cli, localOnly },
         onStage: stage => this.set({ ...this.state, stage }),
       });
       if (this.stopped) { await result.tunnel?.close(); return this.status(); }
@@ -199,7 +204,7 @@ export class TunnelController {
     this.stopped = true;
     this.abort.abort();
     await this.accountRefresh?.catch(error => this.report(error));
-    await this.pending;
+    await this.pending?.result;
     await this.selection?.tunnel?.close().catch(error => this.report(error));
     this.selection = null;
     await Promise.allSettled([...this.pairingRelays.values()].map(async relay => (await relay).tunnel?.close()));

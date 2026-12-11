@@ -1,9 +1,21 @@
-import type { IMemoryStore, MemoryEntry, MemorySearchResult } from '@agent/core';
-import { readFile, writeFile, readdir, unlink, mkdir, stat } from "node:fs/promises";
-import { join, extname, basename } from "node:path";
+import type {
+  IMemoryStore,
+  MemoryEntry,
+  MemoryEntryInput,
+  MemoryQueryOptions,
+  MemorySearchResult,
+} from '@agent/core';
+import { buildMemorySnippet, normalizeMemoryText, scoreMemoryEntry, tokenizeMemoryQuery } from '@agent/core';
+import { readFile, writeFile, readdir, unlink, mkdir } from "node:fs/promises";
+import { join, basename } from "node:path";
 
 const MEMORY_INDEX = "MEMORY.md";
 
+/**
+ * Markdown-backed memory. The directory itself is the scope boundary, so every
+ * entry it holds is treated as global; callers that pass explicit scopes are
+ * honoured only when `global` is among them.
+ */
 export class FileSystemMemoryStore implements IMemoryStore {
   private readonly memoryDir: string;
 
@@ -19,7 +31,8 @@ export class FileSystemMemoryStore implements IMemoryStore {
     }
   }
 
-  async get(name: string): Promise<MemoryEntry | null> {
+  async get(name: string, options?: MemoryQueryOptions): Promise<MemoryEntry | null> {
+    if (!this.scopeVisible(options)) return null;
     const filePath = join(this.memoryDir, `${name}.md`);
     try {
       const content = await readFile(filePath, "utf-8");
@@ -29,7 +42,7 @@ export class FileSystemMemoryStore implements IMemoryStore {
     }
   }
 
-  async set(entry: MemoryEntry): Promise<void> {
+  async set(entry: MemoryEntryInput): Promise<void> {
     await this.ensureDir();
     const filePath = join(this.memoryDir, `${entry.name}.md`);
     const content = this.formatMemoryFile(entry);
@@ -37,7 +50,8 @@ export class FileSystemMemoryStore implements IMemoryStore {
     await this.updateIndex(entry);
   }
 
-  async delete(name: string): Promise<void> {
+  async delete(name: string, options?: MemoryQueryOptions): Promise<void> {
+    if (!this.scopeVisible(options)) return;
     const filePath = join(this.memoryDir, `${name}.md`);
     try {
       await unlink(filePath);
@@ -47,7 +61,8 @@ export class FileSystemMemoryStore implements IMemoryStore {
     await this.removeFromIndex(name);
   }
 
-  async list(): Promise<MemoryEntry[]> {
+  async list(options?: MemoryQueryOptions): Promise<MemoryEntry[]> {
+    if (!this.scopeVisible(options)) return [];
     await this.ensureDir();
     const entries: MemoryEntry[] = [];
 
@@ -66,52 +81,35 @@ export class FileSystemMemoryStore implements IMemoryStore {
     return entries;
   }
 
-  async search(query: string): Promise<MemorySearchResult[]> {
-    const all = await this.list();
-    const lowerQuery = query.toLowerCase();
+  async search(query: string, options?: MemoryQueryOptions): Promise<MemorySearchResult[]> {
+    const normalizedQuery = normalizeMemoryText(query).trim();
+    const tokens = tokenizeMemoryQuery(query);
+    if (tokens.length === 0) return [];
+
+    const all = await this.list(options);
     const results: MemorySearchResult[] = [];
-
     for (const entry of all) {
-      const contentLower = entry.content.toLowerCase();
-      const descLower = entry.description.toLowerCase();
-      const nameLower = entry.name.toLowerCase();
-
-      // Tokenize query into words and match individually
-      const queryWords = lowerQuery.split(/\s+/).filter((w) => w.length > 1);
-
-      let score = 0;
-      for (const word of queryWords) {
-        if (nameLower.includes(word)) score += 10;
-        if (descLower.includes(word)) score += 5;
-        if (contentLower.includes(word)) score += 3;
-      }
-
-      if (score > 0) {
-        const idx = contentLower.indexOf(queryWords[0] ?? lowerQuery);
-        const start = Math.max(0, idx - 40);
-        const end = Math.min(entry.content.length, idx + lowerQuery.length + 40);
-        const snippet = (start > 0 ? "..." : "") + entry.content.slice(start, end) + (end < entry.content.length ? "..." : "");
-
-        results.push({ entry, score, snippet });
-      }
+      const { score, matched } = scoreMemoryEntry(entry, tokens, normalizedQuery);
+      if (score <= 0) continue;
+      results.push({ entry, score, snippet: buildMemorySnippet(entry.content, matched) });
     }
-
-    return results.sort((a, b) => b.score - a.score);
+    return results.sort((left, right) => right.score - left.score);
   }
 
-  async generateContext(query: string, maxTokens = 2000): Promise<string> {
-    const results = await this.search(query);
+  async generateContext(
+    query: string,
+    maxTokens = 2000,
+    options?: MemoryQueryOptions,
+  ): Promise<string> {
+    const results = (await this.search(query, options)).slice(0, 5);
     if (results.length === 0) return "";
-
-    const topResults = results.filter((r) => r.score >= 5).slice(0, 5);
-    if (topResults.length === 0) return "";
 
     const parts: string[] = [];
     let charCount = 0;
     const charBudget = maxTokens * 4;
 
-    for (const r of topResults) {
-      const text = `[${r.entry.type}] ${r.entry.name}: ${r.entry.description}\n${r.entry.content}`;
+    for (const result of results) {
+      const text = `[${result.entry.type}] ${result.entry.name}: ${result.entry.description}\n${result.entry.content}`;
       if (charCount + text.length > charBudget) break;
       parts.push(text);
       charCount += text.length;
@@ -120,7 +118,8 @@ export class FileSystemMemoryStore implements IMemoryStore {
     return parts.join("\n\n");
   }
 
-  async getIndex(): Promise<string> {
+  async getIndex(options?: MemoryQueryOptions): Promise<string> {
+    if (!this.scopeVisible(options)) return "";
     const indexPath = join(this.memoryDir, MEMORY_INDEX);
     try {
       return await readFile(indexPath, "utf-8");
@@ -129,10 +128,19 @@ export class FileSystemMemoryStore implements IMemoryStore {
     }
   }
 
+  /** `undefined` scopes means "no restriction"; an empty list hides everything. */
+  private scopeVisible(options?: MemoryQueryOptions): boolean {
+    if (options?.scopes === undefined) return true;
+    return options.scopes.some((ref) => ref.scope === "global");
+  }
+
   private parseMemoryFile(name: string, content: string): MemoryEntry {
     const lines = content.split("\n");
     let description = "";
     let type: MemoryEntry["type"] = "user";
+    let scope: MemoryEntry["scope"] = "global";
+    let scopeId = "";
+    let tags: string[] = [];
     let memoryContent = content;
 
     // Parse frontmatter
@@ -159,35 +167,56 @@ export class FileSystemMemoryStore implements IMemoryStore {
               type = value as MemoryEntry["type"];
             }
             break;
+          case "scope":
+            if (["global", "project", "agent", "session"].includes(value)) {
+              scope = value as MemoryEntry["scope"];
+            }
+            break;
+          case "scopeid":
+            scopeId = value;
+            break;
+          case "tags":
+            tags = value.replace(/^\[|\]$/g, "").split(",").map((tag) => tag.trim()).filter(Boolean);
+            break;
         }
       }
 
       memoryContent = lines.slice(i + 1).join("\n").trim();
     }
 
+    const now = new Date().toISOString();
     return {
       name,
       description,
       type,
       content: memoryContent,
-      created: new Date().toISOString(),
-      updated: new Date().toISOString(),
+      scope,
+      scopeId,
+      tags,
+      created: now,
+      updated: now,
     };
   }
 
-  private formatMemoryFile(entry: MemoryEntry): string {
+  private formatMemoryFile(entry: MemoryEntryInput): string {
+    const now = new Date().toISOString();
     return [
       "---",
       `name: ${entry.name}`,
       `description: ${entry.description}`,
       `type: ${entry.type}`,
+      `scope: ${entry.scope ?? "global"}`,
+      `scopeId: ${entry.scopeId ?? ""}`,
+      `tags: [${(entry.tags ?? []).join(", ")}]`,
+      `created: ${entry.created ?? now}`,
+      `updated: ${entry.updated ?? now}`,
       "---",
       "",
       entry.content,
     ].join("\n");
   }
 
-  private async updateIndex(entry: MemoryEntry): Promise<void> {
+  private async updateIndex(entry: MemoryEntryInput): Promise<void> {
     await this.ensureDir();
     const indexPath = join(this.memoryDir, MEMORY_INDEX);
     let index = "";
@@ -213,7 +242,7 @@ export class FileSystemMemoryStore implements IMemoryStore {
   private async removeFromIndex(name: string): Promise<void> {
     const indexPath = join(this.memoryDir, MEMORY_INDEX);
     try {
-      let index = await readFile(indexPath, "utf-8");
+      const index = await readFile(indexPath, "utf-8");
       const lines = index.split("\n");
       const newLines = lines.filter((l) => !l.includes(`${name}.md`));
       await writeFile(indexPath, newLines.join("\n"), "utf-8");

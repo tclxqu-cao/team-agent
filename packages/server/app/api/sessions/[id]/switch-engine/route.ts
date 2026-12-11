@@ -23,7 +23,7 @@ function errorStatus(error: unknown): number {
 
 /**
  * POST /api/sessions/[id]/switch-engine
- * Body: { targetAgentType: AgentType, clean?: boolean, budgetTokens?: number, threadKey?: string }
+ * Body: { targetAgentType: AgentType, clean?: boolean, recoverMissing?: boolean, budgetTokens?: number, threadKey?: string }
  *
  * Moves this session's logical thread onto `targetAgentType`. The use case
  * materializes an auditable context handoff (delta + resume when the target
@@ -36,7 +36,7 @@ export async function POST(
 ) {
   try {
     const body = await request.json().catch(() => null) as
-      | { targetAgentType?: unknown; clean?: boolean; budgetTokens?: number; threadKey?: string }
+      | { targetAgentType?: unknown; clean?: boolean; recoverMissing?: boolean; budgetTokens?: number; threadKey?: string }
       | null;
     const targetAgentType = body?.targetAgentType;
     if (!targetAgentType || typeof targetAgentType !== "string") {
@@ -58,6 +58,7 @@ export async function POST(
       targetAgentType,
       ...(body?.threadKey ? { threadKey: body.threadKey } : {}),
       ...(body?.clean ? { clean: true } : {}),
+      ...(body?.recoverMissing === true ? { recoverMissing: true } : {}),
       ...(body?.budgetTokens !== undefined ? { budgetTokens: body.budgetTokens } : {}),
     });
     const targetSession = await getNativeRuntimeService().getSummary(result.targetSession.id)

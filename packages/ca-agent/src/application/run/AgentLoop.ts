@@ -349,7 +349,11 @@ export class AgentLoop implements IAgentLoop {
     const countRequest = (msgs: Message[], tools = this.getFilteredToolDefinitions()) =>
       provider.countRequestTokens?.(msgs, tools) ?? Promise.resolve(estimateRequestTokens(msgs, tools));
     const toolOverhead = await countRequest([]);
-    const memoryContext = await this.config.memoryStore.generateContext(input);
+    const memoryContext = await this.config.memoryStore.generateContext(
+      input,
+      undefined,
+      this.config.memoryScopes ? { scopes: this.config.memoryScopes } : undefined,
+    );
     const initialToolDefs = this.getFilteredToolDefinitions();
     const activatedSkillPrompts: string[] = [];
     const activatedSkillNames = new Set<string>();
@@ -375,6 +379,7 @@ export class AgentLoop implements IAgentLoop {
       // Providers already send the schemas via native tools. Do not duplicate them in system text.
       tools: "",
       memoryContext,
+      memoryToolNames: initialToolDefs.map(tool => tool.name).filter(name => name.startsWith("memory_")),
       // Ordinary runs discover skills through ephemeral tools. A trusted caller
       // may explicitly activate an already-authorized skill for this turn.
       skillPrompts: activatedSkillPrompts.join("\n\n"),
@@ -641,6 +646,7 @@ export class AgentLoop implements IAgentLoop {
         runUsage.beginRequest();
         try {
           for await (const event of this.config.modelProvider.streamChat(requestMessages, {
+            signal,
             sessionId,
             workingDirectory: this.config.workingDirectory,
             tools: toolDefs.length > 0 ? toolDefs : undefined,

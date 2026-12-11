@@ -7,12 +7,13 @@ import dynamic from "next/dynamic";
 import { CONSOLE_CSS } from "../../../shared/src/console/console-styles";
 import { consoleFrameUrl, consoleOrigin, nativeConsole } from "../../../shared/src/console/console-environment";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, Globe, House, SlidersHorizontal, PanelRight, X, LayoutGrid, MonitorUp, Plus, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
+import { Activity, ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, Globe, House, Image as ImageIcon, MessagesSquare, SlidersHorizontal, X, LayoutGrid, MonitorUp, Plus, RefreshCw, Smartphone, SquareTerminal, UsersRound } from "lucide-react";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 import PwaInstallButton from "./PwaInstallButton";
 import ComputerSwitcher, { type ComputerToolbarPanel } from "./ComputerSwitcher";
 import ComputerPagePane from "./ComputerPagePane";
 import DefaultHomeDialog from "./DefaultHomeDialog";
+import WelcomePortraitDialog from "../../../shared/src/console/WelcomePortraitDialog";
 import { DEFAULT_WEB_CONSOLE_HOME, readWebConsoleHome, type WebConsoleHome } from "../../../core/src/domain/web-console/default-home";
 import type { ComputerPage } from "./ComputerPageDialog";
 import ResponsiveToolbar, { type ToolbarAction, type ToolbarItem } from "../../../shared/src/console/ResponsiveToolbar";
@@ -36,6 +37,7 @@ import { readWebShellOpenBrowserLive } from "../../../core/src/domain/web-consol
 import { WEB_SHELL_NEW_TERMINAL_HASH, readWebShellOpenTerminal } from "../../../core/src/domain/web-console/WebShellTerminalBridge";
 import { readLiveFramePacket, LIVE_FRAME_PACKET_TYPE } from "../../../core/src/infrastructure/live-view/frame-packet";
 import type { FileTreeRevealRequest } from "./fileTreeReveal";
+import type { FilePreviewSelection } from "./FilePreview";
 import { useGateway } from "../../../shared/src/console/useGateway";
 import { useFrameActivity } from "./useFrameActivity";
 import AuthGate, { type WebAuthController } from "./AuthGate";
@@ -95,8 +97,18 @@ const WEBAPP_TAB = { id: "webapp-agent", title: "智能助手", kind: "webapp" }
 // AI Hub tab (multi-AI comparison workbench) — opened from the tab-bar icon;
 // reusable, never duplicated.
 const AI_HUB_TAB = { id: "ai-hub", title: "AI Hub", kind: "aihub" } as const;
-const FLOW_STUDIO_TAB = { id: "flow-studio", title: "Flow Studio", kind: "flowstudio" } as const;
 const PHONE_BOT_VIEWPORT = "(max-width: 768px) and (pointer: coarse)";
+const CLOUD_TAB_ICONS: Record<NonNullable<ConsoleTab["kind"]>, typeof Bot> = {
+  webapp: MessagesSquare,
+  bots: Bot,
+  aihub: LayoutGrid,
+  flowstudio: Activity,
+  "remote-desktop": MonitorUp,
+  "session-dashboard": LayoutGrid,
+  "collaboration-dashboard": UsersRound,
+  collaboration: UsersRound,
+  calendar: CalendarDays,
+};
 
 function putBotsFirst(tabs: ConsoleTab[]): ConsoleTab[] {
   return [{ ...BOTS_TAB }, ...tabs.filter(tab => tab.id !== BOTS_TAB.id)];
@@ -197,6 +209,7 @@ function AuthenticatedConsole({
   const initialHomeApplied = useRef(false);
   const [defaultHome, setDefaultHome] = useState<WebConsoleHome>(DEFAULT_WEB_CONSOLE_HOME);
   const [defaultHomeDialogOpen, setDefaultHomeDialogOpen] = useState(false);
+  const [welcomePortraitDialogOpen, setWelcomePortraitDialogOpen] = useState(false);
   const [agentsEntryRequest, setAgentsEntryRequest] = useState(0);
   const [agentsAwaitingDevice, setAgentsAwaitingDevice] = useState(false);
   const [botMenuAnchor, setBotMenuAnchor] = useState<{ left: number; centerY: number } | null>(null);
@@ -300,7 +313,8 @@ function AuthenticatedConsole({
   }, [activeTerminalId, rpc, tabs]);
   const [deviceStateLoaded, setDeviceStateLoaded] = useState(false);
   const [terminalScroll, setTerminalScroll] = useState<Record<string, number>>({});
-  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const [filePreview, setFilePreview] = useState<FilePreviewSelection | null>(null);
+  const previewPath = filePreview?.path ?? null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<"files"|"history">("files");
   const [fileTreeRoot,setFileTreeRoot]=useState<string|null>(null);
@@ -346,6 +360,7 @@ function AuthenticatedConsole({
   const activeTheme = resolveWebTheme(themeId);
   const agentsTabActive = activeTerminalId === WEBAPP_TAB.id;
   const mobileBotHome = phoneUi && !selectedPage && activeTerminalId === BOTS_TAB.id;
+  const cloudTabs = auth.authMode === "cloud" && tabs.length > 1;
   const postBotHome = useCallback(() => {
     botsFrameRef.current?.contentWindow?.postMessage({
       type: MOBILE_BOT_HOME,
@@ -557,7 +572,10 @@ function AuthenticatedConsole({
         const showArtifact = (path: string) => {
           setDrawerTab("files");
           setDrawerOpen(!isWebMediaUrl(path));
-          setPreviewPath(artifactRequest.revealOnly ? null : path);
+          setFilePreview(current => {
+            if (artifactRequest.revealOnly) return null;
+            return current?.path === path && current.browserPreview ? current : { path, browserPreview: true };
+          });
           setFileTreeReveal(isWebMediaUrl(path) ? null : {
             scope: fileTreeScope,
             request: { path, requestId: artifactRequest.requestId, rootAtParent: artifactRequest.revealOnly },
@@ -717,7 +735,7 @@ function AuthenticatedConsole({
       const restoreDesktopPanels = !nativeConsole() && !window.matchMedia(PHONE_BOT_VIEWPORT).matches;
       if (deviceState?.drawerTab) setDrawerTab(deviceState.drawerTab);
       if (restoreDesktopPanels && typeof deviceState?.drawerOpen === "boolean") setDrawerOpen(deviceState.drawerOpen);
-      if (restoreDesktopPanels && deviceState?.selectedFile) setPreviewPath(deviceState.selectedFile);
+      if (restoreDesktopPanels && deviceState?.selectedFile) setFilePreview({ path: deviceState.selectedFile });
       if (deviceState?.fileTreeRoot) setFileTreeRoot(deviceState.fileTreeRoot);
       if (typeof deviceState?.fileTreeFollowMode === "boolean") setFileTreeFollow(deviceState.fileTreeFollowMode);
       if (deviceState?.terminalScroll && typeof deviceState.terminalScroll === "object") setTerminalScroll(deviceState.terminalScroll);
@@ -784,7 +802,7 @@ function AuthenticatedConsole({
 
   const openFile = useCallback((p: string) => {
     setFileTreeReveal(null);
-    setPreviewPath(p);
+    setFilePreview(current => current?.path === p ? current : { path: p });
     setDrawerOpen(false); // picking a file dismisses the drawer on phones
   }, []);
   const executeCommand = useCallback((command: string) => {
@@ -886,19 +904,6 @@ function AuthenticatedConsole({
       }
       setActiveTerminalId(AI_HUB_TAB.id);
       return [...current, { ...AI_HUB_TAB }];
-    });
-  }, []);
-
-  // Flow Studio shares the console workspace but never creates a terminal process.
-  const openFlowStudioTab = useCallback(() => {
-    setTabs((current) => {
-      const existing = current.find((tab) => tab.kind === "flowstudio");
-      if (existing) {
-        setActiveTerminalId(existing.id);
-        return current;
-      }
-      setActiveTerminalId(FLOW_STUDIO_TAB.id);
-      return [...current, { ...FLOW_STUDIO_TAB }];
     });
   }, []);
 
@@ -1027,7 +1032,6 @@ function AuthenticatedConsole({
     { id: "install", content: <PwaInstallButton />, mobilePinnedContent: <PwaInstallButton listenForGuide={false} /> },
     { id: "remote", content: <button type="button" className="file-drawer-toggle" aria-label="打开远程桌面" title="远程桌面 · 浏览器直播" onClick={() => { setSelectedPage(null); openRemoteDesktopTab(); }}><MonitorUp size={17} aria-hidden="true" /></button> },
     { id: "ai-hub", content: <button type="button" className="file-drawer-toggle" aria-label="打开 AI Hub" title="AI Hub · 多模型对比" onClick={() => { setSelectedPage(null); openAiHubTab(); }}><LayoutGrid size={17} aria-hidden="true" /></button> },
-    { id: "flow", content: <button type="button" className="file-drawer-toggle" aria-label="打开数字人" title="数字人 · Flow Studio" onClick={() => { setSelectedPage(null); openFlowStudioTab(); }}><Bot size={17} aria-hidden="true" /></button> },
     { id: "theme", content: <ThemePicker themeId={themeId} onThemeChange={setThemeId} /> },
     { id: "files", content: <button type="button" className="file-drawer-toggle" aria-label={drawerOpen ? "关闭我的文件" : "打开我的文件"} title="我的文件" aria-expanded={drawerOpen} onClick={toggleFileDrawer}><FolderOpen size={17} aria-hidden="true" /></button> },
     { id: "calendar", content: <button type="button" className="file-drawer-toggle" aria-label="打开智能体日历" title="日历 · 定时任务与待办" onClick={() => { setSelectedPage(null); openCalendarTab(); }}><CalendarDays size={17} aria-hidden="true" /></button> },
@@ -1037,6 +1041,9 @@ function AuthenticatedConsole({
     { id: "default-home", label: "默认首页", content:
       <button type="button" className="file-drawer-toggle" aria-label="默认首页" title="默认首页"
         disabled={!preferencesLoaded} onClick={openDefaultHomeDialog}><House size={17} aria-hidden="true" /></button> },
+    { id: "welcome-portrait", label: "首页形象", content:
+      <button type="button" className="file-drawer-toggle" aria-label="首页形象" title="首页形象" aria-haspopup="dialog"
+        onClick={() => setWelcomePortraitDialogOpen(true)}><ImageIcon size={17} aria-hidden="true" /></button> },
     { id: "shortcuts", label: "快捷链接", content:
       <button type="button" className="file-drawer-toggle" aria-label="快捷链接" title="快捷链接"
         onClick={() => setComputerToolbarPanel("shortcuts")}><Globe size={17} aria-hidden="true" /></button> },
@@ -1051,24 +1058,34 @@ function AuthenticatedConsole({
     <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}`} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
       {defaultHomeDialogOpen && <DefaultHomeDialog value={defaultHome} onSave={saveDefaultHome} onClose={closeDefaultHomeDialog} />}
+      {welcomePortraitDialogOpen && <WelcomePortraitDialog onClose={() => {
+        setWelcomePortraitDialogOpen(false);
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="更多功能"]')?.focus());
+      }} />}
 
-      <div className="terminal-tabs">
+      <div className="terminal-tabs" data-cloud-tabs={cloudTabs || undefined}>
         {selectedPage && <div className="computer-page-heading"><button type="button" className="file-drawer-toggle" aria-label="返回电脑会话" title="返回电脑会话" onClick={() => setSelectedPage(null)}><ArrowLeft size={18} /></button><span>{selectedPage.name}</span><a className="file-drawer-toggle" href={selectedPage.url} target="_blank" rel="noopener noreferrer" aria-label="在新页面打开当前页面" title="打开原页面"><ExternalLink size={16} /></a></div>}
         <div className="terminal-tab-group" hidden={Boolean(selectedPage)}>
           <div className="terminal-tab-list" ref={tabBarRef}>
-            {tabs.map((tab) => (
-              <div key={tab.id} data-terminal-id={tab.id} draggable className={`terminal-tab ${tab.id === activeTerminalId ? "active" : ""}`} onDragStart={()=>{draggedTab.current=tab.id;}} onDragOver={(event)=>event.preventDefault()} onDrop={(event)=>{event.preventDefault();const source=draggedTab.current;draggedTab.current=null;if(!source||source===tab.id)return;setTabs((current)=>{const from=current.findIndex(item=>item.id===source),to=current.findIndex(item=>item.id===tab.id);if(from<0||to<0)return current;const next=[...current];const [moved]=next.splice(from,1);next.splice(to,0,moved);rpc("term:reorder",{ids:next.filter(item=>!item.kind).map(item=>item.id)}).catch(()=>{});return next;});}} onClick={() => {
-                if (tab.id === WEBAPP_TAB.id && activeTerminalId === BOTS_TAB.id) requestAgentsEntry();
-                else setActiveTerminalId(tab.id);
-              }} onDoubleClick={() => {
-                if (tab.kind) return;
-                const title = window.prompt("页签名称", tab.title)?.trim();
-                if (!title) return;
-                rpc("term:rename", { id: tab.id, title }).then(() => setTabs((items) => items.map((item) => item.id === tab.id ? { ...item, title } : item))).catch(() => {});
-              }}>
-                <span>{phoneUi && tab.kind === "webapp" ? "Agents 会话" : tab.title}</span>{tab.kind !== "webapp" && !(phoneUi && tab.kind === "bots") && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
-              </div>
-            ))}
+            {tabs.map((tab) => {
+              const TabIcon = tab.kind ? CLOUD_TAB_ICONS[tab.kind] : SquareTerminal;
+              return (
+                <div key={tab.id} data-terminal-id={tab.id} draggable className={`terminal-tab ${tab.id === activeTerminalId ? "active" : ""}`} onDragStart={()=>{draggedTab.current=tab.id;}} onDragOver={(event)=>event.preventDefault()} onDrop={(event)=>{event.preventDefault();const source=draggedTab.current;draggedTab.current=null;if(!source||source===tab.id)return;setTabs((current)=>{const from=current.findIndex(item=>item.id===source),to=current.findIndex(item=>item.id===tab.id);if(from<0||to<0)return current;const next=[...current];const [moved]=next.splice(from,1);next.splice(to,0,moved);rpc("term:reorder",{ids:next.filter(item=>!item.kind).map(item=>item.id)}).catch(()=>{});return next;});}} onClick={() => {
+                  if (tab.id === WEBAPP_TAB.id && activeTerminalId === BOTS_TAB.id) requestAgentsEntry();
+                  else setActiveTerminalId(tab.id);
+                }} onDoubleClick={() => {
+                  if (tab.kind) return;
+                  const title = window.prompt("页签名称", tab.title)?.trim();
+                  if (!title) return;
+                  rpc("term:rename", { id: tab.id, title }).then(() => setTabs((items) => items.map((item) => item.id === tab.id ? { ...item, title } : item))).catch(() => {});
+                }}>
+                  {cloudTabs && <TabIcon className="cloud-tab-icon" size={16} aria-hidden="true" />}
+                  <span>{phoneUi && tab.kind === "webapp" ? "Agents 会话" : tab.title}</span>
+                  {tab.kind !== "webapp" && !(phoneUi && tab.kind === "bots") && <button tabIndex={-1} aria-label={`关闭 ${tab.title}`}
+                    onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
+                </div>
+              );
+            })}
           </div>
           <button type="button" className="terminal-add" aria-label="新建终端页签" title="新建终端页签"
             disabled={tabs.length >= 8} onClick={addTerminal}><Plus size={16} aria-hidden="true" /></button>
@@ -1201,9 +1218,9 @@ function AuthenticatedConsole({
         </aside>
 
         {/* preview — third column when a file is tapped */}
-        {previewPath && (
+        {filePreview && (
           <section className="preview-col" style={S.previewCol}>
-            <FilePreview path={previewPath} gateway={fileWorkspaceGateway} onClose={() => setPreviewPath(null)} />
+            <FilePreview selection={filePreview} gateway={fileWorkspaceGateway} onClose={() => setFilePreview(null)} />
           </section>
         )}
       </main>

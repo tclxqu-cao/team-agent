@@ -158,7 +158,7 @@ contextBridge.exposeInMainWorld("desktopDeviceApi", {
   listMemories: () => ipcRenderer.invoke("memory:list"),
   getMemory: (name: string) => ipcRenderer.invoke("memory:get", name),
   setMemory: (entry: Record<string, unknown>) => ipcRenderer.invoke("memory:set", entry),
-  deleteMemory: (name: string) => ipcRenderer.invoke("memory:delete", name),
+  deleteMemory: (name: string, scope?: import("@agent/core").MemoryScopeRef) => ipcRenderer.invoke("memory:delete", name, scope),
   searchMemories: (query: string) => ipcRenderer.invoke("memory:search", query),
 
   // MCP Servers
