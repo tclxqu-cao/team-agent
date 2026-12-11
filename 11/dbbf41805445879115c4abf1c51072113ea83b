@@ -1,0 +1,27 @@
+packages/webapp/src/main.tsx
+  s_ec87ef4fa92c31::t_17b791a1071829 216-221
+packages/server/app/web/page.tsx
+  s_ec87ef4fa92c31::t_17b791a1071829 364,959,1059-1060,1149,1330
+packages/shared/src/console/neural-boot.css
+  s_ec87ef4fa92c31::t_12c0c1b52215f3 499-503
+  s_ec87ef4fa92c31::t_17b791a1071829 8,26-27,31,441-448,480
+  s_ec87ef4fa92c31::t_6a2e69dfdee2da 504
+packages/webapp/src/presentation/web.css
+  s_ec87ef4fa92c31::t_17b791a1071829 44-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "11dbbf41805445879115c4abf1c51072113ea83b",
+  "prompts": {},
+  "sessions": {
+    "s_ec87ef4fa92c31": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a262d4-59be-71e1-af33-037308bf7908",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
