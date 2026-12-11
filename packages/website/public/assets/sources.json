@@ -1,12 +1,13 @@
 {
-  "capturedAt": "2026-10-15",
-  "source": "Local AgentRoam /web runtime via ego-browser",
+  "capturedAt": "2026-12-11",
+  "source": "Local AgentRoam Desktop and WebApp running the current interface",
   "assets": {
-    "workspace.webp": "Desktop workspace welcome; private project sidebar blurred.",
-    "mobile.webp": "Actual responsive browser UI at 390x844; no task content altered.",
-    "collaboration.webp": "Existing multi-agent snake-game discussion; local absolute paths redacted before capture.",
-    "terminal.webp": "Real PTY running node --version && npm --version; account and hostname blurred.",
-    "remote.webp": "Live remote desktop viewer; captured desktop content blurred for privacy. No remote input control taken.",
-    "social.webp": "Resized workspace screenshot."
+    "workspace.webp": "Current Electron renderer with sample sessions and a sample Markdown document. Shows the docked file preview and aligned title bars.",
+    "bot.webp": "Current Electron renderer with a sample Bot directory, conversation and execution panel.",
+    "mobile.webp": "Actual WebApp mobile layout at 390×844 CSS pixels, captured with the session list closed.",
+    "collaboration.webp": "Current Electron renderer showing the collaboration group list with a sample team.",
+    "terminal.webp": "Actual WebApp terminal in a dedicated demo tab, running Node and npm version commands with a demo prompt.",
+    "remote.webp": "Existing 2026-10-15 live remote desktop viewer capture. Desktop content is blurred, and no remote input was used.",
+    "social.webp": "1200×630 crop of the current desktop workspace capture."
   }
 }

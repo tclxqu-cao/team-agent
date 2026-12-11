@@ -1815,3 +1815,5 @@ footer small {
 .full-download-links { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 24px; }
 .full-download-links small { display: block; color: #8ca0ad; margin-top: 10px; font-size: 11px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.feature-bot { margin-top: 22px; }

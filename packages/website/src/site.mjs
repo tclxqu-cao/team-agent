@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
 export const site = {
   name: "AgentRoam",
   repository: "https://github.com/tclxqu-cao/team-agent",
@@ -10,8 +13,15 @@ export const githubIcon =
 export const arrow = '<span aria-hidden="true">↗</span>';
 export const mark =
   '<svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M8 29V11a4 4 0 0 1 4-4h16a4 4 0 0 1 4 4v16" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="m16 15 5 5-5 5m8 7H13" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="32" r="3" fill="currentColor"/></svg>';
+export function screenshotAsset(name) {
+  const file = readFileSync(new URL(`../public/assets/${name}`, import.meta.url));
+  const revision = createHash("sha256").update(file).digest("hex").slice(0, 10);
+  return `${name}?v=${revision}`;
+}
 export function picture(name, alt, extra = "") {
-  return `<button class="screenshot ${extra}" data-lightbox="${name}" aria-label="放大查看：${alt}"><img src="assets/${name}" alt="${alt}" loading="lazy" width="1440" height="900"></button>`;
+  const file = screenshotAsset(name);
+  const [width, height] = name === "mobile.webp" ? [390, 844] : [1440, 900];
+  return `<button class="screenshot ${extra}" data-lightbox="${file}" aria-label="放大查看：${alt}"><img src="assets/${file}" alt="${alt}" loading="lazy" width="${width}" height="${height}"></button>`;
 }
 export function command(value = site.command) {
   return `<div class="command"><span aria-hidden="true">$</span><code>${value}</code><button type="button" data-copy="${value}" aria-label="复制命令">复制 <span aria-hidden="true">⧉</span></button></div>`;
