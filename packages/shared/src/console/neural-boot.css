@@ -5,6 +5,7 @@
   --ui-glass-active: color-mix(in srgb, var(--ui-tab-active-bg) 88%, transparent);
   --ui-glass-menu: color-mix(in srgb, var(--ui-panel-input-bg) 96%, transparent);
   --ui-glass-cell: color-mix(in srgb, var(--ui-tab-active-bg) 74%, transparent);
+  --ui-workspace-backdrop: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--ui-tab-accent) 12%, transparent), transparent 65%), var(--ui-root-bg);
 }
 
 .web-theme-root {
@@ -22,11 +23,12 @@
   --ui-glass-active: rgba(255, 255, 255, 0.88);
   --ui-glass-menu: #f4f8f5;
   --ui-glass-cell: #ffffffbb;
+  --ui-workspace-backdrop: radial-gradient(ellipse at 0 0, #c3dbee, transparent 65%),
+    radial-gradient(ellipse at 90% 100%, #edd3b9, transparent 65%), #edf3f4;
 }
 
 .web-theme-root[data-web-theme="glass"] {
-  background: radial-gradient(ellipse at 0 0, #c3dbee, transparent 65%),
-    radial-gradient(ellipse at 90% 100%, #edd3b9, transparent 65%), #edf3f4;
+  background: var(--ui-workspace-backdrop);
 }
 
 [data-web-theme] :is(.terminal-tabs, .tree-col, .tree-head) {
@@ -436,6 +438,14 @@
 }
 
 @media (min-width: 900px) {
+  .web-root[data-cloud-bot-surface]:not(.is-mobile-bot-home) {
+    --ui-console-bg: var(--ui-workspace-backdrop);
+    --ui-console-content-bg: transparent;
+  }
+  .web-root[data-cloud-bot-surface] .terminal-slide[data-console-tab="bots"] .webapp-frame {
+    background: var(--ui-console-content-bg, var(--ui-term-col-bg));
+  }
+
   [data-web-theme] .terminal-tabs {
     align-items: center;
     min-height: 52px;
@@ -467,7 +477,7 @@
   }
   [data-web-theme] .terminal-tabs[data-cloud-tabs] .terminal-tab.active {
     color: var(--ui-tab-active-text);
-    background: color-mix(in srgb, var(--ui-tab-accent) 10%, transparent);
+    background: color-mix(in srgb, var(--ui-tab-accent) 8%, transparent);
     border-bottom-color: var(--ui-tab-accent);
     box-shadow: none;
     font-weight: 600;
@@ -485,4 +495,10 @@
   [data-web-theme] :is(.glass-desktop-actions, .glass-desktop-menu) .file-drawer-toggle { width: 36px; height: 36px; border-radius: 12px; }
   [data-web-theme] .glass-desktop-menu { box-sizing: border-box; width: max-content; display: flex; flex-wrap: wrap; gap: 6px; max-width: min(292px, calc(100vw - 16px)); padding: 10px; border: 1px solid var(--ui-glass-border); border-radius: 18px; background: var(--ui-glass-menu); color: var(--ui-text); backdrop-filter: blur(22px); box-shadow: 0 8px 28px rgba(41, 67, 78, 0.15); }
   [data-web-theme] :is(.glass-desktop-actions, .glass-desktop-menu) button svg { width: 20px; height: 20px; }
+}
+
+@media (min-width: 900px) and (prefers-reduced-transparency: no-preference) {
+  .web-root[data-cloud-bot-surface] > .terminal-tabs {
+    background: color-mix(in srgb, var(--ui-glass-surface) 30%, transparent) !important;
+  }
 }

@@ -213,8 +213,12 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
       return;
     }
     window.agentApi = gateway as unknown as AgentApi;
-    const view = new URLSearchParams(location.search).get("view");
-    const sessionWindow = new URLSearchParams(location.search).get("newSessionWindow") === "1";
+    const query = new URLSearchParams(location.search);
+    const view = query.get("view");
+    const sessionWindow = query.get("newSessionWindow") === "1";
+    if (view === "bots" && query.get("surface") === "console" && window.parent !== window && !nativeWorkspace) {
+      document.documentElement.dataset.consoleSurface = "1";
+    }
     const appModule = sessionWindow
       ? import("@desktop/renderer/NewSessionWindow")
       : view === "collaboration"

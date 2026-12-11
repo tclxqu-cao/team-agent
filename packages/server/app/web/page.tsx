@@ -361,6 +361,7 @@ function AuthenticatedConsole({
   const agentsTabActive = activeTerminalId === WEBAPP_TAB.id;
   const mobileBotHome = phoneUi && !selectedPage && activeTerminalId === BOTS_TAB.id;
   const cloudTabs = auth.authMode === "cloud" && tabs.length > 1;
+  const cloudBotSurface = auth.authMode === "cloud" && !selectedPage && activeTerminalId === BOTS_TAB.id;
   const postBotHome = useCallback(() => {
     botsFrameRef.current?.contentWindow?.postMessage({
       type: MOBILE_BOT_HOME,
@@ -955,7 +956,7 @@ function AuthenticatedConsole({
     "--ui-active-content-bg": activeContentBackground,
     "--ui-terminal-bg": activeTheme.termHostBg,
     "--ui-primary-text": activeTheme.keybar.accentText,
-    background: "var(--ui-root-bg)",
+    background: "var(--ui-console-bg, var(--ui-root-bg))",
     color: "var(--ui-text)",
   } as React.CSSProperties;
   const resetSwipe=useCallback(()=>{swipeStart.current=null;setSwipeDelta(0);setSwiping(false);},[]);
@@ -1055,7 +1056,8 @@ function AuthenticatedConsole({
         onClick={() => setComputerToolbarPanel("codex")}><Activity size={17} aria-hidden="true" /></button> },
   ] : [];
   return (
-    <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}`} style={rootStyle}>
+    <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}`}
+      data-cloud-bot-surface={cloudBotSurface || undefined} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
       {defaultHomeDialogOpen && <DefaultHomeDialog value={defaultHome} onSave={saveDefaultHome} onClose={closeDefaultHomeDialog} />}
       {welcomePortraitDialogOpen && <WelcomePortraitDialog onClose={() => {
@@ -1144,7 +1146,7 @@ function AuthenticatedConsole({
                 </div>}
                 </>
               ) : tab.kind === "bots" ? (
-                <iframe ref={botsFrameRef} className="webapp-frame" src={consoleFrameUrl("/app/?view=bots")} title={tab.title} onLoad={() => { postAppearanceToWebapp(); postCsrfToWebapp(); postBotHome(); }} />
+                <iframe ref={botsFrameRef} className="webapp-frame" src={consoleFrameUrl(auth.authMode === "cloud" ? "/app/?view=bots&surface=console" : "/app/?view=bots")} title={tab.title} onLoad={() => { postAppearanceToWebapp(); postCsrfToWebapp(); postBotHome(); }} />
               ) : tab.kind === "session-dashboard" ? (
                 <CollaborationPane view="sessions" title="会话 Dashboard" onFrame={frame => { sessionDashboardFrame.current = frame; }} onLoad={postAppearanceToWebapp}/>
               ) : tab.kind === "collaboration-dashboard" ? (
@@ -1325,7 +1327,7 @@ const S: Record<string, React.CSSProperties> = {
     minHeight: 0,
     display: "flex",
     flexDirection: "column",
-    background: "var(--ui-term-col-bg, #101014)",
+    background: "var(--ui-console-content-bg, var(--ui-term-col-bg, #101014))",
     gridColumn: 1,
     overflow: "hidden",
   },
