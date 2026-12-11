@@ -1,0 +1,21 @@
+packages/website/src/pages.mjs
+  s_ec6364dbefa87d::t_ee19c77181fea2 27
+packages/website/src/website.test.mjs
+  s_ec6364dbefa87d::t_7cbaf6adbe4e82 137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "16c0894ebdf927763e3b8203fbb5459d4149aa9c",
+  "prompts": {},
+  "sessions": {
+    "s_ec6364dbefa87d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25fdd-14b3-7401-9bc8-d31ee912a7ca",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
