@@ -6,11 +6,12 @@ import { parentPort, workerData } from "node:worker_threads";
 import { watch } from "chokidar";
 import { openSessionSearch, sessionSearchPath } from "./index.mjs";
 import {
-  databaseSearchMessages, databaseSearchSessionId, fileSearchSessionId, fileSearchUpdate,
+  databaseSearchMessages, databaseSearchSessionId, fileSearchSessionId, fileSearchUpdates,
   listDatabaseSessions, sessionSearchRoots, transcriptPaths, transcriptStamp, visibleSearchMessage, withReadOnlyHistory,
 } from "./sources.mjs";
 
 const scanInterval = 20_000;
+const maxObservedBytes = 4 * 1024 * 1024;
 const roots = workerData.roots ?? sessionSearchRoots();
 const databases = {
   "customer-agent": join(workerData.baseDir, ".agent-data", "agent.db"),
@@ -25,8 +26,10 @@ const index = openSessionSearch(indexPath);
 const pendingFiles = new Map();
 const changedFiles = new Map();
 const observedPages = new Map();
+const oversizedSnapshots = new Map();
 const handled = new Map();
 const progress = index.readProgress();
+let observedBytes = 0;
 let fileDiscoveryAt = 0;
 let shouldScanDatabases = true;
 let running = false;
@@ -63,8 +66,19 @@ async function indexFile(job) {
   const sessionId = fileSearchSessionId(job.agent, job.path);
   if (!sessionId) return;
   try {
-    const update = await fileSearchUpdate(job.agent, job.path, progress.get(sessionId));
-    if (update) indexUpdate(update);
+    const previous = progress.get(sessionId);
+    const oversizedStamp = oversizedSnapshots.get(sessionId);
+    if (oversizedStamp && transcriptStamp(await stat(job.path)).stamp === oversizedStamp) return;
+    for await (const update of fileSearchUpdates(job.agent, job.path, previous)) {
+      if (update.oversizedSnapshot) {
+        oversizedSnapshots.set(sessionId, update.stamp);
+        if (oversizedSnapshots.size > 1024) oversizedSnapshots.delete(oversizedSnapshots.keys().next().value);
+        console.warn(`[session-search] ${job.agent} transcript exceeds snapshot indexing limit`);
+      } else {
+        oversizedSnapshots.delete(sessionId);
+        indexUpdate(update);
+      }
+    }
   } catch {
     // A disappearing/moving path or incomplete native transcript will be
     // reconciled at the next discovery. Do not replace it with an empty result.
@@ -82,7 +96,11 @@ async function discoverFiles() {
         if (!sessionId) continue;
         found.add(sessionId);
         const info = await stat(path).catch(() => null);
-        if (info && progress.get(sessionId)?.stamp !== transcriptStamp(info).stamp) jobs.push({ agent, path, priority: info.mtimeMs });
+        if (!info) continue;
+        const { stamp } = transcriptStamp(info);
+        if (progress.get(sessionId)?.stamp !== stamp && oversizedSnapshots.get(sessionId) !== stamp) {
+          jobs.push({ agent, path, priority: info.mtimeMs });
+        }
       }
       for (const sessionId of index.sources(agent)) {
         if (!found.has(sessionId)) forget(sessionId);
@@ -109,8 +127,9 @@ async function indexDatabases() {
         const stamp = `${session.updated}:${session.tail ?? ""}`;
         if (progress.get(sessionId)?.stamp === stamp) continue;
         try {
-          const messages = withReadOnlyHistory(path, db => databaseSearchMessages(db, agent, session.id));
-          indexUpdate({ sessionId, scope: agent, stamp, messages });
+          withReadOnlyHistory(path, db => {
+            indexUpdate({ sessionId, scope: agent, stamp, messages: databaseSearchMessages(db, agent, session.id) });
+          });
         } catch {
           // Native SQLite can be busy during schema upgrades or checkpoints.
         }
@@ -140,9 +159,10 @@ async function drainFiles(limit) {
 }
 
 function ingestObservedPages(limit) {
-  for (const [key, page] of observedPages) {
+  for (const [key, { page, bytes }] of observedPages) {
     if (limit-- === 0) break;
     observedPages.delete(key);
+    observedBytes -= bytes;
     if (handled.get(key) === page.stamp) continue;
     const messages = page.messages.flatMap(({ locator, role, text, name }) => visibleSearchMessage(locator, role, text, name));
     indexUpdate({ sessionId: page.sessionId, scope: "observed", stamp: page.stamp, messages, append: !page.complete });
@@ -202,8 +222,17 @@ parentPort.on("message", page => {
   if (page.type !== "observe") return;
   const key = `${page.sessionId}:${page.key}`;
   if (handled.get(key) === page.stamp) return;
-  observedPages.set(key, page);
-  while (observedPages.size > 128) observedPages.delete(observedPages.keys().next().value);
+  const bytes = page.messages.reduce((size, message) => size + 2 * (message.text.length + message.locator.length), 0);
+  if (bytes > maxObservedBytes) return;
+  observedBytes -= observedPages.get(key)?.bytes ?? 0;
+  observedPages.delete(key);
+  observedPages.set(key, { page, bytes });
+  observedBytes += bytes;
+  while (observedPages.size > 128 || observedBytes > maxObservedBytes) {
+    const [oldest, item] = observedPages.entries().next().value;
+    observedBytes -= item.bytes;
+    observedPages.delete(oldest);
+  }
   schedule(100);
 });
 schedule(750);

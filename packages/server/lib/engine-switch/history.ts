@@ -6,7 +6,7 @@ import {
 } from "@agent/core";
 import { decodeUnifiedSessionId, type UnifiedSessionDetail } from "@agent/native-runtime";
 import { getEngineSwitchContainer } from "./container";
-import { getNativeRuntimeService } from "../native-runtime-service";
+import { engineSessionDetail, engineSessionQueryIndex, engineSessionSummary } from "./session-access";
 import { getEngineHistoryStore } from "./history-store";
 import { isMissingZCodeSwitchSession } from "./native-runtime-gateway";
 
@@ -39,7 +39,6 @@ async function context(sessionId: string, limit = 1) {
   const { thread, records } = ledger.ledger(sessionId, false);
   if (!thread) return null;
   const store = getEngineHistoryStore();
-  const service = getNativeRuntimeService();
   for (const [index, record] of records.entries()) {
     if (store.info(record.id)) continue;
     const raw = store.raw(record.id);
@@ -50,7 +49,7 @@ async function context(sessionId: string, limit = 1) {
       if (!snapshot) {
         // One-time compatibility indexing only. Missing historical boundaries
         // remain explicitly uncertain; subsequent pages use the saved index.
-        const source = await service.get(record.fromSessionId);
+        const source = await engineSessionDetail(record.fromSessionId);
         const envelopes = records.flatMap((entry) => {
           const handoff = ledger.handoffForRecord(entry.id);
           return handoff ? [handoff] : [];
@@ -69,14 +68,14 @@ async function context(sessionId: string, limit = 1) {
   let active: UnifiedSessionDetail;
   let engineSwitchRecovery: { sourceSessionId: string; targetAgentType: "qoder" } | undefined;
   try {
-    active = await service.get(thread.currentSessionId, {
+    active = await engineSessionDetail(thread.currentSessionId, {
       limit, ...(thread.currentAgentType === "codex" ? { view: "core" as const } : {}),
     });
   } catch (error) {
     if (!isMissingZCodeSwitchSession(thread.currentSessionId, error)) throw error;
     const recoveryId = missingZCodeSwitchRecoveryTarget(thread, records, ledger.pendingHandoff(thread.currentSessionId));
     if (!recoveryId) throw error;
-    const original = await service.getSummary(recoveryId).catch(() => undefined);
+    const original = await engineSessionSummary(recoveryId).catch(() => undefined);
     engineSwitchRecovery = { sourceSessionId: thread.currentSessionId, targetAgentType: "qoder" };
     active = {
       id: thread.currentSessionId, agentType: "zcode", sourceLabel: "ZCode",
@@ -100,7 +99,7 @@ async function context(sessionId: string, limit = 1) {
           // Validate an opaque native identity, never infer an ordinal from its suffix.
           let boundaryPage = active;
           if (count <= nativeStart(active) || count > nativeStart(active) + (active.history?.pageSize ?? 0)) {
-            boundaryPage = await service.get(active.id, { before: nativeCursor(count), limit: 1,
+            boundaryPage = await engineSessionDetail(active.id, { before: nativeCursor(count), limit: 1,
               ...(active.agentType === "codex" ? { view: "core" as const } : {}) });
           }
           matches = boundaryPage.messages.some((message) => message.historyId === previous.sourceHistoryLastId);
@@ -131,7 +130,7 @@ async function context(sessionId: string, limit = 1) {
   append(active.id, active.agentType, Math.max(0, totalNative - boundary), activeUncertain);
   const epoch = records.at(-1)!.id;
   const revision = `engine:${epoch}:${active.history?.revision ?? totalNative}:${boundary}`;
-  return { thread, records, store, service, active, engineSwitchRecovery, boundary, boundaryLastId: previous?.sourceHistoryLastId,
+  return { thread, records, store, active, engineSwitchRecovery, boundary, boundaryLastId: previous?.sourceHistoryLastId,
     segments, total: offset, epoch, revision };
 }
 type Context = NonNullable<Awaited<ReturnType<typeof context>>>;
@@ -194,7 +193,7 @@ export async function loadEngineThreadHistory(sessionId: string, query: SessionH
     if (record) return { ...detail(ctx, ctx.store.trace(record.id, query.turnId), 0, 0, "anchored", []),
       history: { ...detail(ctx, [], 0, 0, "anchored").history, delivery: "trace" as const } };
     if (ctx.engineSwitchRecovery) throw new StaleSessionAnchorError();
-    const trace = await ctx.service.get(ctx.active.id, { view: "trace", turnId: query.turnId, revision: ctx.active.history?.revision });
+    const trace = await engineSessionDetail(ctx.active.id, { view: "trace", turnId: query.turnId, revision: ctx.active.history?.revision });
     return { ...detail(ctx, trace.messages, 0, 0, "anchored", trace.events),
       history: { ...detail(ctx, [], 0, 0, "anchored").history, delivery: "trace" as const } };
   }
@@ -221,7 +220,7 @@ export async function loadEngineThreadHistory(sessionId: string, query: SessionH
     if (anchor !== undefined && anchor >= activeSegment.contentStart) nativeQuery.anchor = encodeSessionHistoryAnchor(ctx.active.history!.revision!, anchor - activeSegment.contentStart + ctx.boundary);
     else if (query.after && start >= activeSegment.contentStart) nativeQuery.after = nativeCursor(start - activeSegment.contentStart + ctx.boundary);
     else if (query.before || query.after || query.anchor) nativeQuery.before = nativeCursor(end - activeSegment.contentStart + ctx.boundary);
-    if (query.before || query.after || query.anchor) activePage = await ctx.service.get(ctx.active.id, nativeQuery);
+    if (query.before || query.after || query.anchor) activePage = await engineSessionDetail(ctx.active.id, nativeQuery);
     if (activePage.history?.revision !== ctx.active.history?.revision) throw new StaleSessionAnchorError();
     const sourceStart = nativeStart(activePage);
     const sourceEnd = sourceStart + (activePage.history?.pageSize ?? activePage.messages.filter(visible).length);
@@ -272,7 +271,7 @@ export async function loadEngineThreadQueryIndex(sessionId: string): Promise<Ses
   if (ctx.engineSwitchRecovery) {
     return { sessionId, revision: ctx.revision, totalQueries: entries.length, entries };
   }
-  const activeIndex = await ctx.service.getQueryIndex(ctx.active.id);
+  const activeIndex = await engineSessionQueryIndex(ctx.active.id);
   if (activeIndex.revision !== ctx.active.history?.revision) throw new StaleSessionAnchorError();
   const activeSegment = ctx.segments.at(-1)!;
   for (const entry of activeIndex.entries) {
@@ -286,7 +285,7 @@ export async function loadEngineThreadQueryIndex(sessionId: string): Promise<Ses
       else {
         // Native indexes precede envelope cleanup. Recover only this prompt's
         // core page, keeping both its native identity and ordinal unchanged.
-        const page = await ctx.service.get(ctx.active.id, { anchor: entry.pageToken, limit: 1,
+        const page = await engineSessionDetail(ctx.active.id, { anchor: entry.pageToken, limit: 1,
           ...(ctx.active.agentType === "codex" ? { view: "core" as const } : {}) });
         if (page.history?.revision !== activeIndex.revision) throw new StaleSessionAnchorError();
         const prompt = page.messages.find((message) => message.historyId === entry.messageId);
@@ -318,7 +317,7 @@ export async function loadEngineThreadHistoryItem(sessionId: string, itemId: str
     const before = page.history?.nextCursor;
     if (!before || page.history?.hasMore === false || visited.has(before)) return null;
     visited.add(before);
-    page = await ctx.service.get(ctx.active.id, { before, limit: 100,
+    page = await engineSessionDetail(ctx.active.id, { before, limit: 100,
       ...(ctx.active.agentType === "codex" ? { view: "core" as const } : {}) });
   }
 }

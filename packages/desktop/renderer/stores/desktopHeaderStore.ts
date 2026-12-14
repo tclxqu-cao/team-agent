@@ -1,17 +1,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-
-const headerActions = [
-  "changes", "files", "replace-task", "receipts", "session-desktop",
-  "running", "split", "groups", "hub", "bots", "calendar", "phone", "desktop-live",
-  "appearance", "welcome-portrait", "settings", "update", "background",
-] as const;
-
-export type DesktopHeaderActionId = typeof headerActions[number];
+import { workspaceHeaderActionIds, type WorkspaceHeaderActionId } from "../../../shared/src/workspace/WorkspaceHeaderAction";
 
 export const useDesktopHeaderStore = create<{
-  pinned: DesktopHeaderActionId[];
-  togglePinned: (id: DesktopHeaderActionId) => void;
+  pinned: WorkspaceHeaderActionId[];
+  togglePinned: (id: WorkspaceHeaderActionId) => void;
 }>()(
   persist((set) => ({
     pinned: ["changes", "files"],
@@ -29,7 +22,7 @@ export const useDesktopHeaderStore = create<{
     merge: (saved, current) => {
       const pinned = (saved as { pinned?: unknown } | null)?.pinned;
       return Array.isArray(pinned)
-        ? { ...current, pinned: [...new Set(pinned.filter((id): id is DesktopHeaderActionId => headerActions.includes(id)))] }
+        ? { ...current, pinned: [...new Set(pinned.filter((id): id is WorkspaceHeaderActionId => workspaceHeaderActionIds.includes(id)))] }
         : current;
     },
   }),

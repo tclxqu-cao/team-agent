@@ -59,7 +59,7 @@ export default function ArtifactFileActions({ path, label }: { path: string; lab
       if (desktop) {
         await desktop(path, action === "reveal" ? "reveal" : "open-with");
       } else if (action === "reveal") {
-        postWebArtifactOpen(path, window, true);
+        postWebArtifactOpen(path, window, { revealOnly: true });
       } else {
         await openWebArtifact(path, preview);
       }

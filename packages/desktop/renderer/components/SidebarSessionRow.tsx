@@ -5,6 +5,7 @@ import AgentBrandIcon from "./AgentBrandIcon";
 import SessionDisclosureButton from "./SessionDisclosureButton";
 import SessionStatusDot from "./SessionStatusDot";
 import { AGENT_LABELS } from "../lib/agent-catalog";
+import { sessionDisplayTitle } from "../lib/session-display-title";
 
 export interface SidebarSessionRowModel {
   id: string;
@@ -47,6 +48,7 @@ export default function SidebarSessionRow({
   onPin,
   onDelete,
 }: SidebarSessionRowProps) {
+  const title = sessionDisplayTitle(session.title);
   return (
     <div
       className={`sidebar-row sidebar-session-row${session.child ? " sidebar-session-row--child" : ""}${session.active ? " sidebar-row-active" : ""}`}
@@ -56,10 +58,10 @@ export default function SidebarSessionRow({
         className="sidebar-session-button"
         onClick={onSelect}
         aria-pressed={session.active}
-        title={[session.title, session.workspacePath].filter(Boolean).join("\n")}
+        title={[title, session.workspacePath].filter(Boolean).join("\n")}
       >
         <SessionStatusDot session={session} visualState={session.visualState} statusLabel={session.statusLabel} active={session.active} />
-        <span className="sidebar-session-title">{session.title}</span>
+        <span className="sidebar-session-title">{title}</span>
         {session.agentType && <span className="sidebar-session-agent" role="img" aria-label={AGENT_LABELS[session.agentType]} title={AGENT_LABELS[session.agentType]}>
           <AgentBrandIcon agentType={session.agentType} size={18} />
         </span>}
@@ -92,7 +94,7 @@ export default function SidebarSessionRow({
         )}
       </button>
       {onToggleChildren && (
-        <SessionDisclosureButton title={session.title} expanded={Boolean(session.expanded)} onToggle={onToggleChildren} />
+        <SessionDisclosureButton title={title} expanded={Boolean(session.expanded)} onToggle={onToggleChildren} />
       )}
       {onPin && !session.child && (
         <button
@@ -102,7 +104,7 @@ export default function SidebarSessionRow({
             onPin();
           }}
           title={session.pinned ? "取消置顶" : "置顶会话"}
-          aria-label={`${session.pinned ? "取消置顶" : "置顶会话"}：${session.title}`}
+          aria-label={`${session.pinned ? "取消置顶" : "置顶会话"}：${title}`}
           aria-pressed={Boolean(session.pinned)}
           className={`sidebar-session-pin sidebar-row-action ui-icon-button ui-icon-button--small${session.pinned ? " sidebar-row-action--accent" : ""}`}
         >
@@ -118,7 +120,7 @@ export default function SidebarSessionRow({
             onDelete({ top: rect.top, left: rect.left, width: rect.width, height: rect.height });
           }}
           title={deleteLabel}
-          aria-label={`${deleteLabel}：${session.title}`}
+          aria-label={`${deleteLabel}：${title}`}
           className="sidebar-session-delete sidebar-row-action ui-icon-button ui-icon-button--small ui-icon-button--danger"
         >
           <Trash2 size={14} aria-hidden="true" />

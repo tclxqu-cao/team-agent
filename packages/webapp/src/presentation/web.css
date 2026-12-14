@@ -32,7 +32,7 @@ body[data-web-shell="1"] {
    leaving the whole page scaled and every tap offset afterwards. */
 body[data-web-shell="1"] input,
 body[data-web-shell="1"] textarea {
-  font-size: 16px !important;
+  font-size: var(--web-shell-input-size, 16px) !important;
 }
 
 /* ── Top bar: white app bar with hairline (mobile reference layout) ────── */

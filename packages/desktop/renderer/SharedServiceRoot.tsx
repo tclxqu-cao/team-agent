@@ -1,4 +1,5 @@
 import DesktopPermissionDialog from "./components/DesktopPermissionDialog";
+import DesktopSessionPreviewBridge from "./components/DesktopSessionPreviewBridge";
 import React, { useEffect, useRef, useState } from "react";
 import { createSharedAgentApi, type SharedServiceStatus } from "./lib/shared-service";
 import { isDesktopLiveSetupPending } from "./lib/desktop-live-setup";
@@ -63,9 +64,11 @@ export function SharedServiceRoot() {
     catch (error) { setFailure(error instanceof Error ? error.message : "连接失败"); }
   };
   const connected = status?.connected && !failure;
+  const previewTransport = sessionWindow ? undefined : window.sharedServiceApi.terminalSocket;
+  const app = App && <App />;
   return <>
     {showPermissions && <DesktopPermissionDialog onClose={() => { permissionsDismissedRef.current = true; setShowPermissions(false); }} />}
-    {App && <App />}
+    {app && previewTransport ? <DesktopSessionPreviewBridge transport={previewTransport}>{app}</DesktopSessionPreviewBridge> : app}
     {!connected && <div className="service-gate">
       <section className="service-gate-card">
         <h2>{App ? "统一服务连接已断开" : "连接 AgentRoam 服务"}</h2>

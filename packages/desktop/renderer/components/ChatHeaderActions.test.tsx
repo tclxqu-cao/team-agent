@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ navigationLayout: "classic", webShell: false }));
 vi.mock("../stores/uiStore", () => ({ useUIStore: (selector: (value: typeof state) => unknown) => selector(state) }));
-vi.mock("../web/webLayout", () => ({ isWebShell: () => state.webShell }));
+vi.mock("../web/webLayout", () => ({
+  isWebShell: () => state.webShell,
+  hasDesktopWorkspaceLayout: () => !state.webShell,
+  useNarrowViewport: () => false,
+}));
 import ChatHeaderActions from "./ChatHeaderActions";
 import UpdateNotice, { type UpdateNoticeApi } from "./UpdateNotice";
 
@@ -20,7 +24,7 @@ const render = (showSettings: boolean) => renderToStaticMarkup(createElement(Upd
   appearanceOpen: false, settingsOpen: false, showSettings,
   onHideToBackground: noop, onToggleAppearance: noop, onOpenSettings: noop,
   onToggleFiles: noop, onOpenHub: noop, onOpenDesktopLive: noop,
-  onOpenCollaborationDashboard: noop, onOpenSessionDashboard: noop, onReleaseCodex: noop,
+  onOpenCollaborationDashboard: noop, onOpenSessionDashboard: noop,
   sessionActions: [
     { id: "changes", label: "变更与计划", group: "workspace", control: createElement("button", { "aria-label": "显示变更与计划" }) },
     { id: "replace-task", label: "更换任务", group: "workspace", control: createElement("button", { "aria-label": "更换任务" }) },
@@ -64,7 +68,8 @@ describe("chat header action layout", () => {
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain('aria-label="检查更新"');
     expect(html).not.toContain('aria-label="更换任务"');
-    for (const label of ["我的文件", "打开 AI Hub", "停止在 AgentRoam 中使用（Codex Desktop 最长约 30 分钟后可用）", "设置"]) {
+    expect(html).not.toContain('打开 AI Hub');
+    for (const label of ["我的文件", "设置"]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
   });
@@ -97,5 +102,29 @@ describe("chat header action layout", () => {
     }));
     expect(html.match(/header-action-menu-trigger/g)).toHaveLength(1);
     expect(html).toContain('aria-label="打开日历"');
+  });
+
+  it("uses desktop labels when wide web supplies its own controls", () => {
+    const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
+      appearanceOpen: false, settingsOpen: false,
+      browserActions: [
+        { id: "calendar", label: "智能体日历", group: "apps", control: createElement("button", { "aria-label": "打开智能体日历" }) },
+        { id: "desktop-live", label: "远程桌面", group: "apps", control: createElement("button", { "aria-label": "打开远程桌面" }) },
+        { id: "refresh", label: "刷新页面", group: "workspace", control: createElement("button", { "aria-label": "刷新页面" }) },
+      ],
+    }));
+    expect(html).toContain('data-header-action="calendar" style="--desktop-header-menu-label:&quot;日历&quot;"');
+    expect(html).toContain('data-header-action="desktop-live" style="--desktop-header-menu-label:&quot;桌面直播&quot;"');
+    expect(html).toContain('data-header-action="refresh" style="--desktop-header-menu-label:&quot;刷新页面&quot;"');
+    expect(html).toContain('aria-label="打开智能体日历"');
+  });
+
+  it("keeps the gateway update button when a nested desktop provider is disabled", () => {
+    const html = renderToStaticMarkup(createElement(UpdateNotice, { api: updateApi },
+      createElement(UpdateNotice, { api: updateApi, enabled: false }, createElement(ChatHeaderActions, {
+        appearanceOpen: false, settingsOpen: false, browserActions: [],
+      })),
+    ));
+    expect(html).toContain('aria-label="检查更新"');
   });
 });

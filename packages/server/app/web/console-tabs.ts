@@ -31,7 +31,9 @@ export function parseWorkspaceSnapshot(raw: string | null): WorkspaceSnapshot | 
 }
 
 export function restoreWorkspaceTabs(saved: WorkspaceSnapshot | null, terminals: Array<{ id: string; title: string; status: string }>, current: ConsoleTab[]): ConsoleTab[] {
-  const available = new Map<string, ConsoleTab>(terminals.filter(tab => tab.status === "active" || tab.status === "detached").map(tab => [tab.id, { id: tab.id, title: tab.title }]));
+  const available = new Map<string, ConsoleTab>(terminals
+    .filter(tab => !tab.id.startsWith("t-session-") && (tab.status === "active" || tab.status === "detached"))
+    .map(tab => [tab.id, { id: tab.id, title: tab.title }]));
   const result: ConsoleTab[] = [];
   const ids = new Set<string>();
   for (const tab of [...(saved?.tabs ?? []), ...current, ...available.values()]) {

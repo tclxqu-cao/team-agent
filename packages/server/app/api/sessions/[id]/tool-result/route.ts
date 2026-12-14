@@ -7,14 +7,15 @@ export async function GET(
   request: Request,
   { params }: { params: { id: string } },
 ) {
-  if (!isNativeSessionId(params.id)) {
+  const native = isNativeSessionId(params.id);
+  const url = new URL(request.url);
+  const turnId = url.searchParams.get("turnId")?.trim();
+  if (!native && !turnId?.startsWith("engine-frozen:")) {
     return NextResponse.json(
       { error: "Session tool results are available only for native sessions", code: "OPERATION_NOT_SUPPORTED" },
       { status: 405 },
     );
   }
-  const url = new URL(request.url);
-  const turnId = url.searchParams.get("turnId")?.trim();
   const itemId = url.searchParams.get("itemId")?.trim();
   const revision = url.searchParams.get("revision")?.trim();
   if (!turnId || !itemId || !revision) {

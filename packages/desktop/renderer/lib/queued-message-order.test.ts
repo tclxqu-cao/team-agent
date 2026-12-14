@@ -230,6 +230,17 @@ describe("markDurableMessageSteered", () => {
 });
 
 describe("reconcileDurableQueuedMessages", () => {
+  it("keeps persisted document names when restoring and starting a queued message", () => {
+    const item = {
+      id: "queue", sourceMessageId: "source", kind: "message" as const, objective: "查看附件", createdAt: 2,
+      messagePayload: { runOptions: { attachments: [{ name: "接口文档.md", mimeType: "text/markdown", data: "" }] } },
+    };
+    const queued = reconcileDurableQueuedMessages([], { active: null, queued: [item], history: [] });
+    expect(queued).toEqual([expect.objectContaining({ fileAttachmentNames: ["接口文档.md"], isQueued: true })]);
+    const active = reconcileDurableQueuedMessages(queued, { active: item, queued: [], history: [] });
+    expect(active).toEqual([expect.objectContaining({ fileAttachmentNames: ["接口文档.md"], isQueued: false })]);
+  });
+
   it("returns an unadmitted active input to the queue without duplicating earlier equal text", () => {
     const earlier = { id: "native-earlier", role: "user", content: "same request", timestamp: 1 };
     const pending = { id: "source", role: "user", content: earlier.content, timestamp: 2, sendState: "pending" as const };

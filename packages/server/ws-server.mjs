@@ -263,9 +263,12 @@ function markTerminalReady(session) {
 }
 
 /** @returns {TerminalSession} */
-function startTerminal(id, { userId, cols = 80, rows = 24, cwd, command, initialCommand } = {}) {
+function startTerminal(id, { userId, cols = 80, rows = 24, cwd, requireCwd = false, command, initialCommand } = {}) {
   const existing = terminals.get(id);
   if (existing && !existing.exited) return existing;
+  if (requireCwd && (!path.isAbsolute(cwd) || !fsSync.statSync(cwd, { throwIfNoEntry: false })?.isDirectory())) {
+    throw Object.assign(new Error("会话目录不存在或不可用"), { code: "EINVAL" });
+  }
   const queuedCommand = typeof initialCommand === "string"
     && initialCommand.length <= 1000
     && !/[\r\n\0]/.test(initialCommand)
@@ -743,7 +746,14 @@ const requestHandlers = {
     const existingTab = existingTabs.find((tab) => tab.id === id);
     const liveCount = existingTabs.filter((tab) => tab.status === "active" || tab.status === "detached").length;
     if (!existingTab && liveCount >= 8) throw Object.assign(new Error("terminal limit reached"), { code: "ELIMIT" });
-    const session = startTerminal(id, { ...msg, cwd: existingTab?.currentCwd || existingTab?.startCwd || msg.cwd, initialCommand: existingTab ? undefined : msg.initialCommand, userId: conn.principal.userId });
+    const requestedCwd = typeof msg.cwd === "string" ? msg.cwd : undefined;
+    const session = startTerminal(id, {
+      ...msg,
+      cwd: requestedCwd ?? (existingTab?.currentCwd || existingTab?.startCwd),
+      requireCwd: requestedCwd !== undefined,
+      initialCommand: existingTab ? undefined : msg.initialCommand,
+      userId: conn.principal.userId,
+    });
     detachTerminal(conn, id); // idempotent re-attach
 
     const channelId = assignChannel(conn, id);

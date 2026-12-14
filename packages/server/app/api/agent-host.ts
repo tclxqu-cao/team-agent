@@ -12,7 +12,9 @@ import { personalAgentBotForSession, personalAgentComputerEnabled, readPersonalA
 import { isPersonalAgentSessionId } from "../../../shared/src/contracts/personal-agent";
 import { personalAgentInstructions, personalAgentTools } from "../../lib/personal-agent-tools";
 import { SubAgentDispatcher } from "@agent/native-runtime";
+import { assertCustomerEngineThreadRunnable, getEngineSwitchRepository } from "../../lib/engine-switch/state";
 import {
+  EngineSwitchDelivery,
   HarnessServiceClient,
   HostPathPolicy,
   SQLiteSessionStore,
@@ -301,9 +303,7 @@ class AgentHost {
       throw new ProjectWorkingDirectoryError("该项目没有宿主机目录", "PROJECT_PATH_REQUIRED", 400);
     }
     try {
-      const configuredRoots = (process.env.AGENT_WEB_ROOTS?.trim() || homedir()).split(delimiter);
-      const policy = new HostPathPolicy([...configuredRoots, projectPickerDirectory(getServerBaseDir())]);
-      return policy.assertDirectory(project.description);
+      return this.validateSessionWorkingDirectory(project.description);
     } catch (error) {
       throw new ProjectWorkingDirectoryError(
         error instanceof Error ? error.message : "项目目录不可用",
@@ -311,6 +311,19 @@ class AgentHost {
         400,
       );
     }
+  }
+
+  private validateSessionWorkingDirectory(directory: string): string {
+    const configuredRoots = (process.env.AGENT_WEB_ROOTS?.trim() || homedir()).split(delimiter);
+    const policy = new HostPathPolicy([...configuredRoots, projectPickerDirectory(getServerBaseDir())]);
+    return policy.assertDirectory(directory);
+  }
+
+  async resolveSessionWorkingDirectory(session: Pick<Session, "projectId" | "metadata">, defaultDirectory?: string): Promise<string> {
+    const directory = session.metadata.engineSwitchWorkingDirectory;
+    return typeof directory === "string"
+      ? this.validateSessionWorkingDirectory(directory)
+      : this.resolveProjectWorkingDirectory(session.projectId, false, defaultDirectory);
   }
 
   /** Active model info for display (never exposes the key). */
@@ -333,8 +346,9 @@ class AgentHost {
     return this.remoteToolStore;
   }
 
-  async createSession(title: string, projectId = ""): Promise<Session> {
+  async createSession(title: string, projectId = "", switchDirectory?: string): Promise<Session> {
     const now = new Date().toISOString();
+    const cwd = switchDirectory ? this.validateSessionWorkingDirectory(switchDirectory) : undefined;
 
     if (projectId) {
       const project = await this.projectStore.get(projectId);
@@ -358,7 +372,7 @@ class AgentHost {
       events: [],
       created: now,
       updated: now,
-      metadata: newSessionMetadata(title),
+      metadata: { ...newSessionMetadata(title), ...(cwd ? { engineSwitchWorkingDirectory: cwd } : {}) },
     });
   }
 
@@ -584,6 +598,7 @@ class AgentHost {
     if (this.activeRuns.has(sessionId)) {
       throw new CustomerAgentRunConflictError(sessionId);
     }
+    if (!isPersonalAgentSessionId(sessionId)) assertCustomerEngineThreadRunnable(sessionId);
 
     const runId = crypto.randomUUID();
     this.activeRuns.set(sessionId, { runId, source: options.source === "goal" ? "goal" : "user", agent: null });
@@ -682,6 +697,8 @@ class AgentHost {
       status: "active",
       metadata: { ...session.metadata, supervisionStoppedAt: undefined, [ACTIVE_RUN_METADATA_KEY]: marker },
     });
+    const engineDelivery = personalBotId ? undefined
+      : new EngineSwitchDelivery(getEngineSwitchRepository()).prepare(sessionId, input, images);
     this.manuallyStopped.delete(sessionId);
     const personal = personalBotId ? readPersonalAgentProfile(personalBotId) : null;
     const nativeBotEngine = personal?.conversationEngine && personal.conversationEngine !== "customer-agent"
@@ -714,7 +731,7 @@ class AgentHost {
       instructions: personalAgentInstructions(personal, personalTools.some(tool => tool.name === "personal_agent_delegate")),
     };
     const runWorkingDirectory = personalBotId ? join(this.baseDir, ".agent-data", "personal-agent", personalBotId)
-      : await this.resolveProjectWorkingDirectory(session.projectId, false, settings.workingDirectory || this.workingDirectory);
+      : await this.resolveSessionWorkingDirectory(session, settings.workingDirectory || this.workingDirectory);
     if (personal) await mkdir(runWorkingDirectory, { recursive: true });
     // Replace the replay window for this run, but keep SSE ids monotonic so a
     // subscriber opened before admission does not reject the new run as stale.
@@ -869,7 +886,7 @@ class AgentHost {
         return;
       }
       const turn = nativeBotEngine ? undefined : { turnId: agentIds.length === 1 ? runId : `${runId}:${index + 1}`, ...(options.attachments?.length ? { attachments: options.attachments } : {}) };
-      const events = agent.run(input, sessionId, images, turn);
+      const events = agent.run(engineDelivery?.input ?? input, sessionId, engineDelivery?.images ?? images, turn);
       const activeRun = nativeBotEngine ? events : this.harness.monitor(events, {
         input, sessionId, workingDirectory: runWorkingDirectory,
       });
@@ -906,6 +923,8 @@ class AgentHost {
             serverLogger().error("sub-agent run failed", undefined, { sessionId, runId, agentName: event.agentName, error: event.error });
           }
           await this.sessionStore.addEvent(sessionId, emittedEvent);
+          try { engineDelivery?.confirm(emittedEvent); }
+          catch (error) { serverLogger().warn("Context handoff remains pending", error, { sessionId, runId }); }
 
           if (emittedEvent.type === "error") {
             dispatcher.abortAll();

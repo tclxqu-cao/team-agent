@@ -1,0 +1,16 @@
+.workspace-browser-pane[hidden],
+.workspace-browser-tab[hidden] {
+  display: none;
+}
+
+.workspace-browser-pane > .app-main,
+.workspace-browser-pane-content,
+.workspace-browser-tab {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.wide-web-workspace.is-remote-fullscreen .workspace-browser-pane {
+  inset-block-start: 0;
+}

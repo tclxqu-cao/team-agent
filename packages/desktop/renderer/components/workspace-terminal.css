@@ -1,0 +1,12 @@
+.workspace-terminal { position: relative; height: 100%; min-width: 0; min-height: 0; }
+.workspace-terminal .terminal-surface { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.workspace-terminal .terminal-screen { box-sizing: border-box; }
+.workspace-terminal .terminal-boot, .workspace-terminal-connection {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--bg-surface); color: var(--text-muted); font-size: 12px;
+}
+.workspace-terminal-connection button { padding: 4px 8px; cursor: pointer; }
+.workspace-terminal .terminal-boot-warning, .workspace-terminal .terminal-clipboard-notice {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2;
+  padding: 4px 8px; border: 1px solid; border-radius: 6px; font-size: 12px;
+}

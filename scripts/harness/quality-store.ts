@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { digest, type QualityRun } from './quality-analysis.js';
 
+const REPAIR_EVIDENCE_LIMIT = 96_000;
+
 export function sourceVersion(root: string): string {
   try {
     const paths = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '--', 'packages/core/src', 'packages/ca-agent/src',
@@ -89,14 +91,48 @@ export class QualityStore {
   release(key: string) { try { unlinkSync(join(this.directory, 'claims', `${digest(key)}.json`)); } catch { /* no claim */ } }
   recordRepair(value: unknown) { this.write(join(this.directory, 'repairs', `${Date.now()}-${randomUUID()}.json`), value); }
   serializeEvidence(evidence: ReturnType<QualityStore['evidence']>): string {
-    // Keep cohorts and sample metadata while shrinking previews to fit a bounded Codex prompt.
     let text = JSON.stringify(evidence);
-    while (text.length > 96_000) {
-      const largest = [...evidence.representatives, ...evidence.counterexamples].sort((a, b) =>
+    if (text.length <= REPAIR_EVIDENCE_LIMIT) return text;
+
+    const copy = structuredClone(evidence);
+    const packet = { ...copy, summary: { ...copy.summary, truncated: false } };
+    const samples = [...packet.representatives, ...packet.counterexamples];
+    // Repeated cohort tables can exceed the entire budget on their own. Keep
+    // the issue totals and the diagnosed issue's cohort detail ahead of trimming traces.
+    packet.summary.issues = packet.summary.issues.map(issue => {
+      if (issue.key === packet.hypothesis || issue.cohorts.length === 0) return issue;
+      packet.summary.truncated = true;
+      return { ...issue, cohorts: [] };
+    });
+
+    const metadataSize = () => JSON.stringify(packet, (key, value) => key === 'observations' ? [] : value).length;
+    if (metadataSize() > REPAIR_EVIDENCE_LIMIT) {
+      packet.summary.repairs = [];
+      packet.summary.truncated = true;
+      for (const sample of samples) {
+        sample.task = sample.task.slice(0, 1600);
+        sample.findings = sample.findings.filter(finding => finding.key === packet.hypothesis);
+        sample.evidenceTruncated = true;
+      }
+
+      if (metadataSize() > REPAIR_EVIDENCE_LIMIT) {
+        const focus = packet.summary.issues.find(issue => issue.key === packet.hypothesis);
+        packet.summary.issues = focus ? [{ ...focus, cohorts: [] }] : [];
+        for (const sample of samples) sample.model = sample.model.slice(0, 512);
+      }
+
+      if (metadataSize() > REPAIR_EVIDENCE_LIMIT) {
+        return JSON.stringify({ ...packet, representatives: [], counterexamples: [] });
+      }
+    }
+
+    text = JSON.stringify(packet);
+    while (text.length > REPAIR_EVIDENCE_LIMIT) {
+      const largest = samples.sort((a, b) =>
         JSON.stringify(b.observations).length - JSON.stringify(a.observations).length)[0];
       if (!largest?.observations.length) break;
       largest.observations.shift(); largest.evidenceTruncated = true;
-      text = JSON.stringify(evidence);
+      text = JSON.stringify(packet);
     }
     return text;
   }

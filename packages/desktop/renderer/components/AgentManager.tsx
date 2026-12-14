@@ -210,7 +210,7 @@ function AgentForm({
   };
 
   return (
-    <div style={{ padding: "24px 28px", background: "transparent", borderTop: "1px solid var(--border-subtle)" }}>
+    <div style={{ padding: "var(--settings-section-padding, 24px 28px)", background: "transparent", borderTop: "1px solid var(--border-subtle)" }}>
       {error && (
         <div style={{
           marginBottom: 12,
@@ -417,8 +417,8 @@ function AgentForm({
           disabled={saving}
           style={{
             ...btnSmall,
-            background: "var(--accent)",
-            color: "#fff",
+            background: "var(--settings-primary, var(--accent))",
+            color: "var(--text-inverse)",
             border: "none",
             fontWeight: 600,
             opacity: saving ? 0.6 : 1,
@@ -486,10 +486,10 @@ export default function AgentManager() {
   };
 
   return (
-    <div style={{ padding: "40px 48px", maxWidth: 720, animation: "fadeInUp 0.4s var(--ease-out)" }}>
+    <div className="settings-page">
       <h2 style={{
         fontFamily: "var(--font-display)",
-        fontSize: 28,
+        fontSize: "var(--settings-page-title-size, 28px)",
         color: "var(--text-primary)",
         fontWeight: 400,
         marginBottom: 8,
@@ -497,7 +497,7 @@ export default function AgentManager() {
       }}>
         智能体
       </h2>
-      <p style={{ color: "var(--text-muted)", fontSize: 14, marginBottom: 28 }}>
+      <p style={{ color: "var(--text-muted)", fontSize: "var(--settings-page-description-size, 14px)", marginBottom: "var(--settings-page-intro-gap, 28px)" }}>
         配置具有自定义角色、工具和模型的智能体，在消息框中按需切换。
       </p>
 
@@ -517,7 +517,7 @@ export default function AgentManager() {
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
         <button
           onClick={() => { setIsNew(true); setEditingId(null); }}
-          style={{ ...btnSmall, background: "var(--accent)", color: "#fff", border: "none", fontWeight: 600 }}
+          style={{ ...btnSmall, background: "var(--settings-primary, var(--accent))", color: "var(--text-inverse)", border: "none", fontWeight: 600 }}
         >
           + 新建智能体
         </button>

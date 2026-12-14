@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSettingsStore } from "../stores/settingsStore";
 import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../shared/src/contracts/agent-api.d.ts";
 import AppActionNotice, { type AppActionNoticeValue } from "./AppActionNotice";
-import BotGlobalSettings from "./BotGlobalSettings";
-import { isWebShell } from "../web/webLayout";
 
 const PROVIDERS = [
   { value: "magpie", label: "Magpie" },
@@ -36,31 +34,34 @@ function isStoredKey(apiKey: string) {
 
 export default function SettingsPanel() {
   const {
-    revision, isConfigured,
+    revision,
     profiles, activeProfileId,
     taskNotifications,
     setField, loadFromSystem, saveToSystem,
     addProfile, updateProfile, switchActiveProfile,
   } = useSettingsStore();
 
+  const panelRef = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeType, setNoticeType] = useState<"success" | "error">("success");
   const [actionNotice, setActionNotice] = useState<AppActionNoticeValue | null>(null);
   // Profile editor state
+  const [savingReminders, setSavingReminders] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [botDefaultsOpen, setBotDefaultsOpen] = useState(false);
   const [isNew, setIsNew] = useState(false);
   const [draft, setDraft] = useState<Omit<ModelProfile, "id">>(emptyProfile());
 
   useEffect(() => { loadFromSystem(); }, []);
 
   const startNew = () => {
+    setNotice(null);
     setIsNew(true);
     setEditingId(null);
     setDraft(emptyProfile());
   };
 
   const startEdit = (p: ModelProfile) => {
+    setNotice(null);
     setIsNew(false);
     setEditingId(p.id);
     setDraft({
@@ -74,7 +75,7 @@ export default function SettingsPanel() {
     });
   };
 
-  const cancelEdit = () => { setEditingId(null); setIsNew(false); };
+  const cancelEdit = () => { setEditingId(null); setIsNew(false); setNotice(null); };
 
   const saveDraft = async () => {
     // aihub 模型来源（桌面 AI Hub 网页模型）不需要 API Key
@@ -129,63 +130,45 @@ export default function SettingsPanel() {
   };
 
   const handleSaveGeneral = async () => {
-    setNotice(null);
+    setSavingReminders(true);
     try {
       await saveToSystem();
-      setNotice(null);
-      setActionNotice({ message: "设置保存成功", type: "success" });
+      setActionNotice({ message: "提醒设置已保存", type: "success" });
     } catch (err) {
-      setActionNotice({ message: err instanceof Error ? err.message : "设置保存失败", type: "error" });
+      setActionNotice({ message: err instanceof Error ? err.message : "提醒设置保存失败", type: "error" });
+    } finally {
+      setSavingReminders(false);
     }
   };
 
-  const showForm = isNew || editingId !== null;
+  const feedback = notice && <p className="settings-notice" role={noticeType === "error" ? "alert" : "status"}>{notice}</p>;
 
   return (
-    <div style={{ padding: "40px 48px", maxWidth: 640, animation: "fadeInUp 0.4s var(--ease-out)" }}>
-      <h2 style={{
-        fontFamily: "var(--font-display)",
-        fontSize: 28,
-        color: "var(--text-primary)",
-        fontWeight: 400,
-        marginBottom: 8,
-        letterSpacing: "-0.02em",
-      }}>
-        设置
-      </h2>
-      <p style={{ color: "var(--text-muted)", fontSize: 14, marginBottom: 36 }}>
-        管理输入框中可选的模型。
-        {isWebShell() && <button type="button" className="ui-quiet-button" onClick={() => setBotDefaultsOpen(true)}>Bot 全局配置</button>}
-      </p>
-      {botDefaultsOpen && <BotGlobalSettings onClose={() => setBotDefaultsOpen(false)} />}
-
-      {/* ── Model Profiles ── */}
-      <section style={{ marginBottom: 40 }}>
-        <div className="settings-head-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-          <h3 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", margin: 0 }}>
-            模型提供商
-          </h3>
-          <button onClick={startNew} style={btnSmallStyle}>
-            + 添加
-          </button>
+    <div ref={panelRef} className="settings-page settings-general">
+      <section className="settings-card" aria-label="模型提供商">
+        <div className="settings-card__heading settings-head-row">
+          <h2>模型提供商</h2>
+          <button type="button" className="settings-button settings-button--primary" onClick={startNew}>添加提供商</button>
         </div>
-
-        {/* Profile list */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {profiles.length === 0 && !showForm && (
-            <div style={{
-              padding: "20px 16px",
-              borderRadius: "var(--radius-sm)",
-              border: "1px dashed var(--border-subtle)",
-              textAlign: "center",
-              color: "var(--text-muted)",
-              fontSize: 13,
-            }}>
-              暂无配置，点击「+ 添加」创建第一个模型提供商
+        <div className="settings-provider-list">
+          {isNew && (
+            <div className="settings-provider">
+              <div className="settings-provider__form settings-fields">
+                <ProviderSelect value={draft.provider} onChange={provider => {
+                  setNotice(null);
+                  setDraft({ ...emptyProfile(), provider, modelId: PROVIDER_DEFAULT_MODELS[provider] ?? "" });
+                }} />
+                {draft.provider === "magpie" ? (
+                  <MagpieForm revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit} />
+                ) : (
+                  <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={false} onSave={saveDraft} onCancel={cancelEdit} />
+                )}
+                {feedback}
+              </div>
             </div>
           )}
-
-          {profiles.map((p) => {
+          {!profiles.length && !isNew && <p className="settings-copy settings-card__empty">添加提供商后，即可在输入框里选择模型。</p>}
+          {profiles.map(p => {
             const group = p.magpieConnectionId
               ? profiles.filter(profile => profile.magpieConnectionId === p.magpieConnectionId)
               : [p];
@@ -193,157 +176,70 @@ export default function SettingsPanel() {
             const isMagpie = p.provider === "magpie";
             const isActive = group.some(profile => profile.id === activeProfileId);
             const isEditing = p.id === editingId;
-            const hasStoredApiKey = isStoredKey(p.apiKey);
             return (
-              <div key={p.id} style={{
-                borderRadius: "var(--radius-sm)",
-                border: `1px solid ${isActive ? "var(--accent)" : "var(--border-default)"}`,
-                background: isActive ? "var(--accent-dim)" : "var(--bg-surface)",
-                overflow: "hidden",
-                transition: "border-color 0.2s",
-              }}>
-                {/* Row */}
-                <div className="profile-row" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px" }}>
-                  {/* Provider badge */}
-                  <span style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    letterSpacing: "0.08em",
-                    textTransform: "uppercase",
-                    padding: "2px 7px",
-                    borderRadius: 4,
-                    background: isActive ? "var(--accent)" : "var(--bg-deep)",
-                    color: isActive ? "#fff" : "var(--text-muted)",
-                    flexShrink: 0,
-                  }}>
-                    {p.provider}
-                  </span>
-
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {isMagpie ? "Magpie" : p.name || p.modelId}
+              <div key={p.id} className="settings-provider" data-active={isActive}>
+                <div className="settings-provider__row profile-row">
+                  <div className="settings-provider__identity">
+                    <div className="settings-provider__title">
+                      <strong>{isMagpie ? "Magpie" : p.name || p.modelId}</strong>
+                      {isActive && <span className="settings-provider__state">使用中</span>}
                     </div>
-                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {isMagpie ? `${group.length} 个模型 · ${p.baseUrl}` : p.modelId}
-                    </div>
+                    <p className="settings-provider__model">{isMagpie ? `${group.length} 个模型` : p.modelId}</p>
                   </div>
-
-                  {isActive && (
-                    <span style={{ fontSize: 11, color: "var(--accent)", fontWeight: 600, flexShrink: 0 }}>● 使用中</span>
-                  )}
-
-                  <div className="profile-row-actions" style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    {!isActive && !isMagpie && (
-                      <button onClick={() => handleSwitch(p.id)} style={btnXsStyle}>切换</button>
-                    )}
-                    <button onClick={() => isEditing ? cancelEdit() : startEdit(p)} style={btnXsStyle}>
+                  <div className="settings-actions profile-row-actions">
+                    {!isActive && !isMagpie && <button type="button" className="settings-button" onClick={() => void handleSwitch(p.id)}>切换</button>}
+                    <button type="button" className="settings-button" aria-expanded={isEditing} onClick={() => isEditing ? cancelEdit() : startEdit(p)}>
                       {isEditing ? "收起" : "编辑"}
                     </button>
-                    <button
-                      onClick={() => void handleDelete(group.map(profile => profile.id))}
-                      style={{ ...btnXsStyle, color: "var(--danger)", borderColor: "rgba(244,63,94,0.25)" }}
-                    >
+                    <button type="button" className="settings-button settings-button--danger" onClick={() => void handleDelete(group.map(profile => profile.id))}>
                       删除
                     </button>
                   </div>
                 </div>
-
-                {/* Inline edit form */}
-                {isEditing && (isMagpie || draft.provider === "magpie" ? (
-                  <MagpieForm
-                    savedProfiles={group} initialConnection={isMagpie ? undefined : draft}
-                    revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit}
-                  />
-                ) : (
-                  <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={hasStoredApiKey} editProvider
-                    onSave={saveDraft} onCancel={cancelEdit}
-                    onLoadMagpie={p.provider === "openai" && p.baseUrl.trim()
-                      ? () => setDraft(current => ({ ...current, provider: "magpie" }))
-                      : undefined}
-                  />
-                ))}
+                {isEditing && <div className="settings-provider__form">
+                  {isMagpie || draft.provider === "magpie" ? (
+                    <MagpieForm savedProfiles={group} initialConnection={isMagpie ? undefined : draft}
+                      revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit} />
+                  ) : (
+                    <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={isStoredKey(p.apiKey)} editProvider
+                      onSave={saveDraft} onCancel={cancelEdit}
+                      onLoadMagpie={p.provider === "openai" && p.baseUrl.trim()
+                        ? () => setDraft(current => ({ ...current, provider: "magpie" }))
+                        : undefined}
+                    />
+                  )}
+                  {feedback}
+                </div>}
               </div>
             );
           })}
-
-          {/* New profile form */}
-          {isNew && (
-            <div style={{
-              borderRadius: "var(--radius-sm)",
-              border: "1px solid var(--accent)",
-              background: "var(--bg-surface)",
-            }}>
-              <div style={{ padding: "10px 14px 0", fontSize: 13, fontWeight: 600, color: "var(--accent)" }}>
-                新建提供商
-              </div>
-              <div style={{ padding: "12px 14px 0" }}>
-                <ProviderSelect value={draft.provider} onChange={provider => setDraft({
-                  ...emptyProfile(), provider, modelId: PROVIDER_DEFAULT_MODELS[provider] ?? "",
-                })} />
-              </div>
-              {draft.provider === "magpie" ? (
-                <MagpieForm revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit} />
-              ) : (
-                <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={false} onSave={saveDraft} onCancel={cancelEdit} />
-              )}
-            </div>
-          )}
         </div>
+        {!isNew && !editingId && feedback}
       </section>
 
-      <section style={{ marginTop: 40 }}>
-        <h3 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 14 }}>
-          桌面提醒
-        </h3>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {([
-            ["completionEnabled", "任务完成通知"],
-            ["approvalEnabled", "需要审批或回答时通知"],
-            ["todoEnabled", "待办提醒与执行结果"],
-            ["soundEnabled", "播放提示音"],
-            ["notifyWhileForeground", "应用在前台时也显示系统通知"],
-          ] as const).map(([key, label]) => (
-            <label key={key} style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-primary)", fontSize: 14 }}>
-              <input
-                type="checkbox"
-                checked={taskNotifications[key] ?? true}
-                onChange={(event) => setField("taskNotifications", { ...taskNotifications, [key]: event.target.checked })}
-              />
-              {label}
-            </label>
-          ))}
+      <section className="settings-card settings-reminders" aria-label="桌面提醒">
+        <div className="settings-card__heading"><h2>桌面提醒</h2></div>
+        {([
+          ["completionEnabled", "任务完成通知"],
+          ["approvalEnabled", "需要审批或回答时通知"],
+          ["todoEnabled", "待办提醒与执行结果"],
+          ["soundEnabled", "播放提示音"],
+          ["notifyWhileForeground", "应用在前台时也显示系统通知"],
+        ] as const).map(([key, label]) => (
+          <label key={key} className="settings-reminder">
+            {label}
+            <input type="checkbox" checked={taskNotifications[key] ?? true} disabled={savingReminders}
+              onChange={event => setField("taskNotifications", { ...taskNotifications, [key]: event.target.checked })} />
+          </label>
+        ))}
+        <div className="settings-actions">
+          <button type="button" className="settings-button settings-button--primary" disabled={savingReminders} onClick={handleSaveGeneral}>
+            {savingReminders ? "保存中…" : "保存提醒"}
+          </button>
         </div>
       </section>
-
-      <div style={{ marginTop: 28, display: "flex", gap: 14, alignItems: "center" }}>
-        <button onClick={handleSaveGeneral} style={btnPrimaryStyle}>保存</button>
-        <span style={{
-          padding: "7px 14px",
-          borderRadius: "var(--radius-sm)",
-          fontSize: 12,
-          fontWeight: 500,
-          background: isConfigured ? "rgba(52,211,153,0.1)" : "rgba(255,255,255,0.04)",
-          color: isConfigured ? "var(--success)" : "var(--text-muted)",
-          border: `1px solid ${isConfigured ? "rgba(52,211,153,0.2)" : "var(--border-subtle)"}`,
-        }}>
-          {isConfigured ? "● 已连接" : "○ 未配置"}
-        </span>
-      </div>
-
-      {notice && (
-        <div style={{
-          marginTop: 12,
-          padding: "10px 12px",
-          borderRadius: "var(--radius-sm)",
-          border: noticeType === "success" ? "1px solid rgba(52,211,153,0.35)" : "1px solid rgba(244,63,94,0.35)",
-          background: noticeType === "success" ? "rgba(52,211,153,0.08)" : "rgba(244,63,94,0.08)",
-          color: noticeType === "success" ? "var(--success)" : "var(--danger)",
-          fontSize: 13,
-        }}>
-          {notice}
-        </div>
-      )}
-      <AppActionNotice notice={actionNotice} onDismiss={setActionNotice} />
+      <AppActionNotice notice={actionNotice} onDismiss={setActionNotice}
+        portalTarget={panelRef.current?.closest("dialog")} />
     </div>
   );
 }
@@ -357,7 +253,7 @@ function ProviderSelect({ value, onChange, includeMagpie = true }: {
 }) {
   return (
     <Field label="提供商">
-      <select aria-label="提供商" value={value} onChange={event => onChange(event.target.value)} style={inputStyle}>
+      <select aria-label="提供商" value={value} onChange={event => onChange(event.target.value)}>
         {PROVIDERS.filter(provider => includeMagpie || provider.value !== "magpie")
           .map(provider => <option key={provider.value} value={provider.value}>{provider.label}</option>)}
       </select>
@@ -434,18 +330,18 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
   });
 
   return (
-    <div style={formStyle}>
+    <div className="settings-fields">
       <Field label="接口地址">
-        <input aria-label="接口地址" value={baseUrl} disabled={Boolean(pending)} style={inputStyle}
+        <input aria-label="接口地址" value={baseUrl} disabled={Boolean(pending)}
           onChange={event => { setBaseUrl(event.target.value); setModels(null); setError(""); }} />
       </Field>
       <Field label="API 密钥">
-        <input aria-label="API 密钥" type="password" value={apiKey} disabled={Boolean(pending)} style={inputStyle}
+        <input aria-label="API 密钥" type="password" value={apiKey} disabled={Boolean(pending)}
           placeholder={hasStoredKey ? "已保存" : undefined}
           onChange={event => { setApiKey(event.target.value); setModels(null); setError(""); }} />
       </Field>
       <div>
-        <button type="button" style={btnSmallStyle} disabled={!canFetch || Boolean(pending)} onClick={() => void listModels(input)}>
+        <button type="button" className="settings-button" disabled={!canFetch || Boolean(pending)} onClick={() => void listModels(input)}>
           {pending === "list" ? "正在拉取…" : saved ? "重新拉取模型" : "拉取模型"}
         </button>
       </div>
@@ -453,10 +349,10 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
         <>
           {models.length > 0 ? (
             <Field label={`选择模型（已选 ${selected.size}）`}>
-              <input aria-label="搜索模型" placeholder="搜索模型" value={search} onChange={event => setSearch(event.target.value)} style={inputStyle} />
-              <div style={{ maxHeight: 248, overflowY: "auto", marginTop: 8 }}>
+              <input aria-label="搜索模型" placeholder="搜索模型" value={search} onChange={event => setSearch(event.target.value)} />
+              <div className="settings-model-list">
                 {available?.map(model => (
-                  <label key={model.id} style={modelChoiceStyle}>
+                  <label key={model.id} className="settings-model-choice">
                     <input type="checkbox" checked={selected.has(model.id)} disabled={Boolean(pending)}
                       onChange={event => toggle(model.id, event.target.checked)} />
                     <span style={{ overflowWrap: "anywhere" }}>{model.name} {model.name !== model.id && <small style={{ color: "var(--text-muted)" }}>{model.id}</small>}</span>
@@ -469,7 +365,7 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
           {missing.length > 0 && (
             <Field label="勾选中的模型已从目录下架，请取消勾选">
               {missing.map(id => (
-                <label key={id} style={modelChoiceStyle}>
+                <label key={id} className="settings-model-choice">
                   <input type="checkbox" checked onChange={() => toggle(id, false)} /> {id}
                 </label>
               ))}
@@ -478,10 +374,10 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
         </>
       )}
       {error && <div role="alert" style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>}
-      <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" style={btnPrimaryStyle} disabled={!models || !selected.size || Boolean(missing.length) || Boolean(pending)}
+      <div className="settings-actions">
+        <button type="button" className="settings-button settings-button--primary" disabled={!models || !selected.size || Boolean(missing.length) || Boolean(pending)}
           onClick={() => void save()}>{pending === "save" ? "正在保存…" : "保存模型"}</button>
-        <button type="button" style={btnSecondaryStyle} disabled={Boolean(pending)} onClick={onCancel}>取消</button>
+        <button type="button" className="settings-button" disabled={Boolean(pending)} onClick={onCancel}>取消</button>
       </div>
     </div>
   );
@@ -500,23 +396,21 @@ interface ProfileFormProps {
 function ProfileForm({ draft, setDraft, hasStoredApiKey, editProvider, onLoadMagpie, onSave, onCancel }: ProfileFormProps) {
   const set = (key: "name" | "modelId" | "apiKey" | "baseUrl", value: string) =>
     setDraft(current => ({ ...current, [key]: value }));
+  const [advanced, setAdvanced] = useState(Boolean(draft.baseUrl));
 
   return (
-    <div style={formStyle}>
+    <div className="settings-fields">
       {editProvider && <ProviderSelect value={draft.provider} includeMagpie={false} onChange={provider => setDraft(current => ({
         ...current, provider, modelId: PROVIDER_DEFAULT_MODELS[provider] ?? "", requestTimeoutSeconds: undefined,
       }))} />}
       <Field label="名称">
-        <input aria-label="名称" value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="我的 Claude" style={inputStyle} />
+        <input aria-label="名称" value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="我的 Claude" />
       </Field>
       <Field label="模型 ID">
-        <input aria-label="模型 ID" value={draft.modelId} onChange={(e) => set("modelId", e.target.value)} placeholder={PROVIDER_DEFAULT_MODELS[draft.provider]} style={inputStyle} />
+        <input aria-label="模型 ID" value={draft.modelId} onChange={(e) => set("modelId", e.target.value)} placeholder={PROVIDER_DEFAULT_MODELS[draft.provider]} />
       </Field>
       {draft.provider === "aihub" ? (
-        <div style={{ padding: "8px 10px", background: "rgba(96,165,250,0.08)", border: "1px solid rgba(96,165,250,0.2)", borderRadius: 8, fontSize: 12, lineHeight: 1.6 }}>
-          AI Hub 网页模型来源：模型 ID 填 AI Hub 站点 ID（deepseek / chatgpt / gemini / grok 或自定义站点），无需 API Key。
-          运行时由桌面端 AI Hub 把上下文模拟人为发送给该站点并抓取回复；支持通过受控 JSON 协议调用 Agent 工具。需要桌面 App 在线且站点已登录。
-        </div>
+        <p className="settings-copy">模型 ID 填 AI Hub 站点 ID。使用时需保持桌面端在线，并登录对应站点。</p>
       ) : (
         <>
           <Field label="API 密钥">
@@ -526,113 +420,27 @@ function ProfileForm({ draft, setDraft, hasStoredApiKey, editProvider, onLoadMag
               onChange={(e) => set("apiKey", e.target.value)}
               placeholder={hasStoredApiKey ? "••••••••••••" : "sk-..."}
               aria-label={hasStoredApiKey ? "API 密钥（已保存）" : "API 密钥"}
-              style={inputStyle}
             />
           </Field>
-          <Field label="接口地址（可选）">
-            <input value={draft.baseUrl} onChange={(e) => set("baseUrl", e.target.value)} placeholder="https://api.anthropic.com" style={inputStyle} />
-          </Field>
-          {onLoadMagpie && (
-            <div>
-              <button type="button" style={btnSmallStyle} onClick={onLoadMagpie}>重新拉取 Magpie 模型</button>
+          <details className="settings-disclosure" open={advanced} onToggle={event => setAdvanced(event.currentTarget.open)}>
+            <summary>高级选项</summary>
+            <div className="settings-fields">
+              <Field label="接口地址（可选）">
+                <input aria-label="接口地址（可选）" value={draft.baseUrl} onChange={event => set("baseUrl", event.target.value)} placeholder="https://api.anthropic.com" />
+              </Field>
+              {onLoadMagpie && <div><button type="button" className="settings-button" onClick={onLoadMagpie}>重新拉取 Magpie 模型</button></div>}
             </div>
-          )}
+          </details>
         </>
       )}
-      <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
-        <button onClick={onSave} style={btnPrimaryStyle}>保存</button>
-        <button onClick={onCancel} style={btnSecondaryStyle}>取消</button>
+      <div className="settings-actions">
+        <button type="button" onClick={onSave} className="settings-button settings-button--primary">保存</button>
+        <button type="button" onClick={onCancel} className="settings-button">取消</button>
       </div>
     </div>
   );
 }
 
-// ── Shared helpers ───────────────────────────────────────────────────────────
-
-const formStyle: React.CSSProperties = { padding: "12px 14px 14px", display: "flex", flexDirection: "column", gap: 12 };
-const modelChoiceStyle: React.CSSProperties = { display: "flex", alignItems: "baseline", gap: 8, padding: "6px 0", fontSize: 13 };
-
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <label style={{
-        display: "block",
-        fontSize: 12,
-        color: "var(--text-secondary)",
-        marginBottom: 6,
-        fontWeight: 500,
-        textTransform: "uppercase",
-        letterSpacing: "0.06em",
-      }}>
-        {label}
-      </label>
-      {children}
-    </div>
-  );
+  return <div className="settings-field"><span>{label}</span>{children}</div>;
 }
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "9px 12px",
-  borderRadius: "var(--radius-sm)",
-  border: "1px solid var(--border-default)",
-  background: "var(--bg-glass)",
-  color: "var(--text-primary)",
-  fontSize: 14,
-  outline: "none",
-  fontFamily: "var(--font-body)",
-  backdropFilter: "blur(8px)",
-  WebkitBackdropFilter: "blur(8px)",
-  boxSizing: "border-box",
-};
-
-const btnPrimaryStyle: React.CSSProperties = {
-  padding: "11px 28px",
-  borderRadius: "var(--radius-sm)",
-  border: "1px solid transparent",
-  background: "var(--accent)",
-  color: "var(--text-inverse)",
-  fontSize: 14,
-  fontWeight: 600,
-  cursor: "pointer",
-  fontFamily: "var(--font-body)",
-  boxShadow: "0 2px 16px var(--accent-glow)",
-  transition: "transform 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out)",
-};
-
-const btnSecondaryStyle: React.CSSProperties = {
-  padding: "11px 16px",
-  borderRadius: "var(--radius-sm)",
-  border: "1px solid var(--border-default)",
-  background: "var(--bg-glass)",
-  color: "var(--text-secondary)",
-  fontSize: 14,
-  fontWeight: 500,
-  cursor: "pointer",
-  fontFamily: "var(--font-body)",
-  whiteSpace: "nowrap",
-  transition: "all 0.15s var(--ease-out)",
-};
-
-const btnSmallStyle: React.CSSProperties = {
-  padding: "6px 14px",
-  borderRadius: "var(--radius-sm)",
-  border: "1px solid var(--border-default)",
-  background: "var(--bg-glass)",
-  color: "var(--text-secondary)",
-  fontSize: 13,
-  fontWeight: 500,
-  cursor: "pointer",
-  fontFamily: "var(--font-body)",
-};
-
-const btnXsStyle: React.CSSProperties = {
-  padding: "4px 10px",
-  borderRadius: 6,
-  border: "1px solid var(--border-subtle)",
-  background: "transparent",
-  color: "var(--text-muted)",
-  fontSize: 12,
-  cursor: "pointer",
-  fontFamily: "var(--font-body)",
-};

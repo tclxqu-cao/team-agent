@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isWideWebWorkspace } from "../../../shared/src/browser/workspace-window";
 
 /**
  * Shared responsive-layout helpers for the desktop renderer presentation.
@@ -9,7 +10,11 @@ import { useEffect, useState } from "react";
  * of these helpers is a no-op there.
  */
 export function isWebShell(): boolean {
-  return typeof document !== "undefined" && document.body.dataset.webShell === "1";
+  return isWideWebWorkspace() || typeof document !== "undefined" && document.body.dataset.webShell === "1";
+}
+
+export function hasDesktopWorkspaceLayout(): boolean {
+  return !isWebShell() || isWideWebWorkspace();
 }
 
 /**

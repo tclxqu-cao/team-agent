@@ -7,6 +7,7 @@ describe("Codex composer", () => {
     const request = vi.fn(async (method: string) => method === "skills/list"
       ? { data: [{ skills: [
           { name: "maintainer", path: "/repo/maintainer/SKILL.md", description: "Maintain this repo", enabled: true },
+          { name: "review-changes", path: "/repo/review-changes/SKILL.md", description: "Review changes", interface: { displayName: " 审查变更 " } },
           { name: "disabled", path: "/repo/disabled/SKILL.md", description: "", enabled: false },
         ] }] }
       : { files: [
@@ -17,7 +18,11 @@ describe("Codex composer", () => {
         ] });
     const client = { request } as never;
     await expect(loadCodexComposerCatalog(client, "/repo")).resolves.toEqual({
-      skills: [{ name: "maintainer", description: "Maintain this repo" }], files: [],
+      skills: [
+        { name: "maintainer", description: "Maintain this repo" },
+        { name: "review-changes", description: "Review changes", displayName: "审查变更" },
+      ],
+      files: [],
     });
     await expect(loadCodexComposerCatalog(client, "/repo", "main")).resolves.toEqual({
       skills: [], files: ["src/main.ts"],

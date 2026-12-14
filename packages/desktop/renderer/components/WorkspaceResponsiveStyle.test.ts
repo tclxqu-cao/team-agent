@@ -6,8 +6,8 @@ const web = readFileSync(new URL("../../../webapp/src/presentation/web.css", imp
 const navigation = shared.slice(shared.indexOf("/* Shared workspace navigation;"));
 
 describe("shared workspace navigation across phone, tablet and desktop", () => {
-  it("shares the Agent rail, search, directory rows and actions without a viewport gate", () => {
-    expect(navigation).not.toContain("@media");
+  it("shares Agent rail and sidebar styles with a pointer-specific row density", () => {
+    expect(navigation.match(/@media[^\n{]+/g)).toEqual(["@media (hover: hover) and (pointer: fine) "]);
     expect(navigation).not.toContain("data-web-shell");
     for (const selector of [".agent-workspace-track", ".sidebar-search-field", ".sidebar-project-toolbar", ".sidebar-row-action"]) {
       expect(navigation).toContain(selector);
@@ -20,8 +20,8 @@ describe("shared workspace navigation across phone, tablet and desktop", () => {
 
   it("reserves window chrome space only in the native desktop shell", () => {
     const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-    expect(app).toContain('padding: webShell ? "12px 0 0" : "56px 0 0"');
-    expect(app).toContain('{!webShell && <div className="sidebar-window-drag-region"');
+    expect(app).toContain('paddingTop: hasDesktopWorkspaceTabs ? 0 : !webShell ? 56 : browserWorkspace ? 8 : 12');
+    expect(app).toContain('{!webShell && !hasDesktopWorkspaceTabs && <div className="sidebar-window-drag-region"');
   });
 
   it("keeps drawer sizing and desktop window chrome out of shared navigation", () => {

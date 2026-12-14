@@ -1,5 +1,6 @@
 import { logGlobal } from "@agent/core";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import WebSocket, { type RawData } from "ws";
 import {
   DesktopCodexAppServerLauncher,
@@ -23,6 +24,17 @@ interface PendingRequest {
   timer: NodeJS.Timeout;
 }
 
+interface ResumeAfterDrain {
+  threadId: string;
+  excludeTurns: true;
+  config?: unknown;
+}
+
+interface ProxyRecovery {
+  controller: AbortController;
+  promise: Promise<void>;
+}
+
 export interface CodexAppServerClientOptions {
   executable?: string;
   requestTimeoutMs?: number;
@@ -32,10 +44,24 @@ export interface CodexAppServerClientOptions {
   startupTimeoutMs?: number;
   resolveDesktopEndpoint?: CodexDesktopEndpointResolver;
   launchFailureRetryMs?: number;
+  hasActiveTurns?: () => boolean;
+  onDrainReconnect?: () => void;
   now?: () => number;
 }
 
 const LAUNCH_FAILURE_RETRY_MS = 5 * 60_000;
+const DRAIN_RECONNECT_DELAY_MS = 250;
+const PROXY_RETRY_INITIAL_MS = 250;
+const PROXY_RETRY_MAX_MS = 30_000;
+const PROXY_STABLE_MS = 60_000;
+const CHILD_TERMINATION_GRACE_MS = 1000;
+const REPLAY_AFTER_DRAIN = new Set(["thread/start", "thread/resume", "thread/fork"]);
+
+class CodexServerDrainingError extends RuntimeSessionError {
+  constructor(message: string) {
+    super(message, "RUNTIME_UNAVAILABLE");
+  }
+}
 
 export class CodexAppServerClient {
   private readonly requestTimeoutMs: number;
@@ -43,6 +69,8 @@ export class CodexAppServerClient {
   private readonly launcher: CodexAppServerLauncher;
   private readonly launchFailureRetryMs: number;
   private readonly now: () => number;
+  private readonly hasActiveTurns: () => boolean;
+  private readonly onDrainReconnect?: () => void;
   private readonly launchRetryAt = new Map<CodexAppServerLaunchMode, number>();
   private process: ChildProcessWithoutNullStreams | null = null;
   private webSocket: WebSocket | null = null;
@@ -50,6 +78,11 @@ export class CodexAppServerClient {
   private activeMode: CodexAppServerLaunchMode | null = null;
   private processReady = false;
   private startPromise: Promise<void> | null = null;
+  private reconnectPromise: Promise<void> | null = null;
+  private proxyRecovery: ProxyRecovery | null = null;
+  private proxyRetryMs = PROXY_RETRY_INITIAL_MS;
+  private proxyReadySince = 0;
+  private transportCleanup: Promise<void> | undefined;
   private buffer = "";
   private nextId = 1;
   private disposed = false;
@@ -64,6 +97,8 @@ export class CodexAppServerClient {
     this.proxyWebSocketHandshakeTimeoutMs = options.startupTimeoutMs ?? 10_000;
     this.launchFailureRetryMs = Math.max(0, options.launchFailureRetryMs ?? LAUNCH_FAILURE_RETRY_MS);
     this.now = options.now ?? Date.now;
+    this.hasActiveTurns = options.hasActiveTurns ?? (() => false);
+    this.onDrainReconnect = options.onDrainReconnect;
     const launchOptions = {
       executable: options.executable ?? "codex",
       environment: normalizeCodexEnvironment(options.environment ?? process.env),
@@ -102,9 +137,26 @@ export class CodexAppServerClient {
     this.serverRequestHandler = handler;
   }
 
-  async request<T>(method: string, params: unknown, timeoutMs?: number): Promise<T> {
+  async request<T>(method: string, params: unknown, timeoutMs?: number, resumeAfterDrain?: ResumeAfterDrain): Promise<T> {
+    if (this.processReady && !this.isTransportOpen()) {
+      this.handleTransportExit(new Error("Codex App Server transport is closed"));
+    }
+    const recovery = this.reconnectPromise ?? this.proxyRecovery?.promise;
+    if (recovery) await recovery;
     await this.ensureStarted();
-    return this.sendRequest<T>(method, params, timeoutMs);
+    const generation = this.startGeneration;
+    const mode = this.activeMode;
+    try {
+      return await this.sendRequest<T>(method, params, timeoutMs);
+    } catch (error) {
+      if (!(error instanceof CodexServerDrainingError) || !mode) throw error;
+      await this.reconnectAfterDrain(generation, mode, error);
+      if (!REPLAY_AFTER_DRAIN.has(method) && !(method === "turn/start" && resumeAfterDrain)) throw error;
+      if (method === "turn/start" && resumeAfterDrain) {
+        await this.sendRequest("thread/resume", resumeAfterDrain, timeoutMs);
+      }
+      return this.sendRequest<T>(method, params, timeoutMs);
+    }
   }
 
   respond(id: RpcId, result: unknown): void {
@@ -116,9 +168,12 @@ export class CodexAppServerClient {
   }
 
   async restart(): Promise<void> {
+    this.disposed = false;
+    this.proxyRetryMs = PROXY_RETRY_INITIAL_MS;
+    const generation = this.startGeneration + 1;
     await this.stop();
     await this.startPromise?.catch(() => undefined);
-    this.disposed = false;
+    this.assertStartCurrent(generation);
     await this.ensureStarted();
   }
 
@@ -127,22 +182,73 @@ export class CodexAppServerClient {
     await this.stop();
   }
 
-  private async ensureStarted(): Promise<void> {
+  private reconnectAfterDrain(generation: number, mode: CodexAppServerLaunchMode, error: Error): Promise<void> {
+    if (this.proxyRecovery) return this.proxyRecovery.promise;
+    if (!this.reconnectPromise) {
+      let reconnectGeneration = generation;
+      this.reconnectPromise = (async () => {
+        this.assertStartCurrent(generation);
+        await delay(DRAIN_RECONNECT_DELAY_MS);
+        this.assertStartCurrent(generation);
+        // Codex can keep admitted turns running on this connection while it drains.
+        if (this.processReady && this.hasActiveTurns()) throw error;
+        const stopped = this.stop();
+        reconnectGeneration = this.startGeneration;
+        await stopped;
+        this.assertStartCurrent(reconnectGeneration);
+        this.onDrainReconnect?.();
+        await this.ensureStarted(mode);
+      })().finally(() => {
+        this.reconnectPromise = null;
+        if (mode === "shared" && reconnectGeneration === this.startGeneration && !this.processReady) {
+          this.scheduleProxyRecovery();
+        }
+      });
+    }
+    return this.reconnectPromise;
+  }
+
+  private scheduleProxyRecovery(): void {
+    if (this.disposed || this.processReady || this.proxyRecovery || this.reconnectPromise) return;
+    const generation = this.startGeneration;
+    const controller = new AbortController();
+    const retryMs = this.proxyRetryMs;
+    this.proxyRetryMs = Math.min(retryMs * 2, PROXY_RETRY_MAX_MS);
+    const promise = delay(retryMs, undefined, { signal: controller.signal, ref: false }).then(() => {
+      this.assertStartCurrent(generation);
+      return this.ensureStarted("shared");
+    }).finally(() => {
+      if (this.proxyRecovery?.controller !== controller) return;
+      this.proxyRecovery = null;
+      if (generation === this.startGeneration) this.scheduleProxyRecovery();
+    });
+    this.proxyRecovery = { controller, promise };
+    void promise.catch(() => undefined);
+  }
+
+  private async ensureStarted(preferredMode?: CodexAppServerLaunchMode): Promise<void> {
     if (this.disposed) {
       throw new RuntimeSessionError("Codex App Server is disposed", "RUNTIME_UNAVAILABLE");
     }
-    if (this.processReady && (this.webSocket?.readyState === WebSocket.OPEN
-      || (this.process && !this.process.killed))) return;
+    if (this.processReady && this.isTransportOpen()) return;
     if (!this.startPromise) {
-      this.startPromise = this.start().finally(() => { this.startPromise = null; });
+      this.startPromise = this.start(preferredMode).finally(() => { this.startPromise = null; });
     }
     await this.startPromise;
   }
 
-  private async start(): Promise<void> {
+  private isTransportOpen(): boolean {
+    if (this.webSocket) return this.webSocket.readyState === WebSocket.OPEN;
+    const child = this.process;
+    return Boolean(child && !child.killed && child.exitCode == null && child.signalCode == null && child.stdin.writable);
+  }
+
+  private async start(preferredMode?: CodexAppServerLaunchMode): Promise<void> {
     const generation = this.startGeneration;
+    if (this.transportCleanup) await this.transportCleanup;
+    this.assertStartCurrent(generation);
     const failures: Array<{ mode: CodexAppServerLaunchMode; error: Error }> = [];
-    const attempts = this.launcher.attempts();
+    const attempts = this.launcher.attempts().filter(attempt => !preferredMode || attempt.mode === preferredMode);
     const now = this.now();
     const ready = attempts.filter(attempt => (this.launchRetryAt.get(attempt.mode) ?? 0) <= now);
     const deferred = attempts.filter(attempt => (this.launchRetryAt.get(attempt.mode) ?? 0) > now);
@@ -155,7 +261,7 @@ export class CodexAppServerClient {
         this.assertStartCurrent(generation);
         const connection = await attempt.launch();
         if (generation !== this.startGeneration || this.disposed) {
-          if (!("webSocketUrl" in connection) && !connection.killed) connection.kill("SIGTERM");
+          if (!("webSocketUrl" in connection)) await this.terminateChild(connection);
           this.assertStartCurrent(generation);
         }
         if ("webSocketUrl" in connection) {
@@ -178,6 +284,8 @@ export class CodexAppServerClient {
           await this.sendRequest("config/read", {}, this.proxyWebSocketHandshakeTimeoutMs);
           this.assertStartCurrent(generation);
         }
+        if (!this.isTransportOpen()) throw new Error("Codex App Server closed during initialization");
+        if (attempt.mode === "shared") this.proxyReadySince = this.now();
         this.processReady = true;
         this.launchRetryAt.delete(attempt.mode);
         this.activeMode = attempt.mode;
@@ -219,6 +327,9 @@ export class CodexAppServerClient {
     child: ChildProcessWithoutNullStreams,
     mode: CodexAppServerLaunchMode,
   ): Promise<void> {
+    if (child.exitCode != null || child.signalCode != null) {
+      throw new Error(`Codex App Server exited before initialization (${child.exitCode ?? child.signalCode})`);
+    }
     this.process = child;
     this.processReady = false;
     this.buffer = "";
@@ -228,14 +339,16 @@ export class CodexAppServerClient {
       if (message) console.warn(`[codex-app-server ${mode}] ${message}`);
     });
     child.once("error", (error) => {
+      if (this.process !== child) return;
       logGlobal("error", "codex-app-server", "codex app-server process error", error);
       console.log("[codex-app-server-client] child error:", error.message);
-      this.handleExit(child, error);
+      this.handleTransportExit(error);
     });
     child.once("exit", (code, signal) => {
+      if (this.process !== child) return;
       logGlobal("error", "codex-app-server", "codex app-server process exited", undefined, { code, signal });
       console.log(`[codex-app-server-client] child exit: code=${code} signal=${signal}`);
-      this.handleExit(child, new Error(`Codex App Server exited (${code ?? signal ?? "unknown"})`));
+      this.handleTransportExit(new Error(`Codex App Server exited (${code ?? signal ?? "unknown"})`));
     });
 
     if (mode === "shared") {
@@ -279,7 +392,6 @@ export class CodexAppServerClient {
         }
         if (state === "open" && this.webSocket === socket) {
           this.handleTransportExit(error);
-          if (child && !child.killed) child.kill("SIGTERM");
         }
       });
       socket.on("close", (code, reason) => {
@@ -295,7 +407,6 @@ export class CodexAppServerClient {
         }
         if (state === "open" && this.webSocket === socket) {
           this.handleTransportExit(error);
-          if (child && !child.killed) child.kill("SIGTERM");
         }
       });
       socket.once("open", () => {
@@ -392,7 +503,12 @@ export class CodexAppServerClient {
       clearTimeout(pending.timer);
       this.pending.delete(message.id as RpcId);
       if (message.error) {
-        const error = message.error as { message?: string; code?: number };
+        const error = message.error as { message?: string; code?: number; data?: { reason?: string } };
+        if (error.data?.reason === "serverShuttingDown"
+          || error.message === "Server is draining; retry after reconnecting") {
+          pending.reject(new CodexServerDrainingError(error.message ?? "Codex App Server is draining"));
+          return;
+        }
         pending.reject(new RuntimeSessionError(
           error.message ?? `Codex request failed (${error.code ?? "unknown"})`,
           /active writer|already.*loaded|in use/i.test(error.message ?? "")
@@ -411,20 +527,14 @@ export class CodexAppServerClient {
     }
   }
 
-  private handleExit(child: ChildProcessWithoutNullStreams, error: Error): void {
-    if (this.process !== child) return;
-    this.handleTransportExit(error);
-  }
-
   private handleTransportExit(error: Error): void {
     const wasReady = this.processReady;
-    this.process = null;
-    this.activeMode = null;
-    this.activeEndpoint = null;
-    this.processReady = false;
-    this.buffer = "";
-    this.detachWebSocket();
-    this.rejectPending(new RuntimeSessionError(error.message, "RUNTIME_UNAVAILABLE"));
+    const wasShared = wasReady && this.activeMode === "shared";
+    void this.stopTransport(new RuntimeSessionError(error.message, "RUNTIME_UNAVAILABLE"));
+    if (wasShared) {
+      if (this.now() - this.proxyReadySince >= PROXY_STABLE_MS) this.proxyRetryMs = PROXY_RETRY_INITIAL_MS;
+      this.scheduleProxyRecovery();
+    }
     if (wasReady) {
       for (const listener of this.exitListeners) listener(error);
     }
@@ -432,10 +542,12 @@ export class CodexAppServerClient {
 
   private async stop(): Promise<void> {
     this.startGeneration += 1;
+    this.proxyRecovery?.controller.abort();
+    this.proxyRecovery = null;
     await this.stopTransport();
   }
 
-  private async stopTransport(): Promise<void> {
+  private async stopTransport(error = new RuntimeSessionError("Codex App Server stopped", "RUNTIME_UNAVAILABLE")): Promise<void> {
     const child = this.process;
     this.process = null;
     this.activeMode = null;
@@ -443,12 +555,26 @@ export class CodexAppServerClient {
     this.processReady = false;
     this.buffer = "";
     this.detachWebSocket();
-    this.rejectPending(new RuntimeSessionError("Codex App Server stopped", "RUNTIME_UNAVAILABLE"));
-    if (!child || child.killed) return;
-    child.kill("SIGTERM");
+    this.rejectPending(error);
+    if (child) this.transportCleanup = this.terminateChild(child);
+    await this.transportCleanup;
+  }
+
+  private async terminateChild(child: ChildProcessWithoutNullStreams): Promise<void> {
+    if (!child.pid || child.exitCode != null || child.signalCode != null) return;
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 1000);
-      child.once("exit", () => { clearTimeout(timer); resolve(); });
+      const finish = () => {
+        clearTimeout(timer);
+        child.off("exit", finish);
+        child.off("close", finish);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+      }, CHILD_TERMINATION_GRACE_MS);
+      child.once("exit", finish);
+      child.once("close", finish);
+      if (!child.killed) child.kill("SIGTERM");
     });
   }
 

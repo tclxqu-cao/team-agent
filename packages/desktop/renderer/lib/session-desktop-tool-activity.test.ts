@@ -13,9 +13,23 @@ describe("session desktop projection activity", () => {
   it("selects the native run that called CUA even when the desktop lease is empty", () => {
     const activity = updateSessionDesktopToolActivity(new Map(), "codex-session", cuaCall);
     expect(sessionDesktopStatus({ owner: null, queue: [] }, "codex-session", activity.get("codex-session")))
-      .toEqual({ runId: "cua-run", status: "本会话调用了电脑工具" });
+      .toEqual({ runId: "cua-run", isOperating: true, status: "本会话调用了电脑工具" });
     expect(sessionDesktopStatus({ owner: null, queue: [] }, "other-session", activity.get("other-session")))
-      .toEqual({ runId: null, status: "共享桌面" });
+      .toEqual({ runId: null, isOperating: false, status: "共享桌面" });
+  });
+
+  it("distinguishes a queued session from the session operating the computer", () => {
+    const first = { sessionId: "first-session", runId: "first-run", title: "First" };
+    const second = { sessionId: "second-session", runId: "second-run" };
+    const activity = { owner: { kind: "agent" as const, run: first }, queue: [second] };
+
+    expect(sessionDesktopStatus(activity, first.sessionId)).toEqual({
+      runId: first.runId, isOperating: true, status: "正在操作电脑",
+    });
+    expect(sessionDesktopStatus(activity, second.sessionId, second.runId)).toEqual({
+      runId: second.runId, isOperating: false, status: "First 正在操作 · 本会话排队第 1 位",
+    });
+    expect(sessionDesktopStatus(activity, "unrelated-session").isOperating).toBe(false);
   });
 
   it("ignores shell activity and CUA completion summaries", () => {

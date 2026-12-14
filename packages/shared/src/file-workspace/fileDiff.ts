@@ -57,3 +57,23 @@ export function parseUnifiedDiff(patch: string): ParsedFileDiff {
 
   return { rows, added, removed };
 }
+
+export function firstChangedFileLine(patch: string): number | undefined {
+  const { rows } = parseUnifiedDiff(patch);
+  let previousLine: number | undefined;
+  let removedLine: number | undefined;
+  for (const row of rows) {
+    if (row.kind === "hunk") {
+      if (removedLine !== undefined) return previousLine;
+      previousLine = undefined;
+    } else if (row.kind === "added" && row.newLine) {
+      return row.newLine;
+    } else if (row.kind === "removed") {
+      removedLine ??= row.oldLine ?? undefined;
+    } else if (row.kind === "context" && row.newLine) {
+      if (removedLine !== undefined) return row.newLine;
+      previousLine = row.newLine;
+    }
+  }
+  return removedLine === undefined ? undefined : previousLine;
+}

@@ -28,6 +28,10 @@
 /* Generated content keeps line numbers out of copied source text. */
 .file-code-line-number::before { content: attr(data-line-number); }
 
+.file-code-preview > [data-focused="true"] {
+  background: color-mix(in srgb, var(--ui-tab-accent, var(--accent)) 14%, transparent);
+}
+
 .file-code-line-content {
   min-width: 0;
   min-height: 1.45em;

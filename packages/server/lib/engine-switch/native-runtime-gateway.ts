@@ -8,6 +8,8 @@ import type {
 import { decodeUnifiedSessionId, RuntimeSessionError } from "@agent/native-runtime";
 import { getNativeRuntimeService } from "../native-runtime-service";
 import { materializeEngineHistory } from "./history-artifact";
+import { createEngineSession, engineSessionDetail } from "./session-access";
+import { isNativeSessionId } from "../native-runtime-service";
 
 export function isMissingZCodeSwitchSession(id: string, error: unknown): boolean {
   if (!(error instanceof RuntimeSessionError) || error.code !== "NATIVE_PROTOCOL_ERROR") return false;
@@ -28,27 +30,29 @@ export function createNativeRuntimeEngineSwitchGateway(): EngineSwitchRuntime {
     isSessionMissing: isMissingZCodeSwitchSession,
     async health(): Promise<readonly EngineSwitchHealth[]> {
       const entries = await service().health();
-      return entries.map((entry) => ({
+      const health = entries.map((entry) => ({
         agentType: entry.agentType,
         available: entry.available,
         label: entry.label,
         ...(entry.error ? { error: entry.error } : {}),
       }));
+      return process.env.AGENTROAM_CA_RUNTIME === "standalone" ? health
+        : [{ agentType: "customer-agent", available: true, label: "CA Agent" }, ...health.filter(entry => entry.agentType !== "customer-agent")];
     },
 
     async getSession(sessionId: string): Promise<EngineSwitchSessionView> {
-      const detail = await service().get(sessionId);
+      const detail = await engineSessionDetail(sessionId);
       // Capture the native paging space once at the switch boundary. Codex's
       // full transcript includes tool carriers that its core ordinal omits.
-      const boundary = await service().get(sessionId, {
+      const boundary = await engineSessionDetail(sessionId, {
         limit: 1, ...(detail.agentType === "codex" ? { view: "core" as const } : {}),
       });
       const queue = detail.goalState;
-      const jobs = await service().listBackgroundJobs(sessionId).catch((error) => {
+      const jobs = !isNativeSessionId(sessionId) ? [] : await service().listBackgroundJobs(sessionId).catch((error) => {
         if (error?.code === "OPERATION_NOT_SUPPORTED") return [];
         throw error;
       });
-      const nativeGoal = await service().getNativeGoal(sessionId).catch((error) => {
+      const nativeGoal = !isNativeSessionId(sessionId) ? null : await service().getNativeGoal(sessionId).catch((error) => {
         if (error?.code === "OPERATION_NOT_SUPPORTED") return null;
         throw error;
       });
@@ -87,7 +91,7 @@ export function createNativeRuntimeEngineSwitchGateway(): EngineSwitchRuntime {
       projectId?: string;
       title: string;
     }): Promise<EngineSwitchCreatedSession> {
-      const summary = await service().create({
+      const summary = await createEngineSession({
         agentType: options.agentType,
         cwd: options.cwd,
         ...(options.projectId ? { projectId: options.projectId } : {}),

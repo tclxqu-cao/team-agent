@@ -1,4 +1,4 @@
-import type { MessagePresentation } from "@agent/core";
+import type { MessagePresentation, SessionMessageRunOptions } from "@agent/core";
 
 export interface QueuedMessageLike {
   id: string;
@@ -21,6 +21,7 @@ export interface DurableQueueItemLike {
   messagePayload?: {
     images?: string[];
     agentName?: string;
+    runOptions?: Pick<SessionMessageRunOptions, "attachments">;
   };
 }
 
@@ -29,6 +30,7 @@ export interface DurableQueuedMessageLike extends UserMessageLike {
   timestamp: number;
   agentName?: string;
   images?: string[];
+  fileAttachmentNames?: string[];
   queueItemId?: string;
   isSteering?: boolean;
   isSteered?: boolean;
@@ -233,6 +235,8 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
     const source = current ?? history.find((message) => message.id === activeMessageId);
     const hasSubsequentRuntimeActivity = historyIndex >= 0
       && history.slice(historyIndex + 1).some((message) => message.role === "assistant");
+    const fileAttachmentNames = previous?.fileAttachmentNames ?? source?.fileAttachmentNames
+      ?? activeItem.messagePayload?.runOptions?.attachments?.map(file => file.name);
     const activeMessage = {
       ...(previous ?? {}),
       id: previous?.id || activeMessageId,
@@ -241,6 +245,7 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
       timestamp: previous?.timestamp ?? activeItem.createdAt,
       agentName: previous?.agentName ?? source?.agentName ?? activeItem.messagePayload?.agentName,
       images: previous?.images ?? source?.images ?? activeItem.messagePayload?.images,
+      ...(fileAttachmentNames?.length ? { fileAttachmentNames } : {}),
       isQueued: false,
       queueItemId: undefined,
       ...(previous && "sendState" in previous
@@ -269,6 +274,7 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
       && !steeredMessageIds.has(item.sourceMessageId || item.id))
     .map((item) => {
       const current = currentByQueueId.get(item.id);
+      const fileAttachmentNames = item.messagePayload?.runOptions?.attachments?.map(file => file.name);
       return {
         ...(current ?? {}),
         id: item.sourceMessageId || current?.id || item.id,
@@ -277,6 +283,7 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
         timestamp: current?.timestamp ?? item.createdAt,
         agentName: item.messagePayload?.agentName,
         images: item.messagePayload?.images,
+        ...(fileAttachmentNames?.length ? { fileAttachmentNames } : {}),
         isQueued: true,
         queueItemId: item.id,
       } as T;

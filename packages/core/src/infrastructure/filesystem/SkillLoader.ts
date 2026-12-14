@@ -1,10 +1,25 @@
 import type { ISkillLoader, SkillDefinition, SkillMeta, SkillSource } from '../../domain/skill/entities.js';
+import { parseSkillMarkdown, readSkillDisplayName } from '../../domain/skill/parseSkillMarkdown.js';
 import { readFile, readdir, stat, mkdir, copyFile, cp } from "node:fs/promises";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, basename, extname, dirname } from "node:path";
 import { homedir } from "node:os";
 
 const SKILL_MD = "SKILL.md";
+
+function readSkillInterface(content: string): string | undefined {
+  const lines = content.split(/\r?\n/);
+  const start = lines.findIndex(line => /^interface:\s*(?:#.*)?$/.test(line));
+  if (start < 0) return;
+  for (const line of lines.slice(start + 1)) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    if (!/^\s/.test(line)) break;
+    const label = /^\s+display_name:\s*(.+)$/.exec(line)?.[1];
+    if (label) return readSkillDisplayName(label);
+  }
+}
+
+const hasChineseLabel = (value?: string): boolean => !!value && /\p{Script=Han}/u.test(value);
 
 /** Third-party AI tool config dirs (relative to home or project root) */
 const THIRD_PARTY_TOOLS: Array<{ dir: string; source: SkillSource }> = [
@@ -68,6 +83,7 @@ export class SkillLoader implements ISkillLoader {
           statSync(skillMdPath);
           const content = readFileSync(skillMdPath, "utf-8");
           const meta = this.parseFrontmatterOnly(content, skillMdPath, source);
+          this.applyInterfaceNameSync(meta);
           skills.push(meta);
         } catch {
           // No SKILL.md in this directory
@@ -140,13 +156,17 @@ export class SkillLoader implements ISkillLoader {
 
   async loadFromFile(filePath: string): Promise<SkillDefinition> {
     const content = await readFile(filePath, "utf-8");
-    return this.parseSkillMd(content, filePath);
+    const skill = this.parseSkillMd(content, filePath);
+    await this.applyInterfaceName(skill);
+    return skill;
   }
 
   /** Synchronous variant of loadFromFile for Electron */
   loadFromFileSync(filePath: string): SkillDefinition {
     const content = readFileSync(filePath, "utf-8");
-    return this.parseSkillMd(content, filePath);
+    const skill = this.parseSkillMd(content, filePath);
+    this.applyInterfaceNameSync(skill);
+    return skill;
   }
 
   /**
@@ -185,7 +205,27 @@ export class SkillLoader implements ISkillLoader {
 
   private async loadMeta(filePath: string, source: SkillSource): Promise<SkillMeta> {
     const content = await readFile(filePath, "utf-8");
-    return this.parseFrontmatterOnly(content, filePath, source);
+    const meta = this.parseFrontmatterOnly(content, filePath, source);
+    await this.applyInterfaceName(meta);
+    return meta;
+  }
+
+  private async applyInterfaceName(skill: SkillMeta): Promise<void> {
+    if (basename(skill.filePath) !== SKILL_MD || hasChineseLabel(skill.displayName)) return;
+    const interfaceText = await readFile(join(dirname(skill.filePath), "agents", "openai.yaml"), "utf8").catch(() => "");
+    this.setInterfaceName(skill, interfaceText);
+  }
+
+  private applyInterfaceNameSync(skill: SkillMeta): void {
+    if (basename(skill.filePath) !== SKILL_MD || hasChineseLabel(skill.displayName)) return;
+    try {
+      this.setInterfaceName(skill, readFileSync(join(dirname(skill.filePath), "agents", "openai.yaml"), "utf8"));
+    } catch { /* Interface metadata is optional. */ }
+  }
+
+  private setInterfaceName(skill: SkillMeta, interfaceText: string): void {
+    const name = readSkillInterface(interfaceText);
+    if (name && (!skill.displayName || hasChineseLabel(name))) skill.displayName = name;
   }
 
   /** Parse only the YAML frontmatter block — skips the prompt body */
@@ -196,6 +236,7 @@ export class SkillLoader implements ISkillLoader {
     const dirName = basename(dirname(filePath));
     let name = fileBaseName === "SKILL" ? dirName : fileBaseName;
     let description = "";
+    let displayName: string | undefined;
     const triggers: string[] = [];
     const tools: string[] = [];
 
@@ -226,7 +267,8 @@ export class SkillLoader implements ISkillLoader {
       }
 
       switch (key) {
-        case "name": name = value; break;
+        case "name": name = readSkillDisplayName(value) ?? name; break;
+        case "display_name": displayName = readSkillDisplayName(value); break;
         case "description": description = value; break;
         case "triggers":
           triggers.push(...value.split(",").map((s) => s.trim()).filter(Boolean));
@@ -239,6 +281,7 @@ export class SkillLoader implements ISkillLoader {
 
     return {
       name,
+      ...(displayName ? { displayName } : {}),
       description,
       triggers: triggers.length > 0 ? triggers : [name.toLowerCase()],
       ...(tools.length > 0 ? { tools } : {}),
@@ -248,53 +291,10 @@ export class SkillLoader implements ISkillLoader {
   }
 
   private parseSkillMd(content: string, filePath: string): SkillDefinition {
-    const lines = content.split("\n");
-    let name = basename(filePath, extname(filePath));
-    let description = "";
-    const triggers: string[] = [];
-    let prompt = "";
-    const tools: string[] = [];
-    let frontmatterLines: string[] = [];
-    let contentStart = 0;
-
-    if (lines[0]?.trim() === "---") {
-      for (let i = 1; i < lines.length; i++) {
-        if (lines[i].trim() === "---") {
-          contentStart = i + 1;
-          break;
-        }
-        frontmatterLines.push(lines[i]);
-      }
-    }
-
-    for (const line of frontmatterLines) {
-      const colonIdx = line.indexOf(":");
-      if (colonIdx === -1) continue;
-      const key = line.slice(0, colonIdx).trim().toLowerCase();
-      const value = line.slice(colonIdx + 1).trim();
-      switch (key) {
-        case "name": name = value; break;
-        case "description": description = value; break;
-        case "triggers":
-          triggers.push(...value.split(",").map((s) => s.trim()).filter(Boolean));
-          break;
-        case "tools":
-          tools.push(...value.split(",").map((s) => s.trim()).filter(Boolean));
-          break;
-      }
-    }
-
-    prompt = lines.slice(contentStart).join("\n").trim();
-    const source = this.inferSource(filePath);
-
     return {
-      name,
-      description,
-      triggers: triggers.length > 0 ? triggers : [name.toLowerCase()],
-      prompt,
-      tools,
+      ...parseSkillMarkdown(content, basename(filePath, extname(filePath))),
       filePath,
-      source,
+      source: this.inferSource(filePath),
     };
   }
 

@@ -7,7 +7,11 @@ import { isWebShell } from "../web/webLayout";
 vi.mock("../stores/uiStore", () => ({
   useUIStore: (selector: (state: { navigationLayout: string }) => unknown) => selector({ navigationLayout: "classic" }),
 }));
-vi.mock("../web/webLayout", () => ({ isWebShell: vi.fn() }));
+vi.mock("../web/webLayout", () => ({
+  isWebShell: vi.fn(),
+  hasDesktopWorkspaceLayout: () => !vi.mocked(isWebShell)(),
+  useNarrowViewport: () => false,
+}));
 
 const baseProps = {
   appearanceOpen: false,
@@ -90,40 +94,11 @@ describe("ChatHeaderActions", () => {
     expect(visible).toContain("chat-header-action--files is-active");
   });
 
-  it("renders the Web Codex release action as an icon-only button", () => {
+  it("hides AI Hub in the web header even when the host supplies a bridge", () => {
     vi.mocked(isWebShell).mockReturnValue(true);
     const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
-      ...baseProps,
-      onReleaseCodex: () => {},
+      ...baseProps, onOpenHub: () => {},
     }));
-
-    expect(html).toContain('aria-label="停止在 AgentRoam 中使用（Codex Desktop 最长约 30 分钟后可用）"');
-    expect(html).toContain("chat-header-action--codex-release is-idle");
-    expect(html).not.toContain(">停止在 AgentRoam 中使用<");
-  });
-
-  it("disables the Codex release action while releasing", () => {
-    vi.mocked(isWebShell).mockReturnValue(true);
-    const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
-      ...baseProps,
-      codexReleaseState: "releasing",
-      onReleaseCodex: () => {},
-    }));
-
-    expect(html).toContain('aria-label="正在停止 AgentRoam 使用此会话"');
-    expect(html).toContain("disabled");
-  });
-
-  it("states the Codex Desktop wait after AgentRoam stops using the session", () => {
-    vi.mocked(isWebShell).mockReturnValue(true);
-    const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
-      ...baseProps,
-      codexReleaseState: "released",
-      onReleaseCodex: () => {},
-    }));
-
-    expect(html).toContain('aria-label="已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用"');
-    expect(html).not.toContain("可在 Codex 桌面端重试");
-    expect(html).toContain("disabled");
+    expect(html).not.toContain("打开 AI Hub");
   });
 });

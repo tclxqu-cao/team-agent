@@ -60,4 +60,22 @@ describe("turn artifact actions", () => {
     expect(html).toContain('aria-label="在文件管理器中显示"');
     expect(html).toContain('aria-label="打开方式…"');
   });
+
+  it("exposes the actual changed line alongside a Java file and in a source citation", () => {
+    const path = "/work/NotifyService.java";
+    const html = renderToStaticMarkup(createElement(SessionTurnResults, {
+      turn: { footerId: "message", traces: [], messages: [{
+        id: "message", role: "assistant", content: "已修改回调",
+        toolCalls: [{ id: "patch", name: "apply_patch", result: "ok", arguments: {
+          changes: [{ path, kind: "update", diff: "@@ -91,2 +91,2 @@\n context\n-old\n+new" }],
+        } }],
+      }] },
+      loadTrace: vi.fn(), onLoadResult: vi.fn(), onOpenArtifact: vi.fn(),
+    }));
+    expect(html).toContain('aria-label="预览 NotifyService.java，第 92 行"');
+    expect(html).toContain(">L92</button>");
+    const inline = renderToStaticMarkup(renderAssistantText(`[回调](${path}:92)`, vi.fn()));
+    expect(inline).toContain('aria-label="预览 回调，第 92 行"');
+    expect(inline).toContain(">L92</small>");
+  });
 });

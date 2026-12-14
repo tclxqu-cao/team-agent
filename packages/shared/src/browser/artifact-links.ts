@@ -1,4 +1,5 @@
-import { isWebMediaUrl, WEBAPP_ARTIFACT_OPEN_TYPE } from "../../../core/src/domain/web-console/WebArtifactBridge";
+import { isWebMediaUrl, WEBAPP_ARTIFACT_OPEN_TYPE, type WebArtifactOpenRequest } from "../../../core/src/domain/web-console/WebArtifactBridge";
+import { isWideWebWorkspace } from "./workspace-window";
 
 export type ArtifactBridgeWindow = Pick<Window, "location"> & {
   parent: Pick<Window, "postMessage">;
@@ -42,15 +43,17 @@ export function resolveWebArtifactPath(value: string, workspacePath?: string | n
 export function postWebArtifactOpen(
   path: string,
   context: ArtifactBridgeWindow = window,
-  revealOnly?: true,
+  options: Pick<WebArtifactOpenRequest, "line" | "revealOnly"> = {},
 ): boolean {
-  if ((context.parent as unknown) === context) return false;
+  const wideWorkspace = typeof window !== "undefined" && context === window && isWideWebWorkspace();
+  if (!wideWorkspace && (context.parent as unknown) === context) return false;
+  const host = wideWorkspace ? window : context.parent;
   requestSequence += 1;
-  context.parent.postMessage({
+  host.postMessage({
     type: WEBAPP_ARTIFACT_OPEN_TYPE,
     requestId: requestSequence,
     path,
-    ...(revealOnly ? { revealOnly } : {}),
+    ...options,
   }, context.location.origin);
   return true;
 }

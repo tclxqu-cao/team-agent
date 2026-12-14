@@ -15,14 +15,13 @@ import { MOBILE_BOT_HOME, MOBILE_BOT_MORE, MOBILE_BOT_SETTINGS, type MobileBotHo
 import ChatView from "./ChatView";
 import ChatHeaderActions, { type ChatHeaderActionsProps } from "./ChatHeaderActions";
 import { buildContextUsageView } from "./ContextUsageBar";
-import DesktopSessionPreviewBridge from "./DesktopSessionPreviewBridge";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import AgentDispatchNotice from "./AgentDispatchNotice";
 import PersonalAgentPanel, { type PersonalAgentPanelView } from "./PersonalAgentPanel";
 import BotGlobalSettings from "./BotGlobalSettings";
 import SessionCompletionTracker from "./SessionCompletionTracker";
 import SessionLoading from "./SessionLoading";
-import { isWebShell, useNarrowViewport } from "../web/webLayout";
+import { hasDesktopWorkspaceLayout, useNarrowViewport } from "../web/webLayout";
 import "../styles/personal-agent.css";
 
 type Selection = { botId: string; session: UnifiedSessionSummary; initialHistory: SessionHistorySeed };
@@ -31,21 +30,13 @@ type ConversationList = PersonalAgentConversationPage & { botId: string; loading
 
 interface WorkspaceProps {
   onOpenExecution?: (session: MonitoredSession) => void;
-  onOpenArtifact?: (path: string) => void;
+  onOpenArtifact?: (path: string, line?: number) => void;
   fileWorkspace?: ReactNode;
   visible?: boolean;
   workspaceHeaderActions?: ChatHeaderActionsProps;
 }
 
-export default function PersonalAgentWorkspace(props: WorkspaceProps) {
-  const transport = typeof window !== "undefined" ? window.sharedServiceApi?.terminalSocket : undefined;
-  if (transport && !window.browserLiveApi) {
-    return <DesktopSessionPreviewBridge transport={transport}><PersonalAgentWorkspaceContent {...props} /></DesktopSessionPreviewBridge>;
-  }
-  return <PersonalAgentWorkspaceContent {...props} />;
-}
-
-function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions }: WorkspaceProps) {
+export default function PersonalAgentWorkspace({ onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions }: WorkspaceProps) {
   const skin = useUIStore(state => state.skin);
   const layout = useUIStore(state => state.layout);
   useEffect(() => { document.documentElement.dataset.skin = skin; }, [skin]);
@@ -56,7 +47,7 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
   const [filter, setFilter] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileHome, setMobileHome] = useState<MobileBotHome | null>(null);
-  const desktopBot = !isWebShell() && !mobileHome;
+  const desktopBot = hasDesktopWorkspaceLayout() && !mobileHome;
   const narrow = useNarrowViewport(900, desktopBot);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>();
   const [inspectorTab, setInspectorTab] = useState<"execution" | "files">("execution");
@@ -366,10 +357,10 @@ function PersonalAgentWorkspaceContent({ onOpenExecution, onOpenArtifact, fileWo
     <PanelLeftOpen size={17} aria-hidden="true" />
   </button>;
 
-  const openArtifact = onOpenArtifact ?? postWebArtifactOpen;
-  const openBotArtifact = (path: string) => {
+  const openArtifact = onOpenArtifact ?? ((path: string, line?: number) => postWebArtifactOpen(path, window, { line }));
+  const openBotArtifact = (path: string, line?: number) => {
     setInspectorTab("files");
-    openArtifact(path);
+    openArtifact(path, line);
   };
   const desktopHeaderActions = desktopBot && <div className="personal-agent-chat-actions">
     {activeBot && <button type="button" className="ui-icon-button" aria-label={"编辑 " + activeBot.name} title="当前 Bot 设置"

@@ -26,9 +26,10 @@ export class WebShellProjectBridge implements WebProjectBridge {
   constructor(
     private readonly context: BridgeWindow = window,
     private readonly timeoutMs = 15_000,
+    private readonly host: BridgeWindow["parent"] = context.parent,
   ) {
     this.onMessage = (event) => {
-      if (event.origin !== this.context.location.origin || event.source !== this.context.parent) return;
+      if (event.origin !== this.context.location.origin || event.source !== this.host) return;
       const response = parseWebProjectResponse(event.data);
       if (!response) return;
       const request = this.pending.get(response.id);
@@ -55,7 +56,7 @@ export class WebShellProjectBridge implements WebProjectBridge {
         reject(Object.assign(new Error("项目操作超时"), { code: "WEB_SHELL_TIMEOUT" }));
       }, this.timeoutMs);
       this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
-      this.context.parent.postMessage({
+      this.host.postMessage({
         type: WEBAPP_PROJECT_REQUEST_TYPE,
         id,
         method,

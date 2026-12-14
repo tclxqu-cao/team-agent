@@ -60,11 +60,12 @@ installWebShellLiveBridge();
 // 全局错误采集：浏览器侧报错批量上报 /api/client-logs（server 落盘到按天日志）。
 // sseBase 在移动端 boot() 后才指向远端服务器，这里用 getter 延迟解析。
 const clientErrorReporter = installClientErrorReporter({ baseUrl: () => sseBase, source: "webapp" });
-document.body.dataset.webShell = "1";
-
 const nativeEnvironment = new CapacitorNativeEnvironment();
 const frameBridge = nativeFrameBridge();
 const nativeWorkspace = nativeEnvironment.isNativeApp() || !!frameBridge;
+const wideWorkspace = !nativeWorkspace && window.parent !== window && new URLSearchParams(location.search).get("workspace") === "wide";
+if (wideWorkspace) document.body.dataset.webWorkspace = "wide";
+else document.body.dataset.webShell = "1";
 if (nativeWorkspace) document.body.dataset.nativeApp = "1";
 installNativeStatusBarBridge();
 if (!nativeEnvironment.isNativeApp() && window.parent === window) {
@@ -95,8 +96,9 @@ const nativePairing = nativeEnvironment.isNativeApp() && !frameBridge ? new Nati
 const authorizedFetch = frameBridge ? nativeFrameFetch(frameBridge) : nativePairing?.fetch;
 if (frameBridge && authorizedFetch) globalThis.fetch = createNativeConsoleFetch(frameBridge.origin, location.href, { fetch: authorizedFetch }, nativeTransport);
 const http = new HttpClient(authorizedFetch);
-const projectBridge = window.parent === window ? undefined : new WebShellProjectBridge();
-const browserBridge = window.parent === window ? undefined : new WebShellBrowserBridge();
+const consoleHost = wideWorkspace ? window : window.parent;
+const projectBridge = window.parent === window ? undefined : new WebShellProjectBridge(window, undefined, consoleHost);
+const browserBridge = window.parent === window ? undefined : new WebShellBrowserBridge(window, undefined, consoleHost);
 // Transport follows device eligibility, not the current window width: a
 // desktop window can start narrow and later expand into the split workspace.
 const desktopWebStreams = supportsWebTaskSplit({
@@ -206,7 +208,7 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
     window.agentApi = gateway as unknown as AgentApi;
     const view = new URLSearchParams(location.search).get("view");
     const sessionWindow = new URLSearchParams(location.search).get("newSessionWindow") === "1";
-    const appModule = sessionWindow
+    const appModule = wideWorkspace ? import("./presentation/WideWebWorkspace") : sessionWindow
       ? import("@desktop/renderer/NewSessionWindow")
       : view === "collaboration"
       ? import("../../desktop/renderer/components/collaboration/CollaborationPage")
@@ -232,7 +234,7 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
         <WebAppHeaderActionsContext.Provider value={<WebMobilePairingButton />}>
           <BrowserLiveHeaderContext.Provider value={<RemoteAuthorizationControl />}><App /></BrowserLiveHeaderContext.Provider>
         </WebAppHeaderActionsContext.Provider>
-        <WebappReadySignal />
+        {!wideWorkspace && <WebappReadySignal />}
       </StrictMode>,
     );
     if (nativePairing) setInterval(() => { void nativePairing.checkAuthorization().catch(() => {}); }, 10_000);

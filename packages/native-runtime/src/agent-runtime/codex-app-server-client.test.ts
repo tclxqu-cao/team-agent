@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { homedir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import type { CodexAppServerLauncher } from "./codex-app-server-launcher.js";
 import { CodexAppServerClient, normalizeCodexEnvironment } from "./codex-app-server-client.js";
@@ -12,32 +13,39 @@ type FakeProcess = EventEmitter & {
   stderr: PassThrough;
   killed: boolean;
   pid: number | undefined;
+  exitCode: number | null;
+  signalCode: string | null;
   killSignals: string[];
   kill(signal?: string): boolean;
 };
 
+type RpcResponseOptions = {
+  initializeError?: string;
+  responses?: Record<string, unknown>;
+  errors?: Record<string, string | { code: number; message: string; data: { reason: string } }>;
+  onRequest?: (request: { method: string; params?: unknown }) => void;
+};
+
 function fakeProcess(pid = 4242): FakeProcess {
-  const emitter = new EventEmitter() as EventEmitter & {
-    stdin: PassThrough;
-    stdout: PassThrough;
-    stderr: PassThrough;
-    killed: boolean;
-    pid: number | undefined;
-    killSignals: string[];
-    kill(signal?: string): boolean;
-  };
+  const emitter = new EventEmitter() as FakeProcess;
   emitter.stdin = new PassThrough();
   emitter.stdout = new PassThrough();
   emitter.stderr = new PassThrough();
   emitter.killed = false;
   emitter.pid = pid;
+  emitter.exitCode = null;
+  emitter.signalCode = null;
   emitter.killSignals = [];
   emitter.kill = (signal = "SIGTERM") => {
     emitter.killSignals.push(signal);
     emitter.killed = true;
-    queueMicrotask(() => emitter.emit("exit", 0, "SIGTERM"));
+    queueMicrotask(() => emitter.emit("exit", null, signal));
     return true;
   };
+  emitter.on("exit", (code: number | null, signal: string | null) => {
+    emitter.exitCode = code;
+    emitter.signalCode = signal;
+  });
   return emitter;
 }
 
@@ -49,11 +57,7 @@ function launcherFor(child: FakeProcess): CodexAppServerLauncher {
 
 function handleJsonRpc(
   child: FakeProcess,
-  options: {
-    initializeError?: string;
-    responses?: Record<string, unknown>;
-    errors?: Record<string, string>;
-  } = {},
+  options: RpcResponseOptions = {},
 ): void {
   let input = "";
   child.stdin.setEncoding("utf8");
@@ -64,7 +68,7 @@ function handleJsonRpc(
       const line = input.slice(0, newline).trim();
       input = input.slice(newline + 1);
       if (line) {
-        const request = JSON.parse(line) as { id?: number; method: string };
+        const request = JSON.parse(line) as { id?: number; method: string; params?: unknown };
         respondToRpc(request, options, (response) => {
           child.stdout.write(`${JSON.stringify(response)}\n`);
         });
@@ -76,11 +80,7 @@ function handleJsonRpc(
 
 function handleWebSocketJsonRpc(
   child: FakeProcess,
-  options: {
-    initializeError?: string;
-    responses?: Record<string, unknown>;
-    errors?: Record<string, string>;
-  } = {},
+  options: RpcResponseOptions = {},
 ): void {
   let input = Buffer.alloc(0);
   let upgraded = false;
@@ -131,23 +131,25 @@ function handleWebSocketJsonRpc(
         }
       }
       if (opcode !== 0x1) continue;
-      const request = JSON.parse(payload.toString("utf8")) as { id?: number; method: string };
+      const request = JSON.parse(payload.toString("utf8")) as { id?: number; method: string; params?: unknown };
       respondToRpc(request, options, (response) => writeWebSocketJson(child, response));
     }
   });
 }
 
 function respondToRpc(
-  request: { id?: number; method: string },
-  options: { initializeError?: string; responses?: Record<string, unknown>; errors?: Record<string, string> },
+  request: { id?: number; method: string; params?: unknown },
+  options: RpcResponseOptions,
   write: (response: unknown) => void,
 ): void {
+  options.onRequest?.(request);
   if (request.id !== undefined && request.method === "initialize") {
     write(options.initializeError
       ? { id: request.id, error: { code: -32_000, message: options.initializeError } }
       : { id: request.id, result: {} });
   } else if (request.id !== undefined && request.method in (options.errors ?? {})) {
-    write({ id: request.id, error: { code: -32603, message: options.errors?.[request.method] } });
+    const error = options.errors?.[request.method];
+    write({ id: request.id, error: typeof error === "string" ? { code: -32603, message: error } : error });
   } else if (request.id !== undefined && request.method === "config/read" && !(request.method in (options.responses ?? {}))) {
     write({ id: request.id, result: {} });
   } else if (request.id !== undefined && request.method in (options.responses ?? {})) {
@@ -164,6 +166,170 @@ function writeWebSocketJson(child: FakeProcess, message: unknown): void {
 }
 
 describe("CodexAppServerClient", () => {
+  it.each([
+    { code: 0, signal: null },
+    { code: 7, signal: null },
+    { code: null, signal: "SIGTERM" },
+  ])("reinitializes an idle shared proxy after exit ($code, $signal)", async ({ code, signal }) => {
+    const old = fakeProcess(4901);
+    const replacement = fakeProcess(4902);
+    handleWebSocketJsonRpc(old, { responses: { "thread/list": { data: [] } } });
+    const replacementRpc = vi.fn();
+    handleWebSocketJsonRpc(replacement, { onRequest: replacementRpc });
+    const launch = vi.fn().mockResolvedValueOnce(old).mockResolvedValueOnce(replacement);
+    const client = new CodexAppServerClient({ launcher: { attempts: () => [{ mode: "shared", launch }] } });
+    try {
+      await client.request("thread/list", {});
+      old.emit("exit", code, signal);
+      expect(launch).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => {
+        expect(client.mode).toBe("shared");
+        expect(client.pid).toBe(replacement.pid);
+      });
+      expect(launch).toHaveBeenCalledTimes(2);
+      expect(replacementRpc.mock.calls.map(([request]) => request.method))
+        .toEqual(["initialize", "initialized", "config/read"]);
+      expect(old.killSignals).toEqual([]);
+    } finally {
+      await client.dispose();
+    }
+  });
+
+  it("backs off when replacement startup fails and shares recovery with foreground requests", async () => {
+    const old = fakeProcess(4911);
+    const failed = fakeProcess(4912);
+    const replacement = fakeProcess(4913);
+    handleWebSocketJsonRpc(old, { responses: { "thread/list": { data: [] } } });
+    handleWebSocketJsonRpc(failed, { initializeError: "Daemon still restarting" });
+    handleWebSocketJsonRpc(replacement, { responses: { "thread/list": { data: ["recovered"] } } });
+    const startTimes: number[] = [];
+    const launch = vi.fn(async () => {
+      startTimes.push(performance.now());
+      return [old, failed, replacement][startTimes.length - 1] as never;
+    });
+    const fallback = vi.fn();
+    const client = new CodexAppServerClient({ launcher: { attempts: () => [
+      { mode: "shared", launch },
+      { mode: "standalone", launch: fallback },
+    ] } });
+    try {
+      await client.request("thread/list", {});
+      const exitedAt = performance.now();
+      old.emit("exit", 0, null);
+      await vi.waitFor(() => expect(failed.killSignals).toEqual(["SIGTERM"]));
+      const results = await Promise.all([client.request("thread/list", {}), client.request("thread/list", {})]);
+      expect(results).toEqual([{ data: ["recovered"] }, { data: ["recovered"] }]);
+      expect(startTimes).toHaveLength(3);
+      expect(startTimes[1]! - exitedAt).toBeGreaterThanOrEqual(225);
+      expect(startTimes[2]! - startTimes[1]!).toBeGreaterThanOrEqual(475);
+      expect(fallback).not.toHaveBeenCalled();
+    } finally {
+      await client.dispose();
+    }
+  });
+
+  it("cancels a scheduled relaunch on intentional disposal", async () => {
+    const child = fakeProcess();
+    handleWebSocketJsonRpc(child, { responses: { "thread/list": { data: [] } } });
+    const launch = vi.fn().mockResolvedValue(child);
+    const client = new CodexAppServerClient({ launcher: { attempts: () => [{ mode: "shared", launch }] } });
+    await client.request("thread/list", {});
+    child.emit("exit", null, "SIGTERM");
+    await client.dispose();
+    await delay(325);
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the old proxy to exit before replaying a draining request", async () => {
+    const old = fakeProcess(4921);
+    const replacement = fakeProcess(4922);
+    old.kill = (signal = "SIGTERM") => {
+      old.killSignals.push(signal);
+      old.killed = true;
+      return true;
+    };
+    handleWebSocketJsonRpc(old, { errors: { "thread/start": "Server is draining; retry after reconnecting" } });
+    handleWebSocketJsonRpc(replacement, { responses: { "thread/start": { id: "new" } } });
+    const launch = vi.fn().mockResolvedValueOnce(old).mockResolvedValueOnce(replacement);
+    const client = new CodexAppServerClient({ launcher: { attempts: () => [{ mode: "shared", launch }] } });
+    const request = client.request("thread/start", {});
+    void request.catch(() => undefined);
+    try {
+      await vi.waitFor(() => expect(old.killSignals).toEqual(["SIGTERM", "SIGKILL"]), { timeout: 2500 });
+      expect(launch).toHaveBeenCalledTimes(1);
+      old.emit("exit", null, "SIGKILL");
+      await expect(request).resolves.toEqual({ id: "new" });
+      expect(launch).toHaveBeenCalledTimes(2);
+    } finally {
+      if (!old.signalCode) old.emit("exit", null, "SIGKILL");
+      await client.dispose();
+    }
+  });
+
+  it("reconnects once for concurrent admission rejections and resumes the same thread before replaying a turn", async () => {
+    const old = fakeProcess(4001);
+    const replacement = fakeProcess(4002);
+    const drain = { code: -32600, message: "Draining", data: { reason: "serverShuttingDown" } };
+    handleWebSocketJsonRpc(old, { errors: { "thread/start": drain, "turn/start": drain } });
+    const requests: Array<{ method: string; params?: unknown }> = [];
+    handleWebSocketJsonRpc(replacement, {
+      responses: { "thread/start": { id: "new" }, "thread/resume": {}, "turn/start": { id: "turn" } },
+      onRequest: request => requests.push(request),
+    });
+    const launch = vi.fn().mockResolvedValueOnce(old).mockResolvedValueOnce(replacement);
+    const client = new CodexAppServerClient({ launcher: { attempts: () => [{ mode: "shared", launch }] } });
+    try {
+      const results = await Promise.all([
+        client.request("thread/start", {}),
+        client.request("turn/start", { threadId: "old", input: [] }, undefined, { threadId: "old", excludeTurns: true }),
+      ]);
+      expect(results).toEqual([{ id: "new" }, { id: "turn" }]);
+      expect(launch).toHaveBeenCalledTimes(2);
+      expect(old.killSignals).toEqual(["SIGTERM"]);
+      expect(replacement.killSignals).toEqual([]);
+      expect(requests.filter(request => request.method === "thread/resume")).toEqual([
+        expect.objectContaining({ params: { threadId: "old", excludeTurns: true } }),
+      ]);
+      expect(requests.findIndex(request => request.method === "thread/resume"))
+        .toBeLessThan(requests.findIndex(request => request.method === "turn/start"));
+    } finally {
+      await client.dispose();
+    }
+  });
+
+  it("keeps a draining connection while it is still delivering another turn", async () => {
+    const child = fakeProcess();
+    handleJsonRpc(child, { errors: { "thread/resume": "Server is draining; retry after reconnecting" } });
+    const launch = vi.fn().mockResolvedValue(child);
+    const client = new CodexAppServerClient({
+      launcher: { attempts: () => [{ mode: "standalone", launch }] },
+      hasActiveTurns: () => true,
+    });
+    try {
+      await expect(client.request("thread/resume", {})).rejects.toThrow("Server is draining");
+      expect(launch).toHaveBeenCalledTimes(1);
+      expect(child.killSignals).toEqual([]);
+    } finally {
+      await client.dispose();
+    }
+  });
+
+  it("does not replay a turn whose admission timed out", async () => {
+    const child = fakeProcess();
+    handleJsonRpc(child);
+    const launch = vi.fn().mockResolvedValue(child);
+    const client = new CodexAppServerClient({
+      launcher: { attempts: () => [{ mode: "standalone", launch }] },
+    });
+    try {
+      await expect(client.request("turn/start", { threadId: "old" }, 25, { threadId: "old", excludeTurns: true }))
+        .rejects.toThrow("timed out");
+      expect(launch).toHaveBeenCalledTimes(1);
+    } finally {
+      await client.dispose();
+    }
+  });
+
   it("handles fragmented JSON lines and correlates requests", async () => {
     const child = fakeProcess();
     let input = "";

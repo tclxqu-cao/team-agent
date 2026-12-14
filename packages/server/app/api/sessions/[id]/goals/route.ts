@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { SessionMessagePayload } from "@agent/core";
 import { InvalidPromptAttachmentError, normalizeSessionMessageRunOptions } from "@agent/core";
 import { getCustomerGoalCoordinator } from "../../../../../lib/customer-goal-service";
+import { assertCustomerEngineThreadRunnable } from "../../../../../lib/engine-switch/state";
 import {
   getNativeRuntimeService,
   isNativeSessionId,
@@ -58,6 +59,7 @@ export async function POST(
           );
       return NextResponse.json(result);
     }
+    assertCustomerEngineThreadRunnable(params.id);
     if (body.kind === "message") {
       if (messagePayload?.runOptions?.attachments?.length) {
         return NextResponse.json({ error: "当前 Agent 不支持普通文件附件" }, { status: 400 });

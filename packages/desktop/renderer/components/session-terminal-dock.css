@@ -1,0 +1,47 @@
+.session-terminal-dock {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: min(100px, 60%);
+  max-height: 60%;
+  min-width: 0;
+  background: var(--bg-workspace);
+}
+
+.session-terminal-resize {
+  position: relative;
+  height: 7px;
+  flex: none;
+  cursor: row-resize;
+  touch-action: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.session-terminal-resize::after {
+  content: "";
+  position: absolute;
+  inset: 2px 0 auto;
+  margin-inline: auto;
+  width: 30px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border-default);
+}
+
+.session-terminal-resize:is(:hover, :focus-visible, :active)::after { background: var(--accent); }
+
+.session-terminal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px 6px;
+  min-height: 30px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.session-terminal-toolbar > :is(svg, button) { flex: none; }
+.session-terminal-directory { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-terminal-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }

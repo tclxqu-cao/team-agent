@@ -56,7 +56,9 @@ export const CONSOLE_CSS = `
   /* Hit-area padding keeps the compact visual circle easy to target. */
   .theme-avatar::after { content:""; position:absolute; inset:-6px; border-radius:99px; }
   .theme-avatar:active { transform:scale(.9); filter:brightness(1.15); }
-  .theme-popover-item { display:flex; align-items:center; gap:8px; padding:7px 8px; border:none; border-radius:8px; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  .theme-popover-item { display:flex; align-items:center; gap:8px; padding:7px 8px; border:none; border-radius:8px; background:transparent; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  .theme-popover-item:hover, .theme-popover-item[aria-pressed="true"] { background:color-mix(in srgb,var(--ui-text) 10%,transparent); }
+  .theme-popover-item:focus-visible { outline:2px solid var(--ui-text); outline-offset:-2px; }
   .theme-popover-item:active { background:color-mix(in srgb, var(--ui-tab-accent, #7aa2f7) 22%, transparent); }
   /* Touch devices: keep hit areas tall while packing icons horizontally.
      The tab bar must grow in step — it clips overflow-y, so an expanded

@@ -1,15 +1,16 @@
 import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { WebAppHeaderActionsContext } from "./browser-live-header-context";
-import { Bot, Check, Columns2, FolderOpen, Image as ImageIcon, LayoutGrid, LoaderCircle, Monitor, Unplug, UsersRound } from "lucide-react";
+import { Bot, Columns2, FolderOpen, Image as ImageIcon, LayoutGrid, Monitor, UsersRound } from "lucide-react";
 import { isDesktopLiveSetupPending } from "../lib/desktop-live-setup";
-import { isWebShell } from "../web/webLayout";
+import { hasDesktopWorkspaceLayout, isWebShell, useNarrowViewport } from "../web/webLayout";
 import type { DesktopLiveStatus } from "../../../shared/src/contracts/agent-api";
 import MobilePairingButton from "./MobilePairingButton";
 import DesktopAppActions from "./DesktopAppActions";
 import DesktopHeaderActions, { type DesktopHeaderAction } from "./DesktopHeaderActions";
 import HeaderActionMenu from "./HeaderActionMenu";
 import { UpdateCheckButton, useUpdateCheck } from "./UpdateNotice";
+import { toolbarAnchor } from "../../../shared/src/console/toolbar-anchor";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 import WelcomePortraitDialog from "../../../shared/src/console/WelcomePortraitDialog";
 
@@ -50,15 +51,15 @@ function useDesktopLiveSetupPending(active: boolean): boolean {
 export interface ChatHeaderActionsProps {
   desktopTarget?: HTMLElement | null;
   sessionActions?: DesktopHeaderAction[];
+  browserActions?: DesktopHeaderAction[];
+  headerAccessory?: React.ReactNode;
   onOpenBots?: () => void;
   onOpenCalendar?: () => void;
   appearanceOpen: boolean;
   settingsOpen: boolean;
   showSettings?: boolean;
   hideToBackgroundTitle?: string;
-  codexReleaseState?: "idle" | "releasing" | "released";
   onHideToBackground?: () => void;
-  onReleaseCodex?: () => void;
   mobileEngineSwitcher?: React.ReactNode;
   onOpenHub?: () => void;
   onOpenCollaborationDashboard?: () => void;
@@ -75,15 +76,15 @@ export interface ChatHeaderActionsProps {
 export default function ChatHeaderActions({
   desktopTarget,
   sessionActions = [],
+  browserActions,
+  headerAccessory,
   onOpenBots,
   onOpenCalendar,
   appearanceOpen,
   settingsOpen,
   showSettings = true,
   hideToBackgroundTitle = "隐藏到后台",
-  codexReleaseState = "idle",
   onHideToBackground,
-  onReleaseCodex,
   mobileEngineSwitcher,
   onOpenHub,
   onOpenCollaborationDashboard,
@@ -101,13 +102,15 @@ export default function ChatHeaderActions({
   const webAppActions = useContext(WebAppHeaderActionsContext);
   const webShell = isWebShell();
   const update = useUpdateCheck();
-  const label = (text: string) => !webShell && <span className="desktop-header-action-label">{text}</span>;
+  const desktopLayout = hasDesktopWorkspaceLayout();
+  const phonePortrait = useNarrowViewport(769, webShell && !desktopLayout);
+  const label = (text: string) => desktopLayout && <span className="desktop-header-action-label">{text}</span>;
   const welcomePortrait = <button type="button" className="ui-icon-button chat-header-action" title="首页形象" aria-label="首页形象"
     aria-haspopup="dialog" onClick={() => setWelcomePortraitOpen(true)}>
     <ImageIcon size={17} aria-hidden="true" /><span className="desktop-header-action-label">首页形象</span>
   </button>;
   const welcomePortraitDialog = welcomePortraitOpen && createPortal(
-    <WelcomePortraitDialog onClose={() => setWelcomePortraitOpen(false)} />, document.body,
+    <WelcomePortraitDialog bottomSheet={phonePortrait} onClose={() => setWelcomePortraitOpen(false)} />, document.body,
   );
   const bots = onOpenBots && <button type="button" className="ui-icon-button" title="我的 Bot" aria-label="我的 Bot" onClick={onOpenBots}>
     <Bot size={17} aria-hidden="true" />{label("我的 Bot")}
@@ -115,11 +118,6 @@ export default function ChatHeaderActions({
   const calendar = onOpenCalendar && <DesktopAppActions onOpenCalendar={onOpenCalendar} labelled />;
   const phone = typeof window !== "undefined" && typeof window.sharedServiceApi?.mobilePairing === "function"
     && <MobilePairingButton labelled={!webShell} />;
-  const releaseTitle = codexReleaseState === "releasing"
-    ? "正在停止 AgentRoam 使用此会话"
-    : codexReleaseState === "released"
-      ? "已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用"
-      : "停止在 AgentRoam 中使用（Codex Desktop 最长约 30 分钟后可用）";
   const running = onOpenSessionDashboard && <button type="button" onClick={onOpenSessionDashboard} title="进行中的 Agent 会话" aria-label="打开进行中的 Agent 会话" className="ui-icon-button chat-header-action"><RunningSessionsIcon size={17} aria-hidden="true" />{label("进行中的会话")}</button>;
   const split = onOpenTaskSplit && <button type="button" onClick={onOpenTaskSplit} title="任务分屏" aria-label="打开任务分屏" className="ui-icon-button chat-header-action"><Columns2 size={17} aria-hidden="true" />{label("任务分屏")}</button>;
   const groups = onOpenCollaborationDashboard && <button
@@ -158,7 +156,7 @@ export default function ChatHeaderActions({
       />}
     </button>
   );
-  const hub = onOpenHub && (
+  const hub = !webShell && onOpenHub && (
     <button
       type="button"
       onClick={onOpenHub}
@@ -195,7 +193,7 @@ export default function ChatHeaderActions({
   </button>;
   const appearance = onToggleAppearance && <button
     type="button"
-    onClick={(event) => onToggleAppearance(event.currentTarget.getBoundingClientRect())}
+    onClick={(event) => onToggleAppearance(toolbarAnchor(event.currentTarget).getBoundingClientRect())}
     title="皮肤与布局"
     aria-label="皮肤与布局"
     aria-expanded={appearanceOpen}
@@ -224,24 +222,8 @@ export default function ChatHeaderActions({
   </button>;
 
   const engine = mobileEngineSwitcher && <div className="chat-header-engine-switcher">{mobileEngineSwitcher}</div>;
-  if (webShell) return <div className="chat-header-actions" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+  if (!desktopLayout) return <div className="chat-header-actions" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
     {bots}{webAppActions}{phone}{running}{split}{groups}{live}{hub}{files}{engine}
-      {onReleaseCodex && (
-        <button
-          type="button"
-          onClick={onReleaseCodex}
-          title={releaseTitle}
-          aria-label={releaseTitle}
-          disabled={codexReleaseState !== "idle"}
-          className={`ui-icon-button chat-header-action chat-header-action--codex-release is-${codexReleaseState}`}
-        >
-          {codexReleaseState === "releasing"
-            ? <LoaderCircle size={15} className="spin" aria-hidden="true" />
-            : codexReleaseState === "released"
-              ? <Check size={15} aria-hidden="true" />
-              : <Unplug size={15} aria-hidden="true" />}
-        </button>
-      )}
     {background}{appearance}{settings}
     {typeof window !== "undefined" && window.parent === window && <HeaderActionMenu>
       <div className="desktop-header-menu__item">{welcomePortrait}</div>
@@ -264,9 +246,19 @@ export default function ChatHeaderActions({
     { id: "welcome-portrait", label: "首页形象", group: "settings", control: welcomePortrait },
     { id: "update", label: "检查更新", group: "settings", control: update && <UpdateCheckButton className="ui-icon-button chat-header-action" labelled /> },
     { id: "settings", label: "设置", group: "settings", control: settings },
-    { id: "background", label: "隐藏到后台", group: "settings", control: background },
+    { id: "background", label: "隐藏到后台", group: "settings", control: !browserActions && background },
   ];
-  const desktopActions = <DesktopHeaderActions actions={actions} engine={engine} inWorkspaceTabs={Boolean(desktopTarget)} />;
+  const combinedActions = new Map(actions.map(action => [action.id, action]));
+  for (const action of browserActions ?? []) {
+    const label = combinedActions.get(action.id)?.label ?? action.label;
+    combinedActions.set(action.id, { ...action, label });
+  }
+  if (browserActions) {
+    for (const action of sessionActions) {
+      if (action.control) combinedActions.set(action.id, action);
+    }
+  }
+  const desktopActions = <><DesktopHeaderActions actions={[...combinedActions.values()]} engine={engine} inWorkspaceTabs={Boolean(desktopTarget)} />{headerAccessory}</>;
   return <>
     {desktopTarget === undefined ? desktopActions : desktopTarget && createPortal(desktopActions, desktopTarget)}
     {welcomePortraitDialog}

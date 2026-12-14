@@ -33,6 +33,8 @@ interface Props {
   terminalId: string;
   title: string;
   initialCommand?: string;
+  cwd?: string;
+  showKeybar?: boolean;
   visible: boolean;
   autoFocus?: boolean;
   state: GatewayState;
@@ -55,7 +57,7 @@ interface Props {
   terminalTheme: WebTheme;
 }
 
-export default function TerminalPane({ terminalId, title, initialCommand, visible, autoFocus = true, state, rpc, onEvent, onTerminalData, onTerminalReset, sendTerminalInput, keyOrder, keybarHidden, onKeyOrderChange, onKeybarHiddenChange, onCwdChange, initialScrollLine, onScrollLineChange, onRegisterFill, terminalTheme }: Props) {
+export default function TerminalPane({ terminalId, title, initialCommand, cwd, showKeybar = true, visible, autoFocus = true, state, rpc, onEvent, onTerminalData, onTerminalReset, sendTerminalInput, keyOrder, keybarHidden, onKeyOrderChange, onKeybarHiddenChange, onCwdChange, initialScrollLine, onScrollLineChange, onRegisterFill, terminalTheme }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -509,6 +511,7 @@ export default function TerminalPane({ terminalId, title, initialCommand, visibl
           id: terminalId,
           title,
           initialCommand,
+          cwd,
           replayFrames: true,
           cols: termRef.current?.cols ?? 80,
           rows: termRef.current?.rows ?? 24,
@@ -544,7 +547,7 @@ export default function TerminalPane({ terminalId, title, initialCommand, visibl
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.connected, terminalId, title, initialCommand, onTerminalData]);
+  }, [state.connected, terminalId, title, initialCommand, cwd, onTerminalData]);
 
   useEffect(() => {
     if (!state.connected || sessionReady) return;
@@ -809,7 +812,7 @@ export default function TerminalPane({ terminalId, title, initialCommand, visibl
       {clipboardStatus && visible && <div className="terminal-clipboard-notice" role="status" style={{ background: terminalTheme.keybar.bg, color: terminalTheme.keybar.keyText }}>{clipboardStatus}</div>}
 
       {/* virtual key bar stays above the system keyboard; individual keys reorder by long-press drag */}
-      {keybarHidden ? <div className="keybar" style={{display:"flex",justifyContent:"center",padding:"5px 7px calc(env(safe-area-inset-bottom) + 5px)",borderTop:`1px solid ${terminalTheme.keybar.border}`,background:terminalTheme.keybar.bg,flexShrink:0}}><button className="keybar-restore" style={{...keyStyles,minWidth:80}} onPointerDown={(event)=>event.preventDefault()} onClick={()=>onKeybarHiddenChange(false)}>⌨ 显示快捷键</button></div> : <div
+      {showKeybar && (keybarHidden ? <div className="keybar" style={{display:"flex",justifyContent:"center",padding:"5px 7px calc(env(safe-area-inset-bottom) + 5px)",borderTop:`1px solid ${terminalTheme.keybar.border}`,background:terminalTheme.keybar.bg,flexShrink:0}}><button className="keybar-restore" style={{...keyStyles,minWidth:80}} onPointerDown={(event)=>event.preventDefault()} onClick={()=>onKeybarHiddenChange(false)}>⌨ 显示快捷键</button></div> : <div
         ref={keybarRef}
         className="keybar keybar-scroll"
         style={{
@@ -826,7 +829,7 @@ export default function TerminalPane({ terminalId, title, initialCommand, visibl
         }}
       >
         {orderedKeys.map((key)=><button key={key} data-key={key} data-dragging={draggingKey===key?"1":undefined} tabIndex={-1} style={{...keyStyles,minWidth:key==="enter"?44:keyStyles.minWidth,background:draggingKey===key?terminalTheme.keybar.drag:key==="ctrl"&&ctrlOn?terminalTheme.keybar.accent:keyStyles.background,color:draggingKey===key||key==="ctrl"&&ctrlOn?terminalTheme.keybar.accentText:keyStyles.color,cursor:draggingKey===key?"grabbing":"grab",transform:draggingKey===key?"scale(1.08)":"none",transition:"transform .12s, background .12s"}} onPointerUpCapture={endKeyDrag} onPointerCancel={cancelKeyDrag} onContextMenu={(event)=>event.preventDefault()} onMouseDown={(event)=>event.preventDefault()}>{KEY_LABELS[key]}</button>)}
-      </div>}
+      </div>)}
     </div>
   );
 }

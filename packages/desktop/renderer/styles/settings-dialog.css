@@ -1,0 +1,538 @@
+.app-settings {
+  --settings-panel: var(--bg-surface);
+  --settings-nav: var(--bg-deep);
+  --settings-card: var(--bg-elevated);
+  --settings-quiet: color-mix(in srgb, var(--text-primary) 5%, var(--settings-card));
+  --settings-selected: color-mix(in srgb, var(--accent) 12%, var(--settings-card));
+  --settings-primary: color-mix(in srgb, var(--accent) 85%, var(--text-primary));
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(984px, calc(100% - 40px));
+  height: min(734px, calc(100dvh - 40px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--settings-panel);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  -webkit-app-region: no-drag;
+}
+
+.app-settings[open] {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 166px minmax(0, 1fr);
+}
+
+.app-settings::backdrop {
+  background: color-mix(in srgb, var(--bg-deepest) 42%, transparent);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .app-settings {
+    --settings-panel: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+    --settings-nav: color-mix(in srgb, var(--bg-deep) 68%, transparent);
+    --settings-card: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+    -webkit-backdrop-filter: var(--glass-blur, blur(22px));
+    backdrop-filter: var(--glass-blur, blur(22px));
+  }
+
+  :root[data-skin="glass"] .app-settings {
+    --settings-panel: var(--glass-surface);
+    --settings-nav: color-mix(in srgb, var(--bg-deep) 55%, transparent);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root .app-settings, :root[data-skin="glass"] .app-settings {
+    --settings-panel: var(--bg-surface);
+    --settings-nav: var(--bg-deep);
+    --settings-card: var(--bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.app-settings__header {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px 10px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--settings-card);
+}
+
+.app-settings__header h1 {
+  font: 650 18px/1.35 var(--font-display);
+}
+
+.app-settings__nav {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 10px;
+  overflow: auto;
+  background: var(--settings-nav);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.app-settings__nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  font: 500 14px/1.3 var(--font-body);
+  cursor: pointer;
+}
+
+.app-settings__nav button svg {
+  flex: none;
+}
+
+.app-settings__nav button:hover {
+  color: var(--text-primary);
+  background: var(--settings-card);
+}
+
+.app-settings__nav button[aria-current="page"] {
+  color: var(--text-primary);
+  background: var(--settings-selected);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-subtle));
+  font-weight: 650;
+}
+
+.app-settings__content {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+}
+
+.app-settings :is(button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: clamp(16px, 3.4vw, 28px);
+  overflow-wrap: anywhere;
+}
+
+.settings-general {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@container (min-width: 650px) {
+  .settings-general {
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 0.62fr);
+  }
+}
+
+.settings-card {
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--settings-card, var(--bg-glass));
+}
+
+.settings-card h2 {
+  font: 650 17px/1.4 var(--font-display);
+}
+
+.settings-card__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.settings-provider-list, .settings-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.settings-provider {
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--settings-quiet);
+}
+
+.settings-provider[data-active="true"] {
+  background: var(--settings-selected);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-default));
+}
+
+.settings-provider__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 9px 10px;
+}
+
+.settings-provider__identity {
+  flex: 1 1 138px;
+  min-width: 0;
+}
+
+.settings-provider__title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  font-size: 14px;
+}
+
+.settings-provider__model, .settings-copy {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings-provider__state {
+  color: var(--text-primary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.settings-provider__state::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.settings-button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--settings-card, var(--bg-surface));
+  color: var(--text-primary);
+  font: 550 13px/1.3 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-button:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+
+.settings-button--primary {
+  background: var(--settings-primary, var(--accent));
+  border-color: transparent;
+  color: var(--text-inverse);
+}
+
+.settings-button--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--settings-primary, var(--accent)) 90%, var(--text-primary));
+}
+
+.settings-button--danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--danger);
+}
+
+.settings-button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+
+.settings-card__empty {
+  padding: 12px 0;
+}
+
+.settings-provider__form {
+  padding: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-provider__form .settings-fields + .settings-fields {
+  margin-top: 10px;
+}
+
+.settings-field {
+  display: grid;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.settings-field :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  background: var(--settings-card, var(--bg-surface));
+  font: 400 14px/1.4 var(--font-body);
+}
+
+.settings-disclosure summary {
+  padding: 6px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.settings-disclosure[open] summary {
+  margin-bottom: 8px;
+}
+
+.settings-mcp-heading, .settings-split-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.settings-split-fields > * {
+  min-width: min(150px, 100%);
+}
+
+.settings-mcp-import {
+  margin-bottom: 20px;
+}
+
+.settings-model-list {
+  margin-top: 6px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.settings-model-choice, .settings-reminder {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 5px 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.settings-model-choice {
+  justify-content: flex-start;
+  min-height: 28px;
+}
+
+.settings-model-choice input, .settings-reminder input {
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.settings-reminder + .settings-reminder {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-notice {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.settings-notice[role="alert"] {
+  color: var(--danger);
+}
+
+.settings-reminders > .settings-actions {
+  margin-top: 12px;
+}
+
+.app-settings > .app-action-notice {
+  position: absolute;
+  inset: auto auto 12px 50%;
+}
+
+@media (max-width: 690px) {
+  .app-settings {
+    --settings-page-title-size: 16px;
+    --settings-page-description-size: 12px;
+    --settings-page-intro-gap: 12px;
+    --settings-section-padding: 12px;
+    --web-shell-input-size: 13px;
+    --settings-visible-height: var(--settings-viewport-height, 100dvh);
+    --settings-top-gap: max(8px, env(safe-area-inset-top));
+    --settings-bottom-gap: max(8px, env(safe-area-inset-bottom));
+    --settings-mobile-height: min(660px, var(--settings-visible-height) - var(--settings-top-gap) - var(--settings-bottom-gap));
+    top: calc(var(--settings-viewport-top, 0px) + var(--settings-top-gap));
+    bottom: calc(100% - var(--settings-visible-height) - var(--settings-viewport-top, 0px) + var(--settings-bottom-gap));
+    width: min(100% - 20px, 460px);
+    height: fit-content;
+    min-height: min(300px, var(--settings-mobile-height));
+    max-height: var(--settings-mobile-height);
+  }
+
+  .app-settings[open] {
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .app-settings__header {
+    padding: 2px 5px 2px 12px;
+  }
+
+  .app-settings__header h1 {
+    font-size: 16px;
+  }
+
+  .app-settings__header .app-settings__close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .app-settings__close svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .app-settings__nav {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 2px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 3px 5px;
+  }
+
+  .app-settings__nav button {
+    flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    padding: 3px 1px;
+    gap: 2px;
+    font-size: 12px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .app-settings__nav button svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .app-settings__content {
+    scroll-padding-block: 8px;
+  }
+
+  .app-settings .settings-page {
+    padding: 12px;
+  }
+
+  .settings-general {
+    gap: 12px;
+  }
+
+  .app-settings .settings-card {
+    padding: 10px 11px;
+  }
+
+  .settings-card h2 {
+    font-size: 15px;
+  }
+
+  .settings-card__heading {
+    margin-bottom: 7px;
+  }
+
+  .settings-provider-list, .settings-fields {
+    gap: 8px;
+  }
+
+  .settings-provider__row, .settings-provider__form {
+    padding: 7px 8px;
+  }
+
+  .settings-provider__title {
+    font-size: 13px;
+  }
+
+  .settings-provider__model, .settings-copy, .settings-field, .settings-disclosure summary, .settings-reminder {
+    font-size: 12px;
+  }
+
+  .settings-card__empty {
+    padding: 3px 0 5px;
+  }
+
+  .settings-field :is(input:not([type="checkbox"]), select, textarea) {
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: var(--web-shell-input-size);
+  }
+
+  .settings-button {
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  .settings-reminder {
+    min-height: 36px;
+    padding-block: 4px;
+  }
+
+  .settings-reminders > .settings-actions {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 690px) and (pointer: coarse) {
+  .app-settings .settings-button {
+    min-height: 38px;
+  }
+
+  .app-settings .settings-reminder {
+    min-height: 40px;
+  }
+}
+
+/* Keep the edit size for WebKit's focused controls without enlarging the whole form. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 690px) and (pointer: coarse) {
+    .app-settings :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus {
+      --web-shell-input-size: 16px;
+      font-size: 16px !important;
+    }
+  }
+}

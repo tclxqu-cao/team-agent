@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getEngineSwitchContainer } from "../../../lib/engine-switch/container";
-import { getNativeRuntimeService } from "../../../lib/native-runtime-service";
+import { engineSessionSummary } from "../../../lib/engine-switch/session-access";
 import type { EngineThreadSessionSummary } from "@agent/native-runtime";
 
 /**
@@ -13,7 +13,6 @@ import type { EngineThreadSessionSummary } from "@agent/native-runtime";
 export async function GET() {
   try {
     const { ledger } = getEngineSwitchContainer();
-    const native = getNativeRuntimeService();
     const threads = await ledger.listThreads();
     const result = [];
     for (const thread of threads) {
@@ -26,8 +25,7 @@ export async function GET() {
       }
       const members = await Promise.all(memberIds.map(async (sessionId): Promise<Partial<EngineThreadSessionSummary> & { id: string }> => {
         try {
-          const summary = await native.getSummary?.(sessionId);
-          if (!summary) throw new Error("Runtime session summaries are unavailable");
+          const summary = await engineSessionSummary(sessionId);
           return summary as EngineThreadSessionSummary;
         } catch {
           return { id: sessionId };

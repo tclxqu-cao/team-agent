@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Palette } from "lucide-react";
 import { WEB_THEMES, type WebThemeId } from "../../../shared/src/console/themes";
 import { popoverTop } from "./popover-position";
+import { toolbarAnchor } from "../../../shared/src/console/toolbar-anchor";
 
 interface Props {
   themeId: WebThemeId;
@@ -20,17 +21,19 @@ export default function ThemePicker({ themeId, onThemeChange }: Props) {
   const [position, setPosition] = useState({ top: -1000, left: 0 });
 
   useEffect(() => {
-    setPortalNode(rootRef.current?.closest<HTMLElement>(".web-root") ?? document.body);
+    // The wide header menu is portalled to the body, outside the themed console.
+    const root = rootRef.current;
+    if (!root) return;
+    const doc = root.ownerDocument;
+    setPortalNode(root.closest<HTMLElement>(".web-root") ?? doc.querySelector<HTMLElement>(".web-root") ?? doc.body);
   }, []);
   useLayoutEffect(() => {
     if (!open) return;
     const reposition = () => {
-      const rect = buttonRef.current?.getBoundingClientRect();
+      const rect = buttonRef.current && toolbarAnchor(buttonRef.current).getBoundingClientRect();
       if (!rect) return;
       const width = Math.min(176, innerWidth - 16);
-      const top = rootRef.current?.closest(".compact-tools-panel, .glass-tools-sheet")
-        ? popoverTop(rect, popoverRef.current?.offsetHeight ?? 0, innerHeight)
-        : rect.bottom + 6;
+      const top = popoverTop(rect, popoverRef.current?.offsetHeight ?? 0, innerHeight);
       setPosition({ top, left: Math.max(8, Math.min(innerWidth - width - 8, rect.right - width)) });
     };
     reposition();
@@ -46,7 +49,9 @@ export default function ThemePicker({ themeId, onThemeChange }: Props) {
       if (!rootRef.current?.contains(event.target as Node) && !popoverRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setOpen(false); buttonRef.current?.focus(); }
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      if (buttonRef.current) toolbarAnchor(buttonRef.current).focus();
     };
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", escape);
@@ -75,9 +80,7 @@ export default function ThemePicker({ themeId, onThemeChange }: Props) {
                       onThemeChange(theme.id);
                       setOpen(false);
                     }}
-                    style={{
-                      background: active ? "color-mix(in srgb, var(--ui-tab-accent, #7aa2f7) 14%, transparent)" : "transparent",
-                    }}
+                    style={{ color: "var(--ui-text)" }}
                   >
                     <span
                       style={{
@@ -95,7 +98,6 @@ export default function ThemePicker({ themeId, onThemeChange }: Props) {
                         textAlign: "left",
                         fontSize: 12,
                         fontWeight: active ? 600 : 400,
-                        color: active ? "var(--ui-tab-active-text, #edf0f7)" : "var(--ui-tab-text, #8f93a4)",
                       }}
                     >
                       {theme.label}
@@ -106,7 +108,7 @@ export default function ThemePicker({ themeId, onThemeChange }: Props) {
                         height="14"
                         viewBox="0 0 24 24"
                         fill="none"
-                        stroke="var(--ui-tab-accent, #7aa2f7)"
+                        stroke="currentColor"
                         strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"

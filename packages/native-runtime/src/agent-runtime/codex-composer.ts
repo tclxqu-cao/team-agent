@@ -11,6 +11,7 @@ interface CodexSkill {
   description: string;
   path: string;
   enabled?: boolean;
+  interface?: { displayName?: string };
 }
 
 export async function listCodexSkills(client: Pick<CodexAppServerClient, "request">, cwd: string): Promise<CodexSkill[]> {
@@ -29,7 +30,10 @@ export async function loadCodexComposerCatalog(
 ): Promise<NativeComposerCatalog> {
   if (fileQuery === undefined) {
     const skills = await listCodexSkills(client, cwd);
-    return { skills: skills.map(({ name, description }) => ({ name, description })), files: [] };
+    return { skills: skills.map(({ name, description, interface: ui }) => {
+      const displayName = typeof ui?.displayName === "string" ? ui.displayName.trim() : "";
+      return { name, description, ...(displayName ? { displayName } : {}) };
+    }), files: [] };
   }
   if (!fileQuery.trim() || !cwd) return { skills: [], files: [] };
 

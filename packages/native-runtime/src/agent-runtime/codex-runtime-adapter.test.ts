@@ -1051,7 +1051,7 @@ describe("Codex terminal token usage", () => {
     const events = await drain(adapter.run(threadId, "先给出方案", undefined, undefined, undefined, { codexMode: "plan" }));
     expect(request).toHaveBeenCalledWith("turn/start", expect.objectContaining({
       collaborationMode: { mode: "plan", settings: { model: "native-default", reasoning_effort: "medium", developer_instructions: null } },
-    }));
+    }), undefined, { threadId, excludeTurns: true });
     expect(events).toContainEqual(expect.objectContaining({ type: "text_chunk", text: "拟定方案" }));
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "拟定方案" });
   });
@@ -1210,7 +1210,9 @@ describe("Codex terminal token usage", () => {
   it("keeps local cancel semantics and usage with one terminal despite duplicate notifications", async () => {
     const { adapter, threadId, notify, request } = setup();
     const run = drain(adapter.run(threadId, "hi"));
-    await vi.waitFor(() => expect(request).toHaveBeenCalledWith("turn/start", expect.anything()));
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith(
+      "turn/start", expect.anything(), undefined, { threadId, excludeTurns: true },
+    ));
     await adapter.abort(threadId);
     const completed = { method: "turn/completed", params: { threadId, turn: { id: "usage-turn-1", status: "interrupted", items: [], usage: { input_tokens: 7, output_tokens: 3 } } } };
     notify(completed);

@@ -7,10 +7,27 @@ import { basename, join, resolve } from "node:path";
 
 const internalNames = new Set(["__goal__", "__interrupt__", "__compaction_checkpoint__"]);
 const dialogRoles = new Set(["user", "assistant"]);
+const maxRecordBytes = 2 * 1024 * 1024;
+const maxSnapshotRecordBytes = 4 * 1024 * 1024;
+const maxMessageChars = 128 * 1024;
+const maxBatchBytes = 512 * 1024;
+const maxBatchMessages = 256;
+const maxSnapshotBytes = 24 * 1024 * 1024;
+const maxSnapshotRows = 25_000;
+
+function copyText(text) {
+  // Keep a small extracted string from retaining the complete parsed record in V8.
+  return Buffer.from(text, "utf16le").toString("utf16le");
+}
 
 export function visibleSearchMessage(locator, role, text, name) {
-  if (!dialogRoles.has(role) || internalNames.has(name) || typeof text !== "string" || !text.trim()) return [];
-  return [{ locator: String(locator), text, fingerprint: createHash("sha256").update(text).digest("hex") }];
+  if (!dialogRoles.has(role) || internalNames.has(name) || typeof text !== "string") return [];
+  text = text.slice(0, maxMessageChars);
+  if (!text.trim()) return [];
+  return [{
+    locator: copyText(String(locator)), text: copyText(text),
+    fingerprint: createHash("sha256").update(text).digest("hex"),
+  }];
 }
 
 const json = (value) => {
@@ -18,10 +35,18 @@ const json = (value) => {
   catch { return null; }
 };
 const encodeSessionId = (agent, id) => `runtime:${agent}:${Buffer.from(id).toString("base64url")}`;
-const textParts = (parts) => typeof parts === "string" ? parts : Array.isArray(parts)
-  ? parts.filter(part => part && ["text", "input_text", "output_text"].includes(part.type)
-    && typeof part.text === "string").map(part => part.text).join("\n")
-  : "";
+function textParts(parts) {
+  if (typeof parts === "string") return parts.slice(0, maxMessageChars);
+  if (!Array.isArray(parts)) return "";
+  let text = "";
+  for (const part of parts) {
+    if (!part || !["text", "input_text", "output_text"].includes(part.type) || typeof part.text !== "string") continue;
+    if (text) text += "\n";
+    text += part.text.slice(0, maxMessageChars - text.length);
+    if (text.length >= maxMessageChars) break;
+  }
+  return text;
+}
 
 export function sessionSearchRoots(env = process.env, home = homedir()) {
   const openCodeRoot = env.XDG_DATA_HOME?.trim()
@@ -122,23 +147,33 @@ export function transcriptStamp(info) {
   return { fileId, stamp: `${fileId}:${info.size}:${info.mtimeMs}` };
 }
 
-export async function fileSearchUpdate(agent, path, progress) {
+export async function* fileSearchUpdates(agent, path, progress) {
   const sessionId = fileSearchSessionId(agent, path);
-  if (!sessionId) return null;
+  if (!sessionId) return;
   const info = await lstat(path);
-  if (!info.isFile()) return null;
+  if (!info.isFile()) return;
   const { fileId, stamp } = transcriptStamp(info);
-  if (progress?.stamp === stamp) return null;
+  if (progress?.stamp === stamp) return;
   const appendOnly = agent === "codex" || agent === "claude-code";
+  const recordLimit = appendOnly ? maxRecordBytes : maxSnapshotRecordBytes;
+  const partialStamp = `${stamp}:partial`;
   const previousSize = Number(progress?.stamp.slice(fileId.length + 1).split(":")[0]);
-  const append = appendOnly && progress?.file_id === fileId && info.size > previousSize;
+  let append = appendOnly && progress?.file_id === fileId
+    && (info.size > previousSize || progress.stamp === partialStamp);
   const start = append ? progress.position : 0;
   let position = start;
   let completePosition = start;
   let tail = Buffer.alloc(0);
   let skippingRecord = false;
   const rows = [];
-  const messages = [];
+  let messages = [];
+  let batchBytes = 0;
+  let snapshotBytes = 0;
+  const stillReadable = async () => {
+    const after = await lstat(path);
+    return transcriptStamp(after).fileId === fileId && after.size >= info.size;
+  };
+
   if (info.size > start) {
     for await (const bytes of createReadStream(path, { start, end: info.size - 1 })) {
       let cursor = 0;
@@ -147,28 +182,52 @@ export async function fileSearchUpdate(agent, path, progress) {
         const locator = `offset:${position}`;
         position += tail.length + bytesOfLine.length + 1;
         completePosition = position;
-        if (!skippingRecord) {
+        const recordBytes = tail.length + bytesOfLine.length;
+        const oversizedRecord = skippingRecord || recordBytes > recordLimit;
+        if (oversizedRecord && !appendOnly) {
+          yield { sessionId, scope: agent, stamp, oversizedSnapshot: true };
+          return;
+        }
+        if (!oversizedRecord) {
           const row = json(tail.length ? Buffer.concat([tail, bytesOfLine]).toString() : bytesOfLine.toString());
           if (row && typeof row === "object") {
-            if (agent === "codex") messages.push(...codexSearchMessages(row, locator));
-            else if (agent === "claude-code") messages.push(...claudeSearchMessages(row, locator));
-            else if (agent === "qoder") rows.push({
-              type: row.type, uuid: row.uuid, parentUuid: row.parentUuid, leafUuid: row.leafUuid,
-              isMeta: row.isMeta, isSidechain: row.isSidechain, isCompactSummary: row.isCompactSummary,
-              isVisibleInTranscriptOnly: row.isVisibleInTranscriptOnly,
-              message: { name: row.message?.name, content: textParts(row.message?.content) },
-            });
-            else if (row.type === "message") rows.push({
-              type: row.type, id: row.id, role: row.role, name: row.name, content: textParts(row.content),
-            });
+            if (appendOnly) {
+              const found = agent === "codex" ? codexSearchMessages(row, locator) : claudeSearchMessages(row, locator);
+              for (const message of found) {
+                messages.push(message);
+                batchBytes += Buffer.byteLength(message.text);
+              }
+            } else if (agent === "qoder" || row.type === "message") {
+              const content = textParts(agent === "qoder" ? row.message?.content : row.content);
+              snapshotBytes += recordBytes;
+              if (snapshotBytes > maxSnapshotBytes || rows.length >= maxSnapshotRows) {
+                // A snapshot must keep its complete branch and replacement semantics.
+                yield { sessionId, scope: agent, stamp, oversizedSnapshot: true };
+                return;
+              }
+              if (agent === "qoder") rows.push({
+                type: row.type, uuid: row.uuid, parentUuid: row.parentUuid, leafUuid: row.leafUuid,
+                isMeta: row.isMeta, isSidechain: row.isSidechain, isCompactSummary: row.isCompactSummary,
+                isVisibleInTranscriptOnly: row.isVisibleInTranscriptOnly,
+                message: { name: row.message?.name, content: copyText(content) },
+              });
+              else rows.push({ type: row.type, id: row.id, role: row.role, name: row.name, content: copyText(content) });
+            }
           }
         }
         tail = Buffer.alloc(0);
         skippingRecord = false;
         cursor = newline + 1;
+        if (batchBytes >= maxBatchBytes || messages.length >= maxBatchMessages) {
+          if (!(await stillReadable())) return;
+          yield { sessionId, scope: agent, stamp: partialStamp, fileId, position: completePosition, append, messages };
+          messages = [];
+          batchBytes = 0;
+          append = true;
+        }
       }
       const remainder = bytes.subarray(cursor);
-      if (skippingRecord || tail.length + remainder.length > 8 * 1024 * 1024) {
+      if (skippingRecord || tail.length + remainder.length > recordLimit) {
         position += tail.length + remainder.length;
         tail = Buffer.alloc(0);
         skippingRecord = true;
@@ -177,14 +236,10 @@ export async function fileSearchUpdate(agent, path, progress) {
       }
     }
   }
-  const after = await lstat(path);
-  if (transcriptStamp(after).fileId !== fileId || after.size < info.size) return null;
-  if (!appendOnly && (tail.length || skippingRecord)) return null;
-  return {
+  if (!(await stillReadable()) || (!appendOnly && (tail.length || skippingRecord))) return;
+  yield {
     sessionId, scope: agent, stamp, fileId, position: completePosition, append,
-    messages: appendOnly
-      ? [...new Map(messages.map(message => [message.locator, message])).values()]
-      : snapshotFileMessages(agent, rows),
+    messages: appendOnly ? messages : snapshotFileMessages(agent, rows),
   };
 }
 
@@ -223,33 +278,48 @@ export function databaseSearchSessionId(agent, id) {
   return agent === "customer-agent" ? id : encodeSessionId(agent, id);
 }
 
-export function databaseSearchMessages(db, agent, id) {
+export function* databaseSearchMessages(db, agent, id) {
   const flavor = nativeDbFlavor(db, agent);
   if (flavor === "customer-agent") {
-    return db.prepare("SELECT id, role, content, name FROM messages WHERE session_id = ? AND role IN ('user','assistant') ORDER BY id")
-      .all(id).flatMap(row => visibleSearchMessage(row.id, row.role, row.content, row.name));
+    const rows = db.prepare(`
+      SELECT id, role, substr(content, 1, ?) AS content, name
+      FROM messages WHERE session_id = ? AND role IN ('user','assistant') ORDER BY id
+    `).iterate(maxMessageChars, id);
+    for (const row of rows) yield* visibleSearchMessage(row.id, row.role, row.content, row.name);
+    return;
   }
   if (flavor === "opencode-v2") {
-    return db.prepare("SELECT id, type, data FROM session_message WHERE session_id = ? AND type IN ('user','assistant') ORDER BY seq")
-      .all(id).flatMap(row => {
-        const data = json(row.data);
-        return visibleSearchMessage(row.id, row.type, row.type === "user" ? data?.text : textParts(data?.content));
-      });
+    const rows = db.prepare(`
+      SELECT id, type, data FROM session_message
+      WHERE session_id = ? AND type IN ('user','assistant') AND length(CAST(data AS BLOB)) <= ? ORDER BY seq
+    `).iterate(id, maxRecordBytes);
+    for (const row of rows) {
+      const data = json(row.data);
+      yield* visibleSearchMessage(row.id, row.type, row.type === "user" ? data?.text : textParts(data?.content));
+    }
+    return;
   }
 
-  const messages = db.prepare("SELECT id, data FROM message WHERE session_id = ? ORDER BY time_created, id").all(id);
-  const parts = db.prepare("SELECT message_id, data FROM part WHERE session_id = ? ORDER BY time_created, id").all(id);
-  const partsByMessage = new Map();
-  for (const part of parts) {
-    const block = json(part.data);
-    if (block?.type !== "text" || block.synthetic || block.ignored || typeof block.text !== "string") continue;
-    const texts = partsByMessage.get(part.message_id) ?? [];
-    texts.push(block.text);
-    partsByMessage.set(part.message_id, texts);
-  }
-  return messages.flatMap(row => {
+  const rows = db.prepare(`
+    SELECT id, data FROM message
+    WHERE session_id = ? AND length(CAST(data AS BLOB)) <= ? ORDER BY time_created, id
+  `).iterate(id, maxRecordBytes);
+  const parts = db.prepare(`
+    SELECT data FROM part WHERE message_id = ? AND session_id = ?
+    AND length(CAST(data AS BLOB)) <= ? ORDER BY time_created, id
+  `);
+  for (const row of rows) {
     const data = json(row.data);
-    if (data?.semantics?.uiVisibility === "hidden" || data?.semantics?.transcriptVisibility === "hidden") return [];
-    return visibleSearchMessage(row.id, data?.role, partsByMessage.get(row.id)?.join("\n"));
-  });
+    if (!dialogRoles.has(data?.role) || data?.semantics?.uiVisibility === "hidden"
+      || data?.semantics?.transcriptVisibility === "hidden") continue;
+    let text = "";
+    for (const part of parts.iterate(row.id, id, maxRecordBytes)) {
+      const block = json(part.data);
+      if (block?.type !== "text" || block.synthetic || block.ignored || typeof block.text !== "string") continue;
+      if (text) text += "\n";
+      text += block.text.slice(0, maxMessageChars - text.length);
+      if (text.length >= maxMessageChars) break;
+    }
+    yield* visibleSearchMessage(row.id, data.role, text);
+  }
 }

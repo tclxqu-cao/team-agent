@@ -31,9 +31,10 @@ export class WebShellBrowserBridge implements BrowserLiveApi {
   constructor(
     private readonly context: BridgeWindow = window,
     private readonly timeoutMs = 15_000,
+    private readonly host: BridgeWindow["parent"] = context.parent,
   ) {
     this.onMessage = (event) => {
-      if (event.origin !== this.context.location.origin || event.source !== this.context.parent) return;
+      if (event.origin !== this.context.location.origin || event.source !== this.host) return;
       const binaryFrame = parseWebBrowserBinaryFrame(event.data);
       if (binaryFrame) {
         const source = this.sessionsByChannel.get(binaryFrame.channelId);
@@ -109,7 +110,7 @@ export class WebShellBrowserBridge implements BrowserLiveApi {
         reject(Object.assign(new Error("浏览器操作超时"), { code: "WEB_SHELL_TIMEOUT" }));
       }, this.timeoutMs);
       this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer, method });
-      this.context.parent.postMessage({
+      this.host.postMessage({
         type: WEBAPP_BROWSER_REQUEST_TYPE,
         id,
         method,

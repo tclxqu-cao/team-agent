@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { EngineSwitchError, isNativeAgentType } from "@agent/core";
+import { EngineSwitchError, isAgentType } from "@agent/core";
 import { getEngineSwitchContainer } from "../../../../../lib/engine-switch/container";
 import { handoffForWire, switchRecordForWire } from "../../../../../lib/engine-switch/wire";
-import { getNativeRuntimeService } from "../../../../../lib/native-runtime-service";
+import { engineSessionSummary } from "../../../../../lib/engine-switch/session-access";
+import { needsPersonalAgentDevice } from "../../../../../lib/personal-agent-access";
 
 function errorStatus(error: unknown): number {
   if (error instanceof EngineSwitchError) {
@@ -35,6 +36,9 @@ export async function POST(
   { params }: { params: { id: string } },
 ) {
   try {
+    if (needsPersonalAgentDevice(params.id)) {
+      return NextResponse.json({ error: "Bot 会话使用自己的 Agent 设置" }, { status: 400 });
+    }
     const body = await request.json().catch(() => null) as
       | { targetAgentType?: unknown; clean?: boolean; recoverMissing?: boolean; budgetTokens?: number; threadKey?: string }
       | null;
@@ -42,8 +46,8 @@ export async function POST(
     if (!targetAgentType || typeof targetAgentType !== "string") {
       return NextResponse.json({ error: "targetAgentType is required" }, { status: 400 });
     }
-    if (!isNativeAgentType(targetAgentType)) {
-      return NextResponse.json({ error: `Unknown native agent type: ${targetAgentType}` }, { status: 400 });
+    if (!isAgentType(targetAgentType)) {
+      return NextResponse.json({ error: `Unknown agent type: ${targetAgentType}` }, { status: 400 });
     }
     if (body?.budgetTokens !== undefined && (!Number.isInteger(body.budgetTokens) || body.budgetTokens < 1_024 || body.budgetTokens > 64_000)) {
       return NextResponse.json({ error: "budgetTokens must be an integer between 1024 and 64000" }, { status: 400 });
@@ -61,7 +65,7 @@ export async function POST(
       ...(body?.recoverMissing === true ? { recoverMissing: true } : {}),
       ...(body?.budgetTokens !== undefined ? { budgetTokens: body.budgetTokens } : {}),
     });
-    const targetSession = await getNativeRuntimeService().getSummary(result.targetSession.id)
+    const targetSession = await engineSessionSummary(result.targetSession.id)
       .catch(() => result.targetSession);
 
     return NextResponse.json({

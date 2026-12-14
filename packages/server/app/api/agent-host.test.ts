@@ -21,9 +21,12 @@ vi.mock("ca-agent/host", async (importOriginal) => ({
 
 const isolatedAgentData = vi.hoisted(() => {
   const previous = process.env.AGENT_DATA_DIR;
+  const previousRuntime = process.env.AGENT_NATIVE_RUNTIME_DIR;
   const directory = `${process.env.TMPDIR || "/tmp"}/agentroam-agent-host-test-${process.pid}-${crypto.randomUUID()}`;
   process.env.AGENT_DATA_DIR = directory;
-  return { directory, previous };
+  const runtime = `${directory}/runtime`;
+  process.env.AGENT_NATIVE_RUNTIME_DIR = runtime;
+  return { directory, previous, runtime, previousRuntime };
 });
 
 const botRuntime = vi.hoisted(() => ({
@@ -55,6 +58,7 @@ vi.mock("../../lib/computer-use", () => ({
 }));
 
 import { agentHost } from "./agent-host";
+import { getEngineSwitchRepository } from "../../lib/engine-switch/state";
 import { businessCatalog } from "../../lib/business-catalog";
 import { createPersonalAgentBot } from "../../lib/personal-agent";
 import { listPersonalAgentConversations, openPersonalAgentSession, readPersonalAgentProfile, updatePersonalAgentProfile } from "../../lib/personal-agent-store";
@@ -157,9 +161,12 @@ describe("agentHost singleton", () => {
 
   afterAll(() => {
     getDatabase(isolatedAgentData.directory).close();
+    getDatabase(isolatedAgentData.runtime).close();
     rmSync(isolatedAgentData.directory, { recursive: true, force: true });
     if (isolatedAgentData.previous === undefined) delete process.env.AGENT_DATA_DIR;
     else process.env.AGENT_DATA_DIR = isolatedAgentData.previous;
+    if (isolatedAgentData.previousRuntime === undefined) delete process.env.AGENT_NATIVE_RUNTIME_DIR;
+    else process.env.AGENT_NATIVE_RUNTIME_DIR = isolatedAgentData.previousRuntime;
   });
 
   it("runs all selected agents in order and emits one terminal completion", async () => {
@@ -893,6 +900,47 @@ describe("agentHost singleton", () => {
 
     expect(eventsA).toEqual(expect.arrayContaining([expect.objectContaining({ type: "done", finalText: "Only A" })]));
     expect(eventsB).toEqual([]);
+  });
+
+  it("delivers a switch handoff to legacy CA on its next accepted run", async () => {
+    const provider = new CapturingModelProvider();
+    provider.eventBatches = [
+      [{ type: "text_chunk", text: "Continued" }, { type: "text_done" }],
+      [{ type: "text_chunk", text: "Again" }, { type: "text_done" }],
+    ];
+    setTestBuilder(new AgentBuilder().withModelProvider(provider));
+    const session = await agentHost.createSession("Switch target");
+    const repository = getEngineSwitchRepository();
+    repository.handoffs.insert({
+      id: `handoff:${session.id}`, threadKey: `thread:${session.id}`, fromSessionId: "runtime:codex:YWJj",
+      toSessionId: session.id, fromAgentType: "codex", toAgentType: "customer-agent",
+      strategy: "full", summaryText: "Codex finished the previous edit", omittedHistoryIds: [],
+      status: "pending", createdBy: "system", created: new Date().toISOString(), consumedAt: null,
+    });
+    await agentHost.run("Continue the work", session.id);
+    expect(provider.messages.some(message => message.content.includes("Codex finished the previous edit"))).toBe(true);
+    expect(repository.handoffs.pendingForSession(session.id)).toBeNull();
+    expect((await agentHost.getSessionStore().get(session.id))?.messages.filter(message => message.role === "user")
+      .map(message => message.content)).toEqual(["Continue the work"]);
+
+    await agentHost.run("Follow up", session.id);
+    expect(provider.messages.some(message => message.content.includes("Codex finished the previous edit"))).toBe(false);
+  });
+
+  it("rejects sends to a CA session after its conversation has switched to Codex", async () => {
+    const session = await agentHost.createSession("Inactive CA phase");
+    const repository = getEngineSwitchRepository();
+    const codex = "runtime:codex:YWJj";
+    const threadKey = `thread:${session.id}`;
+    const at = new Date().toISOString();
+    repository.records.append({
+      id: `switch:${session.id}`, threadKey, fromSessionId: session.id, fromAgentType: "customer-agent",
+      toSessionId: codex, toAgentType: "codex", strategy: "create", handoffId: null, coveredThroughHistoryId: null, at,
+    });
+    repository.threads.ensure({ threadKey, currentSessionId: codex, currentAgentType: "codex", created: at, updated: at });
+
+    expect(() => agentHost.startRun("A stale client sent this", session.id)).toThrow(expect.objectContaining({ code: "STALE_THREAD" }));
+    expect((await agentHost.getSessionStore().get(session.id))?.messages).toEqual([]);
   });
 
   it("persists the assistant reply before emitting done", async () => {

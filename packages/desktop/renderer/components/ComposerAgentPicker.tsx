@@ -22,7 +22,7 @@ interface ComposerAgentPickerProps {
   health?: RuntimeHealth[];
   onChange: (agentType: AgentType) => void;
   /**
-   * Single-agent sessions only: picking another native engine switches this
+   * Single-agent sessions only: picking another engine switches this
    * logical conversation onto it (context handoff) instead of changing the
    * composer agent. Multi-agent composers must not pass this.
    */
@@ -72,8 +72,7 @@ export default function ComposerAgentPicker({ value, health = [], onChange, onSw
 
   const switchable = !multiple && onSwitchEngine !== undefined;
   const items = agentPickerItems(health, purpose)
-    .filter(item => !allowedAgentTypes || allowedAgentTypes.includes(item.agentType))
-    .filter(item => !switchable || item.agentType !== "customer-agent");
+    .filter(item => !allowedAgentTypes || allowedAgentTypes.includes(item.agentType));
   const committed = values ?? [value];
   const label = !multiple || committed.length === 1 ? AGENT_LABELS[committed[0] ?? value]
     : purpose === "participants" ? `Agent · ${committed.length}`

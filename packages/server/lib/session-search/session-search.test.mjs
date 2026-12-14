@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -7,7 +7,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import Database from "better-sqlite3";
 import { openSessionSearch, searchIndexedSessions, sessionSearchPath } from "./index.mjs";
-import { databaseSearchMessages, fileSearchSessionId, fileSearchUpdate, listDatabaseSessions, visibleSearchMessage } from "./sources.mjs";
+import { databaseSearchMessages, fileSearchSessionId, fileSearchUpdates, listDatabaseSessions, visibleSearchMessage } from "./sources.mjs";
 
 test("contentless SQLite stores locators, updates terms and preserves results after reopen", async t => {
   const dir = await mkdtemp(join(tmpdir(), "agentroam-index-"));
@@ -46,6 +46,12 @@ const assistant = (text) => JSON.stringify({ type: "response_item",
   payload: { type: "message", id: "native-assistant", role: "assistant", phase: "final_answer",
     content: [{ type: "output_text", text }] } }) + "\n";
 
+async function singleFileUpdate(agent, path, progress) {
+  const updates = await Array.fromAsync(fileSearchUpdates(agent, path, progress));
+  assert.equal(updates.length, 1);
+  return updates[0];
+}
+
 test("Codex reads only complete transcript records, checkpoints appends and rebuilds on truncation", async t => {
   const dir = await mkdtemp(join(tmpdir(), "agentroam-codex-search-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -53,22 +59,50 @@ test("Codex reads only complete transcript records, checkpoints appends and rebu
   const first = event("首轮赔付");
   const next = assistant("答复已完成");
   await writeFile(path, first + next.slice(0, -3));
-  const original = await fileSearchUpdate("codex", path);
+  const original = await singleFileUpdate("codex", path);
   assert.deepEqual(original.messages.map(m => m.text), ["首轮赔付"]);
   assert.equal(original.position, Buffer.byteLength(first));
 
   await appendFile(path, next.slice(-3));
-  const incremental = await fileSearchUpdate("codex", path, {
+  const incremental = await singleFileUpdate("codex", path, {
     stamp: original.stamp, file_id: original.fileId, position: original.position,
   });
   assert.equal(incremental.append, true);
   assert.deepEqual(incremental.messages.map(m => m.text), ["答复已完成"]);
   await writeFile(path, event("重放"));
-  const replaced = await fileSearchUpdate("codex", path, {
+  const replaced = await singleFileUpdate("codex", path, {
     stamp: incremental.stamp, file_id: incremental.fileId, position: incremental.position,
   });
   assert.equal(replaced.append, false);
   assert.deepEqual(replaced.messages.map(m => m.text), ["重放"]);
+});
+
+test("Codex backfill resumes the same file from the last committed batch and skips oversized records", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-search-resume-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, filename);
+  const first = Array.from({ length: 256 }, (_, i) => event(`FIRST_BATCH_${i}`)).join("");
+  const oversized = event(`UNINDEXABLE_SENTINEL ${"x".repeat(2 * 1024 * 1024)}`);
+  await writeFile(path, first + oversized + event("AFTER_OVERSIZED_RECORD"));
+  const dbPath = join(dir, "search.db");
+  const initial = openSessionSearch(dbPath);
+  const batches = fileSearchUpdates("codex", path);
+  const { value: batch } = await batches.next();
+  assert.equal(batch.position, Buffer.byteLength(first));
+  initial.write(batch);
+  await batches.return();
+  initial.close();
+
+  const store = openSessionSearch(dbPath);
+  t.after(() => store.close());
+  for await (const update of fileSearchUpdates("codex", path, store.source(batch.sessionId))) {
+    assert.equal(update.append, true);
+    assert.equal(update.messages[0].locator, `offset:${Buffer.byteLength(first + oversized)}`);
+    store.write(update);
+  }
+  assert.deepEqual([...store.search("FIRST_BATCH_255")], [batch.sessionId]);
+  assert.deepEqual([...store.search("AFTER_OVERSIZED_RECORD")], [batch.sessionId]);
+  assert.deepEqual([...store.search("UNINDEXABLE_SENTINEL")], []);
 });
 
 test("native snapshot readers honor the active Qoder branch and OpenCode visible text roles", async t => {
@@ -82,7 +116,7 @@ test("native snapshot readers honor the active Qoder branch and OpenCode visible
     row("c", "assistant", "当前答案", "a"),
     { type: "active-leaf", leafUuid: "c" },
   ].map(x => JSON.stringify(x)).join("\n") + "\n");
-  const qoder = await fileSearchUpdate("qoder", history);
+  const qoder = await singleFileUpdate("qoder", history);
   assert.deepEqual(qoder.messages.map(m => m.text), ["历史问题", "当前答案"]);
 
   const db = new Database(":memory:");
@@ -97,7 +131,7 @@ test("native snapshot readers honor the active Qoder branch and OpenCode visible
       ('hidden-message', 'native-session', 'synthetic', 3, 5, '{"text":"内部消息"}');
   `);
   assert.equal(listDatabaseSessions(db, "opencode")[0].id, "native-session");
-  assert.deepEqual(databaseSearchMessages(db, "opencode", "native-session").map(m => m.text), ["用户提问", "助手答复"]);
+  assert.deepEqual([...databaseSearchMessages(db, "opencode", "native-session")].map(m => m.text), ["用户提问", "助手答复"]);
 });
 
 test("worker backfills and observes a native Codex write independently of chat requests", async t => {
@@ -121,6 +155,7 @@ test("worker backfills and observes a native Codex write independently of chat r
   await chmod(originalDb, 0o400);
   const worker = new Worker(new URL("./worker.mjs", import.meta.url), {
     workerData: { baseDir: dir, roots: { files: { codex: codexRoot } } },
+    resourceLimits: { maxOldGenerationSizeMb: 160 },
   });
   t.after(async () => {
     await worker.terminate();
@@ -148,4 +183,35 @@ test("worker backfills and observes a native Codex write independently of chat r
   assert.deepEqual([...searchIndexedSessions(sessionSearchPath(dir), "内部目标")], []);
   await appendFile(transcript, assistant("新增正文"));
   await expectHit("新增正文");
+});
+
+test("worker indexes a transcript larger than its old-generation heap", { timeout: 40_000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-search-large-"));
+  const codexRoot = join(dir, "codex");
+  const transcript = join(codexRoot, filename);
+  await mkdir(codexRoot);
+  const file = await open(transcript, "w");
+  try {
+    const record = event("START_LARGE_SESSION " + "x".repeat(1024 * 1024));
+    for (let i = 0; i < 175; i++) await file.writeFile(record);
+    await file.writeFile(event("END_LARGE_SESSION"));
+  } finally {
+    await file.close();
+  }
+  const worker = new Worker(new URL("./worker.mjs", import.meta.url), {
+    workerData: { baseDir: dir, roots: { files: { codex: codexRoot } } },
+    resourceLimits: { maxOldGenerationSizeMb: 160 },
+  });
+  t.after(async () => {
+    await worker.terminate();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const finished = new Promise((resolve, reject) => {
+    worker.once("error", reject);
+    worker.on("message", message => { if (message.type === "backfillComplete") resolve(); });
+  });
+  await finished;
+  const expected = [fileSearchSessionId("codex", transcript)];
+  assert.deepEqual([...searchIndexedSessions(sessionSearchPath(dir), "START_LARGE_SESSION")], expected);
+  assert.deepEqual([...searchIndexedSessions(sessionSearchPath(dir), "END_LARGE_SESSION")], expected);
 });

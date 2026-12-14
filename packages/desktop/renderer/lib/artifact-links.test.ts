@@ -28,7 +28,7 @@ describe("postWebArtifactOpen", () => {
   it("requests file tree selection without opening the inline preview", () => {
     const parent = { postMessage: vi.fn() };
     const context = { location: { origin: "https://agent.test" }, parent };
-    expect(postWebArtifactOpen("/tmp/report.pdf", context as never, true)).toBe(true);
+    expect(postWebArtifactOpen("/tmp/report.pdf", context as never, { revealOnly: true })).toBe(true);
     expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({
       path: "/tmp/report.pdf", revealOnly: true,
     }), "https://agent.test");

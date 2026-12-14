@@ -1,4 +1,4 @@
-import { isWebMediaUrl } from "../../../core/src/domain/web-console/WebArtifactBridge";
+import { isArtifactLine, isWebMediaUrl } from "../../../core/src/domain/web-console/WebArtifactBridge";
 
 export type MarkdownLinkToken =
   | { type: "text"; value: string }
@@ -17,7 +17,7 @@ export function normalizeMessageLinks(text: string): string {
     return part.replace(/(!?\[[^\]\n]+\])\(<\s*((?:https?:\/\/|~\/|\/|[A-Za-z]:[\\/])[^<>\r\n]+?)\s*>\)/g, "$1($2)");
   }).join("");
 }
-const BARE_ARTIFACT_PATTERN = /https?:\/\/[^\s`<>"'()[\]，。；！？]+|(?:~\/|\/|[A-Za-z]:[\\/])[^\s`<>"'()[\]，。；！？]*\.[A-Za-z0-9]{1,10}(?::[1-9]\d*)?/gi;
+const BARE_ARTIFACT_PATTERN = /https?:\/\/[^\s`<>"'()[\]，。；！？]+|(?:~\/|\/|[A-Za-z]:[\\/])[^\s`<>"'()[\]，。；！？]*\.[A-Za-z0-9]{1,10}(?::[1-9]\d*(?:[:\-][1-9]\d*)?|#L[1-9]\d*(?:-L?[1-9]\d*)?)?/gi;
 const CODEX_FILE_CITATION_PATTERN = /:codex-file-citation\{([^}\n]*)\}/g;
 const CODEX_FILE_CITATION_ATTRIBUTE_PATTERN = /([A-Za-z][\w-]*)="([^"\n]*)"/g;
 const CODEX_FILE_CITATION_ATTRIBUTES = new Set(["path", "purpose", "artifact_kind", "sheet", "range"]);
@@ -29,13 +29,15 @@ type InlineLinkMatch = {
 };
 
 function parseArtifactTarget(target: string, allowRelative = false): { path: string; line?: number } | null {
-  const relativeFile = allowRelative && !/^[A-Za-z][\w+.-]*:/.test(target) && /\.(png|jpe?g|gif|webp|bmp|ico|svg|mp4|webm|mov|m4v)$/i.test(target);
-  if (!(target.startsWith("/") || target.startsWith("~/") || /^[A-Za-z]:[\\/]/.test(target) || relativeFile) || target.includes("?") || target.includes("#") || /[\0\r\n]/.test(target)) {
+  const lineMatch = target.match(/^(.*?)(?::([1-9]\d*)(?:[:\-][1-9]\d*)?|#L([1-9]\d*)(?:-L?[1-9]\d*)?)$/i);
+  const path = lineMatch?.[1] ?? target;
+  const relativeFile = allowRelative && !/^[A-Za-z][\w+.-]*:/.test(path) && /\.(png|jpe?g|gif|webp|bmp|ico|svg|mp4|webm|mov|m4v)$/i.test(path);
+  if (!(path.startsWith("/") || path.startsWith("~/") || /^[A-Za-z]:[\\/]/.test(path) || relativeFile) || path.includes("?") || path.includes("#") || /[\0\r\n]/.test(path)) {
     return null;
   }
-  const lineMatch = target.match(/^(.*):([1-9]\d*)$/);
-  if (!lineMatch) return { path: target };
-  return { path: lineMatch[1], line: Number(lineMatch[2]) };
+  if (!lineMatch) return { path };
+  const line = Number(lineMatch[2] ?? lineMatch[3]);
+  return isArtifactLine(line) ? { path, line } : null;
 }
 
 function parseCodexFileCitation(attributesSource: string): { path: string; label: string; purpose?: "source" } | null {
@@ -103,7 +105,8 @@ function parseInlineTokens(text: string, includeCode: boolean): RichInlineToken[
     }
     if (candidate.kind === "code") {
       const value = match[1];
-      const artifact = /\.[A-Za-z0-9]{1,10}(?::[1-9]\d*)?$/.test(value) ? parseArtifactTarget(value) : null;
+      const artifact = /\.[A-Za-z0-9]{1,10}(?::[1-9]\d*(?:[:\-][1-9]\d*)?|#L[1-9]\d*(?:-L?[1-9]\d*)?)?$/i.test(value)
+        ? parseArtifactTarget(value) : null;
       tokens.push(artifact || isWebMediaUrl(value)
         ? { type: "artifact", label: value, path: artifact?.path ?? value, ...(artifact?.line ? { line: artifact.line } : {}), raw: match[0] }
         : { type: "code", value });

@@ -46,6 +46,16 @@ describe("web artifact bridge contract", () => {
     expect(parseWebArtifactOpenRequest({ ...request, path: "/tmp/bad\nname" })).toBeNull();
   });
 
+  it("only accepts positive whole-file line numbers for local preview requests", () => {
+    const source = { ...request, path: "/work/NotifyService.java" };
+    expect(parseWebArtifactOpenRequest({ ...source, line: 92 })).toEqual({ ...source, line: 92 });
+    for (const line of [0, -1, 1.5, Infinity, "92"]) {
+      expect(parseWebArtifactOpenRequest({ ...source, line })).toBeNull();
+    }
+    expect(parseWebArtifactOpenRequest({ ...source, line: 92, revealOnly: true })).toBeNull();
+    expect(parseWebArtifactOpenRequest({ ...source, line: 92, path: "https://agent.test/output.pdf" })).toBeNull();
+  });
+
   it("rejects requests from another origin or frame", () => {
     const source = {} as MessageEventSource;
     expect(readWebArtifactOpenRequest(

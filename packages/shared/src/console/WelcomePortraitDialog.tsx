@@ -11,6 +11,7 @@ import {
   type UploadedWelcomePortrait,
 } from "./welcome-portraits";
 import "./welcome-portrait-dialog.css";
+import "./home-settings-dialog.css";
 
 function UploadedPortraitImage({ image }: { image: Blob }) {
   const [src, setSrc] = useState<string>();
@@ -22,7 +23,7 @@ function UploadedPortraitImage({ image }: { image: Blob }) {
   return src ? <img src={src} alt="" /> : null;
 }
 
-export default function WelcomePortraitDialog({ onClose }: { onClose(): void }) {
+export default function WelcomePortraitDialog({ onClose, bottomSheet = false }: { onClose(): void; bottomSheet?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -76,7 +77,7 @@ export default function WelcomePortraitDialog({ onClose }: { onClose(): void }) 
     }
   }
 
-  return <dialog className="welcome-portrait-dialog" ref={dialog} aria-labelledby={titleId}
+  return <dialog className={`home-settings-dialog welcome-portrait-dialog${bottomSheet ? " is-bottom-sheet" : ""}`} ref={dialog} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!uploading) onClose(); }}
     onClick={event => {
       if (uploading || event.currentTarget !== event.target) return;

@@ -14,7 +14,7 @@ import {
   runtimeErrorStatus,
 } from "../../../../lib/native-runtime-service";
 import { RuntimeSessionError } from "@agent/native-runtime";
-import { isVisibleCustomerAgentHistoryMessage, paginateCustomerAgentHistory, rebuildMessagesFromEvents } from "../../../../lib/session-history-source";
+import { customerAgentHistoryMessages, paginateCustomerAgentHistory } from "../../../../lib/session-history-source";
 import { loadEngineThreadHistory } from "../../../../lib/engine-switch/history";
 import { getSessionImageStore } from "../../../../lib/session-images";
 import { observeSessionSearchHistory } from "../../../../lib/session-search/observe";
@@ -46,23 +46,23 @@ export async function GET(
         turnId: turnId || undefined,
       }
     : undefined;
-  if (isNativeSessionId(params.id)) {
-    try {
-      const displayQuery = historyQuery?.view === "core" ? { ...historyQuery, imageView: "source" as const } : historyQuery;
-      const thread = await loadEngineThreadHistory(params.id, displayQuery);
-      if (thread) return NextResponse.json(await getSessionImageStore().project(thread));
+  try {
+    const displayQuery = historyQuery?.view === "core" ? { ...historyQuery, imageView: "source" as const } : historyQuery;
+    const thread = await loadEngineThreadHistory(params.id, displayQuery);
+    if (thread) return NextResponse.json(await getSessionImageStore().project(thread));
+    if (isNativeSessionId(params.id)) {
       const detail = await getNativeRuntimeService().get(params.id, displayQuery);
       observeSessionSearchHistory(detail);
       return NextResponse.json(await getSessionImageStore().project(detail));
-    } catch (err) {
-      return NextResponse.json(
-        {
-          error: err instanceof Error ? err.message : "Internal error",
-          ...(err instanceof RuntimeSessionError || err instanceof StaleSessionAnchorError ? { code: err.code } : {}),
-        },
-        { status: err instanceof StaleSessionAnchorError ? 409 : runtimeErrorStatus(err) },
-      );
     }
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error: err instanceof Error ? err.message : "Internal error",
+        ...(err instanceof RuntimeSessionError || err instanceof StaleSessionAnchorError ? { code: err.code } : {}),
+      },
+      { status: err instanceof StaleSessionAnchorError ? 409 : runtimeErrorStatus(err) },
+    );
   }
 
   const session = await agentHost.getSessionStore().get(params.id);
@@ -71,20 +71,8 @@ export async function GET(
   }
 
   const recoverableRun = agentHost.getRecoverableRun(session);
-  const committedMessages = (!session.messages?.length && !recoverableRun && Array.isArray(session.events) && session.events.length > 0
-    ? rebuildMessagesFromEvents(session.events)
-    : session.messages)?.filter(isVisibleCustomerAgentHistoryMessage) ?? [];
-  const currentRunMessages = recoverableRun
-    ? rebuildMessagesFromEvents(
-        session.events.slice(recoverableRun.eventStart),
-        {
-          runId: recoverableRun.runId,
-          isStreaming: recoverableRun.running,
-          pendingQuestionIds: recoverableRun.running ? agentHost.pendingQuestionIds(session.id) : undefined,
-        },
-      )
-    : [];
-  const rebuiltMessages = [...(committedMessages ?? []), ...currentRunMessages];
+  const rebuiltMessages = customerAgentHistoryMessages(session, recoverableRun,
+    recoverableRun?.running ? agentHost.pendingQuestionIds(session.id) : undefined);
   const effectiveStatus = recoverableRun
     ? recoverableRun.running ? "active" : "failed"
     : session.status;

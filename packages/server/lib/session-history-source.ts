@@ -1,10 +1,26 @@
-import { isInternalGoalMessage, paginateSessionHistory, type AgentEvent, type Message, type MessagePresentation, type SessionHistoryQuery } from "@agent/core";
+import { isInternalGoalMessage, paginateSessionHistory, type AgentEvent, type Message, type MessagePresentation, type Session, type SessionHistoryQuery } from "@agent/core";
 import { isCustomerAgentDispatchTool, readCustomerAgentDispatchResult } from "../../shared/src/contracts/customer-agent-dispatch";
 
 type QuestionStatus = NonNullable<MessagePresentation["question"]>["status"];
 
 export function isVisibleCustomerAgentHistoryMessage(message: Message): boolean {
   return message.name !== "__mailbox__" && !isInternalGoalMessage(message);
+}
+
+export function customerAgentHistoryMessages(
+  session: Session,
+  run?: { eventStart: number; runId: string; running: boolean } | null,
+  pendingQuestionIds?: ReadonlySet<string>,
+): Message[] {
+  const committed = (!session.messages?.length && !run && session.events?.length
+    ? rebuildMessagesFromEvents(session.events)
+    : session.messages)?.filter(isVisibleCustomerAgentHistoryMessage) ?? [];
+  if (!run) return committed;
+  return [...committed, ...rebuildMessagesFromEvents(session.events.slice(run.eventStart), {
+    runId: run.runId,
+    isStreaming: run.running,
+    pendingQuestionIds,
+  })];
 }
 
 export function paginateCustomerAgentHistory(messages: Message[], events: AgentEvent[], query: SessionHistoryQuery) {

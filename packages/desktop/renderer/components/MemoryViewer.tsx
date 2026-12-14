@@ -62,20 +62,20 @@ export default function MemoryViewer() {
   };
 
   return (
-    <div style={{ padding: "40px 48px", maxWidth: 720, animation: "fadeInUp 0.4s var(--ease-out)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24 }}>
+    <div className="settings-page">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--settings-page-intro-gap, 24px)" }}>
         <div>
-          <h2 style={{ fontFamily: "var(--font-display)", fontSize: 28, color: "var(--text-primary)", fontWeight: 400, letterSpacing: "-0.02em" }}>
+          <h2 style={{ fontFamily: "var(--font-display)", fontSize: "var(--settings-page-title-size, 28px)", color: "var(--text-primary)", fontWeight: 400, letterSpacing: "-0.02em" }}>
             记忆
           </h2>
-          <p style={{ color: "var(--text-muted)", fontSize: 14, marginTop: 4 }}>
+          <p style={{ color: "var(--text-muted)", fontSize: "var(--settings-page-description-size, 14px)", marginTop: 4 }}>
             跨会话的持久化知识库。
           </p>
         </div>
         <button onClick={() => { setShowNew(true); setEditing(null); setName(""); setDescription(""); setContent(""); setType("user"); }}
           style={{
             padding: "10px 20px", borderRadius: "var(--radius-sm)", border: "none",
-            background: "var(--accent)", color: "var(--text-inverse)",
+            background: "var(--settings-primary, var(--accent))", color: "var(--text-inverse)",
             fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-body)",
           }}>
           + 新建
@@ -121,7 +121,7 @@ export default function MemoryViewer() {
       {/* New/Edit form */}
       {showNew && (
         <div style={{
-          padding: 20, marginBottom: 24, background: "var(--bg-glass)", borderRadius: "var(--radius-md)",
+          padding: "var(--settings-section-padding, 20px)", marginBottom: 24, background: "var(--bg-glass)", borderRadius: "var(--radius-md)",
           border: "1px solid var(--border-subtle)", backdropFilter: "blur(12px)",
           WebkitBackdropFilter: "blur(12px)",
         }}>
@@ -137,7 +137,7 @@ export default function MemoryViewer() {
           <div style={{ display: "flex", gap: 8 }}>
             <button onClick={handleSave} style={{
               padding: "9px 20px", borderRadius: "var(--radius-sm)", border: "none",
-              background: "var(--success)", color: "#000", fontSize: 13, fontWeight: 600,
+              background: "var(--settings-primary, var(--accent))", color: "var(--text-inverse)", fontSize: 13, fontWeight: 600,
               cursor: "pointer", fontFamily: "var(--font-body)",
             }}>保存</button>
             <button onClick={() => setShowNew(false)} style={btnSecondaryStyle}>取消</button>

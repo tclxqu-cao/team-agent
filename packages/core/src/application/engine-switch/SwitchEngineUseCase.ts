@@ -15,7 +15,7 @@
 //   - handoff material is historical context, never a new instruction.
 //   - a switch only happens at a turn boundary (no in-flight turn).
 
-import { isNativeAgentType, type AgentType } from "../../domain/agent/agent-type.js";
+import { isAgentType, type AgentType } from "../../domain/agent/agent-type.js";
 import { cleanEngineHistory, engineThreadPhases, missingZCodeSwitchRecoveryTarget } from "../../domain/engine-switch/thread-history.js";
 import { renderContextHandoff } from "../../domain/engine-switch/handoff-renderer.js";
 import type {
@@ -31,7 +31,7 @@ import type { EngineSwitchRuntime } from "../../domain/engine-switch/EngineSwitc
 export type EngineSwitchErrorCode =
   | "INVALID_SESSION_ID"
   | "SOURCE_NOT_FOUND"
-  | "TARGET_NOT_NATIVE"
+  | "INVALID_TARGET_AGENT"
   | "RUNTIME_UNAVAILABLE"
   | "SESSION_OCCUPIED"
   | "STALE_THREAD";
@@ -83,7 +83,7 @@ export class SwitchEngineUseCase {
   async execute(command: SwitchEngineCommand): Promise<SwitchEngineResult> {
     const { runtime, repository } = this.deps;
     const { sourceSessionId, targetAgentType } = command;
-    if (!isNativeAgentType(targetAgentType)) throw new EngineSwitchError("TARGET_NOT_NATIVE", "目标必须是原生引擎");
+    if (!isAgentType(targetAgentType)) throw new EngineSwitchError("INVALID_TARGET_AGENT", "未知的目标 Agent");
     const existingKey = repository.records.threadOfSession(sourceSessionId);
     const threadKey = existingKey || `engine-thread:${sourceSessionId}`;
     if (command.threadKey && command.threadKey !== threadKey) throw new EngineSwitchError("INVALID_SESSION_ID", "会话不属于指定线程");

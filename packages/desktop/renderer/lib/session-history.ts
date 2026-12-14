@@ -20,6 +20,7 @@ import {
 } from "./codex-execution-trace";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "./native-runtime-progress";
 import { restoreCustomerAgentDispatches } from "./customer-agent-dispatch";
+import { readPromptAttachmentNames } from "../../../core/src/domain/session/PromptAttachment";
 
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
@@ -1033,6 +1034,9 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
       timestamp: Date.now(),
     };
   }
+  const fileAttachmentNames = message.role === "user" && message.presentation?.rawContent
+    ? readPromptAttachmentNames(message.presentation.rawContent)
+    : [];
   return {
     id: (message.role === "assistant" ? message.presentation?.nativeMessageId : undefined) ?? message.historyId ?? crypto.randomUUID(),
     role: message.role as "user" | "assistant" | "tool",
@@ -1044,6 +1048,7 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
     ...((message.role === "user" && message.name === CA_STEERING_MESSAGE_NAME)
       || message.name?.startsWith("__native_steered:") || message.name === "__native_steering_pending" ? { isSteered: true } : {}),
     presentation: message.presentation,
+    ...(fileAttachmentNames.length ? { fileAttachmentNames } : {}),
     ...(message.presentation?.question ? { askUser: {
       ...message.presentation.question,
       answered: message.presentation.question.status === "answered",

@@ -10,7 +10,7 @@
  */
 declare module "@desktop/renderer/App" {
   import type { ComponentType } from "react";
-  const App: ComponentType;
+  const App: ComponentType<{ browserWorkspace?: import("../../shared/src/workspace/BrowserWorkspace").BrowserWorkspace }>;
   export default App;
 }
 

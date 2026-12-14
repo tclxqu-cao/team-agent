@@ -32,6 +32,9 @@ describe("FileWorkspaceDrawer", () => {
       ...baseProps, treeOpen: false, selection: { path: "/work/project/specs/design.md" },
     }));
     expect(html).toContain('class="desktop-file-workspace has-preview"');
+    expect(html).toContain('role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整文件预览宽度"');
+    expect(html).toContain('class="chat-top-bar chat-top-bar--desktop desktop-file-preview-toolbar"');
+    expect(html).toContain('class="ui-icon-button" aria-expanded="false"');
     expect(html).toContain('aria-expanded="false" aria-label="在文件树中定位"');
     expect(html).toContain("design.md");
     expect(html).not.toContain("desktop-file-drawer");
@@ -43,6 +46,7 @@ describe("FileWorkspaceDrawer", () => {
       ...baseProps, cwd: null, selection: { path }, revealRequest: { path, requestId: 1 },
     }));
     expect(html).toContain('class="desktop-file-workspace has-drawer has-preview"');
+    expect(html).toContain('class="ui-icon-button is-active" aria-expanded="true"');
     expect(html).toContain('aria-expanded="true" aria-label="收起文件树"');
     expect(html).toContain("等待终端目录…");
     expect(html).not.toContain("请先选择一个项目目录");
@@ -51,6 +55,7 @@ describe("FileWorkspaceDrawer", () => {
   it("renders file and history tabs without duplicating the workspace path in the header", () => {
     const html = renderToStaticMarkup(createElement(FileWorkspaceDrawer, baseProps));
     expect(html).toContain('aria-label="我的文件"');
+    expect(html).not.toContain('role="separator"');
     expect(html).not.toContain("desktop-file-drawer-cwd");
     expect(html).toContain('class="desktop-file-workspace-close ui-icon-button ui-icon-button--small"');
     expect(html).toContain('aria-label="关闭我的文件"');

@@ -22,6 +22,7 @@ import { hasToolCallResult } from "../lib/tool-call-status";
 import { canonicalToolName, toolActivityLabel, toolActivityPreview, toolFamily, toolPhrase, toolPreview } from "../lib/tool-call-presentation";
 import RuntimeProgressRow from "./RuntimeProgressRow";
 import { resolveWebArtifactPath } from "../../../shared/src/browser/artifact-links";
+import { isArtifactLine } from "../../../core/src/domain/web-console/WebArtifactBridge";
 import { editLineStats, multiEditLineStats, patchActivityLabel, patchChanges, patchSummary, writeLineCount } from "../lib/file-tool-presentation";
 
 export interface ToolCallData {
@@ -44,7 +45,7 @@ interface ToolCallProps {
   /** For write_file: content BEFORE the write (from a preceding read_file) — enables diff view */
   beforeContent?: string;
   workspacePath?: string | null;
-  onOpenArtifact?: (path: string) => void;
+  onOpenArtifact?: (path: string, line?: number) => void;
   onLoadResult?: (ref: SessionToolResultRef) => Promise<void>;
 }
 
@@ -339,11 +340,13 @@ function DiffBlock({ diff, maxHeight = 360 }: { diff: DiffLine[]; maxHeight?: nu
 
 type FileCardProps = Pick<ToolCallProps, "toolCall" | "beforeContent" | "onOpenArtifact" | "onLoadResult" | "initiallyExpanded" | "detailsOnly"> & { previewPath?: string };
 
-function ToolFilePath({ path, previewPath, onOpenArtifact }: { path: string; previewPath?: string; onOpenArtifact?: (path: string) => void }) {
+function ToolFilePath({ path, previewPath, onOpenArtifact, line }: {
+  path: string; previewPath?: string; onOpenArtifact?: ToolCallProps["onOpenArtifact"]; line?: number;
+}) {
   const style = { fontSize: 10, color: "var(--text-muted)", fontFamily: "var(--font-mono)", overflowWrap: "anywhere" as const };
   return previewPath && onOpenArtifact
     ? <button type="button" className="ui-text-button" style={{ ...style, textAlign: "left" }}
-        onClick={() => onOpenArtifact(previewPath)} aria-label={`预览文件 ${basename(previewPath)}`}>{path}</button>
+        onClick={() => onOpenArtifact(previewPath, line)} aria-label={`预览文件 ${basename(previewPath)}${line ? `，第 ${line} 行` : ""}`}>{path}</button>
     : <div style={style}>{path}</div>;
 }
 
@@ -411,6 +414,7 @@ function ReadFileCard({ toolCall, previewPath, onOpenArtifact, onLoadResult, ini
   const endLine = toolCall.arguments.endLine as number|undefined;
   const offset = toolCall.arguments.offset as number|undefined;
   const limit = toolCall.arguments.limit as number|undefined;
+  const previewLine = isArtifactLine(startLine) ? startLine : isArtifactLine(offset) ? offset : undefined;
   const resultContent = toolCall.result??"";
   const lines = lineCount(resultContent);
   const isError = toolCall.isError;
@@ -444,9 +448,9 @@ function ReadFileCard({ toolCall, previewPath, onOpenArtifact, onLoadResult, ini
   );
 
   return (
-    <CardShell detailsOnly={detailsOnly} statusColor={statusColor} isDone={isDone} expanded={expanded} onToggle={expansion.toggle} header={header} maxBodyHeight={480} primaryAction={previewPath && onOpenArtifact ? () => onOpenArtifact(previewPath) : undefined} primaryActionLabel={previewPath ? `预览文件 ${basename(previewPath)}` : undefined} primaryActionTitle={previewPath ? `预览 ${previewPath}` : undefined}>
+    <CardShell detailsOnly={detailsOnly} statusColor={statusColor} isDone={isDone} expanded={expanded} onToggle={expansion.toggle} header={header} maxBodyHeight={480} primaryAction={previewPath && onOpenArtifact ? () => onOpenArtifact(previewPath, previewLine) : undefined} primaryActionLabel={previewPath ? `预览文件 ${basename(previewPath)}${previewLine ? `，第 ${previewLine} 行` : ""}` : undefined} primaryActionTitle={previewPath ? `预览 ${previewPath}` : undefined}>
       <LazyToolResultState toolCall={toolCall} loading={expansion.loadingResult} error={expansion.resultError} retry={expansion.loadResult} />
-      <ToolFilePath path={filePath} previewPath={detailsOnly ? previewPath : undefined} onOpenArtifact={onOpenArtifact} />
+      <ToolFilePath path={filePath} previewPath={detailsOnly ? previewPath : undefined} onOpenArtifact={onOpenArtifact} line={previewLine} />
       {isDone && !isError
         ? <CodeBlock content={resultContent} />
         : isDone && isError && <div style={{ fontSize: 11, color: "var(--danger)", fontFamily: "var(--font-mono)", padding: "8px 12px", background: "rgba(220,38,38,0.04)", border: "1px solid rgba(220,38,38,0.15)", borderLeft: "3px solid var(--danger)", borderRadius: 7 }}>{resultContent}</div>
@@ -868,7 +872,7 @@ export function ToolCallActivity(props: ToolCallProps) {
   );
 }
 
-export function ToolCallGroup({ items, variant = "default", onSelectSession, workspacePath, onOpenArtifact, onLoadResult }: { items: ToolCallGroupItem[]; variant?: "default" | "activity"; onSelectSession?: (id: string) => void; workspacePath?: string | null; onOpenArtifact?: (path: string) => void; onLoadResult?: (ref: SessionToolResultRef) => Promise<void> }) {
+export function ToolCallGroup({ items, variant = "default", onSelectSession, workspacePath, onOpenArtifact, onLoadResult }: { items: ToolCallGroupItem[]; variant?: "default" | "activity"; onSelectSession?: (id: string) => void; workspacePath?: string | null; onOpenArtifact?: ToolCallProps["onOpenArtifact"]; onLoadResult?: (ref: SessionToolResultRef) => Promise<void> }) {
   const [expanded, setExpanded] = useState(false);
   const first = items[0]?.toolCall;
   const phrase = first ? toolPhrase(first.name) : null;

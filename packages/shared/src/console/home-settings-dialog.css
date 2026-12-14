@@ -1,0 +1,23 @@
+.home-settings-dialog {
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px;
+}
+
+.home-settings-dialog.is-bottom-sheet {
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-radius: 24px 24px 0 0;
+}
+
+.home-settings-dialog.is-bottom-sheet > form {
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}

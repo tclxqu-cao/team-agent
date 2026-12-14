@@ -29,6 +29,7 @@ export function openSessionSearch(path, readonly = false) {
         CREATE VIRTUAL TABLE IF NOT EXISTS search_terms USING fts5(
           terms, content='', contentless_delete=1
         );
+        CREATE TEMP TABLE IF NOT EXISTS search_seen (id INTEGER PRIMARY KEY);
       `);
     } catch (error) {
       db.close();
@@ -58,39 +59,46 @@ export function openSessionSearch(path, readonly = false) {
       return new Map(db.prepare("SELECT * FROM search_source").all().map(row => [row.session_id, row]));
     },
     write: db.transaction(({ sessionId, scope, stamp, fileId = "", position = 0, messages, append = false }) => {
-      const existing = db.prepare("SELECT id, locator, fingerprint FROM search_message WHERE session_id = ?").all(sessionId);
-      const byLocator = new Map(existing.map(row => [row.locator, row]));
+      const findMessage = db.prepare("SELECT id, fingerprint FROM search_message WHERE session_id = ? AND locator = ?");
       const deleteTerms = db.prepare("DELETE FROM search_terms WHERE rowid = ?");
       const deleteMessage = db.prepare("DELETE FROM search_message WHERE id = ?");
       const insertMessage = db.prepare("INSERT INTO search_message(session_id, locator, fingerprint) VALUES (?, ?, ?)");
       const updateMessage = db.prepare("UPDATE search_message SET fingerprint = ? WHERE id = ?");
       const insertTerms = db.prepare("INSERT INTO search_terms(rowid, terms) VALUES (?, ?)");
+      const markSeen = db.prepare("INSERT OR IGNORE INTO search_seen(id) VALUES (?)");
 
-      const uniqueMessages = new Map(messages.map(message => [message.locator, message]));
-      for (const { locator, text, fingerprint } of uniqueMessages.values()) {
-        const previous = byLocator.get(locator);
-        byLocator.delete(locator);
-        if (previous?.fingerprint === fingerprint) continue;
+      if (!append) db.exec("DELETE FROM search_seen");
+      for (const { locator, text, fingerprint } of messages) {
+        const previous = findMessage.get(sessionId, locator);
+        if (previous?.fingerprint === fingerprint) {
+          if (!append) markSeen.run(previous.id);
+          continue;
+        }
         const keywords = terms(text).join(" ");
         if (previous) {
           deleteTerms.run(previous.id);
           if (keywords) {
             updateMessage.run(fingerprint, previous.id);
             insertTerms.run(previous.id, keywords);
+            if (!append) markSeen.run(previous.id);
           } else {
             deleteMessage.run(previous.id);
           }
         } else if (keywords) {
           const id = insertMessage.run(sessionId, locator, fingerprint).lastInsertRowid;
           insertTerms.run(id, keywords);
+          if (!append) markSeen.run(id);
         }
       }
 
       if (!append) {
-        for (const { id } of byLocator.values()) {
-          deleteTerms.run(id);
-          deleteMessage.run(id);
-        }
+        db.prepare(`
+          DELETE FROM search_terms WHERE rowid IN (
+            SELECT id FROM search_message WHERE session_id = ? AND id NOT IN (SELECT id FROM search_seen)
+          )
+        `).run(sessionId);
+        db.prepare("DELETE FROM search_message WHERE session_id = ? AND id NOT IN (SELECT id FROM search_seen)").run(sessionId);
+        db.exec("DELETE FROM search_seen");
       }
       db.prepare(`
         INSERT INTO search_source(session_id, scope, stamp, file_id, position) VALUES (?, ?, ?, ?, ?)

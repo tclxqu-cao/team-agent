@@ -37,6 +37,11 @@ describe("workspace refresh recovery", () => {
     const saved = { tabs: [chat, { id: "old", title: "old" }, REMOTE_DESKTOP_TAB], activeTerminalId: "old" };
     expect(restoreWorkspaceTabs(saved, [{ id: "old", title: "old", status: "closed" }, { id: "new", title: "new", status: "active" }], [chat]).map(tab => tab.id)).toEqual(["webapp-agent", "remote-desktop", "new"]);
   });
+  it("keeps docked session terminals in their conversations when restoring tabs", () => {
+    const docked = { id: "t-session-work", title: "会话终端" };
+    const saved = { tabs: [chat, docked], activeTerminalId: docked.id };
+    expect(restoreWorkspaceTabs(saved, [{ ...docked, status: "detached" }], [chat])).toEqual([chat]);
+  });
   it("ignores malformed storage and unsupported or duplicate tabs", () => {
     expect(parseWorkspaceSnapshot("{" )).toBeNull();
     expect(parseWorkspaceSnapshot(JSON.stringify({ tabs: [chat, chat, { id: "bad", title: "bad", kind: "unknown" }] }))?.tabs).toEqual([chat]);

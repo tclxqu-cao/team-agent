@@ -5,6 +5,11 @@ export interface WebArtifactOpenRequest {
   requestId: number;
   path: string;
   revealOnly?: true;
+  line?: number;
+}
+
+export function isArtifactLine(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 /** Remote media stays in the browser; it is never fetched by the host file service. */
@@ -38,6 +43,7 @@ export function parseWebArtifactOpenRequest(data: unknown): WebArtifactOpenReque
     || candidate.path.includes("\r")
   ) return null;
   if (candidate.revealOnly !== undefined && (candidate.revealOnly !== true || isWebMediaUrl(candidate.path))) return null;
+  if (candidate.line !== undefined && (!isArtifactLine(candidate.line) || candidate.revealOnly || isWebMediaUrl(candidate.path))) return null;
   return candidate as unknown as WebArtifactOpenRequest;
 }
 

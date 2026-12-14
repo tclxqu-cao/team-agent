@@ -7,6 +7,7 @@ import MessageArtifactLink from "./MessageArtifactLink";
 import ArtifactFileActions from "./ArtifactFileActions";
 import ToolCallCard from "./ToolCallCard";
 import { patchChanges } from "../lib/file-tool-presentation";
+import { firstChangedFileLine } from "../../../shared/src/file-workspace/fileDiff";
 import "../styles/session-turn-results.css";
 
 type ToolCall = NonNullable<ChatMessage["toolCalls"]>[number];
@@ -49,11 +50,12 @@ function FileChangeBody({ change, onLoadResult }: { change: TurnFileChange; onLo
 export function TurnChangeDetails({ changes, onLoadResult, onOpenArtifact }: {
   changes: TurnFileChange[];
   onLoadResult: LoadToolResult;
-  onOpenArtifact?: (path: string) => void;
+  onOpenArtifact?: (path: string, line?: number) => void;
 }) {
   const latest = changes[changes.length - 1];
+  const line = latest.patch ? firstChangedFileLine(latest.patch) : undefined;
   return <div className="turn-results__detail">
-    {latest.operation !== "delete" && onOpenArtifact && <MessageArtifactLink path={latest.path} label={turnFileName(latest.path)} onOpen={onOpenArtifact}>打开文件</MessageArtifactLink>}
+    {latest.operation !== "delete" && onOpenArtifact && <MessageArtifactLink path={latest.path} line={line} label={turnFileName(latest.path)} onOpen={onOpenArtifact}>打开文件</MessageArtifactLink>}
     {changes.map((change, index) => <div key={`${change.tool.id}:${change.tool.resultRef?.revision}:${index}`}>
       {changes.length > 1 && <small>{CHANGE_LABEL[change.operation]}</small>}
       <FileChangeBody change={change} onLoadResult={onLoadResult} />
@@ -78,7 +80,7 @@ interface TurnFile {
 function TurnFileRow({ file, onLoadResult, onOpenArtifact, trailing }: {
   file: TurnFile;
   onLoadResult: LoadToolResult;
-  onOpenArtifact?: (path: string) => void;
+  onOpenArtifact?: (path: string, line?: number) => void;
   trailing?: ReactNode;
 }) {
   const [showChanges, setShowChanges] = useState(false);
@@ -86,6 +88,7 @@ function TurnFileRow({ file, onLoadResult, onOpenArtifact, trailing }: {
   const name = turnFileName(file.path);
   const { artifactLabel } = file;
   const latestChange = file.changes?.at(-1);
+  const line = latestChange?.operation !== "delete" && latestChange?.patch ? firstChangedFileLine(latestChange.patch) : undefined;
   const changeAction = {
     "aria-expanded": showChanges,
     "aria-controls": changeId,
@@ -94,13 +97,16 @@ function TurnFileRow({ file, onLoadResult, onOpenArtifact, trailing }: {
   };
   return <div className="turn-results__file">
     <div className="turn-results__file-row">
-      {artifactLabel && onOpenArtifact ? <MessageArtifactLink path={file.path} label={artifactLabel} onOpen={onOpenArtifact}>
+      {artifactLabel && onOpenArtifact ? <MessageArtifactLink path={file.path} label={artifactLabel} line={line} onOpen={onOpenArtifact}>
         <FileText size={14} aria-hidden="true" /><span className="turn-results__label">{name}</span>
       </MessageArtifactLink> : file.changes && <button className="turn-results__file-title" type="button" title={file.path} {...changeAction}>
         <FileDiff size={14} aria-hidden="true" /><span className="turn-results__label">{name}</span>
         <TurnChangeStats changes={file.changes} />
       </button>}
       <div className="turn-results__file-controls">
+        {!artifactLabel && line && onOpenArtifact && <button type="button" className="turn-results__source-line"
+          aria-label={`预览 ${name}，第 ${line} 行`} title={`预览第 ${line} 行`}
+          onClick={() => onOpenArtifact(file.path, line)}>L{line}</button>}
         {onOpenArtifact && latestChange?.operation !== "delete" && (artifactLabel || latestChange) && (
           <ArtifactFileActions key={file.path} path={file.path} label={artifactLabel || name} />
         )}
@@ -120,7 +126,7 @@ interface Props {
   workspacePath?: string | null;
   loadTrace: (trace: SessionTurnResult["traces"][number]) => Promise<ChatMessage[]>;
   onLoadResult: LoadToolResult;
-  onOpenArtifact?: (path: string) => void;
+  onOpenArtifact?: (path: string, line?: number) => void;
   deliverablesOnly?: boolean;
 }
 

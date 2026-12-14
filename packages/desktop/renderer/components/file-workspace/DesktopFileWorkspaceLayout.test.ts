@@ -6,10 +6,10 @@ const desktopStyles = readFileSync(new URL("../../styles/global.css", import.met
 const filePreviewSource = readFileSync(new URL("../../../../shared/src/file-workspace/FilePreview.tsx", import.meta.url), "utf8");
 
 describe("Electron file workspace layout", () => {
-  it("enables the dock grid only when the Electron gateway exists", () => {
-    expect(appSource).toContain('fileWorkspaceGateway ? " file-workspace-capable" : ""');
-    expect(appSource).toContain('fileDrawerOpen && fileWorkspaceGateway ? " file-workspace-open" : ""');
-    expect(appSource).toContain('fileWorkspaceGateway && filePreviewPath ? " file-workspace-preview-open" : ""');
+  it("enables the dock with an Electron gateway or the browser workspace", () => {
+    expect(appSource).toContain('fileWorkspaceGateway || browserWorkspace ? " file-workspace-capable" : ""');
+    expect(appSource).toContain('workspaceTreeOpen ? " file-workspace-open" : ""');
+    expect(appSource).toContain('workspacePreviewOpen ? " file-workspace-preview-open" : ""');
     expect(appSource).toContain("fileWorkspaceGateway && (fileDrawerOpen || filePreviewPath)");
     expect(desktopStyles).toContain(".app-main.file-workspace-capable {");
     expect(desktopStyles).toContain("grid-template-columns: minmax(0, 1fr);");
@@ -47,7 +47,7 @@ describe("Electron file workspace layout", () => {
   });
 
   it("requests browser preview when a message file is opened", () => {
-    expect(appSource).toContain("{ path, browserPreview: true }");
+    expect(appSource).toContain("{ path, browserPreview: true, line }");
     expect(filePreviewSource).toContain("selection.browserPreview === true && isBrowserPreviewPath(path)");
   });
 

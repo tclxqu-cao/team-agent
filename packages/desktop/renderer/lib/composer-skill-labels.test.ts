@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import {
+  composerDisplayOffset,
+  composerSkillName,
+  composerSourceOffset,
+  preferComposerSkillName,
+  projectComposerSkills,
+  SKILL_ICON_SPACE,
+  updateComposerSkillText,
+} from "./composer-skill-labels";
+
+const skill = { start: 0, command: "/create-branch", label: "创建分支" };
+const displayName = SKILL_ICON_SPACE + skill.label;
+
+describe("composer skill labels", () => {
+  it("prefers an explicit Chinese name and falls back to a readable name", () => {
+    const option = { name: "create-branch", description: "" };
+    expect(composerSkillName(option)).toBe("Create Branch");
+    expect(composerSkillName({ ...option, displayName: "创建分支" })).toBe("创建分支");
+    expect(preferComposerSkillName("Create Branch", "创建分支")).toBe("创建分支");
+    expect(preferComposerSkillName("创建分支", "Create Branch")).toBe("创建分支");
+  });
+
+  it("shows the name and maps typing and copying back to the original command", () => {
+    const projection = projectComposerSkills("/create-branch ", [skill]);
+    expect(projection.value).toBe(displayName + " ");
+    expect(composerDisplayOffset(projection, projection.text.length)).toBe(projection.value.length);
+    expect(composerSourceOffset(projection, 3)).toBe(0);
+    expect(composerSourceOffset(projection, 3, true)).toBe(skill.command.length);
+    const next = projection.value + "说明";
+    expect(updateComposerSkillText(projection, next, next.length)).toEqual({
+      text: "/create-branch 说明", labels: [skill], caret: 17, selectionEnd: 17,
+    });
+  });
+
+  it("shifts a label when typing before it and deletes it as a unit", () => {
+    const projection = projectComposerSkills("/create-branch 继续", [skill]);
+    const leading = updateComposerSkillText(projection, "然后 " + projection.value, 3);
+    expect(leading.text).toBe("然后 /create-branch 继续");
+    expect(leading.labels).toEqual([{ ...skill, start: 3 }]);
+    const partial = projection.value.slice(0, displayName.length - 1) + " 继续";
+    expect(updateComposerSkillText(projection, partial, displayName.length - 1)).toEqual({
+      text: " 继续", labels: [], caret: 0, selectionEnd: 0,
+    });
+  });
+
+  it("keeps a later selected skill after deleting the first and its separator", () => {
+    const labels = [skill, { start: skill.command.length + 1, command: "/wiki-query", label: "查询知识库" }];
+    const projection = projectComposerSkills("/create-branch /wiki-query 下一步", labels);
+    const edited = updateComposerSkillText(projection, projection.value.slice(displayName.length + 1), 0);
+    expect(edited.text).toBe("/wiki-query 下一步");
+    expect(edited.labels).toEqual([{ ...labels[1], start: 0 }]);
+  });
+
+  it("leaves plain drafts alone and stops styling commands joined to ordinary text", () => {
+    expect(projectComposerSkills("/create-branch 草稿", []).value).toBe("/create-branch 草稿");
+    const projection = projectComposerSkills("/create-branch 草稿", [skill]);
+    const edited = updateComposerSkillText(projection, displayName + "草稿", displayName.length);
+    expect(edited).toEqual({ text: "/create-branch草稿", labels: [], caret: skill.command.length, selectionEnd: skill.command.length });
+  });
+});

@@ -19,20 +19,20 @@ export async function GET(
   _request: Request,
   { params }: { params: { id: string } },
 ) {
-  if (isNativeSessionId(params.id)) {
-    try {
-      const thread = await loadEngineThreadQueryIndex(params.id);
-      if (thread) return NextResponse.json(thread);
+  try {
+    const thread = await loadEngineThreadQueryIndex(params.id);
+    if (thread) return NextResponse.json(thread);
+    if (isNativeSessionId(params.id)) {
       return NextResponse.json(await getNativeRuntimeService().getQueryIndex(params.id));
-    } catch (error) {
-      return NextResponse.json(
-        {
-          error: error instanceof Error ? error.message : "Internal error",
-          ...(error instanceof RuntimeSessionError || error instanceof StaleSessionAnchorError ? { code: error.code } : {}),
-        },
-        { status: error instanceof StaleSessionAnchorError ? 409 : runtimeErrorStatus(error) },
-      );
     }
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: error instanceof Error ? error.message : "Internal error",
+        ...(error instanceof RuntimeSessionError || error instanceof StaleSessionAnchorError ? { code: error.code } : {}),
+      },
+      { status: error instanceof StaleSessionAnchorError ? 409 : runtimeErrorStatus(error) },
+    );
   }
 
   const session = await agentHost.getSessionStore().get(params.id);

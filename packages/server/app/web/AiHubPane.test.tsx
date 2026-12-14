@@ -6,7 +6,7 @@ import { parseWorkspaceSnapshot } from "./console-tabs";
 
 const source = readFileSync(new URL("./AiHubPane.tsx", import.meta.url), "utf8");
 const sitesSource = readFileSync(new URL("./aiHubSites.ts", import.meta.url), "utf8");
-const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8") + readFileSync(new URL("../../../shared/src/console/console-styles.ts", import.meta.url), "utf8");
+const page = readFileSync(new URL("./WebConsole.tsx", import.meta.url), "utf8") + readFileSync(new URL("../../../shared/src/console/console-styles.ts", import.meta.url), "utf8");
 const fileTree = readFileSync(new URL("./FileTree.tsx", import.meta.url), "utf8");
 const flowStudioPane = readFileSync(new URL("./FlowStudioPane.tsx", import.meta.url), "utf8");
 
@@ -151,30 +151,24 @@ describe("AiHubPane", () => {
     expect(sendBody).not.toContain("await ");
   });
 
-  it("opens from an icon button adjacent to the file-tree toggle in the tab strip", () => {
-    expect(page).toContain('kind: "aihub"');
-    expect(page).toContain("const AI_HUB_TAB = { id: \"ai-hub\", title: \"AI Hub\", kind: \"aihub\" } as const;");
-    expect(page).toContain("<AiHubPane visible={tab.id === activeTerminalId} rpc={rpc} />");
-    expect(page).toContain("if (!closingKind && !window.confirm");
-    // 文件树抽屉内部不放入口；图标在外面紧挨文件树开关（PanelRight）
+  it("keeps AI Hub out of the web toolbar and skips saved AI Hub tabs", () => {
+    expect(page).not.toContain('aria-label="打开 AI Hub"');
+    expect(page).not.toContain("<AiHubPane");
+    expect(page).toContain('filter(tab => tab.kind !== "aihub")');
     expect(fileTree).not.toContain("onOpenAiHub");
-    const aiHubButton = page.indexOf('aria-label="打开 AI Hub"');
-    const drawerToggle = page.indexOf('aria-label={drawerOpen ? "关闭我的文件" : "打开我的文件"}');
-    expect(aiHubButton).toBeGreaterThan(-1);
-    expect(aiHubButton).toBeLessThan(drawerToggle);
   });
 
   it("keeps existing Flow Studio tabs usable after removing its toolbar entry", () => {
     expect(page).not.toContain('id: "flow"');
     expect(page).not.toContain('aria-label="打开数字人"');
-    expect(page).toContain('aria-label="打开 AI Hub"');
+    expect(page).not.toContain('aria-label="打开 AI Hub"');
     const savedTab = { id: "flow-studio", title: "Flow Studio", kind: "flowstudio" };
     const snapshot = { tabs: [savedTab], activeTerminalId: savedTab.id };
     expect(parseWorkspaceSnapshot(JSON.stringify(snapshot))).toEqual(snapshot);
     expect(page).toContain('<FlowStudioPane visible={tab.id === activeTerminalId} />');
     expect(page).not.toContain('window.open("", "_blank")');
     expect(page).toContain('if (activeTab?.kind && activeTab.kind !== "webapp") return;');
-    expect(page).toContain('next.filter(item=>!item.kind).map(item=>item.id)');
+    expect(page).toContain('next.filter(tab => !tab.kind).map(tab => tab.id)');
     expect(page).toContain('if (!closingKind) void rpc("term:kill", { id }).catch(() => {});');
     expect(flowStudioPane).toContain('fetch("/api/flow-studio/config", { credentials: "same-origin" })');
     expect(flowStudioPane).toContain('referrerPolicy="no-referrer"');
@@ -198,12 +192,9 @@ describe("AiHubPane", () => {
     )).toBe("https://flow.example.com/auth/entry?token=t&view=dh");
   });
 
-  it("places the remote desktop button to the left of the AI Hub button", () => {
-    const liveButton = page.indexOf('aria-label="打开远程桌面"');
-    const aiHubButton = page.indexOf('aria-label="打开 AI Hub"');
-    expect(liveButton).toBeGreaterThan(-1);
-    expect(aiHubButton).toBeGreaterThan(liveButton);
-    expect(page.slice(liveButton, aiHubButton)).toContain("openRemoteDesktopTab()");
-    expect(page).toContain("setTabs(withRemoteDesktopTab)");
+  it("keeps the remote desktop entry available", () => {
+    expect(page).toContain('aria-label="打开远程桌面"');
+    expect(page).toContain('openRemoteDesktopTab()');
+    expect(page).toContain('setTabs(withRemoteDesktopTab)');
   });
 });

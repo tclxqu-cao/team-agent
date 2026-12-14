@@ -244,7 +244,7 @@ export interface RuntimeRunOptions {
 export type NativeRunOverrides = Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode">;
 
 export interface NativeComposerCatalog {
-  skills: Array<{ name: string; description: string }>;
+  skills: Array<{ name: string; description: string; displayName?: string }>;
   files: string[];
 }
 

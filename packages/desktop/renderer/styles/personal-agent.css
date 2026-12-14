@@ -229,7 +229,8 @@
 .personal-agent-workspace-chat { position: relative; flex: 1; min-width: 0; min-height: 0; }
 .personal-agent-workspace-empty-header { display: flex; align-items: center; padding: 0 14px; height: 52px; }
 .personal-agent-workspace > .desktop-file-workspace { flex: 0 0 min(320px, 35%); min-width: 0; }
-.personal-agent-workspace > .desktop-file-workspace.has-preview { flex-basis: min(540px, 50%); }
+.personal-agent-workspace:has(> .desktop-file-workspace.has-preview) { --file-preview-max-share: .5; }
+.personal-agent-workspace > .desktop-file-workspace.has-preview { flex-basis: var(--file-preview-column-width); }
 
 .personal-agent-workspace--desktop .personal-agent-workspace-sidebar { background: var(--bg-sidebar, var(--bg-deep)); }
 .personal-agent-workspace--desktop .personal-agent-workspace-header { padding: 8px 16px; min-height: 60px; }

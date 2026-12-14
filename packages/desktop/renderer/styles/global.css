@@ -600,7 +600,6 @@ select:focus {
 /* ── Shared control states ── */
 .ui-icon-button,
 .ui-quiet-button,
-.settings-tab,
 .appearance-choice,
 .appearance-segment {
   border: 0;
@@ -660,7 +659,6 @@ select:focus {
 
 .ui-icon-button:hover:not(:disabled),
 .ui-quiet-button:hover:not(:disabled),
-.settings-tab:hover:not(:disabled),
 .appearance-choice:hover:not(:disabled),
 .appearance-segment:hover:not(:disabled) {
   background: var(--control-hover);
@@ -679,7 +677,6 @@ select:focus {
 
 .ui-icon-button:focus-visible,
 .ui-quiet-button:focus-visible,
-.settings-tab:focus-visible,
 .appearance-choice:focus-visible,
 .appearance-segment:focus-visible {
   outline: none;
@@ -688,7 +685,6 @@ select:focus {
 
 .ui-icon-button:disabled,
 .ui-quiet-button:disabled,
-.settings-tab:disabled,
 .appearance-choice:disabled,
 .appearance-segment:disabled {
   cursor: not-allowed;
@@ -847,7 +843,7 @@ select:focus {
   -webkit-app-region: no-drag;
 }
 
-.app-shell[data-desktop-platform="darwin"].is-sidebar-collapsed:not(.has-workspace-tabs) .chat-top-bar {
+.app-shell[data-desktop-platform="darwin"].is-sidebar-collapsed:not(.has-workspace-tabs) .chat-top-bar:not(.desktop-file-preview-toolbar) {
   padding-left: 36px !important;
 }
 
@@ -1585,30 +1581,6 @@ body[data-web-shell="1"] .sidebar-status-dot.is-error {
 }
 
 /* ── Settings and appearance ── */
-.settings-tab {
-  position: relative;
-  padding: 6px 10px;
-  border-radius: 0;
-  background: transparent;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.settings-tab-active {
-  color: var(--accent);
-}
-
-.settings-tab-active::after {
-  content: "";
-  position: absolute;
-  right: 10px;
-  bottom: -8px;
-  left: 10px;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--active-edge);
-}
-
 .tool-policy-field { display: grid; gap: 6px; min-width: 0; color: var(--text-secondary); font-size: 12px; }
 .tool-policy-field input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-glass); color: var(--text-primary); font: inherit; }
 
@@ -1635,8 +1607,8 @@ body[data-web-shell="1"] .sidebar-status-dot.is-error {
 }
 
 .appearance-choice-active {
-  background: var(--control-active);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  color: var(--text-primary);
 }
 
 .appearance-swatch {
@@ -2388,6 +2360,12 @@ input:focus, select:focus, textarea:focus {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.chat-message-artifact-link .chat-artifact-line {
+  flex: none;
+  color: var(--text-secondary);
+  font: 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
 
 .chat-message-artifact-link:hover {
   color: color-mix(in srgb, var(--accent) 76%, var(--text-primary));
@@ -2542,6 +2520,23 @@ input:focus, select:focus, textarea:focus {
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
+}
+
+.chat-message-file-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--control-active);
+  color: var(--accent);
+}
+
+.chat-message-file-attachment svg {
+  flex-shrink: 0;
 }
 
 .chat-message-image {
@@ -4588,6 +4583,27 @@ body:not([data-web-shell="1"]) .query-navigation-rail__marker {
 .desktop-file-workspace.has-drawer.has-preview {
   grid-template-columns: min(300px, 38%) minmax(0, 1fr);
 }
+.desktop-file-workspace.has-preview { position: relative; overflow: visible; background: transparent; }
+.desktop-file-workspace-resizer {
+  position: absolute;
+  inset: 0 auto 0 -1px;
+  width: 8px;
+  transform: translateX(-50%);
+  z-index: 15;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+.desktop-file-workspace-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  pointer-events: none;
+}
+.desktop-file-workspace-resizer:is(:hover, :focus-visible, .is-dragging)::after { background: var(--accent); }
+.desktop-file-workspace-resizer:focus-visible { outline: none; }
 .desktop-file-drawer { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; overflow: hidden; background: var(--bg-surface); }
 .desktop-file-drawer-header { display: flex; height: 43px; align-items: center; gap: 8px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--border-subtle); -webkit-app-region: no-drag; }
 .desktop-file-drawer-tabs { display: flex; height: 100%; align-items: stretch; }
@@ -4599,7 +4615,38 @@ body:not([data-web-shell="1"]) .query-navigation-rail__marker {
 .desktop-file-workspace-empty { display: flex; min-height: 140px; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 24px; color: var(--text-muted); font-size: 11px; line-height: 1.5; text-align: center; }
 .desktop-file-workspace-empty strong { color: var(--text-secondary); font-size: 12px; }
 :is([data-skin="scifi"], [data-skin="noir"], [data-skin="graphite"]) .desktop-file-workspace { --ui-color-scheme: dark; }
-.desktop-file-preview { min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-deepest); }
+.desktop-file-preview { min-width: 0; min-height: 0; overflow: hidden; }
+.desktop-file-workspace .chat-top-bar.desktop-file-preview-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-height: var(--file-preview-toolbar-height, var(--chat-header-height, 48px));
+  padding: 4px 12px;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  -webkit-app-region: drag;
+}
+.desktop-file-preview-toolbar .pv-name {
+  flex: 1 1 auto;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.desktop-file-preview-size { flex: none; color: var(--text-muted); font-size: 11px; }
+.desktop-file-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+.desktop-file-preview-actions > .ui-icon-button { -webkit-app-region: no-drag; }
 .desktop-file-workspace.has-drawer.has-preview > .desktop-file-preview { border-left: 1px solid var(--border-subtle); }
 .tree-scroll { min-height: 0; overflow: auto; padding-bottom: 8px; color: var(--text-secondary); font-size: 11px; }
 .tree-location, .tree-filter { position: sticky; z-index: 2; display: flex; align-items: center; gap: 5px; padding: 7px 8px; border-bottom: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--bg-surface) 96%, transparent); }
@@ -4629,10 +4676,21 @@ body:not([data-web-shell="1"]) .query-navigation-rail__marker {
 }
 .app-main.file-workspace-capable > .app-chat-surface { min-width: 0; min-height: 0; }
 .app-main.file-workspace-capable.file-workspace-open { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); }
-.app-main.file-workspace-capable.file-workspace-preview-open { grid-template-columns: minmax(0, 1fr) min(540px, 66%); }
+:is(.app-main.file-workspace-preview-open, .personal-agent-workspace:has(> .desktop-file-workspace.has-preview)) {
+  --file-preview-min-width: 280px;
+  --file-preview-default-width: 540px;
+  --file-preview-max-width: calc(100% * var(--file-preview-max-share));
+  --file-preview-column-width: clamp(min(var(--file-preview-min-width), var(--file-preview-max-width)), var(--file-preview-width, var(--file-preview-default-width)), var(--file-preview-max-width));
+}
+.app-main.file-workspace-capable.file-workspace-preview-open {
+  --file-preview-max-share: .66;
+  grid-template-columns: minmax(0, 1fr) var(--file-preview-column-width);
+}
 @media (min-width: 1041px) {
+  .desktop-file-workspace .desktop-file-drawer-header { height: var(--file-preview-toolbar-height, 43px); }
   .app-main.file-workspace-capable.file-workspace-open.file-workspace-preview-open {
-    grid-template-columns: minmax(0, 1fr) min(820px, 75%);
+    --file-preview-default-width: 820px;
+    --file-preview-max-share: .75;
   }
 }
 @media (max-width: 1040px) {

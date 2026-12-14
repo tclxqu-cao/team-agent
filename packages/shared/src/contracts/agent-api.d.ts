@@ -157,7 +157,7 @@ export interface RuntimeModelInfo {
 export type NativeRunOptions = SessionMessageRunOptions;
 
 export interface NativeComposerCatalog {
-  skills: Array<{ name: string; description: string }>;
+  skills: Array<{ name: string; description: string; displayName?: string }>;
   files: string[];
 }
 

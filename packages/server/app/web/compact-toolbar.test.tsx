@@ -62,6 +62,18 @@ describe("shared glass toolbar", () => {
     expect(html).not.toContain('aria-label="更多功能"');
   });
 
+  it("renders configured tools in the shared workspace's desktop header", () => {
+    const html = renderToStaticMarkup(createElement(ResponsiveToolbar, {
+      avatar: "",
+      pinDesktopItems: true,
+      items: [{ id: "files", content: createElement("button", { "aria-label": "我的文件" }) }],
+      overflowActions: [{ id: "dashboard", content: "Dashboard" }],
+    }));
+    expect(html).toContain('class="workspace-toolbar-pins"');
+    expect(html).toContain('aria-label="我的文件"');
+    expect(html).toContain('aria-label="更多功能"');
+  });
+
   it("keeps tool dialogs mounted when their menu is closed", () => {
     const toolbar = readFileSync(new URL("../../../shared/src/console/ResponsiveToolbar.tsx", import.meta.url), "utf8");
     expect(toolbar).toContain('hidden={!overflowOpen} className="glass-desktop-menu"');
@@ -71,11 +83,11 @@ describe("shared glass toolbar", () => {
   });
 
   it("retains configured tool visibility while removing theme-specific layout branches", () => {
-    const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+    const page = readFileSync(new URL("./WebConsole.tsx", import.meta.url), "utf8");
     expect(page).not.toContain('compact={navigationLayout');
     expect(page).not.toContain('glass={themeId');
     expect(page).toContain('computerConfiguration.settings.visibleTools.flatMap(id => toolbarTools.find(item => item.id === id) ?? [])');
     expect(page).toContain('items={pinnedTools}');
-    expect(page).toContain('mobileMenuItems={toolbarTools}');
+    expect(page).toContain('mobileMenuItems={inlineWorkspace ? [] : toolbarTools}');
   });
 });

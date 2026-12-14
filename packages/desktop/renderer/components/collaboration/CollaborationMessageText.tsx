@@ -48,8 +48,8 @@ export default function CollaborationMessageText({ text, cwd }: { text: string; 
         const path = resolveWebArtifactPath(token.path, cwd);
         if (!path) return token.raw;
         return <button key={index} type="button" className="collab-message-path" title={token.line ? `${path}:${token.line}` : path} aria-label={`查看文件：${token.label}`} onClick={() => {
-          if (!postWebArtifactOpen(path)) void window.agentApi.openExternal(/^https?:\/\//i.test(path) ? path : `file://${path}`);
-        }}>{token.label}</button>;
+          if (!postWebArtifactOpen(path, window, { line: token.line })) void window.agentApi.openExternal(/^https?:\/\//i.test(path) ? path : `file://${path}`);
+        }}>{token.label}{token.line && !token.label.endsWith(`:${token.line}`) ? ` · L${token.line}` : ""}</button>;
       })}
     </div>
     {overflowing && <button type="button" className="collab-message-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>{expanded ? "收起" : "展开全文"}</button>}

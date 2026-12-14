@@ -51,6 +51,6 @@ export async function mountNativeConsole(root: Root, endpoint: ServerEndpoint, p
       location.reload();
     },
   });
-  const { default: Console } = await import("../../../../server/app/web/page");
+  const { default: Console } = await import("../../../../server/app/web/WebConsole");
   root.render(<StrictMode><MobileUpdateNotice><Console /></MobileUpdateNotice></StrictMode>);
 }

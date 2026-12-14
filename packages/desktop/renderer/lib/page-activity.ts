@@ -3,7 +3,10 @@ import { PAGE_ACTIVITY_REQUEST, readPageActivity } from "../../../core/src/domai
 
 /** Keeps offscreen Shell frames quiet without unmounting their state or stopping runs. */
 export function createPageActivity(host: Window) {
-  let frameActive = host.parent === host;
+  // The wide workspace fills its own browser page. Only frames managed by a
+  // tab switcher need to wait for that switcher to announce the selected tab.
+  const managedFrame = host.parent !== host && host.document.body?.dataset.webWorkspace !== "wide";
+  let frameActive = !managedFrame;
   let listening = false;
   const listeners = new Set<() => void>();
   const active = () => frameActive && host.document.visibilityState !== "hidden";
@@ -24,9 +27,11 @@ export function createPageActivity(host: Window) {
     listeners.add(listener);
     if (!listening) {
       listening = true;
-      host.addEventListener("message", receive);
       host.document.addEventListener("visibilitychange", notify);
-      if (host.parent !== host) host.parent.postMessage({ type: PAGE_ACTIVITY_REQUEST }, host.location.origin);
+      if (managedFrame) {
+        host.addEventListener("message", receive);
+        host.parent.postMessage({ type: PAGE_ACTIVITY_REQUEST }, host.location.origin);
+      }
     }
     return () => {
       listeners.delete(listener);

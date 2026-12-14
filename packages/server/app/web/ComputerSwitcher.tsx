@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Check, Globe, Layers, Monitor, Pencil, Plus, X, Trash2, ExternalLink, ChevronLeft, ChevronDown, ChevronRight, SlidersHorizontal, MessagesSquare, RefreshCw, MonitorUp, Palette, PanelRight, LayoutGrid, Smartphone, UsersRound, CalendarDays } from "lucide-react";
+import { Camera, Check, Globe, Layers, Monitor, Pencil, Plus, X, Trash2, ExternalLink, ChevronLeft, ChevronDown, ChevronRight, SlidersHorizontal, MessagesSquare, RefreshCw, MonitorUp, Palette, PanelRight, Smartphone, UsersRound, CalendarDays } from "lucide-react";
 import RunningSessionsIcon from "../../../shared/src/console/RunningSessionsIcon";
 import CodexSharingStatus from "./CodexSharingStatus";
 import ComputerPageDialog, { type ComputerPage } from "./ComputerPageDialog";
@@ -13,6 +13,7 @@ import { computerNavigation, readComputers, mergeComputers, pairingNavigation, p
 import { useComputerDirectory } from "./useComputerDirectory";
 import { createPairingScanner, decodePairingImage, supportsLiveCamera } from "../../public/pwa/pairing-scan.js";
 import { consoleOrigin, nativeConsole } from "../../../shared/src/console/console-environment";
+import { navigateWebConsole } from "../../../shared/src/browser/workspace-window";
 
 type Computer = { origin: string; name: string };
 export type ComputerToolbarPanel = "tools" | "shortcuts" | "codex";
@@ -29,7 +30,6 @@ const TOOL_OPTIONS = [
   { id: "theme", name: "皮肤", Icon: Palette },
   { id: "files", name: "文件树", Icon: PanelRight },
   { id: "calendar", name: "日历", Icon: CalendarDays },
-  { id: "ai-hub", name: "AI Hub", Icon: LayoutGrid },
   { id: "install", name: "添加到主屏幕", Icon: Smartphone },
 ] satisfies { id: ComputerToolId; name: string; Icon: typeof RefreshCw }[];
 
@@ -111,7 +111,7 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") { closeMenu(); trigger.current?.focus(); }
-      if ((!mobile && !mobileAnchor && !agentsChooserOpen) || event.key !== "Tab") return;
+      if ((!mobile && !mobileAnchor && !agentsChooserOpen && !openedFromToolbar) || event.key !== "Tab") return;
       const controls = menu.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]');
       if (!controls?.length) return;
       const first = controls[0], last = controls[controls.length - 1];
@@ -168,7 +168,7 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
     const connection = { origin: target.origin, name: name.trim() || computers.find(computer => computer.origin === target.origin)?.name || target.hostname };
     const navigation = pairingNavigation(raw, mergeComputers(readComputers(), computers, [connection]), name);
     await directory.add(connection.origin, connection.name);
-    location.assign(navigation);
+    navigateWebConsole(navigation);
   }, [computers, directory.add]);
   const rename = useCallback(async (name: string) => {
     await directory.rename(consoleOrigin(), name);
@@ -187,7 +187,7 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
       const native = nativeConsole();
       const view = agentsOnly ? "agents" : undefined;
       if (native) await native.switchComputer(computer.origin, view);
-      else location.assign(computerNavigation(computer.origin, mergeComputers(readComputers(), computers), view));
+      else navigateWebConsole(computerNavigation(computer.origin, mergeComputers(readComputers(), computers), view));
     } catch (cause) {
       if (agentsOnly) setAgentsChooserOpen(true);
       setError(cause instanceof Error ? cause.message : "无法打开该电脑");
@@ -264,11 +264,11 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
       </button>
       <span className="theme-avatar-status" data-connected={connected} aria-label={connected ? "已连接" : "未连接"} />
     </div>}
-    {open && portalNode && createPortal(<div className={`computer-menu-backdrop${agentsChooserOpen ? " computer-menu-backdrop--agents" : mobileAnchor ? " computer-menu-backdrop--bot" : ""}`} data-toolbar-overlay>
+    {open && portalNode && createPortal(<div className={`computer-menu-backdrop${agentsChooserOpen || openedFromToolbar ? " computer-menu-backdrop--agents" : mobileAnchor ? " computer-menu-backdrop--bot" : ""}`} data-toolbar-overlay>
       <div ref={menu} className="computer-menu" tabIndex={mobileAnchor ? -1 : undefined} style={mobileAnchor ? {
         left: Math.max(10, Math.min(mobileAnchor.left, window.innerWidth - 242)),
         top: `clamp(min(220px, 50dvh), ${mobileAnchor.centerY}px, max(100dvh - 220px, 50dvh))`,
-      } : agentsChooserOpen || mobile ? undefined : position} role="dialog" aria-modal={agentsChooserOpen || mobile || Boolean(mobileAnchor)}
+      } : agentsChooserOpen || openedFromToolbar || mobile ? undefined : position} role="dialog" aria-modal={agentsChooserOpen || openedFromToolbar || mobile || Boolean(mobileAnchor)}
         aria-label={view === "bot" ? "Bot 菜单" : view === "codex" ? "检测 Codex" : view === "tools" ? "配置顶部工具" : view === "shortcuts" ? "快捷链接" : view === "computers" ? "选择电脑" : "电脑与保存页面"}>
       <div className="computer-menu-grip" aria-hidden="true" />
       {view !== "bot" && <div className="computer-menu-heading">

@@ -84,6 +84,15 @@ describe("parseMarkdownLinks", () => {
     }]);
   });
 
+  it.each([":92", ":92:4", ":92-94", "#L92", "#L92-L94"])("preserves the Java reference line in %s", suffix => {
+    const path = "/work/NotifyService.java";
+    const inline = `[通知代码](${path}${suffix})`;
+    const quoted = `\`${path}${suffix}\``;
+    for (const raw of [inline, quoted, path + suffix]) {
+      expect(parseRichInlineTokens(raw)).toEqual([expect.objectContaining({ type: "artifact", path, line: 92, raw })]);
+    }
+  });
+
   it("parses a code-styled artifact label with whitespace before the absolute path", () => {
     const raw = "[`111c424`]( /Users/caoqu/team-agent/customer-agent/docs/superpowers/specs/archive-design.md)";
 

@@ -218,6 +218,128 @@ describe('cross-session quality evidence', () => {
 
     expect(analyze(q).some(finding => finding.kind === 'tool-error-burst')).toBe(false);
   });
+  it.each(['tool-error-burst', 'step-cycle'])('keeps the %s trace when the cohort summary exceeds the repair budget', (kind) => {
+    const dir = mkdtempSync(join(tmpdir(), 'quality-evidence-budget-'));
+    try {
+      const store = new QualityStore(dir);
+      const representative = (id: string) => {
+        const q = run(id);
+        q.observations.push({ at: 0, type: 'request_context', iteration: 1, messageCount: 3,
+          systemSections: { projectContext: { characters: 20, preview: 'Project instructions' } } });
+        if (kind === 'tool-error-burst') {
+          call(q, 1, 'Command exited with status 1', 'bash', true);
+          call(q, 2, 'File not found', 'read_file', true);
+          call(q, 3, 'Request timed out', 'web_fetch', true);
+        } else {
+          q.observations.push({ at: 1, type: 'compacted', summary: 'Retained the last verified checkpoint.' });
+          q.compactions = 1;
+          for (let index = 2; index < 8; index++) call(q, index, 'unchanged', index % 2 ? 'read' : 'search');
+        }
+        q.findings = analyze(q);
+        return q;
+      };
+      const first = representative('first-affected');
+      const second = representative('second-affected');
+      const polling = run('polling-counterexample', 'polling-counterexample', 'v2');
+      call(polling, 1, 'Error: wait_agent timed out', 'wait_agent', true);
+      call(polling, 2, '{"status":"completed"}', 'wait_agent');
+      polling.findings = analyze(polling);
+      const hypothesis = first.findings.find(finding => finding.kind === kind)!.key;
+      const background = Array.from({ length: 20 }, (_, index) => {
+        const id = `background-${index}`;
+        const q = run(id, id, `0123456789abcdef012345${String(index).padStart(2, '0')}`);
+        q.model = 'openai/group/diagnostic-background-model';
+        q.peakContextRatio = 0.12123456;
+        q.findings = Array.from({ length: 26 }, (_, issue) => ({
+          key: `tool-error:0123456789abcdef01${String(issue).padStart(2, '0')}`,
+          kind: 'tool-error', detail: 'Background finding', severe: false,
+        }));
+        return q;
+      });
+
+      const evidence = store.evidence(hypothesis, [first, second, polling, ...background]);
+      const original = JSON.stringify(evidence);
+      expect(JSON.stringify(evidence.summary).length).toBeGreaterThan(96_000);
+      const focusedIssue = evidence.summary.issues.find(issue => issue.key === hypothesis);
+      expect(focusedIssue?.cohorts).toHaveLength(20);
+
+      const serialized = store.serializeEvidence(evidence);
+      expect(serialized.length).toBeLessThanOrEqual(96_000);
+      const packet = JSON.parse(serialized);
+      expect(packet.summary).toMatchObject({ runs: 23, sessions: 23, truncated: true });
+      expect(packet.summary.issues.find((issue: { key: string }) => issue.key === hypothesis)).toEqual(focusedIssue);
+      expect(packet.representatives.map((sample: QualityRun) => sample.observations))
+        .toEqual([first.observations, second.observations]);
+      expect(packet.counterexamples[0]).toMatchObject({ runtimeVersion: 'v2', observations: polling.observations });
+      expect(JSON.stringify(evidence)).toBe(original);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it('keeps the triggering finding and trace when sample metadata alone is oversized', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'quality-evidence-metadata-'));
+    try {
+      const store = new QualityStore(dir);
+      const trigger = { key: 'agent-error:trigger', kind: 'agent-error', detail: 'Model request failed', severe: true };
+      const representatives = ['first', 'second', 'third'].map(id => {
+        const q = run(id);
+        q.task = 'a'.repeat(8000);
+        q.findings = [trigger, ...Array.from({ length: 99 }, (_, index) => ({
+          key: `tool-error:${index}`, kind: 'tool-error', detail: 'x'.repeat(500), severe: false,
+        }))];
+        q.observations.push({ at: 1, type: 'error', message: trigger.detail });
+        return q;
+      });
+
+      const serialized = store.serializeEvidence(store.evidence(trigger.key, representatives));
+      expect(serialized.length).toBeLessThanOrEqual(96_000);
+      expect(JSON.parse(serialized).representatives).toEqual(representatives.map(q => ({
+        ...q, task: q.task.slice(0, 1600), findings: [trigger], evidenceTruncated: true,
+      })));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it('keeps the triggering trace when even its own cohort table exceeds the repair budget', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'quality-evidence-focus-budget-'));
+    try {
+      const store = new QualityStore(dir);
+      const trigger = { key: 'agent-error:trigger', kind: 'agent-error', detail: 'Model request failed', severe: true };
+      const affected = run('affected');
+      affected.findings = [trigger];
+      affected.observations = [{ at: 1, type: 'error', message: trigger.detail }];
+      const otherCohorts = Array.from({ length: 19 }, (_, index) => {
+        const q = run(`cohort-${index}`);
+        q.model = `model-${index}-` + 'x'.repeat(6000);
+        return q;
+      });
+      const evidence = store.evidence(trigger.key, [affected, ...otherCohorts]);
+      expect(JSON.stringify(evidence.summary.issues[0]).length).toBeGreaterThan(96_000);
+
+      const serialized = store.serializeEvidence(evidence);
+      expect(serialized.length).toBeLessThanOrEqual(96_000);
+      const packet = JSON.parse(serialized);
+      expect(packet.summary).toMatchObject({
+        sessions: 20, truncated: true, issues: [{ key: trigger.key, sessions: 1, cohorts: [] }],
+      });
+      expect(packet.representatives[0]).toMatchObject({
+        findings: [trigger], observations: affected.observations,
+      });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+  it('serializes small evidence packets without dropping progressing poll results', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'quality-evidence-small-'));
+    try {
+      const store = new QualityStore(dir);
+      const affected = run('affected');
+      const polling = run('progressing-poll');
+      for (let index = 0; index < 3; index++) {
+        call(affected, index, 'unchanged');
+        call(polling, index, `progress-${index}`, 'wait_agent');
+      }
+      affected.findings = analyze(affected);
+      polling.findings = analyze(polling);
+      expect(polling.findings).toEqual([]);
+      const evidence = store.evidence(affected.findings[0].key, [affected, polling]);
+      expect(store.serializeEvidence(evidence)).toBe(JSON.stringify(evidence));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
   it('persists across owners/restarts, counts sessions rather than turns, and separates runtime cohorts', () => {
     const dir = mkdtempSync(join(tmpdir(), 'quality-store-'));
     try {

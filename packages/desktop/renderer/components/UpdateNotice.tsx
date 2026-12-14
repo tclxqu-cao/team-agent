@@ -44,6 +44,7 @@ export default function UpdateNotice({
   enabled = true,
   children,
 }: { api: UpdateNoticeApi; product?: string; scope?: string; hint?: string; installLabel?: string; enabled?: boolean; children?: ReactNode }) {
+  const inheritedUpdateCheck = useUpdateCheck();
   const storageKey = `agentroam.dismissed-update.${scope}`;
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [dismissedVersion, setDismissedVersion] = useState(() => typeof window === "undefined" ? null : sessionStorage.getItem(storageKey));
@@ -173,7 +174,7 @@ export default function UpdateNotice({
   return (
     <UpdateCheckContext.Provider value={enabled ? {
       checking: manual !== null, disabled: manual !== null || Boolean(active) || installing, available, check: () => void check(),
-    } : null}>
+    } : inheritedUpdateCheck}>
       {children}
       {enabled && active && status && <aside className="update-notice" role="status">
         {status.message ?? (status.phase === "downloading" ? `正在下载${status.progress === undefined ? "" : ` ${status.progress}%`}` : status.phase === "installing" ? "正在安装" : "正在重连")}

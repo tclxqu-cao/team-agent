@@ -128,6 +128,44 @@
 .composer-edit-area textarea {
   display: block;
 }
+.composer-edit-area textarea[data-styled-skills="true"] {
+  position: relative;
+  z-index: 1;
+  color: transparent;
+  caret-color: var(--text-primary);
+}
+.composer-edit-area textarea[data-styled-skills="true"]::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.composer-skill-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.composer-edit-area .composer-skill-mirror {
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.composer-skill-name,
+.composer-picker-option[data-skill-option]:is(:hover, [aria-current="true"]) strong {
+  color: var(--accent);
+}
+.composer-picker-option[data-skill-option]:is(:hover, [aria-current="true"]) {
+  background: var(--control-active);
+}
+.composer-skill-name {
+  position: relative;
+}
+.composer-skill-name svg {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(50% - 8px);
+}
 .composer-prediction {
   position: absolute;
   inset: 3px 4px auto;

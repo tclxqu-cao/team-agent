@@ -8,9 +8,13 @@ export type AppActionNoticeValue = { message: string; type: AppActionNoticeType;
 export default function AppActionNotice({
   notice,
   onDismiss,
+  portalTarget,
+  inline = false,
 }: {
   notice: AppActionNoticeValue | null;
   onDismiss: (value: null) => void;
+  portalTarget?: Element | null;
+  inline?: boolean;
 }) {
   useEffect(() => {
     if (!notice) return;
@@ -20,15 +24,15 @@ export default function AppActionNotice({
 
   if (!notice) return null;
   const { message, type } = notice;
-  return createPortal(
-    <div className={`app-action-notice is-${type}`}>
+  const body = (
+    <div className={`app-action-notice is-${type}`} data-inline={inline || undefined}>
       <span className="app-action-notice-mark" aria-hidden="true">
         {type === "success" ? "✓" : type === "info" ? "i" : "!"}
       </span>
       <span role={type === "error" ? "alert" : "status"}>{message}</span>
       <button className="ui-icon-button app-action-notice-close" type="button" aria-label="关闭提示"
         onClick={() => onDismiss(null)}><X size={14} aria-hidden="true" /></button>
-    </div>,
-    document.body,
+    </div>
   );
+  return inline ? body : createPortal(body, portalTarget ?? document.body);
 }

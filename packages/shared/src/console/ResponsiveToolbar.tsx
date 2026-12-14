@@ -23,11 +23,13 @@ interface Props {
   overflowActions?: ToolbarAction[];
   overflowOrderKey?: string;
   avatar: ReactNode;
+  hideAvatar?: boolean;
+  pinDesktopItems?: boolean;
   onReorder?: (source: string, target: string) => Promise<void>;
   sortingDisabled?: boolean;
 }
 
-export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActions = [], overflowOrderKey, avatar, onReorder, sortingDisabled = false }: Props) {
+export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActions = [], overflowOrderKey, avatar, hideAvatar = false, pinDesktopItems = false, onReorder, sortingDisabled = false }: Props) {
   const [mobile, setMobile] = useState(false);
   useEffect(() => { setOverflowOpen(false); }, [mobile]);
   useEffect(() => {
@@ -137,14 +139,14 @@ export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActi
   }
 
   if (!mobile) {
-    const primary = items.filter(item => item.id === "remote");
-    const secondary = items.filter(item => item.id !== "remote");
+    const primary = pinDesktopItems ? items : items.filter(item => item.id === "remote");
+    const secondary = pinDesktopItems ? [] : items.filter(item => item.id !== "remote");
     return <div ref={root} className="responsive-toolbar glass-desktop-toolbar">
       <div className="glass-desktop-actions">
-        {primary.map(renderItem)}
+        {pinDesktopItems ? <div className="workspace-toolbar-pins">{primary.map(renderItem)}</div> : primary.map(renderItem)}
         {(secondary.length > 0 || overflowActions.length > 0) && <button ref={overflowButton} type="button" className="file-drawer-toggle" aria-label="更多功能" title="更多功能" aria-haspopup="dialog" aria-expanded={overflowOpen} onClick={() => setOverflowOpen(value => !value)}><MoreHorizontal size={20} /></button>}
       </div>
-      <div className="toolbar-avatar" onPointerDown={() => setOverflowOpen(false)}>{avatar}</div>
+      <div className="toolbar-avatar" hidden={hideAvatar} onPointerDown={() => setOverflowOpen(false)}>{avatar}</div>
       {portalNode && createPortal(<div ref={overflow} hidden={!overflowOpen} className="glass-desktop-menu" role="dialog" aria-label="更多功能" data-toolbar-overlay style={{ position: "fixed", top: position.top, left: position.left, zIndex: 200 }}>
         {overflowOrderKey ? renderOrderedOverflow([...overflowActions, ...secondary], "toolbar-sort-cell")
           : <>{renderOverflowActions("toolbar-sort-cell")}{secondary.map(item => sortableItem(item, "toolbar-sort-cell"))}</>}
@@ -163,7 +165,7 @@ export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActi
     </div>;
     return <div ref={root} className="responsive-toolbar glass-mobile-toolbar">
       {controls}
-      <div className="toolbar-avatar">{avatar}</div>
+      <div className="toolbar-avatar" hidden={hideAvatar}>{avatar}</div>
       {portalNode && createPortal(<div hidden={!overflowOpen} className="glass-tools-backdrop" onClick={() => setOverflowOpen(false)}>
         <section ref={overflow} className="glass-tools-sheet" role="dialog" aria-label="更多功能" data-toolbar-overlay onClick={event => event.stopPropagation()}>
           <header><div><strong>更多功能</strong><small>拖动排序，也可先长按</small></div><button type="button" aria-label="关闭更多功能" onClick={() => { setOverflowOpen(false); overflowButton.current?.focus(); }}>×</button></header>

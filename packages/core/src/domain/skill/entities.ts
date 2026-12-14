@@ -14,6 +14,7 @@ export type SkillSource =
 /** Lightweight metadata loaded upfront (no prompt body) */
 export interface SkillMeta {
   name: string;
+  displayName?: string;
   description: string;
   triggers: string[];
   tools?: string[];

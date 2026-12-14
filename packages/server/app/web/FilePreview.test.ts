@@ -111,13 +111,22 @@ describe("FilePreview client download", () => {
     expect(mimeTypeForPath("/tmp/archive.unknown")).toBe("application/octet-stream");
   });
 
-  it("offers browser preview for text formats without treating binary files as text", () => {
-    for (const path of ["/tmp/page.html", "/tmp/README.md", "/tmp/data.JSON", "/tmp/feed.xml", "/tmp/app.ts"]) {
+  it("offers rendered preview for HTML and Markdown", () => {
+    for (const path of ["/tmp/page.html", "/tmp/page.htm", "/tmp/README.md", "/tmp/README.mdx"]) {
       expect(isBrowserPreviewPath(path)).toBe(true);
     }
     expect(isBrowserPreviewPath("/tmp/report.pdf")).toBe(false);
     expect(isBrowserPreviewPath("/tmp/archive.zip")).toBe(false);
   });
+
+  it.each(["java", "kt", "ts", "tsx", "js", "py", "go", "rs", "rb", "cpp", "sql", "sh", "JSON", "xml", "yaml"])(
+    "keeps %s source in the syntax preview",
+    extension => {
+      const path = `/tmp/source.${extension}`;
+      expect(kindOf(path)).toBe("text");
+      expect(isBrowserPreviewPath(path)).toBe(false);
+    },
+  );
 
   it("inherits preview surfaces and text colors from the selected shell skin", () => {
     expect(Object.fromEntries(WEB_THEMES.map(theme => [theme.id, theme.cssVars["--ui-color-scheme"]]))).toEqual({
@@ -145,7 +154,7 @@ describe("FilePreview client download", () => {
     expect(filePreviewSource).toContain("new IntersectionObserver");
     expect(filePreviewSource).toContain("chunkInFlightRef.current");
     expect(filePreviewSource).toContain("generation !== generationRef.current");
-    expect(filePreviewSource).toContain("<HighlightedCode path={path} chunks={textChunks} fileSize={meta?.size} />");
+    expect(filePreviewSource).toContain("<HighlightedCode path={path} chunks={textChunks} fileSize={meta?.size} focusedLine={focusedLine} />");
   });
 
   it("preserves UTF-8 characters split across preview chunks", () => {

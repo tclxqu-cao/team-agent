@@ -190,25 +190,25 @@ export default function MCPServerList() {
     t === "stdio" ? "rgba(154,230,180,0.15)" : t === "streamableHttp" ? "rgba(246,173,85,0.15)" : "rgba(99,179,237,0.15)";
 
   return (
-    <div style={{ padding: "40px 48px", maxWidth: 660, animation: "fadeInUp 0.4s var(--ease-out)" }}>
-      <h2 style={{ fontFamily: "var(--font-display)", fontSize: 28, color: "var(--text-primary)", fontWeight: 400, marginBottom: 8, letterSpacing: "-0.02em" }}>
+    <div className="settings-page">
+      <h2 style={{ fontFamily: "var(--font-display)", fontSize: "var(--settings-page-title-size, 28px)", color: "var(--text-primary)", fontWeight: 400, marginBottom: 8, letterSpacing: "-0.02em" }}>
         MCP 服务器
       </h2>
-      <p style={{ color: "var(--text-muted)", fontSize: 14, marginBottom: 32 }}>
+      <p style={{ color: "var(--text-muted)", fontSize: "var(--settings-page-description-size, 14px)", marginBottom: "var(--settings-page-intro-gap, 32px)" }}>
         通过模型上下文协议连接外部工具。
       </p>
 
       {/* Add form */}
       <div style={{
-        padding: 20,
+        padding: "var(--settings-section-padding, 20px)",
         background: "var(--bg-glass)",
         borderRadius: "var(--radius-md)",
         border: "1px solid var(--border-subtle)",
-        marginBottom: 28,
+        marginBottom: "var(--settings-page-intro-gap, 28px)",
         backdropFilter: "blur(12px)",
         WebkitBackdropFilter: "blur(12px)",
       }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+        <div className="settings-card__heading settings-mcp-heading">
           <h3 style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>添加服务器</h3>
           {/* Transport toggle */}
           <div style={{ display: "flex", background: "var(--bg-surface)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-default)", overflow: "hidden" }}>
@@ -227,7 +227,7 @@ export default function MCPServerList() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {/* Common: ID + Name */}
-          <div style={{ display: "flex", gap: 10 }}>
+          <div className="settings-split-fields">
             <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
               <input value={form.id} onChange={(e) => setForm(f => ({ ...f, id: e.target.value }))} onBlur={() => setTouched(t => ({ ...t, id: true }))} placeholder="服务器 ID *" style={{ ...inputStyle, ...(touched.id && !form.id ? errorInputStyle : {}) }} />
               {touched.id && !form.id && <span style={{ fontSize: 11, color: "var(--danger)" }}>必填</span>}
@@ -236,7 +236,7 @@ export default function MCPServerList() {
           </div>
 
           {transport === "stdio" ? (
-            <div style={{ display: "flex", gap: 10 }}>
+            <div className="settings-split-fields">
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
                 <input value={form.command} onChange={(e) => setForm(f => ({ ...f, command: e.target.value }))} onBlur={() => setTouched(t => ({ ...t, command: true }))} placeholder="命令（如 npx）*" style={{ ...inputStyle, ...(touched.command && !form.command ? errorInputStyle : {}) }} />
                 {touched.command && !form.command && <span style={{ fontSize: 11, color: "var(--danger)" }}>必填</span>}
@@ -267,7 +267,7 @@ export default function MCPServerList() {
             padding: "10px 22px",
             borderRadius: "var(--radius-sm)",
             border: "none",
-            background: "var(--accent)",
+            background: "var(--settings-primary, var(--accent))",
             color: "var(--text-inverse)",
             fontSize: 13,
             fontWeight: 600,
@@ -280,8 +280,8 @@ export default function MCPServerList() {
       </div>
 
       {/* JSON import panel */}
-      <div style={{ marginBottom: 28, padding: 20, background: "var(--bg-glass)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-subtle)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}>
-        <h3 style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", margin: "0 0 8px" }}>导入 JSON 配置</h3>
+      <details className="settings-card settings-disclosure settings-mcp-import">
+        <summary>导入 JSON 配置</summary>
         <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "0 0 10px" }}>兼容 Claude Desktop / Cursor 格式，粘贴后点导入。</p>
         <textarea
           value={importRaw}
@@ -291,10 +291,10 @@ export default function MCPServerList() {
           style={{ ...inputStyle, width: "100%", boxSizing: "border-box", fontFamily: "var(--font-mono)", fontSize: 12, resize: "vertical", marginBottom: 8 }}
         />
         {importError && <div style={{ fontSize: 12, color: "var(--danger)", marginBottom: 8 }}>{importError}</div>}
-        <button onClick={importFromJson} disabled={!importRaw.trim() || importing} style={{ padding: "8px 20px", borderRadius: "var(--radius-sm)", border: "none", background: "var(--accent)", color: "var(--text-inverse)", fontSize: 13, fontWeight: 600, cursor: importRaw.trim() && !importing ? "pointer" : "not-allowed", fontFamily: "var(--font-body)", opacity: importRaw.trim() && !importing ? 1 : 0.5 }}>
+        <button onClick={importFromJson} disabled={!importRaw.trim() || importing} style={{ padding: "8px 20px", borderRadius: "var(--radius-sm)", border: "none", background: "var(--settings-primary, var(--accent))", color: "var(--text-inverse)", fontSize: 13, fontWeight: 600, cursor: importRaw.trim() && !importing ? "pointer" : "not-allowed", fontFamily: "var(--font-body)", opacity: importRaw.trim() && !importing ? 1 : 0.5 }}>
           {importing ? "导入中…" : "导入"}
         </button>
-      </div>
+      </details>
 
       {/* Server cards */}
       {servers.filter((s) => s.transport === transport).length === 0 ? (
@@ -415,7 +415,7 @@ export default function MCPServerList() {
               <button onClick={() => setAuthDialog(null)} style={{ padding: "8px 18px", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-default)", background: "transparent", color: "var(--text-muted)", fontSize: 13, cursor: "pointer", fontFamily: "var(--font-body)" }}>
                 取消
               </button>
-              <button onClick={confirmAuth} disabled={!authToken.trim() || authSaving} style={{ padding: "8px 18px", borderRadius: "var(--radius-sm)", border: "none", background: "var(--accent)", color: "var(--text-inverse)", fontSize: 13, fontWeight: 600, cursor: authToken.trim() && !authSaving ? "pointer" : "not-allowed", fontFamily: "var(--font-body)", opacity: authToken.trim() && !authSaving ? 1 : 0.5 }}>
+              <button onClick={confirmAuth} disabled={!authToken.trim() || authSaving} style={{ padding: "8px 18px", borderRadius: "var(--radius-sm)", border: "none", background: "var(--settings-primary, var(--accent))", color: "var(--text-inverse)", fontSize: 13, fontWeight: 600, cursor: authToken.trim() && !authSaving ? "pointer" : "not-allowed", fontFamily: "var(--font-body)", opacity: authToken.trim() && !authSaving ? 1 : 0.5 }}>
                 {authSaving ? "保存中…" : "保存并重试"}
               </button>
             </div>

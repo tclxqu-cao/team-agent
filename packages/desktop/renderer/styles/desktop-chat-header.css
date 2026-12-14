@@ -92,6 +92,32 @@
   color: var(--text-primary);
 }
 .desktop-header-menu__item button svg { flex: none; color: var(--text-secondary); }
+.desktop-header-menu__item .file-drawer-toggle[aria-label] {
+  display: flex;
+  align-items: center;
+}
+.desktop-header-menu__item .file-drawer-toggle[aria-label]::after {
+  content: var(--desktop-header-menu-label, attr(aria-label));
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.desktop-header-menu__item .pwa-install-button[aria-label]::after { content: attr(aria-label); }
+.desktop-header-menu__item button:hover:where(:not(:disabled)) {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+}
+.desktop-header-menu__item button:is(.is-active, [aria-pressed="true"], [aria-expanded="true"]),
+.desktop-header-menu__item button.update-check-button[data-update-available] {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  color: var(--text-primary);
+}
+.desktop-header-menu__item button:focus-visible,
+.desktop-header-menu__customize:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: -2px;
+  box-shadow: none;
+}
 .desktop-header-menu__item button[data-update-available] svg { color: currentColor; }
 .desktop-header-menu__item .desktop-header-action-label { min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .desktop-header-menu__preferences label {
@@ -108,6 +134,34 @@
 
 .task-workspace-toolbar--desktop { flex-wrap: wrap; }
 .task-workspace-toolbar--desktop .task-workspace-tools { min-width: 0; flex-wrap: wrap; }
+
+:is(.app-main.file-workspace-preview-open > .app-chat-surface, .personal-agent-workspace:has(> .desktop-file-workspace.has-preview) > .personal-agent-workspace-chat)
+  :is(.chat-view:not(.chat-view--task-pane) > .chat-top-bar--desktop, .task-workspace-toolbar--desktop) {
+  --desktop-chat-title-min-width: min(48px, 20%);
+  flex-wrap: nowrap;
+}
+.file-workspace-preview-open :is(.chat-view:not(.chat-view--task-pane) > .chat-top-bar--desktop, .task-workspace-toolbar--desktop) .desktop-header-actions,
+.personal-agent-workspace:has(> .desktop-file-workspace.has-preview) .personal-agent-workspace-chat .desktop-header-actions {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.file-workspace-preview-open :is(.chat-view:not(.chat-view--task-pane) > .chat-top-bar--desktop, .task-workspace-toolbar--desktop) .desktop-header-pins,
+.personal-agent-workspace:has(> .desktop-file-workspace.has-preview) .personal-agent-workspace-chat .desktop-header-pins,
+.file-workspace-preview-open .task-workspace-toolbar--desktop .task-workspace-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.file-workspace-preview-open .task-workspace-toolbar--desktop .task-workspace-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-workspace-preview-open .task-workspace-toolbar--desktop .task-workspace-tools > button { flex-shrink: 0; }
+
 .task-pane .chat-top-bar.chat-top-bar--desktop { height: auto !important; }
 @container task-pane (max-width: 220px) {
   .task-pane .chat-top-bar--desktop { gap: 2px; }

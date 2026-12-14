@@ -5,7 +5,9 @@ import "./HighlightedCode.css";
 
 type HighlightCode = typeof import("./codeSyntax").highlightCodeLines;
 
-export default function HighlightedCode({ path, chunks, fileSize }: { path: string; chunks: string[]; fileSize?: number }) {
+export default function HighlightedCode({ path, chunks, fileSize, focusedLine }: {
+  path: string; chunks: string[]; fileSize?: number; focusedLine?: number;
+}) {
   const [highlight, setHighlight] = useState<HighlightCode | null>(null);
   const language = codePreviewLanguage(path);
   const eligible = chunks.length > 0 && language !== null
@@ -30,14 +32,15 @@ export default function HighlightedCode({ path, chunks, fileSize }: { path: stri
   return (
     <code className="file-code-preview" data-language={language ?? undefined}>
       {sourceLines.map((line, index) => {
+        const focused = focusedLine === index + 1 ? true : undefined;
         const newline = index < sourceLines.length - 1 ? "\n" : "";
         return (
           <Fragment key={index}>
-            <span className="file-code-line-number" aria-hidden="true" data-line-number={index + 1} />
+            <span className="file-code-line-number" aria-hidden="true" data-line-number={index + 1} data-focused={focused} />
             {highlightedLines ? (
-              <span className="file-code-line-content" dangerouslySetInnerHTML={{ __html: highlightedLines[index] + newline }} />
+              <span className="file-code-line-content" data-focused={focused} dangerouslySetInnerHTML={{ __html: highlightedLines[index] + newline }} />
             ) : (
-              <span className="file-code-line-content">{line}{newline}</span>
+              <span className="file-code-line-content" data-focused={focused}>{line}{newline}</span>
             )}
           </Fragment>
         );

@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { PAGE_ACTIVITY, PAGE_ACTIVITY_REQUEST } from "../../../core/src/domain/web-console/PageActivityBridge";
 import { createPageActivity } from "./page-activity";
 
-function fixture(embedded = true) {
+function fixture(embedded = true, webWorkspace?: string) {
   const host = new EventTarget() as EventTarget & Record<string, any>;
   const document = new EventTarget() as EventTarget & { visibilityState: string };
   document.visibilityState = "visible";
   const parent = { postMessage: vi.fn() };
+  Object.assign(document, { body: { dataset: { webWorkspace } } });
   Object.assign(host, { document, location: { origin: "http://localhost:3000" }, parent: embedded ? parent : host });
   const state = createPageActivity(host as unknown as Window);
   const send = (active: unknown, origin = host.location.origin, source: unknown = host.parent) => {
@@ -34,6 +35,19 @@ describe("Shell page activity", () => {
     send(true, "https://foreign.example"); send(true, undefined, {}); send("true");
     expect(state.active()).toBe(false);
     send(true); expect(state.active()).toBe(true); stop();
+  });
+
+  it("activates the wide workspace frame on load and follows browser visibility", () => {
+    const { state, document, parent, send } = fixture(true, "wide");
+    const stop = state.subscribe(vi.fn());
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    send(false);
+    expect(state.active()).toBe(true);
+    document.visibilityState = "hidden"; document.dispatchEvent(new Event("visibilitychange"));
+    expect(state.active()).toBe(false);
+    document.visibilityState = "visible"; document.dispatchEvent(new Event("visibilitychange"));
+    expect(state.active()).toBe(true);
+    stop();
   });
 
   it("pauses on phone backgrounding and resumes only the selected frame", () => {

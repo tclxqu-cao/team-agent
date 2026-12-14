@@ -41,6 +41,21 @@ describe("ComposerAgentPicker", () => {
     expect(items.map(item => item.agentType)).toEqual(["customer-agent", "codex"]);
     expect(agentPickerItems().map(item => item.agentType)).toEqual(["customer-agent"]);
   });
+
+  it("offers CA as a target and lets CA switch to an available native engine", () => {
+    const health: RuntimeHealth[] = [
+      { agentType: "customer-agent", available: true, label: "CA Agent" },
+      { agentType: "codex", available: true, label: "Codex" },
+    ];
+    for (const value of ["codex", "customer-agent"] as const) {
+      const html = renderToStaticMarkup(createElement(ComposerAgentPicker, {
+        value, health, onChange: noop, onSwitchEngine: noop, defaultOpen: true,
+      }));
+      expect(html).toContain("切换引擎");
+      expect(html).toContain('data-agent-type="customer-agent"');
+      expect(html).toContain('data-agent-type="codex"');
+    }
+  });
 });
 
 describe("ComposerAgentPicker multiple recipients", () => {

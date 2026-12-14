@@ -142,6 +142,8 @@ export interface ChatMessage {
   isCompactionSummary?: boolean;
   /** Base64 data URLs of images attached to this user message */
   images?: string[];
+  /** Names of ordinary files attached to the user message. */
+  fileAttachmentNames?: string[];
   /** Display-only metadata restored from an external runtime. */
   presentation?: MessagePresentation;
   /** Collapsed Codex execution details loaded only when this row is expanded. */

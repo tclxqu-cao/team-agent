@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const sortable = readFileSync(new URL("../../../shared/src/console/SortableToolbarAction.tsx", import.meta.url), "utf8");
 const toolbar = readFileSync(new URL("../../../shared/src/console/ResponsiveToolbar.tsx", import.meta.url), "utf8");
-const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+const page = readFileSync(new URL("./WebConsole.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../../../shared/src/console/neural-boot.css", import.meta.url), "utf8");
 const themePicker = readFileSync(new URL("./ThemePicker.tsx", import.meta.url), "utf8");
 
 describe("shared glass toolbar layout", () => {
   it("keeps the skin popover in view in both classic and compact mobile sheets", () => {
-    expect(themePicker).toContain('closest(".compact-tools-panel, .glass-tools-sheet")');
+    expect(themePicker).toContain("toolbarAnchor(buttonRef.current)");
     expect(themePicker).toContain("popoverTop(rect, popoverRef.current?.offsetHeight ?? 0, innerHeight)");
   });
   it("fills mobile tool cells including wrapped theme buttons", () => {
@@ -26,8 +26,8 @@ describe("shared glass toolbar layout", () => {
   });
   it("keeps desktop glass tools together at the right and tabs at the left", () => {
     expect(toolbar).toContain("if (!mobile)");
-    expect(toolbar).toContain('const primary = items.filter(item => item.id === "remote")');
-    expect(toolbar).toContain('const secondary = items.filter(item => item.id !== "remote")');
+    expect(toolbar).toContain('const primary = pinDesktopItems ? items : items.filter(item => item.id === "remote")');
+    expect(toolbar).toContain('const secondary = pinDesktopItems ? [] : items.filter(item => item.id !== "remote")');
     const desktop = css.slice(css.indexOf("@media (min-width: 900px)"));
     expect(desktop).toContain('.terminal-connection { flex: 0 0 auto; min-width: 0; margin-left: auto;');
     expect(desktop).toContain('.glass-desktop-toolbar > .toolbar-avatar { margin-left: 0;');
@@ -52,7 +52,7 @@ describe("shared glass toolbar layout", () => {
     expect(toolbar).toContain("{item.content}");
     expect(toolbar).not.toContain("window.confirm(");
     expect(toolbar).not.toContain("createPortal(controls, headerTarget)");
-    expect(toolbar).toContain("{controls}\n      <div className=\"toolbar-avatar\">");
+    expect(toolbar).toMatch(/\{controls\}\s*<div className="toolbar-avatar" hidden=\{hideAvatar\}>/);
     expect(toolbar).toContain("<SortableToolbarAction");
   });
   it("places updates in the same sortable overflow as files", () => {

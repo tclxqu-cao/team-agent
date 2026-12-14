@@ -11,7 +11,8 @@ describe("SettingsPanel profile presentation", () => {
   it("keeps run limits and endpoint details out of the collapsed profile row", () => {
     expect(component).not.toContain('className="profile-row-url"');
     expect(component).not.toContain("· 输出 {(p.maxOutputTokens");
-    expect(component).toContain("{p.modelId}");
+    expect(component).not.toContain("个模型 ·");
+    expect(component).toContain('className="settings-provider__model">{isMagpie ? `${group.length} 个模型` : p.modelId}');
   });
 
   it("shows a masked placeholder for a stored API key", () => {

@@ -110,12 +110,12 @@ export default function LSPServerList() {
   const isNew = isEditing && editingId === null || (!editingId && form.name !== "");
 
   return (
-    <div style={{ padding: "40px 48px", maxWidth: 720, animation: "fadeInUp 0.4s var(--ease-out)" }}>
+    <div className="settings-page">
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--settings-page-intro-gap, 24px)" }}>
         <div>
-          <h2 style={{ fontSize: 20, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>LSP 服务器</h2>
-          <p style={{ fontSize: 13, color: "var(--text-muted)", margin: "4px 0 0" }}>
+          <h2 style={{ fontSize: "var(--settings-page-title-size, 20px)", fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>LSP 服务器</h2>
+          <p style={{ fontSize: "var(--settings-page-description-size, 13px)", color: "var(--text-muted)", margin: "4px 0 0" }}>
             配置 Language Server Protocol 服务器，让 Agent 可通过{" "}
             <code style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 12, color: "var(--text-secondary)", background: "var(--bg-deep)", padding: "1px 5px", borderRadius: 4 }}>lsp_diagnostics</code>、
             <code style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 12, color: "var(--text-secondary)", background: "var(--bg-deep)", padding: "1px 5px", borderRadius: 4 }}>lsp_hover</code>、
@@ -130,8 +130,8 @@ export default function LSPServerList() {
               padding: "8px 16px",
               borderRadius: "var(--radius-sm)",
               border: "none",
-              background: "var(--accent)",
-              color: "#fff",
+              background: "var(--settings-primary, var(--accent))",
+              color: "var(--text-inverse)",
               fontSize: 13,
               fontWeight: 600,
               cursor: "pointer",
@@ -251,7 +251,7 @@ export default function LSPServerList() {
       {/* Add / Edit form */}
       {isEditing && (
         <div style={{
-          padding: "20px 24px",
+          padding: "var(--settings-section-padding, 20px 24px)",
           borderRadius: "var(--radius-md)",
           border: "1px solid var(--border-glow)",
           background: "var(--bg-glass)",
@@ -385,8 +385,8 @@ export default function LSPServerList() {
                 padding: "8px 20px",
                 borderRadius: "var(--radius-sm)",
                 border: "none",
-                background: "var(--accent)",
-                color: "#fff",
+                background: "var(--settings-primary, var(--accent))",
+                color: "var(--text-inverse)",
                 fontSize: 13,
                 fontWeight: 600,
                 cursor: "pointer",

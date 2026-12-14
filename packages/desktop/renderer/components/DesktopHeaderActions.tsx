@@ -1,15 +1,11 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import { useDesktopHeaderStore, type DesktopHeaderActionId } from "../stores/desktopHeaderStore";
+import { useDesktopHeaderStore } from "../stores/desktopHeaderStore";
+import type { WorkspaceHeaderAction } from "../../../shared/src/workspace/WorkspaceHeaderAction";
 import HeaderActionMenu from "./HeaderActionMenu";
 import "../styles/desktop-chat-header.css";
 
-export interface DesktopHeaderAction {
-  id: DesktopHeaderActionId;
-  label: string;
-  group: "workspace" | "apps" | "settings";
-  control: ReactNode;
-}
+export type DesktopHeaderAction = WorkspaceHeaderAction;
 
 const GROUPS = [
   { id: "workspace", label: "工作区" },
@@ -27,8 +23,11 @@ export default function DesktopHeaderActions({ actions, engine, inWorkspaceTabs 
   const [editing, setEditing] = useState(false);
   const stopEditing = useCallback(() => setEditing(false), []);
   const availableActions = actions.filter(action => Boolean(action.control));
-  const topActions = pinned.flatMap(id => availableActions.find(action => action.id === id) ?? []);
-  const menuActions = availableActions.filter(action => !pinned.includes(action.id));
+  const topActions = [
+    ...availableActions.filter(action => action.pinned === true),
+    ...pinned.flatMap(id => availableActions.find(action => action.id === id && action.pinned === undefined) ?? []),
+  ];
+  const menuActions = availableActions.filter(action => !topActions.includes(action));
 
   if (!availableActions.length && !engine) return null;
   return <div className="desktop-header-actions">
@@ -44,14 +43,15 @@ export default function DesktopHeaderActions({ actions, engine, inWorkspaceTabs 
             return <div key={id} className="desktop-header-menu__group" data-header-group={id}>
               {label && <div className="desktop-header-menu__heading">{label}</div>}
               <div className="desktop-header-menu__grid">
-                {items.map(action => <div key={action.id} className="desktop-header-menu__item" data-header-action={action.id}>{action.control}</div>)}
+                {items.map(action => <div key={action.id} className="desktop-header-menu__item" data-header-action={action.id}
+                  style={{ "--desktop-header-menu-label": JSON.stringify(action.label) } as CSSProperties}>{action.control}</div>)}
                 {id === "workspace" && engine}
               </div>
             </div>;
           })}
         </div>
         {editing && <div className="desktop-header-menu__grid desktop-header-menu__preferences">
-          {availableActions.map(({ id, label }) => <label key={id}>
+          {availableActions.filter(action => action.pinned === undefined).map(({ id, label }) => <label key={id}>
             <input type="checkbox" checked={pinned.includes(id)} onChange={() => togglePinned(id)} />
             <span>{label}</span>
           </label>)}

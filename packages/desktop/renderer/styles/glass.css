@@ -75,7 +75,7 @@
   background: transparent !important;
 }
 
-:root[data-skin] :is(.app-sidebar, .sidebar-agent-rail, .chat-top-bar, .collab-desktop-tabs--unified, .composer-shell, .desktop-file-drawer, .desktop-file-drawer-header) {
+:root[data-skin] :is(.app-sidebar, .sidebar-agent-rail, .chat-top-bar, :where(.file-workspace-preview-open) .task-workspace-toolbar--desktop, .collab-desktop-tabs--unified, .composer-shell, .desktop-file-drawer, .desktop-file-drawer-header) {
   background: var(--glass-surface) !important;
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -88,7 +88,7 @@
   color: var(--accent);
 }
 
-:root[data-skin] :is(.collab-desktop-tabs--unified, [data-desktop-workspace-tabs] :is(.app-sidebar, .sidebar-agent-rail, .chat-top-bar)) {
+:root[data-skin] :is(.collab-desktop-tabs--unified, [data-desktop-workspace-tabs] :is(.app-sidebar, .sidebar-agent-rail, .chat-top-bar, :where(.file-workspace-preview-open) .task-workspace-toolbar--desktop)) {
   box-shadow: none;
 }
 

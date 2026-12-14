@@ -1,6 +1,7 @@
 import { usePageActive, isPageActive } from "../lib/page-activity";
 import { AGENT_LABELS } from "../lib/agent-catalog";
 import { completedTurnForkPoint } from "../lib/completed-turn-fork";
+import { sessionDisplayTitle } from "../lib/session-display-title";
 import { HistoryPullGesture, shouldLoadOlderHistoryFromScroll, shouldLoadOlderHistoryFromWheel } from "../lib/history-pull-gesture";
 import { formatJsonCode } from "../lib/json-format";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +14,7 @@ import {
   type SessionToolResultRef,
 } from "@agent/core";
 import { createTaskCompletionNotification } from "../../../core/src/application/notification/task-completion";
-import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Square, Target, Trash2, Unplug } from "lucide-react";
+import { ArrowDownToLine, AlarmClock, Box, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
 import AgentBrandIcon from "./AgentBrandIcon";
 import SessionLoading from "./SessionLoading";
 import SessionTaskPanel, { SessionTaskPanelToggle } from "./SessionTaskPanel";
@@ -130,11 +131,23 @@ import {
 import { canSteerQueuedMessage, steerQueuedMessage } from "../lib/queued-message-steering";
 import { composerKeyAction } from "../lib/composer-keyboard";
 import { completeComposerSlashToken, readComposerSlashToken, type ComposerSlashToken } from "../lib/composer-slash-token";
+import {
+  composerDisplayOffset,
+  composerSkillName,
+  composerSourceOffset,
+  preferComposerSkillName,
+  projectComposerSkills,
+  updateComposerSkillText,
+  type ComposerSkillLabel,
+  type ComposerSkillOption,
+  type ComposerSkillProjection,
+} from "../lib/composer-skill-labels";
 import { useCodexComposerCatalog } from "../lib/use-codex-composer-catalog";
 import { useComposerPrediction } from "../lib/use-composer-prediction";
 import { useComposerPopoverPosition } from "../lib/use-composer-popover-position";
 import { applyCopilotLiveMessage } from "../lib/copilot-live-message";
-import { isWebShell, useNarrowViewport } from "../web/webLayout";
+import { hasDesktopWorkspaceLayout, isWebShell, useNarrowViewport } from "../web/webLayout";
+import { webWorkspaceHostWindow } from "../../../shared/src/browser/workspace-window";
 import { OPEN_BROWSER_LIVE_EVENT } from "../web/shellEvents";
 import { WEB_SHELL_OPEN_BROWSER_LIVE_TYPE } from "../../../core/src/domain/web-console/WebShellLiveBridge";
 import {
@@ -168,6 +181,7 @@ import {
 // including its complete answer, instead of downloading unrelated screenshots.
 const CODEX_NAVIGATION_HISTORY_PAGE_SIZE = 1;
 const JUMP_TO_BOTTOM_THRESHOLD_PX = 160;
+type ComposerChoice = ComposerSkillOption & { action?: () => void; isSkill?: boolean };
 
 /** Human-readable description of a cron/interval expression (browser-safe, no Node.js). */
 function describeCron(cron: string): string {
@@ -237,7 +251,7 @@ function renderInlineLabel(text: string, keyPrefix: string): React.ReactNode {
 }
 
 /** Render inline markdown: links, `code`, **bold**, *italic* within a single line. */
-function renderRichInline(text: string, onOpenArtifact?: (path: string) => void): React.ReactNode {
+function renderRichInline(text: string, onOpenArtifact?: (path: string, line?: number) => void): React.ReactNode {
   return parseRichInlineTokens(text).map((token, index) => {
     if (token.type === "code") {
       const code = (
@@ -309,7 +323,7 @@ function parseMarkdownTable(lines: string[]): { headers: string[]; rows: string[
 }
 
 /** Render a parsed Markdown table as a styled HTML table. */
-function renderMarkdownTable(headers: string[], rows: string[][], onOpenArtifact?: (path: string) => void): React.ReactNode {
+function renderMarkdownTable(headers: string[], rows: string[][], onOpenArtifact?: (path: string, line?: number) => void): React.ReactNode {
   const cellStyle = (isHeader: boolean): React.CSSProperties => ({
     padding: '6px 14px',
     textAlign: 'left',
@@ -399,7 +413,7 @@ function CodeFenceCopyButton({ code }: { code: string }) {
 }
 
 /** Render assistant message text: supports Markdown tables, links, fenced code blocks, `code`, **bold**, *italic*, and newlines. */
-export function renderAssistantText(text: string, onOpenArtifact?: (path: string) => void): React.ReactNode {
+export function renderAssistantText(text: string, onOpenArtifact?: (path: string, line?: number) => void): React.ReactNode {
   const memory = extractMemoryCitations(text);
   const visibleText = memory.text.replace(
     /(^|\n)(?:[a-z][\w+#.-]{0,20}\n)?(?:复制|copy)\n(?:下载|download)(?:\n|$)/gi,
@@ -531,6 +545,7 @@ import { useNativeSessionGoal } from "../lib/use-native-session-goal";
 import { nativeGoalSubmission } from "../lib/native-goal-submission";
 
 const BrowserLivePanel = lazy(() => import("./BrowserLivePanel"));
+const SessionTerminalDock = lazy(() => import("./SessionTerminalDock"));
 
 export interface ChatViewProps {
   /** Desktop panes own their visible-session state. Other callers keep the shared store. */
@@ -552,7 +567,7 @@ export interface ChatViewProps {
     name?: string;
     execution: HTMLElement | null;
     files: HTMLElement | null;
-    onOpenFiles: (path: string) => void;
+    onOpenFiles: (path: string, line?: number) => void;
     onShowQuestion: () => void;
   };
   onBotForked?: (session: UnifiedSessionSummary) => Promise<void>;
@@ -598,7 +613,7 @@ export interface ChatViewProps {
   desktopLiveOpen?: boolean;
   fileDrawerOpen?: boolean;
   onToggleFiles?: () => void;
-  onOpenArtifact?: (path: string) => void;
+  onOpenArtifact?: (path: string, line?: number) => void;
   onToggleAppearance?: (anchor: DOMRect) => void;
   appearanceOpen?: boolean;
   hideToBackgroundTitle?: string;
@@ -697,7 +712,7 @@ export default function ChatView({
   onParallelSessionSelected,
   onSubAgentEvent,
   onRunComplete,
-  sessionTitle,
+  sessionTitle: rawSessionTitle,
   sessionSummary,
   initialSessionHistory,
   onSessionHistorySettled,
@@ -730,6 +745,7 @@ export default function ChatView({
   onPickWorkspaceFolder,
   focusComposerNonce,
 }: ChatViewProps) {
+  const sessionTitle = rawSessionTitle && sessionDisplayTitle(rawSessionTitle);
   const useAgentStore = agentStore;
   const chatRootRef = useRef<HTMLDivElement>(null);
   const pageActive = usePageActive();
@@ -834,6 +850,8 @@ export default function ChatView({
   const { isConfigured: sharedConfigured, profiles, activeProfileId: sharedProfileId, switchActiveProfile: switchSharedProfile, loadFromSystem, contextWindow, reasoningEffort, taskNotifications, setField, saveToSystem } = useSettingsStore();
   const isWorkspaceWelcome = selectedProjectId !== null && selectedSessionId === null;
   const viewSessionId = resolveChatSessionId(selectedSessionId, sessionId, activeAgentType, isWorkspaceWelcome);
+  const [terminalSessionId, setTerminalSessionId] = useState<string | null>(null);
+  const terminalDockId = useId();
   const [desktopToolRuns, setDesktopToolRuns] = useState<ReadonlyMap<string, string>>(() => new Map());
   const taskPanelId = useId();
   const hasTaskPanel = !mobileBot && Boolean(viewSessionId || workspacePath);
@@ -920,8 +938,9 @@ export default function ChatView({
   useEffect(() => {
     if (!isWebShell() || !window.browserLiveApi) return;
     const open = () => {
-      if (window.parent !== window) {
-        window.parent.postMessage({ type: WEB_SHELL_OPEN_BROWSER_LIVE_TYPE }, location.origin);
+      const host = webWorkspaceHostWindow();
+      if (host) {
+        host.postMessage({ type: WEB_SHELL_OPEN_BROWSER_LIVE_TYPE }, location.origin);
       } else setBrowserLiveOpen(true);
     };
     window.addEventListener(OPEN_BROWSER_LIVE_EVENT, open);
@@ -937,12 +956,12 @@ export default function ChatView({
   } | null>(null);
   const activeEngineRecovery = engineRecovery?.viewedSessionId === viewSessionId ? engineRecovery.recovery : undefined;
   const canSwitchSessionEngine = !isNewSessionComposer && !isParallelComposer
-    && !activeEngineRecovery
-    && Boolean(sessionSummary && sessionSummary.agentType !== "customer-agent");
+    && !activeEngineRecovery && !mobileBot && !desktopBot
+    && Boolean(sessionSummary);
 
   // ── In-session engine switch (single-agent sessions only) ───────────────
   // Multi-agent composers never expose this: the picker only receives
-  // onSwitchEngine for a single existing native session.
+  // onSwitchEngine for a single existing conversation.
   const [switchingEngine, setSwitchingEngine] = useState(false);
   const switchingEngineRef = useRef(false);
   const selectSessionRef = useRef(onSelectSession);
@@ -1374,7 +1393,26 @@ export default function ChatView({
   const initialHistoryLoadingSessionRef = useRef<string | null>(null);
   const [showInitialHistoryLoading, setShowInitialHistoryLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const skillMirrorRef = useRef<HTMLDivElement>(null);
+  const [composerSkills, setComposerSkills] = useState<{ scope: string; labels: ComposerSkillLabel[] }>();
+  const composerScope = composerScopeRef.current;
+  const skillProjection = projectComposerSkills(input, composerSkills?.scope === composerScope ? composerSkills.labels : []);
+  const hasStyledSkills = skillProjection.tokens.length > 0;
+  const syncSkillMirror = useCallback(() => {
+    const input = inputRef.current;
+    const mirror = skillMirrorRef.current;
+    if (!input || !mirror) return;
+    mirror.style.width = `${input.clientWidth}px`;
+    mirror.style.transform = `translate(${-input.scrollLeft}px, ${-input.scrollTop}px)`;
+  }, []);
+  useLayoutEffect(syncSkillMirror, [syncSkillMirror, skillProjection.value]);
+  useLayoutEffect(() => {
+    if (!hasStyledSkills || !inputRef.current) return;
+    const observer = new ResizeObserver(syncSkillMirror);
+    observer.observe(inputRef.current);
+    return () => observer.disconnect();
+  }, [hasStyledSkills, syncSkillMirror]);
   const lastComposerFocusNonceRef = useRef(0);
   useEffect(() => {
     if (!focusComposerNonce || focusComposerNonce === lastComposerFocusNonceRef.current) return;
@@ -1385,7 +1423,7 @@ export default function ChatView({
   const slashMenuRef = useRef<HTMLDivElement>(null);
   const mentionMenuRef = useRef<HTMLDivElement>(null);
   const [agents, setAgents] = useState<Array<{id: string; name: string; description: string; isActive?: boolean}>>([]);
-  const [skills, setSkills] = useState<Array<{name: string; description: string}>>([]);
+  const [skills, setSkills] = useState<ComposerSkillOption[]>([]);
   /** List of agents selected via @mention — sent in order */
   const [pendingAgents, setPendingAgents] = useState<Array<{id: string; name: string}>>([]);
   const [atQuery, setAtQuery] = useState<string | null>(null);
@@ -1783,7 +1821,7 @@ export default function ChatView({
 
   const slashCommand = slashToken !== null && input[slashToken.start] === "/";
   const standaloneCommand = slashCommand && !input.slice(0, slashToken.start).trim() && !input.slice(slashToken.end).trim();
-  const commands: Array<{ name: string; description: string; action?: () => void }> = [
+  const commands: ComposerChoice[] = [
     { name: "goal", description: "目标模式：持续推进当前目标，后续目标自动排队" },
     { name: "compact", description: "主动压缩当前会话上下文，并在下轮重新注入环境" },
     { name: "loop", description: "定时任务：/loop 5m 任务 | list | pause/resume/delete <id> | stop" },
@@ -1812,15 +1850,20 @@ export default function ChatView({
     }
     commands.push({ name: "attach", description: "添加附件或图片", action: () => fileInputRef.current?.click() });
   }
-  const slashChoices = slashCommand ? [...commands, ...codexComposer.skills, ...skills] : codexComposer.skills;
   const slashQuery = slashToken?.query.toLowerCase();
-  const matchingSkills = new Map<string, (typeof commands)[number]>();
+  const slashChoices = new Map<string, ComposerChoice>();
   if (slashQuery !== undefined) {
-    for (const choice of slashChoices) {
-      if (!matchingSkills.has(choice.name) && choice.name.toLowerCase().includes(slashQuery)) matchingSkills.set(choice.name, choice);
+    if (slashCommand) for (const command of commands) slashChoices.set(command.name, command);
+    for (const skill of slashCommand ? [...codexComposer.skills, ...skills] : codexComposer.skills) {
+      const existing = slashChoices.get(skill.name);
+      if (!existing) slashChoices.set(skill.name, { ...skill, isSkill: true });
+      else if (existing.isSkill) existing.displayName = preferComposerSkillName(existing.displayName, skill.displayName);
     }
   }
-  const filteredSkills = [...matchingSkills.values()];
+  const filteredSkills = slashQuery === undefined ? [] : [...slashChoices.values()].filter(choice =>
+    choice.name.toLowerCase().includes(slashQuery)
+    || (choice.isSkill && composerSkillName(choice).toLowerCase().includes(slashQuery)),
+  );
   const pickerOptionCount = atQuery !== null ? filteredAgents.length + codexComposer.files.length : filteredSkills.length;
   const activeComposerOption = Math.min(composerMenuIndex, pickerOptionCount - 1);
   const slashMenuPosition = useComposerPopoverPosition(filteredSkills.length > 0, pickerAnchorRef, slashMenuRef, {
@@ -1850,23 +1893,45 @@ export default function ChatView({
     setPendingAgents(prev => prev.filter(a => a.id !== id));
   };
 
-  const selectSkill = (skill: (typeof commands)[number]) => {
+  const placeComposerCaret = (projection: ComposerSkillProjection, start: number, end = start, focus = false) => {
+    requestAnimationFrame(() => {
+      const element = inputRef.current;
+      if (!element || composerScopeRef.current !== composerScope || element.value !== projection.value) return;
+      if (focus) element.focus({ preventScroll: true });
+      element.setSelectionRange(composerDisplayOffset(projection, start), composerDisplayOffset(projection, end));
+      syncSkillMirror();
+    });
+  };
+
+  const selectSkill = (skill: ComposerChoice) => {
     if (!slashToken) return;
     if (skill.action) {
       setInput("");
+      setComposerSkills(undefined);
       setSlashToken(null);
       skill.action();
       return;
     }
     const completion = completeComposerSlashToken(input, slashToken, skill.name);
+    const labels = skillProjection.tokens
+      .filter(token => token.start + token.command.length <= slashToken.start || token.start >= slashToken.end)
+      .map(({ start, command, label }) => ({
+        start: start >= slashToken.end ? start + skill.name.length + 1 - (slashToken.end - slashToken.start) : start,
+        command,
+        label,
+      }));
+    if (skill.isSkill) {
+      labels.push({
+        start: slashToken.start,
+        command: input[slashToken.start] + skill.name,
+        label: composerSkillName(skill),
+      });
+      labels.sort((left, right) => left.start - right.start);
+    }
+    setComposerSkills({ scope: composerScope, labels });
     setInput(completion.value);
     setSlashToken(null);
-    requestAnimationFrame(() => {
-      const element = inputRef.current;
-      if (!element || element.value !== completion.value) return;
-      element.focus({ preventScroll: true });
-      element.setSelectionRange(completion.caret, completion.caret);
-    });
+    placeComposerCaret(projectComposerSkills(completion.value, labels), completion.caret, completion.caret, true);
   };
 
   const selectComposerFile = (path: string) => {
@@ -1877,8 +1942,8 @@ export default function ChatView({
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   };
 
-  const updateSlashToken = (value: string, caret: number, selectionEnd: number) => {
-    const token = caret === selectionEnd
+  const updateSlashToken = (value: string, caret: number, selectionEnd: number, labels: readonly ComposerSkillLabel[] = []) => {
+    const token = caret === selectionEnd && !labels.some(label => label.start + label.command.length === caret)
       ? readComposerSlashToken(value, caret) ?? (composerAgentType === "codex" ? readComposerSlashToken(value, caret, "$") : null)
       : null;
     setSlashToken(token);
@@ -1898,15 +1963,15 @@ export default function ChatView({
     }
   };
 
-  const handleComposerChange = (value: string, caret = value.length, selectionEnd = caret) => {
+  const handleComposerChange = (value: string, caret = value.length, selectionEnd = caret, labels: readonly ComposerSkillLabel[] = []) => {
     prediction.dismiss();
     setComposerMenuIndex(0);
     setInput(value);
-    const token = updateSlashToken(value, caret, selectionEnd);
+    const token = updateSlashToken(value, caret, selectionEnd, labels);
     if (token) {
       if (value[token.start] === "/" && slashToken === null && window.agentApi) {
         void window.agentApi.listSkills().then((list) =>
-          setSkills((list as Array<{ name: string; description: string; enabled?: boolean }>).filter(skill => skill.name && skill.enabled !== false)),
+          setSkills((list as Array<ComposerSkillOption & { enabled?: boolean }>).filter(skill => skill.name && skill.enabled !== false)),
         ).catch((error: unknown) => console.error("[listSkills] slash error:", error));
       }
       return;
@@ -1914,7 +1979,34 @@ export default function ChatView({
     updateAtQuery(value, caret, selectionEnd);
   };
 
+  const editComposerText = (value: string, start: number, end: number, restoreSelection = false) => {
+    if (!hasStyledSkills) {
+      if (composerSkills) setComposerSkills(undefined);
+      handleComposerChange(value, start, end);
+      return;
+    }
+    const edited = updateComposerSkillText(skillProjection, value, start, end);
+    setComposerSkills(edited.labels.length ? { scope: composerScope, labels: edited.labels } : undefined);
+    handleComposerChange(edited.text, edited.caret, edited.selectionEnd, edited.labels);
+    const display = projectComposerSkills(edited.text, edited.labels);
+    if (restoreSelection || display.value !== value) placeComposerCaret(display, edited.caret, edited.selectionEnd);
+  };
+
+  const copyComposerText = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const { selectionStart, selectionEnd, value } = event.currentTarget;
+    if (!skillProjection.tokens.some(token => token.displayStart < selectionEnd && token.displayEnd > selectionStart)
+        || selectionStart === selectionEnd) return;
+    const start = composerSourceOffset(skillProjection, selectionStart);
+    const end = composerSourceOffset(skillProjection, selectionEnd, true);
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", input.slice(start, end));
+    if (event.type === "cut") {
+      editComposerText(value.slice(0, selectionStart) + value.slice(selectionEnd), selectionStart, selectionStart, true);
+    }
+  };
+
   const selectStarterPrompt = (prompt: string) => {
+    setComposerSkills(undefined);
     handleComposerChange(prompt);
     setAtQuery(null);
     setSlashToken(null);
@@ -1922,7 +2014,7 @@ export default function ChatView({
   };
 
   const acceptPrediction = () => {
-    if (!prediction.text || inputRef.current?.value !== "") return;
+    if (!prediction.text || !inputRef.current || composerDraftRef.current.text !== "") return;
     setInput(prediction.text);
     prediction.dismiss();
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -4246,7 +4338,7 @@ export default function ChatView({
           ...(submission.attachments?.length ? { attachments: submission.attachments } : {}),
         } })));
         const stillInConversation = composerScopeRef.current === submittedScope || group.members.some(member => member.id === viewSessionIdRef.current);
-        const consumeComposer = submission.clearComposer && inputRef.current?.value.trim() === input.trim();
+        const consumeComposer = submission.clearComposer && composerDraftRef.current.text.trim() === input.trim();
         for (const id of result.accepted) {
           if (id === viewSessionIdRef.current && !consumeComposer) {
             writeSessionDraft(id, composerDraftRef.current.text);
@@ -4471,7 +4563,7 @@ export default function ChatView({
           }
         }
         await nativeGoal.mutate(targetSessionId, mutation);
-        if (isCurrentGoalSubmission() && inputRef.current?.value.trim() === finalMsg.trim()) {
+        if (isCurrentGoalSubmission() && composerDraftRef.current.text.trim() === finalMsg.trim()) {
           clearSubmittedComposer();
           if (submission.clearComposer) {
             clearSessionDraft(targetSessionId);
@@ -4487,6 +4579,7 @@ export default function ChatView({
     }
     const agentNamesLabel = submission.agentName;
     const imagesToSend = submission.images;
+    const fileAttachmentNames = submission.attachments?.map(file => file.name);
     const agentIdsToSend = submission.agentIds ?? [];
     if (submission.clearComposer) setPendingAgents([]);
 
@@ -4576,6 +4669,7 @@ export default function ChatView({
         timestamp: Date.now(),
         agentName: agentNamesLabel,
         images: imagesToSend,
+        fileAttachmentNames,
         isQueued: true,
       } as const;
       if (submission.clearComposer && queuedSessionId) {
@@ -4653,6 +4747,7 @@ export default function ChatView({
             timestamp: Date.now(),
             agentName: agentNamesLabel,
             images: imagesToSend,
+            fileAttachmentNames,
             sendState: "pending",
             awaitingHistory: true,
           }, id);
@@ -4708,7 +4803,7 @@ export default function ChatView({
         setError(error instanceof Error ? error.message : "读取文件附件失败");
         return;
       } finally { sendingAttachmentsRef.current = false; }
-      if (composerScopeRef.current !== scope || inputRef.current?.value !== input) return;
+      if (composerScopeRef.current !== scope || composerDraftRef.current.text !== input) return;
     }
     return submitChatMessage(createComposerSubmission({
       text: input,
@@ -4774,7 +4869,16 @@ export default function ChatView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceCommand?.nonce]);
 
-  const desktopHeader = !isWebShell();
+  const desktopHeader = hasDesktopWorkspaceLayout();
+  const narrowWebTerminal = useNarrowViewport(900, webShell);
+  const terminalCwd = turnWorkspace?.trim();
+  const terminalAvailable = desktopHeader && !narrowWebTerminal && desktopWorkspaceActive && sessionDesktopEnabled
+    && !sessionNavigationPending && !mobileBot && Boolean(viewSessionId && terminalCwd);
+  const terminalOpen = terminalAvailable && terminalSessionId === viewSessionId;
+  const closeTerminalDock = () => {
+    setTerminalSessionId(null);
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+  };
   const browserHeader = !desktopHeader && document.body.dataset.nativeApp !== "1";
   const narrowBrowserHeader = useNarrowViewport(undefined, browserHeader);
   const showWorkspaceTitle = desktopHeader || browserHeader && !narrowBrowserHeader;
@@ -4808,11 +4912,11 @@ export default function ChatView({
     />
   );
 
-  const sessionDesktopAction = sessionDesktop.available && <button type="button"
+  const sessionDesktopAction = sessionDesktop.available && (!desktopHeader || sessionDesktop.isOperating) && <button type="button"
     className={`ui-icon-button session-desktop-header-button${sessionDesktop.runId ? " is-active" : ""}`}
     aria-label="查看会话桌面" aria-expanded={sessionDesktop.showPreview} title={sessionDesktop.status} onClick={sessionDesktop.open}>
     <Monitor size={16} aria-hidden="true" />
-    {desktopHeader ? <span className="desktop-header-action-label">会话桌面</span> : "桌面"}
+    {!desktopHeader && "桌面"}
   </button>;
   const changesAction = hasTaskPanel && <SessionTaskPanelToggle labelled={desktopHeader}
     visible={taskPanel.preferences.visible} panelId={taskPanelId}
@@ -4826,7 +4930,12 @@ export default function ChatView({
   const sessionHeaderActions: DesktopHeaderAction[] = [
     { id: "changes", label: "变更与计划", group: "workspace", control: changesAction },
     { id: "replace-task", label: "更换任务", group: "workspace", control: replaceAction },
-    { id: "session-desktop", label: "会话桌面", group: "workspace", control: sessionDesktopAction },
+    { id: "terminal", label: "终端", group: "workspace", control: terminalAvailable && <button type="button"
+      className="ui-icon-button chat-header-action" aria-label="终端" title="终端"
+      aria-expanded={terminalOpen} aria-controls={terminalOpen ? terminalDockId : undefined}
+      onClick={() => terminalOpen ? closeTerminalDock() : setTerminalSessionId(viewSessionId)}>
+      <SquareTerminal size={17} aria-hidden="true" /><span className="desktop-header-action-label">终端</span>
+    </button> },
   ];
   const timedExecutionTurns = new Set<string>();
 
@@ -4880,7 +4989,7 @@ export default function ChatView({
           {desktopBot.name && desktopBot.name !== sessionTitle && <small>{desktopBot.name}</small>}
         </span> : <span className={showWorkspaceTitle ? "desktop-chat-title" : undefined} style={{
           flex: 1,
-          minWidth: desktopHeader && !desktopTaskPane ? "min(120px, 20%)" : 0,
+          minWidth: desktopHeader && !desktopTaskPane ? "var(--desktop-chat-title-min-width, min(120px, 20%))" : 0,
           fontSize: 14,
           fontWeight: 500,
           color: sessionTitle ? "var(--text-primary)" : "var(--text-muted)",
@@ -4894,7 +5003,8 @@ export default function ChatView({
             {turnWorkspace && !sessionNavigationPending && <DesktopSessionGitHead key={turnWorkspace} path={turnWorkspace} running={isRunning} />}
           </> : sessionTitle || "会话"}
         </span>)}
-        {!desktopHeader && <>{sessionDesktopAction}{changesAction}{replaceAction}</>}
+        {sessionDesktopAction}
+        {!desktopHeader && <>{changesAction}{replaceAction}</>}
         {desktopHeader && desktopTaskPane && <DesktopHeaderActions actions={sessionHeaderActions} />}
         {paneControls}
         {!desktopTaskPane && (desktopHeader || (onOpenSettings && onHideToBackground && onToggleAppearance)) && (
@@ -4911,11 +5021,7 @@ export default function ChatView({
             filesOpen={fileDrawerOpen}
             onToggleFiles={onToggleFiles}
             hideToBackgroundTitle={hideToBackgroundTitle}
-            codexReleaseState={codexReleaseState}
             onHideToBackground={onHideToBackground}
-            onReleaseCodex={sessionSummary?.agentType === "codex" && sessionSummary.occupancy !== "owned-externally"
-              ? () => { void handleCodexRelease(); }
-              : undefined}
             mobileEngineSwitcher={desktopWorkspaceActive && canSwitchSessionEngine && !onReplaceTask ? <ComposerAgentPicker
               value={composerAgentType}
               health={runtimeHealth}
@@ -5355,6 +5461,16 @@ export default function ChatView({
                       {isUser ? scheduledContent ?? displayContent : renderMessageContent(displayContent)}
                     </div>
                   )
+                )}
+                {isUser && Boolean(chatMsg.fileAttachmentNames?.length) && (
+                  <div className="chat-message-attachments" role="group" aria-label="文件附件">
+                    {chatMsg.fileAttachmentNames?.map((name, index) => (
+                      <span key={index} className="chat-message-file-attachment" title={name}>
+                        <FileText size={15} aria-hidden="true" />
+                        <span className="chat-message-attachment-name">{name}</span>
+                      </span>
+                    ))}
+                  </div>
                 )}
                 {/* Images attached to user messages */}
                 {isUser && chatMsg.images && chatMsg.images.length > 0 && (
@@ -6113,7 +6229,7 @@ export default function ChatView({
                 clearSessionDraft(failure.member.id);
                 void imageDraftCoordinator.clear(failure.member.id);
               }
-              if (viewSessionId === failure.member.id && inputRef.current?.value === failure.message.content) {
+              if (viewSessionId === failure.member.id && composerDraftRef.current.text === failure.message.content) {
                 setInput(""); setPendingImages([]);
               }
             }).catch(cause => setError(cause instanceof Error ? cause.message : "重试发送失败"));
@@ -6216,19 +6332,40 @@ export default function ChatView({
           )}
 
           <div className="composer-edit-area">
+          {hasStyledSkills && <div className="composer-skill-overlay" aria-hidden="true">
+            <div ref={skillMirrorRef} className="composer-text-input web-native-composer-textarea composer-skill-mirror">
+              {skillProjection.tokens.map((token, index, tokens) => (
+                <Fragment key={token.start}>
+                  {skillProjection.value.slice(tokens[index - 1]?.displayEnd ?? 0, token.displayStart)}
+                  <span className="composer-skill-name">
+                    <Box size={16} strokeWidth={1.8} />
+                    {skillProjection.value.slice(token.displayStart, token.displayEnd)}
+                  </span>
+                </Fragment>
+              ))}
+              {skillProjection.value.slice(skillProjection.tokens.at(-1)?.displayEnd ?? 0)}
+              {skillProjection.value.endsWith("\n") ? "\u200b" : ""}
+            </div>
+          </div>}
           <textarea
             className="composer-text-input web-native-composer-textarea"
-            ref={inputRef as React.RefObject<HTMLTextAreaElement>}
+            data-styled-skills={hasStyledSkills || undefined}
+            ref={inputRef}
             rows={3}
-            value={input}
+            value={skillProjection.value}
             onChange={(event) => {
               const { value, selectionStart, selectionEnd } = event.currentTarget;
-              handleComposerChange(value, selectionStart, selectionEnd);
+              editComposerText(value, selectionStart, selectionEnd);
             }}
             onSelect={(event) => {
-              const { value, selectionStart, selectionEnd } = event.currentTarget;
-              if (!updateSlashToken(value, selectionStart, selectionEnd)) updateAtQuery(value, selectionStart, selectionEnd);
+              const { selectionStart, selectionEnd } = event.currentTarget;
+              const start = composerSourceOffset(skillProjection, selectionStart);
+              const end = composerSourceOffset(skillProjection, selectionEnd, selectionEnd !== selectionStart);
+              if (!updateSlashToken(input, start, end, skillProjection.tokens)) updateAtQuery(input, start, end);
             }}
+            onScroll={syncSkillMirror}
+            onCopy={copyComposerText}
+            onCut={copyComposerText}
             onBlur={() => setTimeout(() => {
               if (document.activeElement === inputRef.current) return;
               setAtQuery(null);
@@ -6552,6 +6689,11 @@ export default function ChatView({
         </div>{/* end relative wrapper */}
       </div>
 
+      {terminalOpen && viewSessionId && terminalCwd && <Suspense fallback={<SessionLoading label="正在打开终端" />}>
+        <SessionTerminalDock key={viewSessionId} id={terminalDockId} sessionId={viewSessionId} cwd={terminalCwd}
+          focused={pageActive} onClose={closeTerminalDock} />
+      </Suspense>}
+
       <MessageImageLightbox
         image={previewedMessageImage}
         onClose={() => setPreviewedMessageImage(null)}
@@ -6607,9 +6749,12 @@ export default function ChatView({
           {filteredSkills.map((skill, index) => (
             <button key={skill.name}
               type="button" className="composer-picker-option" aria-current={index === activeComposerOption}
+              data-skill-option={skill.isSkill || undefined}
               onMouseDown={event => event.preventDefault()}
               onClick={() => selectSkill(skill)}>
-              <strong>{slashCommand ? "/" : "$"}{skill.name}</strong>
+              <strong title={`${slashCommand ? "/" : "$"}${skill.name}`}>
+                {skill.isSkill ? composerSkillName(skill) : `/${skill.name}`}
+              </strong>
               {skill.description && <small>{skill.description}</small>}
             </button>
           ))}

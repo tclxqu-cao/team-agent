@@ -190,7 +190,7 @@ export async function POST(request: Request) {
     const customerAgentCode = err instanceof CustomerAgentRunConflictError ? err.code : undefined;
     const applicationCode = err instanceof AgentRunError ? err.code : undefined;
     const resolvedCode = code ?? customerAgentCode ?? applicationCode;
-    const isConflict = resolvedCode === "SESSION_OCCUPIED" || resolvedCode === "SESSION_ALREADY_RUNNING";
+    const isConflict = resolvedCode === "SESSION_OCCUPIED" || resolvedCode === "SESSION_ALREADY_RUNNING" || resolvedCode === "STALE_THREAD";
     const applicationStatus = applicationCode === "AGENT_NOT_FOUND"
       || applicationCode === "SKILL_NOT_FOUND"
       || applicationCode === "MODEL_PROFILE_NOT_FOUND"

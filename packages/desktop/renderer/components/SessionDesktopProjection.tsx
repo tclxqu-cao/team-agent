@@ -3,15 +3,16 @@ import { ChevronDown, ChevronUp, Monitor } from "lucide-react";
 import type { DesktopActivity } from "../../../core/src/domain/live-view/desktop-control.js";
 import { REMOTE_DESKTOP_FULLSCREEN_TYPE } from "../../../core/src/domain/web-console/RemoteDesktopTabBridge.js";
 import { DesktopSessionPreviewContext } from "./DesktopSessionPreviewBridge";
+import { webWorkspaceHostWindow } from "../../../shared/src/browser/workspace-window";
 import "./session-desktop-projection.css";
 
 const BrowserLivePanel = lazy(() => import("./BrowserLivePanel"));
 
 export function sessionDesktopStatus(activity: DesktopActivity | null, sessionId: string | null, observedToolRunId?: string) {
-  if (!activity || !sessionId) return { runId: null, status: "共享桌面" };
+  if (!activity || !sessionId) return { runId: null, isOperating: false, status: "共享桌面" };
   const owner = activity.owner;
   if (owner?.kind === "agent" && owner.run.sessionId === sessionId) {
-    return { runId: owner.run.runId, status: "正在操作电脑" };
+    return { runId: owner.run.runId, isOperating: true, status: "正在操作电脑" };
   }
   const operator = owner?.kind === "agent"
     ? `${owner.run.title || "另一个会话"} 正在操作`
@@ -20,11 +21,12 @@ export function sessionDesktopStatus(activity: DesktopActivity | null, sessionId
   if (position < 0) {
     return {
       runId: observedToolRunId ?? null,
+      isOperating: Boolean(observedToolRunId),
       status: operator ?? (observedToolRunId ? "本会话调用了电脑工具" : "共享桌面"),
     };
   }
   const waiting = `本会话排队第 ${position + 1} 位`;
-  return { runId: activity.queue[position].runId, status: operator ? `${operator} · ${waiting}` : waiting };
+  return { runId: activity.queue[position].runId, isOperating: false, status: operator ? `${operator} · ${waiting}` : waiting };
 }
 
 export function useSessionDesktopProjection(sessionId: string | null, observedToolRunId?: string) {
@@ -65,7 +67,7 @@ export function useSessionDesktopProjection(sessionId: string | null, observedTo
   }, [api]);
 
   useEffect(() => { setViewer(null); }, [sessionId]);
-  const { runId, status } = sessionDesktopStatus(activity, sessionId, observedToolRunId);
+  const { runId, isOperating, status } = sessionDesktopStatus(activity, sessionId, observedToolRunId);
   const available = Boolean(api && activity);
   const manual = viewer !== null && viewer.sessionId === sessionId;
   const expanded = manual && viewer.mode === "fullscreen";
@@ -88,6 +90,7 @@ export function useSessionDesktopProjection(sessionId: string | null, observedTo
     api,
     available,
     runId,
+    isOperating,
     status: disconnecting ? "正在重新连接桌面" : status,
     expanded,
     showPreview,
@@ -122,12 +125,13 @@ export default function SessionDesktopProjection({ desktop, scrollRef }: {
   }, [showPreview]);
 
   useLayoutEffect(() => {
-    if (!desktop.expanded || window.parent === window) return;
+    const host = webWorkspaceHostWindow();
+    if (!desktop.expanded || !host) return;
     const scroll = scrollRef.current;
     const scrollTop = scroll?.scrollTop ?? 0;
-    window.parent.postMessage({ type: REMOTE_DESKTOP_FULLSCREEN_TYPE, fullscreen: true }, location.origin);
+    host.postMessage({ type: REMOTE_DESKTOP_FULLSCREEN_TYPE, fullscreen: true }, location.origin);
     return () => {
-      window.parent.postMessage({ type: REMOTE_DESKTOP_FULLSCREEN_TYPE, fullscreen: false }, location.origin);
+      host.postMessage({ type: REMOTE_DESKTOP_FULLSCREEN_TYPE, fullscreen: false }, location.origin);
       if (scroll) requestAnimationFrame(() => requestAnimationFrame(() => {
         if (scroll.isConnected) scroll.scrollTop = scrollTop;
       }));

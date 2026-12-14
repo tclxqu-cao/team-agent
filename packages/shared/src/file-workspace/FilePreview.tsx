@@ -15,7 +15,7 @@ import type { FileWorkspaceGateway } from "../../../core/src/application/file-wo
 import { parseUnifiedDiff, type FileDiffRow } from "./fileDiff";
 import { normalizeFileTreePath } from "./fileTreeReveal";
 import HighlightedCode from "./HighlightedCode";
-import { isWebMediaUrl } from "../../../core/src/domain/web-console/WebArtifactBridge";
+import { isArtifactLine, isWebMediaUrl } from "../../../core/src/domain/web-console/WebArtifactBridge";
 import { MARKDOWN_PREVIEW_THEME_PARAMS } from "../../../core/src/domain/file-workspace/markdown-preview-theme";
 
 const TEXT_EXTS = new Set([
@@ -28,7 +28,6 @@ const TEXT_EXTS = new Set([
 const IMG_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg"]);
 const HTML_EXTS = new Set(["html", "htm"]);
 const MARKDOWN_EXTS = new Set(["md", "markdown", "mdown", "mkdn", "mdx"]);
-const BROWSER_PREVIEW_EXTS = new Set(TEXT_EXTS);
 // Mirrors the server's `HTML_PREVIEW_CSP`: unique opaque origin for the
 // rendered deliverable — scripts run, console origin stays out of reach.
 const HTML_IFRAME_SANDBOX = "allow-scripts allow-popups allow-forms allow-modals";
@@ -199,8 +198,7 @@ export function isMarkdownPreviewPath(path: string): boolean {
 }
 
 export function isBrowserPreviewPath(path: string): boolean {
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  return BROWSER_PREVIEW_EXTS.has(ext);
+  return isHtmlPreviewPath(path) || isMarkdownPreviewPath(path);
 }
 
 export function kindOf(path: string): Kind {
@@ -216,6 +214,7 @@ export function kindOf(path: string): Kind {
 export interface FilePreviewSelection {
   path: string;
   browserPreview?: boolean;
+  line?: number;
 }
 
 interface Props {
@@ -224,10 +223,12 @@ interface Props {
   onClose: () => void;
   treeOpen?: boolean;
   onToggleTree?: () => void;
+  desktopToolbar?: boolean;
 }
 
-export default function FilePreview({ selection, gateway, onClose, treeOpen = false, onToggleTree }: Props) {
+export default function FilePreview({ selection, gateway, onClose, treeOpen = false, onToggleTree, desktopToolbar = false }: Props) {
   const { path } = selection;
+  const focusedLine = isArtifactLine(selection.line) ? selection.line : undefined;
   const initialBrowserPreview = selection.browserPreview === true && isBrowserPreviewPath(path);
   const rpc = gateway.request;
   const [textChunks, setTextChunks] = useState<string[]>([]);
@@ -272,6 +273,9 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
   const mediaLoadGenerationRef = useRef<number | null>(null);
   const activeMediaUrlRef = useRef<string | null>(null);
   const previewModeRef = useRef(initialBrowserPreview);
+  const activePath = useRef<string>();
+  const positionedSelection = useRef<FilePreviewSelection | null>(null);
+  const [missingLineSelection, setMissingLineSelection] = useState<FilePreviewSelection | null>(null);
 
   const kind = path ? kindOf(path) : "unsupported";
   const remoteMedia = path ? isWebMediaUrl(path) : false;
@@ -425,12 +429,15 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
 
   const startPreview = useCallback((target: string, targetKind: Kind) => {
     const generation = ++generationRef.current;
+    activePath.current = target;
     const browserTarget = isBrowserPreviewPath(target);
     chunkInFlightRef.current = false;
     revokeMediaTicket();
     activeMediaUrlRef.current = null;
     setTextChunks([]); setMediaUrl(null); setHexDump(""); setMeta(null); setErr(null); setLoadMoreError(null); setLoadedBytes(0); setDownloadError(null); setDownloadProgress(null); setDownloadDone(false); setShareError(null); setShareProgress(null); setShareDone(false); setEof(true); setPatch(null); setDiffStatus("unavailable"); setDiffLoading(false); setDiffError(null); setView("file"); setEditable(false); setEditLoading(false); setEditing(false); setDraft(""); setSaveError(null); setExternalChange(false); setPhase("initial-loading");
     editingRef.current = false;
+    positionedSelection.current = null;
+    setMissingLineSelection(null);
     offsetRef.current = 0;
     decoderRef.current = new TextDecoder("utf-8", { fatal: false });
     if (isWebMediaUrl(target)) {
@@ -509,6 +516,28 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [editing, eof, kind, loadChunk, loadMoreError, path, phase, previewMode, view]);
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body || path !== activePath.current || !focusedLine || kind !== "text" || editing || previewMode
+      || err || positionedSelection.current === selection) return;
+    if (view !== "file") {
+      setView("file");
+      return;
+    }
+    if (phase !== "ready") return;
+    const row = body.querySelector<HTMLElement>(`[data-line-number="${focusedLine}"]`);
+    if (row) {
+      body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 4;
+      positionedSelection.current = selection;
+      if (missingLineSelection === selection) setMissingLineSelection(null);
+    } else if (eof || loadedBytes >= MAX_TEXT) {
+      setMissingLineSelection(selection);
+    } else if (!loadMoreError) {
+      void loadChunk(path);
+    }
+  }, [editing, eof, err, focusedLine, kind, loadChunk, loadedBytes, loadMoreError, missingLineSelection,
+    path, phase, previewMode, selection, textChunks, view]);
 
   const downloadBlob = useCallback((blob: Blob, target: string) => {
     const url = URL.createObjectURL(blob);
@@ -643,12 +672,14 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
       setPhase("initial-loading");
       if (!mediaUrl) void loadMedia(path, generationRef.current);
     } else if (textChunks.length) {
+      positionedSelection.current = null;
+      if (focusedLine) setView("file");
       setPhase("ready");
     } else {
       setPhase("initial-loading");
       void loadChunk(path, true, generationRef.current);
     }
-  }, [loadChunk, loadMedia, mediaUrl, path, previewMode, textChunks.length]);
+  }, [focusedLine, loadChunk, loadMedia, mediaUrl, path, previewMode, textChunks.length]);
 
   const markMediaReady = useCallback((expectedUrl: string) => {
     if (activeMediaUrlRef.current !== expectedUrl) return;
@@ -720,6 +751,10 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
   const hasDiff = !tooBig && (diffStatus === "changed" || diffStatus === "untracked");
   const canEdit = kind === "text" && editable && phase !== "initial-loading" && !editLoading && !err;
   const treeActionLabel = treeOpen ? "收起文件树" : "在文件树中定位";
+  const toolbarButton = (active = false, webStyle?: React.CSSProperties) => desktopToolbar
+    ? { className: active ? "ui-icon-button is-active" : "ui-icon-button" }
+    : { style: { ...HEADER_BUTTON_STYLES, ...webStyle } };
+  const toolbarIcon = desktopToolbar ? { size: 17, strokeWidth: 2 } : { size: 15, strokeWidth: 1.8 };
   let browserPreviewUrl = mediaUrl;
   if (mediaUrl && isRenderedDocument) {
     const url = new URL(mediaUrl, document.baseURI);
@@ -730,127 +765,112 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
     browserPreviewUrl = url.href;
   }
 
+  const actions = <>
+    {onToggleTree && !remoteMedia && (
+      <button type="button" onClick={onToggleTree} {...toolbarButton(treeOpen)} aria-expanded={treeOpen} aria-label={treeActionLabel} title={treeActionLabel}>
+        {treeOpen ? <FolderOpen {...toolbarIcon} aria-hidden="true" /> : <Folder {...toolbarIcon} aria-hidden="true" />}
+      </button>
+    )}
+    {editing ? (
+      <>
+        <button type="button" onClick={cancelEditing} disabled={saving} {...toolbarButton()} aria-label="取消编辑" title="取消编辑">
+          <RotateCcw {...toolbarIcon} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={saveDraft}
+          disabled={saving || draft === text}
+          {...toolbarButton(false, { color: "var(--ui-tab-accent, #7aa2f7)", opacity: saving || draft === text ? 0.55 : 1 })}
+          aria-label={saving ? "正在保存" : "保存修改"}
+          title={saving ? "正在保存" : "保存修改"}
+        >
+          {saving ? <LoaderCircle className="tree-spin" {...toolbarIcon} aria-hidden="true" /> : <Save {...toolbarIcon} aria-hidden="true" />}
+        </button>
+      </>
+    ) : (
+      <>
+        {kind === "text" && (
+          <button
+            type="button"
+            onClick={beginEditing}
+            disabled={!canEdit}
+            {...toolbarButton(false, { opacity: canEdit ? 1 : 0.45 })}
+            aria-label="编辑文件"
+            title={tooBig ? "文件超过 8M，无法在线编辑" : editable ? "编辑文件" : "此文件不可编辑"}
+          >
+            <Pencil {...toolbarIcon} aria-hidden="true" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={downloadToClient}
+          disabled={downloadProgress !== null || shareProgress !== null}
+          {...toolbarButton(false, { opacity: downloadProgress !== null || shareProgress !== null ? 0.72 : 1 })}
+          aria-label={remoteMedia ? "打开原始地址" : downloadProgress === null ? "下载到当前设备" : `正在下载 ${downloadProgress}%`}
+          title={remoteMedia ? "打开原始地址" : downloadProgress === null ? "下载到当前设备" : `正在下载 ${downloadProgress}%`}
+        >
+          {downloadProgress !== null ? (
+            <LoaderCircle className="tree-spin" {...toolbarIcon} aria-hidden="true" />
+          ) : downloadDone ? (
+            <Check {...toolbarIcon} aria-hidden="true" />
+          ) : (
+            <Download {...toolbarIcon} aria-hidden="true" />
+          )}
+        </button>
+        {!remoteMedia && <button
+          type="button"
+          onClick={shareToDevice}
+          disabled={shareProgress !== null || downloadProgress !== null}
+          {...toolbarButton(false, { opacity: shareProgress !== null || downloadProgress !== null ? 0.72 : 1 })}
+          aria-label="分享文件"
+          title={shareProgress === null ? "分享文件" : `正在准备 ${shareProgress}%`}
+        >
+          {shareProgress !== null ? (
+            <LoaderCircle className="tree-spin" {...toolbarIcon} aria-hidden="true" />
+          ) : shareDone ? (
+            <Check {...toolbarIcon} aria-hidden="true" />
+          ) : (
+            <Share2 {...toolbarIcon} aria-hidden="true" />
+          )}
+        </button>}
+        {hasBrowserPreview && (
+          <button
+            type="button"
+            onClick={togglePreviewMode}
+            aria-pressed={previewMode}
+            {...toolbarButton(previewMode, previewMode
+              ? { color: "var(--ui-tab-accent, #7aa2f7)", borderColor: "var(--ui-tab-accent, #7aa2f7)" }
+              : undefined)}
+            aria-label={previewMode ? "退出浏览器预览" : "浏览器预览"}
+            title={previewMode ? "退出浏览器预览" : isMarkdown ? "预览 Markdown 排版效果" : "在浏览器中预览渲染效果"}
+          >
+            <Eye {...toolbarIcon} aria-hidden="true" />
+          </button>
+        )}
+      </>
+    )}
+    <button type="button" onClick={closePreview} {...toolbarButton()} aria-label="关闭预览" title="关闭预览">
+      <X {...toolbarIcon} aria-hidden="true" />
+    </button>
+  </>;
+
   return (
     <div ref={panelRef} style={{
       height: "100%",
       display: "flex",
       flexDirection: "column",
-      background: "var(--ui-term-col-bg, #101014)",
+      background: desktopToolbar ? undefined : "var(--ui-term-col-bg, #101014)",
       color: "var(--ui-text, #e8e8ee)",
       colorScheme: "var(--ui-color-scheme, dark)",
       accentColor: "var(--ui-tab-accent, #7aa2f7)",
     }}>
-      {/* header */}
-      <div style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        padding: "9px 12px",
-        borderBottom: "1px solid var(--ui-tree-border, #222)",
-        background: "var(--ui-tree-bg, #121218)",
-        flexShrink: 0,
-      }}>
-        <span className="pv-name" style={{ minWidth: 0, flex: "1 1 auto", fontSize: 12.5, color: "var(--ui-text, #e8e8ee)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {fileName(path)}
-        </span>
-        {meta && (
-          <span style={{ fontSize: 10.5, color: "var(--ui-history-meta, #666)", flexShrink: 0 }}>{fmtSize(meta.size)}</span>
-        )}
-        {onToggleTree && !remoteMedia && (
-          <button type="button" onClick={onToggleTree} style={HEADER_BUTTON_STYLES} aria-expanded={treeOpen} aria-label={treeActionLabel} title={treeActionLabel}>
-            {treeOpen ? <FolderOpen size={15} strokeWidth={1.8} aria-hidden="true" /> : <Folder size={15} strokeWidth={1.8} aria-hidden="true" />}
-          </button>
-        )}
-        {editing ? (
-          <>
-            <button type="button" onClick={cancelEditing} disabled={saving} style={HEADER_BUTTON_STYLES} aria-label="取消编辑" title="取消编辑">
-              <RotateCcw size={15} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={saveDraft}
-              disabled={saving || draft === text}
-              style={{ ...HEADER_BUTTON_STYLES, color: "var(--ui-tab-accent, #7aa2f7)", opacity: saving || draft === text ? 0.55 : 1 }}
-              aria-label={saving ? "正在保存" : "保存修改"}
-              title={saving ? "正在保存" : "保存修改"}
-            >
-              {saving ? <LoaderCircle className="tree-spin" size={15} strokeWidth={1.8} aria-hidden="true" /> : <Save size={15} strokeWidth={1.8} aria-hidden="true" />}
-            </button>
-          </>
-        ) : (
-          <>
-            {kind === "text" && (
-              <button
-                type="button"
-                onClick={beginEditing}
-                disabled={!canEdit}
-                style={{ ...HEADER_BUTTON_STYLES, opacity: canEdit ? 1 : 0.45 }}
-                aria-label="编辑文件"
-                title={tooBig ? "文件超过 8M，无法在线编辑" : editable ? "编辑文件" : "此文件不可编辑"}
-              >
-                <Pencil size={15} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={downloadToClient}
-              disabled={downloadProgress !== null || shareProgress !== null}
-              style={{ ...HEADER_BUTTON_STYLES, opacity: downloadProgress !== null || shareProgress !== null ? 0.72 : 1 }}
-              aria-label={remoteMedia ? "打开原始地址" : downloadProgress === null ? "下载到当前设备" : `正在下载 ${downloadProgress}%`}
-              title={remoteMedia ? "打开原始地址" : downloadProgress === null ? "下载到当前设备" : `正在下载 ${downloadProgress}%`}
-            >
-              {downloadProgress !== null ? (
-                <LoaderCircle className="tree-spin" size={15} strokeWidth={1.8} aria-hidden="true" />
-              ) : downloadDone ? (
-                <Check size={15} strokeWidth={1.8} aria-hidden="true" />
-              ) : (
-                <Download size={15} strokeWidth={1.8} aria-hidden="true" />
-              )}
-            </button>
-            {!remoteMedia && <button
-              type="button"
-              onClick={shareToDevice}
-              disabled={shareProgress !== null || downloadProgress !== null}
-              style={{ ...HEADER_BUTTON_STYLES, opacity: shareProgress !== null || downloadProgress !== null ? 0.72 : 1 }}
-              aria-label="分享文件"
-              title={shareProgress === null ? "分享文件" : `正在准备 ${shareProgress}%`}
-            >
-              {shareProgress !== null ? (
-                <LoaderCircle className="tree-spin" size={15} strokeWidth={1.8} aria-hidden="true" />
-              ) : shareDone ? (
-                <Check size={15} strokeWidth={1.8} aria-hidden="true" />
-              ) : (
-                <Share2 size={15} strokeWidth={1.8} aria-hidden="true" />
-              )}
-            </button>}
-            {hasBrowserPreview && (
-              <button
-                type="button"
-                onClick={togglePreviewMode}
-                aria-pressed={previewMode}
-                style={{
-                  ...HEADER_BUTTON_STYLES,
-                  ...(previewMode
-                    ? { color: "var(--ui-tab-accent, #7aa2f7)", borderColor: "var(--ui-tab-accent, #7aa2f7)" }
-                    : {}),
-                }}
-                aria-label={previewMode ? "退出浏览器预览" : "浏览器预览"}
-                title={previewMode
-                  ? "退出浏览器预览"
-                  : isHtml
-                    ? "在浏览器中预览渲染效果"
-                    : isMarkdown
-                      ? "预览 Markdown 排版效果"
-                      : "在浏览器中查看原始文件"}
-              >
-                <Eye size={15} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            )}
-          </>
-        )}
-        <button type="button" onClick={closePreview} style={HEADER_BUTTON_STYLES} aria-label="关闭预览" title="关闭预览">
-          <X size={15} strokeWidth={1.8} aria-hidden="true" />
-        </button>
+      <div className={desktopToolbar ? "chat-top-bar chat-top-bar--desktop desktop-file-preview-toolbar" : undefined}
+        style={desktopToolbar ? undefined : WEB_HEADER_STYLES}>
+        <span className="pv-name" title={desktopToolbar ? fileName(path) : undefined}
+          style={desktopToolbar ? undefined : WEB_HEADER_NAME_STYLES}>{fileName(path)}</span>
+        {meta && <span className={desktopToolbar ? "desktop-file-preview-size" : undefined}
+          style={desktopToolbar ? undefined : WEB_HEADER_SIZE_STYLES}>{fmtSize(meta.size)}</span>}
+        {desktopToolbar ? <div className="desktop-file-preview-actions">{actions}</div> : actions}
       </div>
 
       {kind === "text" && hasDiff && !editing && !previewMode && (
@@ -873,6 +893,9 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
       )}
 
       <div ref={bodyRef} className="pv-body" style={{ position: "relative", flex: 1, minHeight: 0, overflow: "auto", background: "var(--ui-term-col-bg, #101014)", WebkitOverflowScrolling: "touch" }}>
+        {!previewMode && missingLineSelection === selection && <div role="status" style={{ padding: "8px 14px", color: "var(--ui-muted-text)" }}>
+          {eof ? `文件中没有第 ${focusedLine} 行` : `前 8 MB 中未找到第 ${focusedLine} 行，可继续滚动加载`}
+        </div>}
         {downloadError && <div style={{ padding: "10px 14px 0", color: "var(--ui-error, #f7768e)", fontSize: 12.5 }}>下载失败：{downloadError}</div>}
         {saveError && <div role="alert" style={{ padding: "10px 14px", color: "var(--ui-error, #f7768e)", fontSize: 12.5 }}>{saveError}</div>}
         {externalChange && editing && (
@@ -901,8 +924,7 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
           <iframe src={mediaUrl} title={path} onLoad={() => markMediaReady(mediaUrl)} onError={() => markMediaFailed(mediaUrl)} style={{ width: "100%", height: "100%", border: "none" }} />
         )}
         {mediaUrl && !err && kind === "text" && hasBrowserPreview && previewMode && !editing && (
-          // Rendered documents carry the file name so relative assets resolve
-          // through the ticket route. Other text opens the primary raw URL.
+          // The file name lets relative document assets resolve through the ticket route.
           <iframe
             src={browserPreviewUrl ?? undefined}
             sandbox={HTML_IFRAME_SANDBOX}
@@ -951,7 +973,7 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
             >
               {kind === "hex"
                 ? hexDump
-                : <HighlightedCode path={path} chunks={textChunks} fileSize={meta?.size} />}
+                : <HighlightedCode path={path} chunks={textChunks} fileSize={meta?.size} focusedLine={focusedLine} />}
             </pre>
             {kind === "text" && !eof && (
               <div
@@ -996,6 +1018,18 @@ function fmtSize(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)}K`;
   return `${(n / 1024 / 1024).toFixed(1)}M`;
 }
+
+const WEB_HEADER_STYLES: React.CSSProperties = {
+  display: "flex", alignItems: "center", gap: 10, padding: "9px 12px",
+  borderBottom: "1px solid var(--ui-tree-border, #222)", background: "var(--ui-tree-bg, #121218)", flexShrink: 0,
+};
+const WEB_HEADER_NAME_STYLES: React.CSSProperties = {
+  minWidth: 0, flex: "1 1 auto", fontSize: 12.5, color: "var(--ui-text, #e8e8ee)",
+  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+};
+const WEB_HEADER_SIZE_STYLES: React.CSSProperties = {
+  fontSize: 10.5, color: "var(--ui-history-meta, #666)", flexShrink: 0,
+};
 
 const HEADER_BUTTON_STYLES: React.CSSProperties & { WebkitAppRegion: string } = {
   width: 28, height: 28, borderRadius: 7, border: "1px solid var(--ui-panel-input-border, #333)",

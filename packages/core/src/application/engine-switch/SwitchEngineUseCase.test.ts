@@ -256,10 +256,37 @@ describe("SwitchEngineUseCase", () => {
     expect(runtime.createCalls).toEqual([]);
   });
 
-  it("rejects customer-agent and unknown engines as targets", async () => {
+  it("rejects unknown engines as targets", async () => {
     const { useCase } = wiring();
-    await expect(useCase.execute({ sourceSessionId: "runtime:codex:c1", targetAgentType: "customer-agent" }))
-      .rejects.toMatchObject({ code: "TARGET_NOT_NATIVE" });
+    await expect(useCase.execute({ sourceSessionId: "runtime:codex:c1", targetAgentType: "unknown" as AgentType }))
+      .rejects.toMatchObject({ code: "INVALID_TARGET_AGENT" });
+  });
+
+  it("resumes the same CA session after a switch to Codex", async () => {
+    const { useCase, runtime } = wiring();
+    const caId = "legacy-ca";
+    runtime.sessions.set(caId, sessionView(caId, "customer-agent", {
+      messages: [message("user", "CA 已有历史", "ca-1")],
+    }));
+    const codex = await useCase.execute({ sourceSessionId: caId, targetAgentType: "codex" });
+    expect(codex.handoff?.summaryText).toContain("CA 已有历史");
+    runtime.sessions.get(codex.targetSession.id)!.messages = [message("user", "Codex 接续历史", "codex-1")];
+
+    const ca = await useCase.execute({ sourceSessionId: codex.targetSession.id, targetAgentType: "customer-agent" });
+    expect(ca.strategy).toBe("resume");
+    expect(ca.targetSession.id).toBe(caId);
+    expect(ca.handoff?.summaryText).toContain("Codex 接续历史");
+    expect(ca.handoff?.summaryText).not.toContain("CA 已有历史");
+    expect(runtime.createCalls).toEqual(["codex"]);
+  });
+
+  it("creates a CA session with the source workspace on its first switch", async () => {
+    const { useCase, runtime } = wiring();
+    const source = sessionView("runtime:codex:c1", "codex", { cwd: "/tmp/source", projectId: "project" });
+    runtime.sessions.set(source.id, source);
+    const ca = await useCase.execute({ sourceSessionId: source.id, targetAgentType: "customer-agent" });
+    expect(ca.targetSession).toMatchObject({ agentType: "customer-agent", cwd: source.cwd, projectId: source.projectId });
+    expect(ca.handoff?.strategy).toBe("full");
   });
 
   it("reports a missing source session", async () => {

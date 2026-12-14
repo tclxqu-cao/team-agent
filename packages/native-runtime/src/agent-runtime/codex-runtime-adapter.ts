@@ -12,6 +12,9 @@ import {
   CONTEXT_COMPACTION_PROGRESS_ID,
   decodeSessionHistoryAnchor,
   normalizeToolPermissionMode,
+  PROMPT_FILES_HEADING as CODEX_FILES_HEADING,
+  PROMPT_FILES_SAFETY as CODEX_ATTACHMENT_SAFETY,
+  PROMPT_REQUEST_HEADING as CODEX_REQUEST_HEADING,
   readPromptAttachments,
   parsePersistedQuestionReplies,
   questionReplyMatches,
@@ -57,7 +60,6 @@ import {
   type CodexRolloutUserMessage,
 } from "./codex-rollout-activity.js";
 import { parseImageDataUrls, type ParsedImageDataUrl } from "./image-input.js";
-import { PROMPT_FILES_HEADING, PROMPT_FILES_SAFETY, PROMPT_REQUEST_HEADING } from "./prompt-file-attachments.js";
 import { listOpenSessionFiles } from "./native-processes.js";
 import { encodeUnifiedSessionId } from "./session-id.js";
 import { workspacePageSize } from "./agent-workspace-index.js";
@@ -96,9 +98,6 @@ const CODEX_INTERRUPT_RECONCILE_MS = 30_000;
 const CODEX_INTERRUPT_RECONCILE_RETRY_MS = 5_000;
 const CODEX_INTERRUPT_TIMEOUT_MS = 60_000;
 const STANDALONE_DISCOVERY_RESTART_INTERVAL_MS = 30_000;
-const CODEX_FILES_HEADING = PROMPT_FILES_HEADING;
-const CODEX_ATTACHMENT_SAFETY = PROMPT_FILES_SAFETY;
-const CODEX_REQUEST_HEADING = PROMPT_REQUEST_HEADING;
 const CODEX_BROWSER_CONTEXT_OPENING = '<in-app-browser-context source="ambient-ui-state">';
 const CODEX_BROWSER_CONTEXT_CLOSING = "</in-app-browser-context>";
 const IMAGE_MIME_TYPES: Record<string, string> = {
@@ -308,6 +307,9 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
         : undefined);
     this.client = options.client ?? new CodexAppServerClient({
       executable: this.codexExecutable, environment: options.environment,
+      hasActiveTurns: () => this.activeTurnIds.size > 0
+        || Array.from(this.runUsages.values()).some(run => run.awaitingCompaction && !run.pendingNotifications),
+      onDrainReconnect: () => this.freshTodoThreads.clear(),
     });
     this.discoveryClient = options.discoveryClient
       ?? new CodexAppServerClient({ executable: this.codexExecutable, environment: options.environment });
@@ -1566,6 +1568,10 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
           ...(options?.reasoningEffort ? { effort: options.reasoningEffort } : {}),
           ...(collaborationMode ? { collaborationMode } : {}),
           ...codexTurnPermissionOptions(permissionMode, detail.cwd),
+        }, undefined, requiresTodoMcp ? undefined : {
+          threadId: nativeSessionId,
+          excludeTurns: true,
+          ...(todoMcp ? { config: codexTodoMcpConfiguration(todoMcp).config } : {}),
         });
         turnId = response.turn.id;
       }
