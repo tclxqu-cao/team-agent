@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { RemoteAuthorization } from "./lib/remote-control/remote-authorization.mjs";
 import { parseProducerRemoteVideoSignal, shouldDropRemoteAudioEvent } from "./lib/remote-control/remote-video-signal.mjs";
-import { createDevicePairingGateway } from "./lib/device-pairing-gateway.mjs";
+import { createDevicePairingGateway } from "./lib/pairing/device-pairing-gateway.mjs";
 import { createMeshGateway, createMeshRuntimeBridge } from "./lib/mesh/mesh-gateway.mjs";
-import { createDesktopDiscovery } from "./lib/desktop-discovery.mjs";
-import { createTunnelControlGateway } from "./lib/tunnel-control.mjs";
-import { createVoiceAsrGateway } from "./lib/voice-asr-gateway.mjs";
+import { createDesktopDiscovery } from "./lib/pairing/desktop-discovery.mjs";
+import { createTunnelControlGateway } from "./lib/tunnel/tunnel-control.mjs";
+import { createVoiceAsrGateway } from "./lib/voice/voice-asr-gateway.mjs";
 import { startSessionSearchWorker } from "./lib/session-search/host.mjs";
-import { startTodoCompletionWorker } from "./lib/todo-completion-worker.mjs";
-import { webAppCacheControl } from "./lib/web-app-cache.mjs";
+import { startTodoCompletionWorker } from "./lib/todo/todo-completion-worker.mjs";
+import { webAppCacheControl } from "./lib/pwa/web-app-cache.mjs";
 // ws-server.mjs — custom server for @agent/server.
 // Serves the Next.js app (API + /web console) and multiplexes a WebSocket
 // channel on the SAME port for the remote terminal (PTY) and file services.
@@ -52,10 +52,10 @@ import {
   saveTextFile,
   serveMarkdownPreview,
   servePreviewFile,
-} from "./lib/file-preview-service.mjs";
-import { isMarkdownPreviewPath } from "./lib/markdown-preview.mjs";
-import { aiHubRelayBroadcast, aiHubRelayCapture, aiHubRelayStatus } from "./lib/ai-hub-relay-client.mjs";
-import { projectPickerDirectory, projectPickerPaths } from "./lib/project-picker-directory.mjs";
+} from "./lib/file-workspace/file-preview-service.mjs";
+import { isMarkdownPreviewPath } from "./lib/file-workspace/markdown-preview.mjs";
+import { aiHubRelayBroadcast, aiHubRelayCapture, aiHubRelayStatus } from "./lib/ai-hub/ai-hub-relay-client.mjs";
+import { projectPickerDirectory, projectPickerPaths } from "./lib/file-workspace/project-picker-directory.mjs";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 3000);
@@ -1272,14 +1272,6 @@ async function serveWebApp(req, res) {
 // console origin's storage, cookies or same-origin APIs — even when the
 // ticket URL is opened as a top-level browser tab.
 const HTML_PREVIEW_CSP = "sandbox allow-scripts allow-popups allow-forms allow-modals";
-const MARKDOWN_PREVIEW_CSP = [
-  "sandbox allow-popups allow-forms",
-  "default-src 'none'",
-  "img-src 'self' data: https: http:",
-  "media-src 'self' https: http:",
-  "style-src 'unsafe-inline'",
-].join("; ");
-
 async function serveTicketedFilePreview(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   const prefix = "/api/web-console/file-preview/";
@@ -1315,7 +1307,7 @@ async function serveTicketedFilePreview(req, res) {
       return true;
     }
     if (relativeSegments.length > 0 && target === primary && isMarkdownPreviewPath(primary)) {
-      await serveMarkdownPreview(req, res, primary, { "content-security-policy": MARKDOWN_PREVIEW_CSP });
+      await serveMarkdownPreview(req, res, primary);
       return true;
     }
     if (mimeFor(target).startsWith("text/html")) {

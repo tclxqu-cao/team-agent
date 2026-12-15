@@ -1,5 +1,5 @@
 import { SQLiteAnonymousWebStore } from "@agent/core";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 import { webConsoleStore } from "./http";
 
 export const WEB_ANON_USERNAME = "local";

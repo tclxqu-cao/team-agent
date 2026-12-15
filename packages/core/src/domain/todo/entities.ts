@@ -31,6 +31,7 @@ export interface TodoCommandReceipt extends OwnedRecord { fingerprint: string; r
 export interface TodoDetail {
   task: TodoTask; reminders: TodoReminderSchedule[]; links: TodoScheduleLink[];
   schedule?: TodoExecutionSchedule; executions: TodoExecution[]; executionCursor?: string;
+  completedAt?: number;
 }
 export class TodoError extends Error {
   constructor(public readonly code: "INVALID_ARGUMENT" | "NOT_FOUND" | "VERSION_CONFLICT" | "IDEMPOTENCY_CONFLICT" | "FORBIDDEN" | "BUSY" | "UNAVAILABLE", message: string) { super(message); this.name = "TodoError"; }

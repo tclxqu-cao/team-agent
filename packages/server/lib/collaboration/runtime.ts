@@ -17,8 +17,8 @@ import { agentHost } from "../../app/api/agent-host";
 import {
   getNativeRuntimeService,
   isNativeSessionId,
-} from "../native-runtime-service";
-import { getServerBaseDir } from "../server-data-dir";
+} from "../native-runtime/native-runtime-service";
+import { getServerBaseDir } from "../host/server-data-dir";
 import { cancelGroupSchedules } from "./schedules";
 
 const runFile = promisify(execFile);

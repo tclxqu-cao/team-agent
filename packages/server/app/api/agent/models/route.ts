@@ -1,7 +1,7 @@
-import { isNativeAgentType } from "../../../../../core/src/domain/agent/agent-type";
+import { isNativeAgentType } from "@agent/core";
 import { NextResponse } from "next/server";
 import { RuntimeSessionError } from "@agent/native-runtime";
-import { getNativeRuntimeService, runtimeErrorStatus } from "../../../../lib/native-runtime-service";
+import { getNativeRuntimeService, runtimeErrorStatus } from "../../../../lib/native-runtime/native-runtime-service";
 
 export const dynamic = "force-dynamic";
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { MemoryEntry, MemoryQueryOptions, MemoryType } from "@agent/core";
 
-import { businessCatalog, memoryScopeRef } from "../../../lib/business-catalog";
+import { businessCatalog, memoryScopeRef } from "../../../lib/settings/business-catalog";
 const memoryStore = businessCatalog().memory;
 
 const TYPES: MemoryType[] = ["user", "feedback", "project", "reference"];

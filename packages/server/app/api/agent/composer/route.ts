@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path";
 import { NextResponse } from "next/server";
 import { decodeUnifiedSessionId } from "@agent/native-runtime";
-import { getNativeRuntimeService, runtimeErrorStatus } from "../../../../lib/native-runtime-service";
+import { getNativeRuntimeService, runtimeErrorStatus } from "../../../../lib/native-runtime/native-runtime-service";
 
 export const dynamic = "force-dynamic";
 

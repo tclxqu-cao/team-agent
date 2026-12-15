@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rows = vi.hoisted(() => new Map<string, string>());
-vi.mock('../SQLiteDatabase.js', () => ({
+vi.mock('../persistence/sqlite/SQLiteDatabase.js', () => ({
   getDatabase: () => ({ db: {
     prepare: () => ({
       all: () => [...rows].map(([key, value]) => ({ key, value })),
@@ -10,7 +10,7 @@ vi.mock('../SQLiteDatabase.js', () => ({
     transaction: (fn: () => void) => fn,
   } }),
 }));
-import { SQLiteSettingsStore } from '../SQLiteSettingsStore.js';
+import { SQLiteSettingsStore } from '../persistence/settings/SQLiteSettingsStore.js';
 
 beforeEach(() => rows.clear());
 describe('context window persistence', () => {

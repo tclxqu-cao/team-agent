@@ -1,5 +1,5 @@
 import type { PlatformTarget } from "../platform.js";
-import { PLATFORM_DEPENDENCY_VERSIONS, requirePlatformPackages } from "../platform-packages.js";
+import { PLATFORM_DEPENDENCY_VERSIONS, requirePlatformPackages } from "../runtime/platform-packages.js";
 
 /**
  * tailscale 平台包（agentroam-tailscale-<target>）由

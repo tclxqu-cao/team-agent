@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const read = vi.hoisted(() => vi.fn());
-vi.mock("../../../../lib/session-images", () => ({ getSessionImageStore: () => ({ read }) }));
+vi.mock("../../../../lib/sessions/session-images", () => ({ getSessionImageStore: () => ({ read }) }));
 import { GET } from "./route";
 const id = "a".repeat(64);
 beforeEach(() => { read.mockReset(); });

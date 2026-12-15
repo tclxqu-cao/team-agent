@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { PLATFORM_DEPENDENCY_VERSIONS } from "../platform-packages.js";
+import { PLATFORM_DEPENDENCY_VERSIONS } from "../runtime/platform-packages.js";
 import type { PlatformTarget } from "../platform.js";
 import { CLOUDFLARED_PACKAGES } from "./manifest.js";
 

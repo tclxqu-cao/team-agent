@@ -329,9 +329,9 @@ jobs:
           node --test scripts/agent-runtime-upgrade.test.mjs scripts/check-agent-runtime-diff.test.mjs scripts/publish-agentroam-release.test.mjs scripts/agent-runtime-workflow-contract.test.mjs
           bunx vitest run scripts/agent-runtime-live-smoke.test.ts
           case "$AGENT" in
-            codex) bunx vitest run packages/cli/src/codex-runtime-manager.test.ts packages/desktop/main/agent-runtime/codex-runtime-adapter.test.ts ;;
-            claude) bunx vitest run packages/desktop/main/agent-runtime/claude-runtime-adapter.test.ts ;;
-            opencode) bunx vitest run packages/cli/src/opencode-runtime-manager.test.ts packages/desktop/main/agent-runtime/opencode-runtime-adapter.test.ts packages/desktop/main/agent-runtime/opencode-runtime-health.test.ts packages/desktop/main/agent-runtime/opencode-server-client.test.ts ;;
+            codex) bunx vitest run packages/cli/src/codex/codex-runtime-manager.test.ts packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts ;;
+            claude) bunx vitest run packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.test.ts ;;
+            opencode) bunx vitest run packages/cli/src/opencode/opencode-runtime-manager.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-health.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-server-client.test.ts ;;
           esac
 
       - name: Push validated repair

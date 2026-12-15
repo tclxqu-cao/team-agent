@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NAVIGATION_LAYOUT_MESSAGE } from "../../../core/src/domain/web-console/navigation-layout";
+import { NAVIGATION_LAYOUT_MESSAGE } from "@agent/core/browser";
 
 const mocks = vi.hoisted(() => ({ navigationLayout: "agent-rail", setNavigationLayout: vi.fn(), rehydrate: vi.fn() }));
-vi.mock("@desktop/renderer/stores/uiStore", () => ({ useUIStore: {
+vi.mock("@agent/shared/workspace-ui/stores/uiStore", () => ({ useUIStore: {
   getState: () => mocks,
   persist: { rehydrate: mocks.rehydrate, getOptions: () => ({ name: "agent-ui-prefs" }) },
 } }));

@@ -3,7 +3,7 @@ import { EngineSwitchError, isAgentType } from "@agent/core";
 import { getEngineSwitchContainer } from "../../../../../lib/engine-switch/container";
 import { handoffForWire, switchRecordForWire } from "../../../../../lib/engine-switch/wire";
 import { engineSessionSummary } from "../../../../../lib/engine-switch/session-access";
-import { needsPersonalAgentDevice } from "../../../../../lib/personal-agent-access";
+import { needsPersonalAgentDevice } from "../../../../../lib/personal-agent/personal-agent-access";
 
 function errorStatus(error: unknown): number {
   if (error instanceof EngineSwitchError) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { SkillLoader } from "@agent/core";
-import { businessCatalog } from "../../../lib/business-catalog";
+import { businessCatalog } from "../../../lib/settings/business-catalog";
 
 export async function GET() {
   const skills = await businessCatalog().call("listSkills", []) as Array<{ name: string; description: string; triggers: string[]; filePath: string }>;

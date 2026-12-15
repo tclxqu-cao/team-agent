@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getUpdateService } from "../../../../lib/update-service";
+import { getUpdateService } from "../../../../lib/updates/update-service";
 
 export const dynamic = "force-dynamic";
 

@@ -7,6 +7,7 @@ import { basename, join, resolve } from "node:path";
 import { assertNativeTarget, sha256File } from "./native-binary.mjs";
 import { MINIMUM_NODE_VERSION } from "../packages/cli/bin/runtime-policy.mjs";
 import { validateNativeInventory } from "./runtime-native-files.mjs";
+import { runtimeMermaidFiles, runtimePairingStoreEntry, runtimeServerFiles } from "./runtime-server-files.mjs";
 
 if (!process.argv[2]) throw new Error("usage: audit-runtime-tarball.mjs <package.tgz>");
 
@@ -46,22 +47,12 @@ for (const required of [
   "package/runtime/node_modules/ca-agent/dist/cli.js",
   "package/runtime/node_modules/ca-agent/dist/host.js",
   "package/runtime/node_modules/ca-agent/dist/sdk.js",
-  "package/runtime/ws-server.mjs",
-  "package/runtime/lib/browser-live/viewer-frame-flow.mjs",
-  "package/runtime/lib/browser-live/viewer-video-flow.mjs",
-  "package/runtime/lib/desktop-discovery.mjs",
-  "package/runtime/lib/service-identity.mjs",
-  "package/runtime/lib/tunnel-control.mjs",
+  ...runtimeServerFiles.map(path => `package/runtime/${path}`),
+  `package/runtime/${runtimePairingStoreEntry}`,
+  ...Object.values(runtimeMermaidFiles).map(path => `package/runtime/${path}`),
   "package/runtime/lib/mesh/mesh-gateway.mjs",
   "package/runtime/lib/mesh/mesh-service.mjs",
   "package/runtime/lib/mesh/headscale-client.mjs",
-  "package/runtime/lib/device-pairing-store.mjs",
-  "package/runtime/lib/device-pairing-gateway.mjs",
-  "package/runtime/lib/voice-asr-gateway.mjs",
-  "package/runtime/lib/todo-completion-worker.mjs",
-  "package/runtime/lib/pairing-page.mjs",
-  "package/runtime/lib/pwa-assets.mjs",
-  "package/runtime/lib/web-app-cache.mjs",
   "package/runtime/node_modules/jsqr/dist/jsQR.js",
   "package/runtime/public/pwa/manifest.webmanifest",
   "package/runtime/public/pwa/service-worker.js",
@@ -74,11 +65,6 @@ for (const required of [
   "package/runtime/public/pwa/icon-512.png",
   "package/runtime/public/pwa/icon-maskable-512.png",
   "package/runtime/public/pwa/apple-touch-icon.png",
-  "package/runtime/shell-integration.mjs",
-  "package/runtime/lib/file-preview-service.mjs",
-  "package/runtime/lib/markdown-preview.mjs",
-  "package/runtime/lib/ai-hub-relay-client.mjs",
-  "package/runtime/lib/project-picker-directory.mjs",
   "package/runtime/lib/remote-control/macos-helper-app.mjs",
   "package/runtime/lib/remote-control/windows-helper-app.mjs",
   "package/runtime/lib/remote-control/component-version.mjs",

@@ -1,5 +1,5 @@
-import { sessionViewRequest } from "../../../lib/session-view-request";
-import { syncSessionViews } from "../../../lib/session-views";
+import { sessionViewRequest } from "../../../lib/sessions/session-view-request";
+import { syncSessionViews } from "../../../lib/sessions/session-views";
 
 export async function POST(request: Request) {
   const input = sessionViewRequest.safeParse(await request.json().catch(() => null));

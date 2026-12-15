@@ -1,4 +1,4 @@
-import { useUIStore, type SkinId } from "@desktop/renderer/stores/uiStore";
+import { useUIStore, type SkinId } from "@agent/shared/workspace-ui/stores/uiStore";
 
 export const WEB_SHELL_SKIN_MESSAGE_TYPE = "agent-web-shell:skin:v1";
 

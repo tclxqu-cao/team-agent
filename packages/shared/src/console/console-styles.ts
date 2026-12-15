@@ -75,6 +75,14 @@ export const CONSOLE_CSS = `
   .terminal-track { display:flex; width:100%; height:100%; will-change:transform; }
   .terminal-slide { position:relative; flex:0 0 100%; width:100%; height:100%; min-width:0; overflow:hidden; }
   .webapp-frame { display:block; width:100%; height:100%; border:0; background:var(--ui-term-col-bg, #101014); }
+  .console-tab-frame { position:relative; height:100%; min-height:0; }
+  .console-tab-loading, .console-tab-load-error { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:12px; padding:16px; text-align:center; box-sizing:border-box; background:var(--ui-term-col-bg, #101014); color:var(--ui-text-muted, #9399aa); font-size:13px; }
+  .console-tab-loading .terminal-boot-spinner { color:var(--ui-tab-accent, #7aa2f7); flex-shrink:0; }
+  .console-tab-loading { animation:console-tab-load-appear .14s ease-out .1s both; }
+  @keyframes console-tab-load-appear { from { opacity:0; } to { opacity:1; } }
+  @media (prefers-reduced-motion: reduce) { .console-tab-loading { animation:none; } }
+  .console-tab-load-error { flex-direction:column; }
+  .console-tab-load-error button { padding:8px 16px; min-height:44px; border:1px solid var(--ui-muted-border, #ffffff24); border-radius:8px; background:transparent; color:var(--ui-text, #e5e7eb); font:inherit; cursor:pointer; }
   .terminal-surface { position:relative; flex:1; min-height:90px; overflow:hidden; }
   .terminal-screen { display:flex; flex-direction:column; width:100%; min-height:0; overflow:hidden; box-sizing:border-box; }
   .terminal-screen .xterm { flex:1; height:100%; background:var(--ui-terminal-bg, #101014); }
@@ -83,6 +91,7 @@ export const CONSOLE_CSS = `
   .terminal-boot { position:absolute; inset:0; z-index:46; display:flex; align-items:center; justify-content:center; gap:9px; pointer-events:auto; font-size:12px; line-height:1.4; letter-spacing:0; }
   .terminal-boot-spinner { width:16px; height:16px; box-sizing:border-box; border:2px solid color-mix(in srgb,currentColor 24%,transparent); border-top-color:currentColor; border-radius:50%; animation:terminal-boot-spin .8s linear infinite; }
   .terminal-boot-warning { position:absolute; top:9px; left:50%; z-index:45; transform:translateX(-50%); max-width:calc(100% - 24px); padding:5px 8px; border:1px solid; border-radius:6px; pointer-events:none; font-size:11px; line-height:1.35; letter-spacing:0; white-space:normal; text-align:center; }
+  .terminal-boot-warning .terminal-boot-spinner { display:inline-block; width:12px; height:12px; vertical-align:middle; margin-inline-end:6px; }
   @keyframes terminal-boot-spin { to { transform:rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .terminal-track,.terminal-tab { transition:none !important; } .terminal-boot-spinner { animation:none !important; } }
   .web-root {

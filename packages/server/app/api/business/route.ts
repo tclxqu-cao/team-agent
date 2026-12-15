@@ -1,6 +1,6 @@
-import { sharedCron } from "../../../lib/shared-cron";
-import { businessCatalog } from "../../../lib/business-catalog";
-import { checkSharedWrite } from "../../../lib/shared-write-request";
+import { sharedCron } from "../../../lib/calendar/shared-cron";
+import { businessCatalog } from "../../../lib/settings/business-catalog";
+import { checkSharedWrite } from "../../../lib/settings/shared-write-request";
 
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DesktopInputCommand } from "../desktop-input-gateway";
+import type { DesktopInputCommand } from "./desktop-input-gateway";
 import { DesktopInputAdapter, screenshotPoint } from "./desktop-input-adapter";
 
 describe("DesktopInputAdapter", () => {

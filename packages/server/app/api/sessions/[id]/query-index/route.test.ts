@@ -28,7 +28,7 @@ vi.mock("../../../agent-host", () => ({
   },
 }));
 
-vi.mock("../../../../../lib/native-runtime-service", () => ({
+vi.mock("../../../../../lib/native-runtime/native-runtime-service", () => ({
   getNativeRuntimeService: () => ({ getQueryIndex: async () => state.nativeIndex }),
   isNativeSessionId: (id: string) => id.startsWith("runtime:"),
   runtimeErrorStatus: () => 500,

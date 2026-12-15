@@ -1,4 +1,4 @@
-import type { MemoryScopeRef, SessionForkPoint } from "@agent/core";
+import type { MemoryScopeRef, ModelBalanceQuery, SessionForkPoint } from "@agent/core";
 import type { CreateParallelSessionsInput, ParallelSessionGroup, SessionMessageRunOptions } from "@agent/core";
 export type { CreateParallelSessionsInput, SessionMessageRunOptions } from "@agent/core";
 import type { AgentType } from "@agent/core";
@@ -15,6 +15,7 @@ import type {
   FileWorkspaceMethod,
 } from "@agent/core";
 import type { LiveViewOwnershipState } from "@agent/core";
+import type { ModelQuotaRequest, ModelQuotaResponse } from "./model-quota";
 
 export interface LSPServerConfig {
   id: string;
@@ -66,6 +67,7 @@ export interface ModelProfile {
   requestTimeoutSeconds?: number;
   magpieConnectionId?: string;
   contextWindowTokens?: number;
+  balanceQuery?: ModelBalanceQuery | null;
 }
 
 export interface MagpieModel {
@@ -358,6 +360,7 @@ export interface AgentApi {
   saveSettings(settings: Record<string, unknown>): Promise<void>;
   listMagpieModels(input: MagpieConnectionInput): Promise<{ models: MagpieModel[] }>;
   saveMagpieModels(input: MagpieConnectionInput & { modelIds: string[]; revision?: number }): Promise<void>;
+  getModelQuotas?(input: ModelQuotaRequest): Promise<ModelQuotaResponse>;
   setActiveProfile(profileId: string): Promise<void>;
   listToolPolicies(): Promise<{ policies: ToolExecutionPolicyView[]; tools: string[] }>;
   saveToolPolicy(policy: Record<string, unknown>, exists: boolean): Promise<ToolExecutionPolicyView>;

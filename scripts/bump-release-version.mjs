@@ -3,7 +3,7 @@
  * 一条命令同步所有发布版本号。
  *
  * 版本唯一源头 = `packages/cli/package.json` 的 version。
- * CLI 运行时代码（src/platform-packages.ts、src/tunnel/public-readiness.ts、
+ * CLI 运行时代码（src/runtime/platform-packages.ts、src/tunnel/public-readiness.ts、
  * bin/node-preflight.mjs）已经自动读取，无需同步；本脚本只负责 npm 发布元数据：
  *
  *   - packages/cli/package.json          version + optionalDependencies 里的各平台包

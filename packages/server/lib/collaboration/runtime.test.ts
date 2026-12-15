@@ -18,11 +18,11 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 vi.mock("../../app/api/agent-host", () => ({ agentHost: mocks.host }));
-vi.mock("../native-runtime-service", () => ({
+vi.mock("../native-runtime/native-runtime-service", () => ({
   getNativeRuntimeService: () => mocks.native,
   isNativeSessionId: (id: string) => id.startsWith("codex:"),
 }));
-vi.mock("../server-data-dir", () => ({
+vi.mock("../host/server-data-dir", () => ({
   getServerBaseDir: () => "/tmp/collaboration-adapter-test",
 }));
 import { ServerCollaborationRuntime } from "./runtime";

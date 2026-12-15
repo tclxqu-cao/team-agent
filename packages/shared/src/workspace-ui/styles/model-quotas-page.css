@@ -1,0 +1,40 @@
+.model-quotas-page {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg-deepest);
+  color: var(--text-primary);
+  padding: clamp(16px, 4vw, 40px);
+  box-sizing: border-box;
+}
+.model-quotas-content { max-width: 1080px; margin: auto; }
+.model-quotas-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 24px; }
+.model-quotas-header h1 { font-size: clamp(22px, 4vw, 32px); margin: 0; }
+.model-quotas-header p, .model-quotas-id { color: var(--text-secondary); margin: 6px 0 0; font-size: 13px; line-height: 1.6; }
+.model-quotas-header button {
+  display: inline-flex; gap: 7px; align-items: center; padding: 8px 12px; min-height: 38px;
+  background: var(--bg-surface); color: inherit; border: 1px solid var(--border-default); border-radius: 9px;
+  white-space: nowrap; cursor: pointer;
+}
+.model-quotas-header button:disabled { opacity: 0.65; cursor: default; }
+.model-quotas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 12px; }
+.model-quotas-card { min-width: 0; padding: 16px; border: 1px solid var(--border-default); border-radius: 14px; background: var(--bg-surface); }
+.model-quotas-card > header { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.model-quotas-card h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+.model-quotas-card > header span { color: var(--accent); font-size: 12px; white-space: nowrap; }
+.model-quotas-id { overflow-wrap: anywhere; }
+.model-quotas-card > .model-quota-status, .model-quotas-card > .model-quota-sources { margin-top: 12px; }
+.model-quotas-card .model-quota-sources { display: grid; gap: 12px; }
+.model-quotas-card .model-quota-source { padding-top: 9px; border-top: 1px solid var(--border-subtle); }
+.model-quotas-card .model-quota-metric { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; margin: 9px 0; }
+.model-quotas-card .model-quota-metric-text { display: grid; gap: 2px; }
+.model-quota-ring {
+  --quota-track: color-mix(in srgb, var(--text-secondary) 23%, var(--bg-surface));
+  width: 64px; height: 64px; flex: 0 0 64px; display: grid; place-items: center; border-radius: 50%;
+  background: conic-gradient(var(--accent) 0 var(--quota-remaining), var(--quota-track) var(--quota-remaining) 100%);
+}
+.model-quota-ring span {
+  width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%; background: var(--bg-surface);
+  color: var(--text-primary); font-variant-numeric: tabular-nums; font-weight: 650;
+}
+@media (pointer: coarse) { .model-quotas-header button { min-height: 44px; } }

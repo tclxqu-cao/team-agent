@@ -25,6 +25,7 @@ export * from './domain/web-console/index.js';
 export * from './domain/ai-hub/index.js';
 export * from './domain/file/index.js';
 export * from './domain/file-workspace/index.js';
+export { createMarkdownMermaidPreview, MARKDOWN_MERMAID_RUNTIME_QUERY, markdownMermaidCss } from './infrastructure/file-workspace/markdown-mermaid.js';
 export * from './domain/update/index.js';
 
 // Implementations
@@ -36,10 +37,10 @@ export { MCPClient } from './infrastructure/mcp/MCPClient.js';
 export { MCPManager } from './infrastructure/mcp/MCPManager.js';
 export { SkillLoader } from './infrastructure/filesystem/SkillLoader.js';
 export { PluginManager } from './infrastructure/filesystem/PluginManager.js';
-export { InMemorySessionStore } from './infrastructure/persistence/SessionStore.js';
+export { InMemorySessionStore } from './infrastructure/persistence/session/SessionStore.js';
 export type { RemoteToolDefinition, RemoteToolJob, RemoteToolRegistration } from './domain/remote-tools/entities.js';
 export type { RemoteToolStore } from './domain/remote-tools/RemoteToolStore.js';
-export { SQLiteRemoteToolStore } from './infrastructure/SQLiteRemoteToolStore.js';
+export { SQLiteRemoteToolStore } from './infrastructure/persistence/tool/SQLiteRemoteToolStore.js';
 
 // Cron
 export * from './domain/cron/index.js';
@@ -60,11 +61,12 @@ export * from './domain/collaboration/images.js';
 export * from './domain/collaboration/CollaborationDiscussion.js';
 export * from './application/collaboration/ports.js';
 export * from './application/collaboration/CollaborationService.js';
-export { SQLiteCollaborationRepository } from './infrastructure/SQLiteCollaborationRepository.js';
+export { SQLiteCollaborationRepository } from './infrastructure/persistence/collaboration/SQLiteCollaborationRepository.js';
 export * from './domain/supervision/types.js';
 export * from './application/supervision/ports.js';
+export { supervisionPrompt } from './application/supervision/prompts.js';
 export * from './application/supervision/SupervisionService.js';
-export { SQLiteSupervisionRepository } from './infrastructure/SQLiteSupervisionRepository.js';
+export { SQLiteSupervisionRepository } from './infrastructure/persistence/collaboration/SQLiteSupervisionRepository.js';
 
 
 // Infrastructure
@@ -77,12 +79,12 @@ export type { HarnessModelSettings, HarnessServiceStatus } from './infrastructur
 export * from "./domain/todo/index";
 export * from "./domain/notification/entities";
 export * from "./application/todo/index";
-export { enqueueTodoCompletion, processNextTodoCompletion } from "./infrastructure/SQLiteTodoCompletionQueue";
+export { enqueueTodoCompletion, processNextTodoCompletion } from "./infrastructure/persistence/todo/SQLiteTodoCompletionQueue";
 export * from "./application/notification/NotificationService";
-export * from "./infrastructure/SQLiteTodoUnitOfWork";
+export * from "./infrastructure/persistence/todo/SQLiteTodoUnitOfWork";
 
 export * from "./application/session/SyncSessionViews.js";
-export { SQLiteSessionViews } from "./infrastructure/SQLiteSessionViews.js";
+export { SQLiteSessionViews } from "./infrastructure/persistence/session/SQLiteSessionViews.js";
 export type { RuntimeCapabilities } from "./application/session/RuntimeCapabilities.js";
 export { LSPClient } from './infrastructure/lsp/LSPClient.js';
 export { LSPManager } from './infrastructure/lsp/LSPManager.js';
@@ -99,3 +101,7 @@ export type { ReasoningEffort } from './domain/model/entities.js';
 export { TodoServiceClient, todoServiceRegistrationReplaced, type TodoClientOptions } from './infrastructure/todo-client/todo-service-client.js';
 export { TODO_EXECUTION_INSTRUCTIONS, TODO_TOOLS, TODO_TOOL_INSTRUCTIONS, todoToolOperation } from './infrastructure/todo-client/tool-definitions.js';
 export { provisionedTodoTools } from './infrastructure/todo-client/provisioned-todo-tools.js';
+
+export * from "./domain/file/artifact-preview-types.js";
+export * from "./application/notification/notification-presentation.js";
+export * from "./domain/ai-hub/chrome-hub-sites.js";

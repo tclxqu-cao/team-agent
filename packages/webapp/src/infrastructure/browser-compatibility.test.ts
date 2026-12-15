@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NativePairingClient } from "../mobile/infrastructure/native-pairing";
-import { reconcileDurableQueuedMessages } from "../../../desktop/renderer/lib/queued-message-order";
+import { reconcileDurableQueuedMessages } from "../../../shared/src/workspace-ui/lib/chat/queued-message-order";
 
 const nativeTimeout = Object.getOwnPropertyDescriptor(AbortSignal, "timeout")!;
 const nativeArrayMethods = ["at", "findLast", "findLastIndex"].map((name) => [

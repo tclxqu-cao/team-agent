@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket, WebSocketServer, createWebSocketStream } from "ws";
 import { createRelay } from "../../../../deploy/https-relay/relay.mjs";
-import { createDevicePairingGateway } from "../../../server/lib/device-pairing-gateway.mjs";
+import { createDevicePairingGateway } from "../../../server/lib/pairing/device-pairing-gateway.mjs";
 import { SelfHostedTunnelProvider } from "./self-hosted-provider.js";
 
 const root = "https://connect.example.test";

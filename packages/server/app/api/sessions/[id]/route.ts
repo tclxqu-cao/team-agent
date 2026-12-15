@@ -1,3 +1,4 @@
+import { connectHostedCaSession, isHostedCaSession, sessionQueueBroker } from "../../../../lib/native-runtime/hosted-ca-runtime";
 import { NextResponse } from "next/server";
 import {
   isToolPermissionMode,
@@ -12,14 +13,14 @@ import {
   getNativeRuntimeService,
   isNativeSessionId,
   runtimeErrorStatus,
-} from "../../../../lib/native-runtime-service";
+} from "../../../../lib/native-runtime/native-runtime-service";
 import { RuntimeSessionError } from "@agent/native-runtime";
-import { customerAgentHistoryMessages, paginateCustomerAgentHistory } from "../../../../lib/session-history-source";
+import { customerAgentHistoryMessages, paginateCustomerAgentHistory } from "../../../../lib/sessions/session-history-source";
 import { loadEngineThreadHistory } from "../../../../lib/engine-switch/history";
-import { getSessionImageStore } from "../../../../lib/session-images";
+import { getSessionImageStore } from "../../../../lib/sessions/session-images";
 import { observeSessionSearchHistory } from "../../../../lib/session-search/observe";
-import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
-import { hasPersonalAgentDevice, needsPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
+import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
+import { hasPersonalAgentDevice, needsPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent/personal-agent-access";
 
 export async function GET(
   request: Request,
@@ -76,10 +77,19 @@ export async function GET(
   const effectiveStatus = recoverableRun
     ? recoverableRun.running ? "active" : "failed"
     : session.status;
+  const hostedRun = recoverableRun?.running && isHostedCaSession(params.id);
+  const brokerSnapshot = hostedRun
+    ? await connectHostedCaSession(params.id)
+      .then(id => getNativeRuntimeService().snapshot(id, Number.MAX_SAFE_INTEGER))
+      .catch(() => null)
+    : null;
   const activeRun = recoverableRun
     ? {
         runId: recoverableRun.runId,
         eventId: recoverableRun.eventId,
+        ...(hostedRun ? {
+          brokerEventId: brokerSnapshot?.runId === recoverableRun.runId ? brokerSnapshot.snapshotRevision : 0,
+        } : {}),
         running: recoverableRun.running,
       }
     : undefined;
@@ -106,7 +116,11 @@ export async function GET(
           permissionMode: normalizeToolPermissionMode(session.metadata.permissionMode),
           ...(activeRun ? { activeRun } : {}),
         };
-    return NextResponse.json(await getSessionImageStore().project({ ...hydrated, messageQueueVersion: 1, goalState: readSessionGoalState(session.metadata),
+    const legacyGoalState = readSessionGoalState(session.metadata);
+    const goalState = await sessionQueueBroker(params.id, session.metadata).then(async queueBroker => queueBroker
+      ? queueBroker.project(await getNativeRuntimeService().getGoals(queueBroker.id, "web", false))
+      : legacyGoalState).catch(() => legacyGoalState);
+    return NextResponse.json(await getSessionImageStore().project({ ...hydrated, messageQueueVersion: 1, goalState,
       ...(isPersonalAgentSessionId(params.id) ? { canDelete: false } : {}),
     }));
   } catch (error) {
@@ -208,6 +222,16 @@ export async function DELETE(
       { status: 409 },
     );
   }
-  await agentHost.getSessionStore().delete(params.id);
-  return NextResponse.json({ status: "deleted" });
+  try {
+    if (isHostedCaSession(params.id)) {
+      await getNativeRuntimeService().delete(await connectHostedCaSession(params.id));
+    }
+    await agentHost.getSessionStore().delete(params.id);
+    return NextResponse.json({ status: "deleted" });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Unable to delete session" },
+      { status: runtimeErrorStatus(error) },
+    );
+  }
 }

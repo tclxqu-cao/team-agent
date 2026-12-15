@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { paginateByOffset, type AgentType, type AgentWorkspace, type WorkspaceQuery } from "@agent/native-runtime";
 import { agentHost } from "../agent-host";
-import { getNativeRuntimeService, runtimeErrorStatus } from "../../../lib/native-runtime-service";
+import { getNativeRuntimeService, runtimeErrorStatus } from "../../../lib/native-runtime/native-runtime-service";
 import { projectErrorResponse, webProjectService } from "../projects/project-http";
-import { removedWorkspaceStore } from "../../../lib/removed-workspace-store";
+import { removedWorkspaceStore } from "../../../lib/file-workspace/removed-workspace-store";
 import {
   CUSTOMER_AGENT_RECENT_WORKSPACE_ID,
   readAgentType,

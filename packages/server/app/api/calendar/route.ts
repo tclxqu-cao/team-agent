@@ -1,7 +1,7 @@
 import { discoverHarnessEndpoint } from "@agent/native-runtime";
 import { SQLiteProjectStore } from "@agent/core";
 import { buildCalendarOverview } from "../../../lib/calendar/aggregate";
-import { getAgentWorkingDirectory, getServerBaseDir } from "../../../lib/server-data-dir";
+import { getAgentWorkingDirectory, getServerBaseDir } from "../../../lib/host/server-data-dir";
 import { anonymousPrincipal } from "../../../lib/web-auth/anonymous";
 
 export const dynamic = "force-dynamic";

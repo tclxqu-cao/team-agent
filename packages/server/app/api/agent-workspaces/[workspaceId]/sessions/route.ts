@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { normalizeToolPermissionMode } from "@agent/core";
 import { paginateByOffset, type WorkspaceSessionQuery } from "@agent/native-runtime";
 import { agentHost } from "../../../agent-host";
-import { getNativeRuntimeService, runtimeErrorStatus } from "../../../../../lib/native-runtime-service";
+import { getNativeRuntimeService, runtimeErrorStatus } from "../../../../../lib/native-runtime/native-runtime-service";
 import { collaborationSessionIds } from "../../../../../lib/collaboration/visibility";
 import {
   CUSTOMER_AGENT_RECENT_WORKSPACE_ID,

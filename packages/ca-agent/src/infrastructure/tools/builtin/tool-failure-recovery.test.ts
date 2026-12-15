@@ -71,6 +71,30 @@ describe("built-in tool failure recovery", () => {
     expect(result.content).toBe("Command exited with status 1\nstdout:\npartial output\nstderr:\nproblem");
   });
 
+  it("cancels a background shell when its run is aborted and scopes job control to the owner", async () => {
+    const controller = new AbortController();
+    const bash = new BashTool();
+    const script = join(directory, "background.cjs");
+    await writeFile(script, "setTimeout(() => {}, 15000);");
+    const owner = { ...context(), signal: controller.signal };
+    const started = await bash.execute({
+      command: `"${process.execPath}" "${script}"`, background: true,
+    }, owner);
+    const job_id = started.metadata?.jobId;
+    try {
+      expect(started.metadata?.status).toBe("running");
+      expect((await bash.execute({ action: "cancel", job_id }, { ...owner, sessionId: "other" })).isError).toBe(true);
+      expect((await bash.execute({ action: "status", job_id }, owner)).metadata?.status).toBe("running");
+      controller.abort();
+      await vi.waitFor(() => {
+        expect(bash.hasNewResults(owner.sessionId, controller.signal)).toBe(true);
+      });
+      expect(bash.takeResults(owner.sessionId, controller.signal)[0]?.metadata?.status).toBe("cancelled");
+    } finally {
+      await bash.closeRun(owner.sessionId, controller.signal);
+    }
+  });
+
   it("retries one web timeout with a fresh signal", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
       .mockRejectedValueOnce(new DOMException("deadline exceeded", "TimeoutError"))

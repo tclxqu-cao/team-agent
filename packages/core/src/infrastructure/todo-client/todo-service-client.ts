@@ -36,18 +36,23 @@ export class TodoServiceClient {
     const c = await this.credential();
     const root = this.options.registry ?? c.discoveryDirectory ?? defaultRegistry();
     const files = await readdir(root).catch(() => [] as string[]);
-    const found: Array<{ url: string; dataDir: string }> = [];
+    const checkedEndpoints = new Set<string>();
+    const found: string[] = [];
     for (const file of files.filter(f => f.endsWith(".json"))) {
       try {
         const d = JSON.parse(await readFile(join(root, file), "utf8"));
         const url = new URL(d.url);
         if (d.serviceId !== c.serviceId || url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port || url.username || url.password || url.pathname !== "/" || url.search || url.hash) continue;
-        const response = await this.request(`${url.origin}/api/internal/todo-mcp`, { method: "POST", headers: { "content-type": "application/json", "x-agentroam-todo-credential": c.token, "x-agentroam-service-id": c.serviceId }, body: JSON.stringify({ operation: "identity" }), signal: AbortSignal.timeout(30000), redirect: "error" });
-        if (response.ok && (await response.json() as { serviceId?: string }).serviceId === c.serviceId) found.push(d);
+        const endpoint = `${url.origin}/api/internal/todo-mcp`;
+        // A restarted service can listen at an address still present in old descriptors.
+        if (checkedEndpoints.has(endpoint)) continue;
+        checkedEndpoints.add(endpoint);
+        const response = await this.request(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-agentroam-todo-credential": c.token, "x-agentroam-service-id": c.serviceId }, body: JSON.stringify({ operation: "identity" }), signal: AbortSignal.timeout(30000), redirect: "error" });
+        if (response.ok && (await response.json() as { serviceId?: string }).serviceId === c.serviceId) found.push(endpoint);
       } catch { /* stale descriptors are expected after a process crash */ }
     }
     if (found.length !== 1) throw new Error(found.length ? "Todo service identity is ambiguous; refusing to choose another data root" : "Selected Todo service is unavailable");
-    const response = await this.request(`${found[0].url}/api/internal/todo-mcp`, { method: "POST", headers: { "content-type": "application/json", "x-agentroam-todo-credential": c.token, "x-agentroam-service-id": c.serviceId }, body: JSON.stringify({ operation, args }), signal: AbortSignal.timeout(30000), redirect: "error" });
+    const response = await this.request(found[0], { method: "POST", headers: { "content-type": "application/json", "x-agentroam-todo-credential": c.token, "x-agentroam-service-id": c.serviceId }, body: JSON.stringify({ operation, args }), signal: AbortSignal.timeout(30000), redirect: "error" });
     const result = await response.json() as { error?: string; code?: string };
     if (!response.ok) throw Object.assign(new Error(result.error ?? "Todo service request failed"), { code: result.code });
     return result;

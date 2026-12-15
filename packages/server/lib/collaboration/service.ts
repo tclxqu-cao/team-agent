@@ -2,7 +2,7 @@ import {
   CollaborationService,
   SQLiteCollaborationRepository,
 } from "@agent/core";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 import { ServerCollaborationRuntime } from "./runtime";
 
 const shared = globalThis as typeof globalThis & {

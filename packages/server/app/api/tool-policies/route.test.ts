@@ -9,7 +9,7 @@ const isolated = vi.hoisted(() => {
   return { directory, previous };
 });
 
-vi.mock("../../../lib/runtime-tool-catalog", () => ({
+vi.mock("../../../lib/tools/runtime-tool-catalog", () => ({
   runtimeToolIds: async () => ["bash", "read_file", "skill_load"],
 }));
 

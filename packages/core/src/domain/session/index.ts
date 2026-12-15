@@ -29,3 +29,4 @@ export * from './SessionGoalCoordinator.js';
 export * from './SessionActivity.js';
 export * from './QuestionReply.js';
 export * from './ParallelSessions.js';
+export * from './CustomerAgentRunMarker.js';

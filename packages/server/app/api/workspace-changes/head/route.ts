@@ -1,7 +1,7 @@
 import { HostPathError, HostPathPolicy } from "@agent/core";
 import { homedir } from "node:os";
 import { NextResponse } from "next/server";
-import { readWorkspaceGitHead } from "../../../../lib/workspace-changes";
+import { readWorkspaceGitHead } from "../../../../lib/file-workspace/workspace-changes";
 
 export const dynamic = "force-dynamic";
 

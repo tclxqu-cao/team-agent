@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { WEBAPP_BROWSER_BINARY_FRAME_TYPE, WEBAPP_BROWSER_EVENT_TYPE, WEBAPP_BROWSER_RESPONSE_TYPE } from "../../../core/src/domain/web-console/WebBrowserBridge";
+import { WEBAPP_BROWSER_BINARY_FRAME_TYPE, WEBAPP_BROWSER_EVENT_TYPE, WEBAPP_BROWSER_RESPONSE_TYPE } from "@agent/core";
 import { WebShellBrowserBridge } from "./web-shell-browser-bridge";
 
 function fixture() {

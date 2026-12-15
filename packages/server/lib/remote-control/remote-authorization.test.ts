@@ -386,10 +386,10 @@ describe('CLI remote desktop', () => {
 
 it('authorizes through the actual private CLI discovery and pairing gateway without browser pairing', async () => {
   const { createServer } = await import('node:http');
-  const { createDesktopDiscovery } = await import('../desktop-discovery.mjs');
-  const { createDevicePairingGateway } = await import('../device-pairing-gateway.mjs');
-  const { localServiceRequest } = await import('../../../cli/src/local-service-request.js');
-  const { authorizeRemoteDesktop } = await import('../../../cli/src/desktop-authorization.js');
+  const { createDesktopDiscovery } = await import('../pairing/desktop-discovery.mjs');
+  const { createDevicePairingGateway } = await import('../pairing/device-pairing-gateway.mjs');
+  const { localServiceRequest } = await import('../../../cli/src/service/local-service-request.js');
+  const { authorizeRemoteDesktop } = await import('../../../cli/src/service/desktop-authorization.js');
   const f = await fixture();
   const registry = join(f.service.dataDir,'discovery');
   const desktop = createDesktopDiscovery({dataDir:f.service.dataDir,directory:registry});
@@ -447,8 +447,8 @@ it('authorizes through the actual private CLI discovery and pairing gateway with
 
 it('uses the real pairing gateway: rejects spoofed, forwarded and revoked devices', async () => {
   const { createServer } = await import('node:http');
-  const { DevicePairingStore } = await import('../device-pairing-store.mjs');
-  const { createDevicePairingGateway } = await import('../device-pairing-gateway.mjs');
+  const { DevicePairingStore } = await import('../pairing/device-pairing-store.mjs');
+  const { createDevicePairingGateway } = await import('../pairing/device-pairing-gateway.mjs');
   const f = await fixture();
   const store = new DevicePairingStore(f.service.dataDir);
   const gateway = createDevicePairingGateway({ dataDir:f.service.dataDir, store, desktop:{authenticate:()=>false}, owner:{userId:'owner',username:'local'}, consoleStore:{} });

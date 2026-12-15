@@ -1,7 +1,10 @@
 import type { CreateParallelSessionsInput, MemoryScopeRef, ParallelSessionGroup, SessionForkPoint, SessionMessageRunOptions } from "@agent/core";
-import type { CollaborationCommand } from "@agent/core/domain/collaboration/types";
-import type { CatalogSession, MonitoredSession } from "@agent/core/domain/supervision/types";
-import { isAgentType } from "../../../../core/src/domain/agent/agent-type";
+import {
+  type CollaborationCommand,
+  type CatalogSession,
+  type MonitoredSession,
+  isAgentType,
+} from "@agent/core/browser";
 import { normalizeOutgoingComposerImages } from "../../browser/browser-image-normalization";
 import { publishedTempImagePath } from "../../browser/artifact-links";
 import type {
@@ -24,6 +27,7 @@ import type {
 } from "../../domain/ports/agent-port";
 import type { DictationPort } from "../../domain/ports/dictation-port";
 import type { MagpieConnectionInput, MagpieModel } from "../../contracts/agent-api";
+import type { ModelQuotaRequest, ModelQuotaResponse } from "../../contracts/model-quota";
 import { ApiError, HttpClient, RequestTimeoutError, listOf } from "./http-client";
 import { createHttpUpdateApi } from "./http-update-api";
 
@@ -630,9 +634,13 @@ export class AgentHttpGateway {
           }
         }
       } else if (!id.startsWith("runtime:") && session.status === "active" && !options.lifecycleOnly) {
-        const activeRun = session.activeRun as { eventId?: unknown; running?: unknown } | undefined;
+        const activeRun = session.activeRun as {
+          runId?: unknown; eventId?: unknown; brokerEventId?: unknown; running?: unknown;
+        } | undefined;
         if (activeRun?.running === true && typeof activeRun.eventId === "number") {
-          void this.openStream(id, { sequence: activeRun.eventId }).catch(() => undefined);
+          const runId = typeof activeRun.runId === "string" ? activeRun.runId : undefined;
+          const sequence = typeof activeRun.brokerEventId === "number" ? activeRun.brokerEventId : activeRun.eventId;
+          void this.openStream(id, { sequence, runId }).catch(() => undefined);
         }
       }
       return session;
@@ -748,7 +756,7 @@ export class AgentHttpGateway {
 
   async requestComposerPrediction(id: string, turnId: string, signal?: AbortSignal): Promise<string | null> {
     const result = await this.http.post<{ text: string | null }>(
-      "/api/agent/composer", { sessionId: id, turnId }, { signal, timeoutMs: 10_000 },
+      "/api/agent/composer", { sessionId: id, turnId }, { signal, timeoutMs: 30_000 },
     );
     return result.text;
   }
@@ -1028,6 +1036,9 @@ export class AgentHttpGateway {
   }
   async saveMagpieModels(input: MagpieConnectionInput & { modelIds: string[]; revision?: number }): Promise<void> {
     await this.http.patch("/api/settings/magpie/models", input);
+  }
+  getModelQuotas(input: ModelQuotaRequest): Promise<ModelQuotaResponse> {
+    return this.http.post("/api/settings/model-quotas", input);
   }
   async setActiveProfile(profileId: string): Promise<any> { return this.http.post("/api/settings", { activeProfileId: profileId }); }
   async refreshServerModel(): Promise<void> {
@@ -1392,10 +1403,11 @@ export class AgentHttpGateway {
     if (this.streams.has(sessionId)) return Promise.resolve();
     this.thinkFilters.set(sessionId, new StreamingThinkFilter());
     const query = new URLSearchParams({ sessionId });
+    if (!sessionId.startsWith("runtime:")) query.set("brokerCursor", "1");
     if (Number.isSafeInteger(cursor?.sequence)) {
       query.set(sessionId.startsWith("runtime:") ? "afterSequence" : "afterEventId", String(cursor!.sequence));
     }
-    if (sessionId.startsWith("runtime:") && cursor?.runId) query.set("afterRunId", cursor.runId);
+    if (cursor?.runId) query.set("afterRunId", cursor.runId);
     const source = this.createEventSource(`/api/agent/stream?${query.toString()}`);
     this.streams.set(sessionId, source);
 

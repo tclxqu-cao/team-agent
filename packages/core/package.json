@@ -2,13 +2,15 @@
   "name": "@agent/core",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": ">=22.22.0" },
+  "engines": {
+    "node": ">=22.22.0"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "dev": "bun build ./src/index.ts --outdir ./dist --target node --format esm --sourcemap=external --external better-sqlite3 --external bindings --watch",
-    "build": "bun build ./src/index.ts --outdir ./dist --target node --format esm --sourcemap=external --external better-sqlite3 --external bindings && bunx tsc --emitDeclarationOnly",
+    "dev": "bun build ./src/index.ts ./src/browser.ts --outdir ./dist --target node --format esm --sourcemap=external --external better-sqlite3 --external bindings --watch",
+    "build": "bun build ./src/index.ts ./src/browser.ts --outdir ./dist --target node --format esm --sourcemap=external --external better-sqlite3 --external bindings && bunx tsc --emitDeclarationOnly",
     "test": "bunx vitest run"
   },
   "dependencies": {
@@ -19,5 +21,15 @@
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    }
   }
 }

@@ -3,7 +3,7 @@ import {
   assertFlowAuthorized,
   flowErrorResponse,
   flowRun,
-} from "../../../../../../../lib/flow-protocol";
+} from "../../../../../../../lib/flows/flow-protocol";
 
 export async function POST(request: Request, { params }: { params: { runId: string } }) {
   try {

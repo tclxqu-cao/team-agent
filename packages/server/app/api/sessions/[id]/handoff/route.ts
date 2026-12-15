@@ -3,7 +3,7 @@ import {
   getNativeRuntimeService,
   isNativeSessionId,
   runtimeErrorStatus,
-} from "../../../../../lib/native-runtime-service";
+} from "../../../../../lib/native-runtime/native-runtime-service";
 
 export async function POST(
   _request: Request,

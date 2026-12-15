@@ -1,18 +1,18 @@
-import { printLocalDesktopUrl } from './local-desktop-url.js';
+import { printLocalDesktopUrl } from './service/local-desktop-url.js';
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { readFile, rm } from "node:fs/promises";
 import { parseArgs } from "./args.js";
 import { ensureCloudflared } from "./cloudflared/installer.js";
-import { resolveCodexRuntime } from "./codex-runtime-manager.js";
-import { probeSQLiteRuntime, probeTerminalRuntime, repairNativeRuntimePermissions } from "./native-runtime.js";
+import { resolveCodexRuntime } from "./codex/codex-runtime-manager.js";
+import { probeSQLiteRuntime, probeTerminalRuntime, repairNativeRuntimePermissions } from "./runtime/native-runtime.js";
 import { findRoutedLanUrl } from "./network.js";
-import { installedDataDir, pairingAdmin, printPairingCode, printPairingRoutes, printPairingVia, type PairedDevice, type PendingPairing, terminalText } from "./device-pairing.js";
+import { installedDataDir, pairingAdmin, printPairingCode, printPairingRoutes, printPairingVia, type PairedDevice, type PendingPairing, terminalText } from "./service/device-pairing.js";
 import { detectPlatform, type PlatformTarget } from "./platform.js";
-import { AGENTROAM_VERSION, resolvePlatformRuntime, resolvePlatformTui } from "./platform-packages.js";
+import { AGENTROAM_VERSION, resolvePlatformRuntime, resolvePlatformTui } from "./runtime/platform-packages.js";
 import { acquireSleepInhibitor } from "./power/sleep-inhibitor.js";
-import { CODEX_PREPARATION_TIMEOUT_MS, RuntimeManager, type RuntimeHandle } from "./runtime-manager.js";
+import { CODEX_PREPARATION_TIMEOUT_MS, RuntimeManager, type RuntimeHandle } from "./runtime/runtime-manager.js";
 import { withTimeout } from "./abort.js";
 import { ServiceRuntimeReporter } from "./service/runtime-state.js";
 import { runServiceCommand } from "./service/service-command.js";
@@ -25,12 +25,12 @@ import { currentCliPath, formatAvailableUpdate, getAvailableUpdateVersion, start
 import { formatUpdateStatus, readUpdateState, updatePaths } from "./update/update-state.js";
 import { runUpdateWorker } from "./update/update-worker.js";
 import { updateBeforeStartup } from "./update/startup-update.js";
-import { lockInstanceStartup, stopPreviousInstances } from "./instance-takeover.js";
-import { runUnlockServiceCommand } from "./unlock-service.js";
+import { lockInstanceStartup, stopPreviousInstances } from "./service/instance-takeover.js";
+import { runUnlockServiceCommand } from "./service/unlock-service.js";
 import { createCliErrorLog } from "./error-log.js";
-import { runCodexDesktopCommand } from "./codex-desktop-command.js";
-import { setupCodexDesktop } from "./codex-desktop-setup.js";
-import { runDesktopCommand } from "./desktop-authorization.js";
+import { runCodexDesktopCommand } from "./codex/codex-desktop-command.js";
+import { setupCodexDesktop } from "./codex/codex-desktop-setup.js";
+import { runDesktopCommand } from "./service/desktop-authorization.js";
 import { runMeshCommand } from "./mesh/mesh-command.js";
 import { attachMeshControl, createMeshRuntime } from "./mesh/mesh-runtime.js";
 import { withCliProgress } from "../bin/cli-progress.mjs";
@@ -39,7 +39,7 @@ const VERSION = AGENTROAM_VERSION;
 
 export async function main(argv: string[]): Promise<void> {
   if (argv[0] === "mcp" && argv[1] === "todo") {
-    const { runTodoMcpCommand } = await import("./todo-mcp-command.js");
+    const { runTodoMcpCommand } = await import("./runtime/todo-mcp-command.js");
     return runTodoMcpCommand(argv.slice(2));
   }
   if (argv.includes("--help") || argv.includes("-h")) {

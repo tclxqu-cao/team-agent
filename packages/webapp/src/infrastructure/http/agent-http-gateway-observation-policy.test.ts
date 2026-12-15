@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentHttpGateway } from "../../../../shared/src/infrastructure/http/agent-http-gateway";
+import { AgentHttpGateway } from "@agent/shared/http/agent-gateway";
 import { BoundedEventSourcePool } from "./bounded-event-source";
 
 class ControlledEventSource {

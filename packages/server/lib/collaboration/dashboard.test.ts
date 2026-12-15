@@ -5,13 +5,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SQLiteCollaborationRepository, getDatabase, type CatalogSession } from "@agent/core";
 import { groupFixture, stateFixture } from "../../../core/src/domain/collaboration/__tests__/fixtures";
 const mocks = vi.hoisted(() => ({ dir: "", sessions: [] as unknown[], activity: { sessions: [] as unknown[], agentTypes: [] as string[] } }));
-vi.mock("../server-data-dir", () => ({ getServerBaseDir: () => mocks.dir }));
-vi.mock("../session-catalog", () => ({ catalogSessions: vi.fn(async () => ({ sessions: mocks.sessions })) }));
-vi.mock("../session-activity", () => ({ sessionActivity: async () => mocks.activity }));
+vi.mock("../host/server-data-dir", () => ({ getServerBaseDir: () => mocks.dir }));
+vi.mock("../sessions/session-catalog", () => ({ catalogSessions: vi.fn(async () => ({ sessions: mocks.sessions })) }));
+vi.mock("../sessions/session-activity", () => ({ sessionActivity: async () => mocks.activity }));
 vi.mock("../supervision/service", () => ({ supervisionService: () => ({ repository: { get: () => null } }) }));
 vi.mock("./visibility", () => ({ collaborationSessionIds: () => new Set(["internal"]) }));
 import { sessionDashboard } from "./dashboard";
-import { catalogSessions } from "../session-catalog";
+import { catalogSessions } from "../sessions/session-catalog";
 afterEach(() => { if (mocks.dir) { getDatabase(mocks.dir).close(); rmSync(mocks.dir, { recursive: true, force: true }); } });
 
 it("aggregates every discussion, prioritizes older active work over newer idle history, and applies only display filters", async () => {

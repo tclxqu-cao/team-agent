@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { normalizeToolPermissionMode } from "@agent/core";
 import { agentHost, ProjectWorkingDirectoryError } from "../agent-host";
 import { collaborationSessionIds } from "../../../lib/collaboration/visibility";
-import { discoverSessions } from "../../../lib/session-catalog";
+import { discoverSessions } from "../../../lib/sessions/session-catalog";
 import {
   getNativeRuntimeService,
   runtimeErrorStatus,
-} from "../../../lib/native-runtime-service";
+} from "../../../lib/native-runtime/native-runtime-service";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     title?: string;
     projectId?: string;
     cwd?: string;
-    agentType?: import("../../../../core/src/domain/agent/agent-type").AgentType;
+    agentType?: import("@agent/core").AgentType;
   };
   const agentType = body.agentType ?? "customer-agent";
 

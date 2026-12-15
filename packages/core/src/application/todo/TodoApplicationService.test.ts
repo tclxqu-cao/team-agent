@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SQLiteDatabase } from "../../infrastructure/SQLiteDatabase";
-import { SQLiteTodoUnitOfWork } from "../../infrastructure/SQLiteTodoUnitOfWork";
+import { SQLiteDatabase } from "../../infrastructure/persistence/sqlite/SQLiteDatabase";
+import { SQLiteTodoUnitOfWork } from "../../infrastructure/persistence/todo/SQLiteTodoUnitOfWork";
 import { TodoApplicationService } from "./TodoApplicationService";
 import { TodoExecutionService, TodoScheduler } from "./TodoScheduler";
 import { PersistentNotificationService } from "../notification/NotificationService";
@@ -91,6 +91,24 @@ describe("persistent personal Todos", () => {
     d = service.execute({ type: "reopen", taskId: d.task.id, expectedVersion: d.task.version }, context("reopen"));
     now += 60000; expect(scheduler.tick(now).reminded).toBe(0); expect(d.reminders[0].enabled).toBe(false);
   });
+  it("returns the recorded completion time after edits and after completing again", () => {
+    let detail = create();
+    const finish = (requestId: string) => service.execute(
+      { type: "complete", taskId: detail.task.id, expectedVersion: detail.task.version }, context(requestId),
+    );
+    const firstCompletion = ++now;
+    detail = finish("first-completion");
+    expect(detail.completedAt).toBe(firstCompletion);
+    now += 1000;
+    detail = service.execute({ type: "update", taskId: detail.task.id, expectedVersion: detail.task.version, patch: { description: "已复核" } }, context("edit"));
+    expect(detail.task.updatedAt).toBe(now);
+    expect(service.list({}, owner).items[0].completedAt).toBe(firstCompletion);
+    detail = service.execute({ type: "reopen", taskId: detail.task.id, expectedVersion: detail.task.version }, context("reopen"));
+    expect(detail.completedAt).toBeUndefined();
+    const secondCompletion = ++now;
+    detail = finish("second-completion");
+    expect(service.get(detail.task.id, owner).completedAt).toBe(secondCompletion);
+  });
   it("settles scheduled business success only after a successful authoritative runtime result", () => {
     const d = schedule(create("scheduled")); now += 60000;
     expect(scheduler.tick(now).queued).toBe(1); expect(scheduler.tick(now).queued).toBe(0);
@@ -100,8 +118,10 @@ describe("persistent personal Todos", () => {
     expect(execution.report(owner, e.id, "run-1", `${e.id}:result`, "succeeded", "报告已核对，输出文件存在")).toEqual(result);
     expect(service.get(d.task.id, owner).task.status).toBe("in_progress");
     execution.settle(owner, e.id, "completed");
-    expect(service.get(d.task.id, owner).task.status).toBe("completed");
-    expect(service.get(d.task.id, owner).executions[0].status).toBe("succeeded");
+    const settled = service.get(d.task.id, owner);
+    expect(settled.task.status).toBe("completed");
+    expect(settled.completedAt).toBe(now);
+    expect(settled.executions[0].status).toBe("succeeded");
   });
   it("runtime failure overrides a candidate business success, missing report needs review", () => {
     const d = schedule(create("scheduled")); now += 60000; scheduler.tick(now);

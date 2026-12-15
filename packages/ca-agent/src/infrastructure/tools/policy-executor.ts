@@ -114,6 +114,9 @@ export class PolicyAwareToolExecutor implements IToolExecutor {
   private async executeBash(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
     if (this.policy.commands.mode === "deny") return denied("command execution is denied by the selected policy");
     if (this.policy.commands.mode === "unrestricted") return this.delegate.execute("bash", args, ctx);
+    if (args.background === true || args.action !== undefined || args.yield_time_ms !== undefined || args.replace_job_id !== undefined) {
+      return denied("background commands are not supported by the restricted command policy");
+    }
     const command = typeof args.command === "string" ? args.command : "";
     const tokens = parseSimpleCommand(command);
     if (tokens.length === 0) return denied("command must not be empty");

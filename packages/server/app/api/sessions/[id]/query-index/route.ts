@@ -8,8 +8,8 @@ import {
   getNativeRuntimeService,
   isNativeSessionId,
   runtimeErrorStatus,
-} from "../../../../../lib/native-runtime-service";
-import { isVisibleCustomerAgentHistoryMessage, rebuildMessagesFromEvents } from "../../../../../lib/session-history-source";
+} from "../../../../../lib/native-runtime/native-runtime-service";
+import { isVisibleCustomerAgentHistoryMessage, rebuildMessagesFromEvents } from "../../../../../lib/sessions/session-history-source";
 import { RuntimeSessionError } from "@agent/native-runtime";
 import { loadEngineThreadQueryIndex } from "../../../../../lib/engine-switch/history";
 

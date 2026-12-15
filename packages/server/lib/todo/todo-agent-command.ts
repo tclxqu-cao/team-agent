@@ -31,7 +31,7 @@ export async function resolveAgentTodoCommand(
     if ((!input.agentType || !input.cwd) && context.sessionId) {
       agentType = decodeUnifiedSessionId(context.sessionId).agentType;
       if (!input.cwd && !cwd && agentType !== "customer-agent") {
-        const { getNativeRuntimeService } = await import("../native-runtime-service");
+        const { getNativeRuntimeService } = await import("../native-runtime/native-runtime-service");
         cwd = (await getNativeRuntimeService().getSummary(context.sessionId)).cwd;
       }
     }

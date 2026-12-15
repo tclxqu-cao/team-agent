@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getNativeRuntimeService, isNativeSessionId, runtimeErrorStatus } from "../../../../../lib/native-runtime-service";
+import { getNativeRuntimeService, isNativeSessionId, runtimeErrorStatus } from "../../../../../lib/native-runtime/native-runtime-service";
 import { StaleSessionAnchorError } from "@agent/core";
 import { loadEngineThreadToolResult } from "../../../../../lib/engine-switch/history";
 

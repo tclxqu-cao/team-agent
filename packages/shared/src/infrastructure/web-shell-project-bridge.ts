@@ -2,7 +2,7 @@ import {
   WEBAPP_PROJECT_REQUEST_TYPE,
   parseWebProjectResponse,
   type WebShellMethod,
-} from "../../../core/src/domain/web-console/WebProjectBridge";
+} from "@agent/core/browser";
 
 export interface WebProjectBridge {
   request<T>(method: WebShellMethod, payload?: Record<string, unknown>): Promise<T>;

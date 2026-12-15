@@ -1,5 +1,5 @@
-import { sharedSettings, SettingsValidationError } from "../../../lib/shared-settings";
-import { checkSharedWrite } from "../../../lib/shared-write-request";
+import { sharedSettings, SettingsValidationError } from "../../../lib/settings/shared-settings";
+import { checkSharedWrite } from "../../../lib/settings/shared-write-request";
 
 export const dynamic = "force-dynamic";
 export async function GET() {

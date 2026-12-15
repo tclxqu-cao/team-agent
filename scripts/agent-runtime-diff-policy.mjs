@@ -8,7 +8,7 @@ const COMMON_EXACT = new Set([
   "scripts/agent-runtime-upgrade.test.mjs",
   "packages/cli/package.json",
   "packages/cli/bin/node-preflight.mjs",
-  "packages/cli/src/platform-packages.ts",
+  "packages/cli/src/runtime/platform-packages.ts",
   "packages/cli/src/tunnel/public-readiness.ts",
   "packages/cli/install/install-agentroam.sh",
   "packages/cli/install/install-agentroam.ps1",
@@ -26,13 +26,24 @@ const COMMON_EXACT = new Set([
 ]);
 
 const SHARED_EXACT = new Set([
-  "packages/native-runtime/src/agent-runtime/agent-workspace-index.ts",
-  "packages/native-runtime/src/agent-runtime/agent-workspace-index.test.ts",
-  "packages/native-runtime/src/agent-runtime/native-runtime-broker.ts",
-  "packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts",
+  "packages/native-runtime/src/agent-runtime/workspace/agent-workspace-index.ts",
+  "packages/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts",
+  "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts",
+  "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts",
+  "packages/native-runtime/src/agent-runtime/broker/contracts.ts",
+  "packages/native-runtime/src/agent-runtime/broker/protocol.ts",
+  "packages/native-runtime/src/agent-runtime/broker/runtime-coordinator.ts",
+  "packages/native-runtime/src/agent-runtime/broker/session-projection.ts",
+  "packages/native-runtime/src/agent-runtime/broker/session-state.ts",
+  "packages/native-runtime/src/agent-runtime/broker/socket-server.ts",
+  "packages/native-runtime/src/agent-runtime/broker/sqlite-state.ts",
+  "packages/native-runtime/src/agent-runtime/broker/state.ts",
   "packages/native-runtime/src/agent-runtime/types.ts",
-  "packages/native-runtime/src/agent-runtime/unified-session-service.ts",
-  "packages/native-runtime/src/agent-runtime/unified-session-service.test.ts",
+  "packages/native-runtime/src/agent-runtime/execution/session-run-admission.ts",
+  "packages/native-runtime/src/agent-runtime/workspace/workspace-pagination.ts",
+  "packages/native-runtime/src/agent-runtime/workspace/workspace-session-policy.ts",
+  "packages/native-runtime/src/agent-runtime/session/unified-session-service.ts",
+  "packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts",
   "packages/server/app/api/native-runtime.test.ts",
   "packages/server/app/api/agent-workspaces/agent-workspace-http.ts",
   "packages/server/app/api/agent-workspaces/route.ts",
@@ -56,29 +67,29 @@ const SHARED_EXACT = new Set([
 
 const AGENT_EXACT = {
   codex: new Set([
-    "packages/cli/src/codex-runtime-manager.ts",
-    "packages/cli/src/codex-runtime-manager.test.ts",
-    "packages/cli/src/runtime-manager.ts",
-    "packages/cli/src/runtime-manager.test.ts",
+    "packages/cli/src/codex/codex-runtime-manager.ts",
+    "packages/cli/src/codex/codex-runtime-manager.test.ts",
+    "packages/cli/src/runtime/runtime-manager.ts",
+    "packages/cli/src/runtime/runtime-manager.test.ts",
     "packages/cli/src/service/service-command.test.ts",
   ]),
   claude: new Set([
-    "packages/native-runtime/src/agent-runtime/claude-runtime-adapter.ts",
-    "packages/native-runtime/src/agent-runtime/claude-runtime-adapter.test.ts",
+    "packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.ts",
+    "packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.test.ts",
     "packages/desktop/package.json",
     "packages/native-runtime/package.json",
     "packages/server/package.json",
   ]),
   opencode: new Set([
-    "packages/cli/src/opencode-runtime-manager.ts",
-    "packages/cli/src/opencode-runtime-manager.test.ts",
-    "packages/cli/src/runtime-manager.ts",
-    "packages/cli/src/runtime-manager.test.ts",
-    "packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.ts",
-    "packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.test.ts",
-    "packages/native-runtime/src/agent-runtime/opencode-runtime-health.test.ts",
-    "packages/native-runtime/src/agent-runtime/opencode-server-client.ts",
-    "packages/native-runtime/src/agent-runtime/opencode-server-client.test.ts",
+    "packages/cli/src/opencode/opencode-runtime-manager.ts",
+    "packages/cli/src/opencode/opencode-runtime-manager.test.ts",
+    "packages/cli/src/runtime/runtime-manager.ts",
+    "packages/cli/src/runtime/runtime-manager.test.ts",
+    "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts",
+    "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts",
+    "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-health.test.ts",
+    "packages/native-runtime/src/agent-runtime/opencode/opencode-server-client.ts",
+    "packages/native-runtime/src/agent-runtime/opencode/opencode-server-client.test.ts",
     "packages/desktop/package.json",
     "packages/native-runtime/package.json",
     "packages/server/package.json",
@@ -98,9 +109,16 @@ const DENIED_PATHS = [
 ];
 
 const SOURCE_TEST_RULES = [
-  [/^packages\/cli\/src\/([^/]+)\.ts$/, (match) => `packages/cli/src/${match[1]}.test.ts`],
-  [/^packages\/native-runtime\/src\/agent-runtime\/([^/]+)\.ts$/, (match) => {
-    if (match[1] === "types") return "packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts";
+  [/^packages\/cli\/src\/((?:[^/]+\/)?[^/]+)\.ts$/, (match) => `packages/cli/src/${match[1]}.test.ts`],
+  [/^packages\/native-runtime\/src\/agent-runtime\/((?:[^/]+\/)?[^/]+)\.ts$/, (match) => {
+    if (match[1] === "execution/session-run-admission") return "packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts";
+    if (match[1] === "codex/codex-session-format") return "packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts";
+    if (["workspace/workspace-pagination", "workspace/workspace-session-policy", "codex/codex-workspace-sessions"].includes(match[1])) {
+      return "packages/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts";
+    }
+    if (match[1] === "types" || match[1].startsWith("broker/")) {
+      return "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts";
+    }
     return `packages/native-runtime/src/agent-runtime/${match[1]}.test.ts`;
   }],
 ];
@@ -176,7 +194,7 @@ export function validateRuntimeDiff({ agent, changes, packageDiffs = [] }) {
 
 function isAllowedPath(agent, path) {
   if (COMMON_EXACT.has(path) || SHARED_EXACT.has(path) || AGENT_EXACT[agent].has(path)) return true;
-  if (agent === "codex" && /^packages\/native-runtime\/src\/agent-runtime\/codex-[^/]+(?:\.test)?\.ts$/.test(path)) return true;
+  if (agent === "codex" && /^packages\/native-runtime\/src\/agent-runtime\/codex\/codex-[^/]+\.ts$/.test(path)) return true;
   return false;
 }
 

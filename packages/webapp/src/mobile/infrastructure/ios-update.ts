@@ -1,7 +1,10 @@
 import { CapacitorHttp, registerPlugin } from "@capacitor/core";
-import { UpdateChecker } from "../../../../core/src/domain/update/update-checker";
-import { parseAgentRoamVersion, type UpdateStatus } from "../../../../core/src/domain/update/update-release";
-import type { UpdateNoticeApi } from "../../../../desktop/renderer/components/UpdateNotice";
+import {
+  UpdateChecker,
+  parseAgentRoamVersion,
+  type UpdateStatus,
+} from "@agent/core/browser";
+import type { UpdateNoticeApi } from "@agent/shared/workspace-ui/components/updates/UpdateNotice";
 
 interface IosUpdatePlugin {
   getInfo(): Promise<{ version: string; bundleId: string; country?: string }>;

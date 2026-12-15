@@ -169,17 +169,19 @@ class BoundedEventSource extends EventTarget {
   private rememberCursor(id: string): boolean {
     if (!id) return true;
     const url = new URL(this.resumeUrl, "http://event-source.local");
-    if (url.searchParams.get("sessionId")?.startsWith("runtime:")) {
-      const separator = id.lastIndexOf(":");
+    const isNative = url.searchParams.get("sessionId")?.startsWith("runtime:");
+    const separator = id.lastIndexOf(":");
+    if (isNative || separator > 0) {
+      const cursorParam = isNative ? "afterSequence" : "afterEventId";
       const runId = separator > 0 ? id.slice(0, separator) : "";
       const sequence = Number(separator > 0 ? id.slice(separator + 1) : id);
       if (!Number.isSafeInteger(sequence) || sequence < 0 || (runId && this.retiredRuns.has(runId))) return false;
       const previousRun = url.searchParams.get("afterRunId");
-      const previousSequence = Number(url.searchParams.get("afterSequence"));
-      if ((!runId || !previousRun || runId === previousRun) && url.searchParams.has("afterSequence") && sequence <= previousSequence) return false;
+      const previousSequence = Number(url.searchParams.get(cursorParam));
+      if ((!runId || !previousRun || runId === previousRun) && url.searchParams.has(cursorParam) && sequence <= previousSequence) return false;
       if (runId && previousRun && runId !== previousRun) this.retiredRuns.add(previousRun);
       if (runId) url.searchParams.set("afterRunId", runId);
-      url.searchParams.set("afterSequence", String(sequence));
+      url.searchParams.set(cursorParam, String(sequence));
     } else {
       const sequence = Number(id);
       if (!Number.isSafeInteger(sequence) || sequence < 0) return false;

@@ -1,6 +1,6 @@
-import { fetchMagpieModels, resolveMagpieConnection, selectMagpieProfiles } from "../../../../../lib/magpie-models";
-import { SettingsValidationError, sharedSettings } from "../../../../../lib/shared-settings";
-import { checkSharedWrite } from "../../../../../lib/shared-write-request";
+import { fetchMagpieModels, resolveMagpieConnection, selectMagpieProfiles } from "../../../../../lib/settings/magpie-models";
+import { SettingsValidationError, sharedSettings } from "../../../../../lib/settings/shared-settings";
+import { checkSharedWrite } from "../../../../../lib/settings/shared-write-request";
 
 async function handle(request: Request, save: boolean) {
   const rejected = checkSharedWrite(request);

@@ -1,4 +1,4 @@
-import { isWebMediaUrl, WEBAPP_ARTIFACT_OPEN_TYPE, type WebArtifactOpenRequest } from "../../../core/src/domain/web-console/WebArtifactBridge";
+import { isWebMediaUrl, WEBAPP_ARTIFACT_OPEN_TYPE, type WebArtifactOpenRequest } from "@agent/core/browser";
 import { isWideWebWorkspace } from "./workspace-window";
 
 export type ArtifactBridgeWindow = Pick<Window, "location"> & {

@@ -2,15 +2,15 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { DevicePairingStore } from "../../../server/lib/device-pairing-store.mjs";
-import { resolvePlatformRuntime } from "../platform-packages.js";
+import { DevicePairingStore } from "../../../server/lib/pairing/device-pairing-store.mjs";
+import { resolvePlatformRuntime } from "../runtime/platform-packages.js";
 import { updatePaths } from "../update/update-state.js";
 import { readServiceConfig, type ServiceConfig } from "./service-files.js";
 import type { ServiceController } from "./service-controller.js";
 import { managedUpgrade, resetUpgradeAuthorization } from "./upgrade-authorization.js";
 import { replaceManagedService } from "./upgrade-service.js";
 
-vi.mock("../platform-packages.js", () => ({ resolvePlatformRuntime: vi.fn() }));
+vi.mock("../runtime/platform-packages.js", () => ({ resolvePlatformRuntime: vi.fn() }));
 vi.mock("./service-files.js", async importOriginal => ({ ...await importOriginal<object>(), readServiceConfig: vi.fn() }));
 
 const directories: string[] = [];
@@ -35,7 +35,7 @@ it("revokes devices, requests and unused QR codes before opening the new service
   const runtimeRoot = join(dataDir, "runtime");
   const serverData = join(dataDir, "data");
   await mkdir(join(runtimeRoot, "lib"), { recursive: true });
-  const storeModule = new URL("../../../server/lib/device-pairing-store.mjs", import.meta.url);
+  const storeModule = new URL("../../../server/lib/pairing/device-pairing-store.mjs", import.meta.url);
   await writeFile(join(runtimeRoot, "lib/device-pairing-store.mjs"), `export { DevicePairingStore } from ${JSON.stringify(storeModule.href)};\n`);
   vi.mocked(resolvePlatformRuntime).mockReturnValue({ runtimeRoot } as ReturnType<typeof resolvePlatformRuntime>);
   const store = new DevicePairingStore(serverData);

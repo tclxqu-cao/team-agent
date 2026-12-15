@@ -1,6 +1,6 @@
 import { ComputerOperationError } from "@agent/computer-use";
-import type { DesktopInputCommand } from "../desktop-input-gateway.js";
-import type { DesktopCapturedFrame } from "../desktop-screen-screencast.js";
+import type { DesktopInputCommand } from "./desktop-input-gateway.js";
+import type { DesktopCapturedFrame } from "../live-view/desktop-screen-screencast.js";
 
 export interface ComputerInputGateway {
   dispatch(command: DesktopInputCommand): Promise<unknown>;

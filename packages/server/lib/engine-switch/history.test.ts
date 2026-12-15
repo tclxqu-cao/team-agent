@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ ledger: null as unknown, store: null as unknow
   get: vi.fn(), getSummary: vi.fn(), getQueryIndex: vi.fn(), getSessionToolResult: vi.fn(), legacy: null as Session | null }));
 vi.mock("./container", () => ({ getEngineSwitchContainer: () => ({ ledger: mocks.ledger }) }));
 vi.mock("./history-store", async (original) => ({ ...await original<typeof import("./history-store")>(), getEngineHistoryStore: () => mocks.store }));
-vi.mock("../native-runtime-service", () => ({ getNativeRuntimeService: () => mocks }));
+vi.mock("../native-runtime/native-runtime-service", () => ({ getNativeRuntimeService: () => mocks }));
 vi.mock("../../app/api/agent-host", () => ({ agentHost: {
   getSessionStore: () => ({ get: async (id: string) => mocks.legacy?.id === id ? mocks.legacy : null }),
   getRecoverableRun: () => null,

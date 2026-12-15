@@ -1,13 +1,9 @@
-import type { ChromeHubSiteId, ChromeHubInput } from "../../../shared/src/contracts/chrome-bridge-types.js";
-export type * from "../../../shared/src/contracts/chrome-bridge-types.js";
+import type { ChromeHubSiteId, ChromeHubInput } from "@agent/shared/contracts/chrome-bridge-types";
+export type * from "@agent/shared/contracts/chrome-bridge-types";
 
-export const CHROME_HUB_SITES = ["chatgpt", "gemini", "grok"] as const;
-export const CHROME_HUB_ORIGINS: Record<ChromeHubSiteId, string> = {
-  chatgpt: "https://chatgpt.com", gemini: "https://gemini.google.com", grok: "https://grok.com",
-};
-export function isChromeHubSite(value: string): value is ChromeHubSiteId {
-  return CHROME_HUB_SITES.includes(value as ChromeHubSiteId);
-}
+import { CHROME_HUB_ORIGINS, CHROME_HUB_SITES } from "@agent/core";
+export { CHROME_HUB_ORIGINS, CHROME_HUB_SITES, isChromeHubSite } from "@agent/core";
+
 export function chromeHubSiteForUrl(value: string): ChromeHubSiteId | null {
   try {
     const url = new URL(value);

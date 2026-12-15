@@ -8,7 +8,7 @@ import type { RuntimeTodoContext } from "@agent/native-runtime";
 
 const fixture = vi.hoisted(() => ({ baseDir: "", ownerId: "owner-1", db: undefined as unknown as Database.Database }));
 vi.mock("./todo-service", () => ({ todoServices: () => ({ db: fixture.db }) }));
-vi.mock("../server-data-dir", () => ({ getServerBaseDir: () => fixture.baseDir }));
+vi.mock("../host/server-data-dir", () => ({ getServerBaseDir: () => fixture.baseDir }));
 vi.mock("../web-auth/anonymous", () => ({ anonymousPrincipal: () => ({ userId: fixture.ownerId }) }));
 
 import { authenticateTodoCredential, issueTodoCredential } from "./todo-mcp-credentials";

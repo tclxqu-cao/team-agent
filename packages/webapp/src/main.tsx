@@ -1,19 +1,19 @@
-import { isPageActive } from "../../desktop/renderer/lib/page-activity";
+import { isPageActive } from "@agent/shared/workspace-ui/lib/connection/page-activity";
 import { installBrowserCompatibility } from "./infrastructure/browser-compatibility";
-import { BrowserLiveHeaderContext, WebAppHeaderActionsContext } from "@desktop/renderer/components/browser-live-header-context";
-import { SKINS, useUIStore } from "@desktop/renderer/stores/uiStore";
+import { BrowserLiveHeaderContext, WebAppHeaderActionsContext } from "@agent/shared/workspace-ui/components/live-view/browser-live-header-context";
+import { SKINS, useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
 import RemoteAuthorizationControl from "./presentation/RemoteAuthorizationControl";
 import WebMobilePairingButton from "./presentation/WebMobilePairingButton";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { HttpClient, UnauthorizedError } from "../../shared/src/infrastructure/http/http-client";
+import { HttpClient, UnauthorizedError } from "@agent/shared/http/client";
 import { installClientErrorReporter } from "./infrastructure/client-error-reporter";
-import { AgentHttpGateway } from "../../shared/src/infrastructure/http/agent-http-gateway";
-import { withCodexHistoryImageFallback } from "../../shared/src/infrastructure/http/codex-history-image-fallback";
+import { AgentHttpGateway } from "@agent/shared/http/agent-gateway";
+import { withCodexHistoryImageFallback } from "@agent/shared/http/codex-history-image-fallback";
 import { browserRunStreamPool, prepareNativeRunStreamUrl } from "./infrastructure/http/bounded-event-source";
-import { supportsWebTaskSplit } from "../../desktop/renderer/web/webTaskSplit";
+import { supportsWebTaskSplit } from "@agent/shared/workspace-ui/web/webTaskSplit";
 import { BrowserDictation } from "./infrastructure/voice/browser-dictation";
-import { LocalSettingsRepository } from "../../shared/src/infrastructure/local/local-settings-repository";
+import { LocalSettingsRepository } from "@agent/shared/workspace/local-settings";
 import { installBrowserCryptoCompatibility } from "./infrastructure/browser-crypto";
 import { installParentTabSwipeBridge } from "./presentation/parent-tab-swipe";
 import { installWebShellSkinBridge } from "./presentation/web-shell-skin";
@@ -23,11 +23,11 @@ import { announceWebappReady } from "./presentation/webapp-ready";
 import { reloadDeployedBuild } from "./presentation/reload-deployed-build";
 // The desktop renderer's design-token sheet — the Electron entry imports it
 // via its own main.tsx; without it every var(--…) in the shared UI is void.
-import "@desktop/renderer/styles/global.css";
-import "@desktop/renderer/styles/composer.css";
+import "@agent/shared/workspace-ui/styles/global.css";
+import "@agent/shared/workspace-ui/styles/composer.css";
 import "./presentation/web.css";
-import type { AgentApi } from "../../shared/src/contracts/agent-api";
-import { WebShellProjectBridge } from "../../shared/src/infrastructure/web-shell-project-bridge";
+import type { AgentApi } from "@agent/shared/contracts/agent-api";
+import { WebShellProjectBridge } from "@agent/shared/workspace/project-bridge";
 import { WebShellBrowserBridge } from "./infrastructure/web-shell-browser-bridge";
 import { MobileConnectionService } from "./mobile/domain/connection-service";
 import { ServerEndpoint } from "./mobile/domain/server-endpoint";
@@ -37,8 +37,8 @@ import { HttpConnectivityProbe } from "./mobile/infrastructure/http-connectivity
 import UnpairedHome from "./mobile/presentation/UnpairedHome";
 import { MobileUpdateNotice } from "./mobile/presentation/MobileUpdateNotice";
 import { mountNativeConsole, rememberNativeEndpoint } from "./mobile/presentation/native-console";
-import WorkspaceBoot from "../../shared/src/console/WorkspaceBoot";
-import "../../shared/src/console/neural-boot.css";
+import WorkspaceBoot from "@agent/shared/console/WorkspaceBoot";
+import "@agent/shared/console/neural-boot.css";
 import { NativePairingClient, NativeCredentialStorage, scanPairingQr } from "./mobile/infrastructure/native-pairing";
 import { nativeFrameBridge, nativeFrameFetch } from "./mobile/infrastructure/native-frame-bridge";
 import { createNativeConsoleFetch } from "./mobile/infrastructure/native-console-transport";
@@ -209,22 +209,24 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
     const view = new URLSearchParams(location.search).get("view");
     const sessionWindow = new URLSearchParams(location.search).get("newSessionWindow") === "1";
     const appModule = wideWorkspace ? import("./presentation/WideWebWorkspace") : sessionWindow
-      ? import("@desktop/renderer/NewSessionWindow")
+      ? import("@agent/shared/workspace-ui/NewSessionWindow")
       : view === "collaboration"
-      ? import("../../desktop/renderer/components/collaboration/CollaborationPage")
+      ? import("@agent/shared/workspace-ui/components/collaboration/CollaborationPage")
       : view === "collaboration-dashboard"
-      ? import("../../desktop/renderer/components/collaboration/CollaborationDashboard")
+      ? import("@agent/shared/workspace-ui/components/collaboration/CollaborationDashboard")
       : view === "session-dashboard"
-      ? import("../../desktop/renderer/components/collaboration/SessionDashboard")
+      ? import("@agent/shared/workspace-ui/components/collaboration/SessionDashboard")
       : view === "remote-desktop"
       ? import("./presentation/RemoteDesktopPage")
       : view === "calendar"
       ? import("./presentation/CalendarPage")
+      : view === "model-quotas"
+      ? import("@agent/shared/workspace-ui/components/settings/ModelQuotasPage")
       : view === "bots"
-      ? import("../../desktop/renderer/components/PersonalAgentWorkspace")
+      ? import("@agent/shared/workspace-ui/components/agents/PersonalAgentWorkspace")
       : view === "todo"
       ? import("./presentation/TodoPage")
-      : import("@desktop/renderer/App");
+      : import("@agent/shared/workspace-ui/App");
     // Download the UI while settings/migration runs; mount only after both succeed.
     const [, { default: App }] = await Promise.all([gateway.refreshServerModel(), appModule]);
     // 浏览器（同源、https/localhost）才启用 Web Push：原生壳 WebView 不支持。
@@ -254,7 +256,7 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
       return;
     }
     // 原生壳里启动失败绝不能静默白屏：把错误直接画到屏幕上，用户才能反馈。
-    root.render(
+    root.render(<>
       <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "#f5f6fa", boxSizing: "border-box" }}>
         <div style={{ maxWidth: 560, background: "#fff", borderRadius: 12, padding: 20, boxShadow: "0 4px 16px rgba(0,0,0,0.08)" }}>
           <h2 style={{ margin: "0 0 8px", fontSize: 16, color: "#dc2626" }}>界面启动失败</h2>
@@ -269,8 +271,9 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
             重试
           </button>
         </div>
-      </div>,
-    );
+      </div>
+      <WebappReadySignal />
+    </>);
   }
 }
 

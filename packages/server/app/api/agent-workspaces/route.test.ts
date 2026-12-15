@@ -27,7 +27,7 @@ const state = {
   }>,
 };
 
-vi.mock("../../../lib/removed-workspace-store", () => ({
+vi.mock("../../../lib/file-workspace/removed-workspace-store", () => ({
   removedWorkspaceStore: () => ({
     visible: (workspaces: Array<{ workspaceId: string }>) => workspaces.filter(
       (workspace) => !state.removedWorkspaceIds.includes(workspace.workspaceId),
@@ -60,7 +60,7 @@ vi.mock("../agent-host", () => ({
   },
 }));
 
-vi.mock("../../../lib/native-runtime-service", () => ({
+vi.mock("../../../lib/native-runtime/native-runtime-service", () => ({
   getNativeRuntimeService: () => ({
     listWorkspaces: async (...args: unknown[]) => {
       state.nativeWorkspaceCalls.push(args);

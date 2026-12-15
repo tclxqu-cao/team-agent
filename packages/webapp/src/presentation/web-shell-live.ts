@@ -1,5 +1,5 @@
-import { OPEN_BROWSER_LIVE_EVENT } from "../../../desktop/renderer/web/shellEvents";
-import { WEB_SHELL_OPEN_BROWSER_LIVE_TYPE } from "../../../core/src/domain/web-console/WebShellLiveBridge";
+import { OPEN_BROWSER_LIVE_EVENT } from "@agent/shared/workspace-ui/web/shellEvents";
+import { WEB_SHELL_OPEN_BROWSER_LIVE_TYPE } from "@agent/core/browser";
 
 /**
  * Shell → webapp "open the browser-live panel" request. The shell's tab-bar

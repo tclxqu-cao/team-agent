@@ -4,12 +4,12 @@ import {
   HostPathPolicy,
   SQLiteProjectStore,
 } from "@agent/core";
-import { getServerBaseDir } from "../../../lib/server-data-dir";
-import { projectPickerDirectory, projectPickerPaths } from "../../../lib/project-picker-directory.mjs";
+import { getServerBaseDir } from "../../../lib/host/server-data-dir";
+import { projectPickerDirectory, projectPickerPaths } from "../../../lib/file-workspace/project-picker-directory.mjs";
 import {
   WebProjectError,
   WebProjectService,
-} from "../../../lib/web-project-service";
+} from "../../../lib/file-workspace/web-project-service";
 
 // HTTP adapter composition: bind application ports to host infrastructure.
 const pickerDirectory = projectPickerDirectory(getServerBaseDir());

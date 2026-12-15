@@ -78,7 +78,7 @@ test("exact replacement fails closed on an occurrence mismatch", () => {
 test("drift check reports every disagreement", async () => {
   const fixture = await makeFixture();
   try {
-    const codexPath = resolve(fixture, "packages/cli/src/codex-runtime-manager.ts");
+    const codexPath = resolve(fixture, "packages/cli/src/codex/codex-runtime-manager.ts");
     await writeFile(codexPath, (await readFile(codexPath, "utf8")).replace('CODEX_RUNTIME_TAG = "latest"', 'CODEX_RUNTIME_TAG = "0.153.0"'));
     const serverPath = resolve(fixture, "packages/server/package.json");
     const server = JSON.parse(await readFile(serverPath, "utf8"));
@@ -97,10 +97,10 @@ test("drift check reports every disagreement", async () => {
 test("drift check rejects mismatched minimums and a default below the minimum", async () => {
   const fixture = await makeFixture();
   try {
-    const adapterPath = resolve(fixture, "packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.ts");
+    const adapterPath = resolve(fixture, "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts");
     await writeFile(adapterPath, (await readFile(adapterPath, "utf8")).replace('OPENCODE_MINIMUM_VERSION = "1.18.27"', 'OPENCODE_MINIMUM_VERSION = "1.18.28"'));
     await assert.rejects(checkRuntimeVersionDrift(fixture), /OpenCode minimum runtime/);
-    const cliPath = resolve(fixture, "packages/cli/src/opencode-runtime-manager.ts");
+    const cliPath = resolve(fixture, "packages/cli/src/opencode/opencode-runtime-manager.ts");
     await writeFile(cliPath, (await readFile(cliPath, "utf8")).replace('OPENCODE_MINIMUM_VERSION = "1.18.27"', 'OPENCODE_MINIMUM_VERSION = "1.18.28"'));
     await assert.rejects(checkRuntimeVersionDrift(fixture), /OpenCode managed runtime must be >=1.18.28/);
   } finally {
@@ -111,7 +111,7 @@ test("drift check rejects mismatched minimums and a default below the minimum", 
 test("drift check rejects a Codex tested baseline below the minimum or a missing minimum constant", async () => {
   const fixture = await makeFixture();
   try {
-    const managerPath = resolve(fixture, "packages/cli/src/codex-runtime-manager.ts");
+    const managerPath = resolve(fixture, "packages/cli/src/codex/codex-runtime-manager.ts");
     const source = await readFile(managerPath, "utf8");
     await writeFile(managerPath, source.replace('CODEX_MINIMUM_VERSION = "0.153.0"', 'CODEX_MINIMUM_VERSION = "0.154.0"'));
     await assert.rejects(checkRuntimeVersionDrift(fixture), /Codex tested runtime must be >=0\.154\.0/);
@@ -125,7 +125,7 @@ test("drift check rejects a Codex tested baseline below the minimum or a missing
 test("codex baseline upgrades preserve latest installs and the compatibility minimum", async () => {
   const fixture = await makeFixture();
   try {
-    const managerPath = resolve(fixture, "packages/cli/src/codex-runtime-manager.ts");
+    const managerPath = resolve(fixture, "packages/cli/src/codex/codex-runtime-manager.ts");
     const originalManager = await readFile(managerPath, "utf8");
     let pin = "0.153.0";
     for (const target of ["0.153.2", "0.153.3"]) {
@@ -176,7 +176,7 @@ test("applies an upgrade only inside a temporary fixture", async () => {
       },
     });
     assert.equal(result.agentroamVersion, nextReleaseVersion);
-    for (const file of ["packages/cli/src/opencode-runtime-manager.ts", "packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.ts"]) {
+    for (const file of ["packages/cli/src/opencode/opencode-runtime-manager.ts", "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts"]) {
       assert.match(await readFile(resolve(fixture, file), "utf8"), /const OPENCODE_MINIMUM_VERSION = "1\.18\.27";/);
     }
     assert.deepEqual(await checkRuntimeVersionDrift(fixture), {
@@ -251,21 +251,21 @@ async function makeFixture() {
     "packages/desktop/package.json",
     "packages/native-runtime/package.json",
     "packages/server/package.json",
-    "packages/cli/src/codex-runtime-manager.ts",
-    "packages/cli/src/codex-runtime-manager.test.ts",
-    "packages/cli/src/runtime-manager.test.ts",
+    "packages/cli/src/codex/codex-runtime-manager.ts",
+    "packages/cli/src/codex/codex-runtime-manager.test.ts",
+    "packages/cli/src/runtime/runtime-manager.test.ts",
     "packages/cli/src/service/service-command.test.ts",
-    "packages/native-runtime/src/agent-runtime/codex-session-compatibility.test.ts",
-    "packages/native-runtime/src/agent-runtime/codex-session-disk-catalog.test.ts",
-    "packages/native-runtime/src/agent-runtime/codex-session-disk-catalog.bench.test.ts",
-    "packages/native-runtime/src/agent-runtime/agent-workspace-index.test.ts",
-    "packages/native-runtime/src/agent-runtime/native-runtime-broker.ts",
-    "packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts",
-    "packages/native-runtime/src/agent-runtime/unified-session-service.test.ts",
-    "packages/cli/src/opencode-runtime-manager.ts",
-    "packages/cli/src/opencode-runtime-manager.test.ts",
-    "packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.ts",
-    "packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.test.ts",
+    "packages/native-runtime/src/agent-runtime/codex/codex-session-compatibility.test.ts",
+    "packages/native-runtime/src/agent-runtime/codex/codex-session-disk-catalog.test.ts",
+    "packages/native-runtime/src/agent-runtime/codex/codex-session-disk-catalog.bench.test.ts",
+    "packages/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts",
+    "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts",
+    "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts",
+    "packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts",
+    "packages/cli/src/opencode/opencode-runtime-manager.ts",
+    "packages/cli/src/opencode/opencode-runtime-manager.test.ts",
+    "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts",
+    "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts",
     "packages/runtime-darwin-arm64/package.json",
     "packages/runtime-win32-x64/package.json",
     "packages/cloudflared-darwin-arm64/package.json",
@@ -276,7 +276,7 @@ async function makeFixture() {
     "packages/cloudflared-darwin-arm64/manifest.json",
     "packages/cloudflared-win32-x64/manifest.json",
     "packages/cli/bin/node-preflight.mjs",
-    "packages/cli/src/platform-packages.ts",
+    "packages/cli/src/runtime/platform-packages.ts",
     "packages/cli/install/install-agentroam.sh",
     "packages/cli/install/install-agentroam.ps1",
     "packages/cli/README.md",

@@ -11,12 +11,15 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, Eye, Folder, FolderOpen, LoaderCircle, Pencil, RefreshCw, RotateCcw, Save, Share2, X } from "lucide-react";
-import type { FileWorkspaceGateway } from "../../../core/src/application/file-workspace/FileWorkspaceGateway";
+import {
+  type FileWorkspaceGateway,
+  isArtifactLine,
+  isWebMediaUrl,
+  MARKDOWN_PREVIEW_THEME_PARAMS,
+} from "@agent/core/browser";
 import { parseUnifiedDiff, type FileDiffRow } from "./fileDiff";
 import { normalizeFileTreePath } from "./fileTreeReveal";
 import HighlightedCode from "./HighlightedCode";
-import { isArtifactLine, isWebMediaUrl } from "../../../core/src/domain/web-console/WebArtifactBridge";
-import { MARKDOWN_PREVIEW_THEME_PARAMS } from "../../../core/src/domain/file-workspace/markdown-preview-theme";
 
 const TEXT_EXTS = new Set([
   "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "md", "markdown", "mdown", "mkdn", "mdx", "css", "scss",
@@ -928,6 +931,7 @@ export default function FilePreview({ selection, gateway, onClose, treeOpen = fa
           <iframe
             src={browserPreviewUrl ?? undefined}
             sandbox={HTML_IFRAME_SANDBOX}
+            allowFullScreen={isMarkdown}
             title={path}
             onLoad={() => markMediaReady(mediaUrl)}
             onError={() => markMediaFailed(mediaUrl)}

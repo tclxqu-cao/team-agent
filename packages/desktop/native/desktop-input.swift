@@ -370,7 +370,9 @@ func axChildren(_ element: AXUIElement) -> [AXUIElement] {
     return children
 }
 
-func frontmostWindowOwnerPID() -> pid_t? {
+// Unlike NSWorkspace's cached foreground application, WindowServer ordering
+// stays current while this helper waits for commands on stdin.
+func frontmostWindowInfo() -> [String: Any]? {
     guard let windows = CGWindowListCopyWindowInfo(
         [.optionOnScreenOnly, .excludeDesktopElements],
         kCGNullWindowID
@@ -379,18 +381,25 @@ func frontmostWindowOwnerPID() -> pid_t? {
         let layer = (window[kCGWindowLayer as String] as? NSNumber)?.intValue ?? -1
         let alpha = (window[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 0
         let pid = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
-        if layer == 0, alpha > 0, pid > 0 { return pid_t(pid) }
+        if layer == 0, alpha > 0, pid > 0 { return window }
     }
     return nil
 }
 
+func frontmostWindowBounds() -> [String: Double]? {
+    guard let window = frontmostWindowInfo(),
+          let dictionary = window[kCGWindowBounds as String] as? [String: Any],
+          let bounds = CGRect(dictionaryRepresentation: dictionary as CFDictionary),
+          !bounds.isEmpty else { return nil }
+    return ["x": Double(bounds.minX), "y": Double(bounds.minY),
+            "width": Double(bounds.width), "height": Double(bounds.height)]
+}
+
 func selectedAXRoot() throws -> (NSRunningApplication, AXUIElement, AXUIElement?) {
-    // This helper blocks its main thread on stdin, so NSWorkspace's cached
-    // frontmostApplication can go stale after the helper starts. WindowServer
-    // ordering is process-global and stays current without an AppKit run loop.
-    guard let pid = frontmostWindowOwnerPID() else {
+    guard let owner = frontmostWindowInfo()?[kCGWindowOwnerPID as String] as? NSNumber else {
         throw AXCommandError("action_not_supported", "no frontmost application window")
     }
+    let pid = pid_t(owner.int32Value)
     guard pid != 0, let application = NSRunningApplication(processIdentifier: pid) else {
         throw AXCommandError("action_not_supported", "frontmost application process is unavailable")
     }
@@ -567,6 +576,8 @@ struct HelperError: Error, CustomStringConvertible {
     init(_ description: String) { self.description = description }
 }
 
+let permissionQueue = DispatchQueue(label: "desktop-input.permissions")
+
 func handle(_ line: String) -> String? {
     guard let data = line.data(using: .utf8) else { return replyError(nil, "invalid utf8") }
     guard let command = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -579,8 +590,26 @@ func handle(_ line: String) -> String? {
         case "check":
             let trusted = AXIsProcessTrusted()
             return reply(id, ["ok": true, "trusted": trusted])
+        case "request_permission":
+            // Acknowledge scheduling without waiting for the macOS dialog.
+            switch command["permission"] as? String {
+            case "screen":
+                permissionQueue.async { _ = CGRequestScreenCaptureAccess() }
+            case "accessibility":
+                permissionQueue.async {
+                    let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                    _ = AXIsProcessTrustedWithOptions(options)
+                }
+            default:
+                return replyError(id, "unsupported permission")
+            }
+            return reply(id, ["ok": true])
         case "ax_snapshot":
             return reply(id, accessibilitySnapshot())
+        case "frontmost_window_bounds":
+            var payload: [String: Any] = ["ok": true]
+            if let bounds = frontmostWindowBounds() { payload["bounds"] = bounds }
+            return reply(id, payload)
         case "ax_action":
             try performAccessibilityAction(command)
             return reply(id, ["ok": true])

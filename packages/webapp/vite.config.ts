@@ -3,10 +3,7 @@ import react from "@vitejs/plugin-react";
 import { resolve } from "path";
 import { devLocalWebAuthorization, devMobilePairing } from "../../scripts/dev-mobile-pairing.mjs";
 
-// Web shell for the desktop renderer UI (mobile-adapted). Reuses:
-// - presentation:  @desktop/renderer components (imported from source)
-// - domain types:  @agent/core (type-only imports inside the renderer)
-// - server能力:    packages/server HTTP/SSE APIs (via the gateway adapter)
+// The web shell consumes shared UI and connects to the gateway over HTTP/SSE.
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, __dirname, "AGENT_"), ...process.env };
   const backend = env.AGENT_DEV_BACKEND_URL || "http://127.0.0.1:3000";
@@ -17,18 +14,15 @@ export default defineConfig(({ mode }) => {
     devMobilePairing({ backend, accessUrl: env.AGENT_MOBILE_ACCESS_URL }),
   ],
   base: "./",
-  // Reuse the desktop renderer's shared icons and dictation worklet.
-  publicDir: resolve(__dirname, "../desktop/renderer/public"),
+  // Shared workspace icons and dictation worklet.
+  publicDir: resolve(__dirname, "../shared/src/workspace-ui/public"),
   build: {
     outDir: "dist",
     emptyOutDir: true,
-
   },
   resolve: {
     alias: {
       "@agent/core": resolve(__dirname, "../core/src"),
-      "@desktop/renderer": resolve(__dirname, "../desktop/renderer"),
-      "next/dynamic": resolve(__dirname, "src/mobile/infrastructure/lazy-console-component.tsx"),
     },
   },
   server: {

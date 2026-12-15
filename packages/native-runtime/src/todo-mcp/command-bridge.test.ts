@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { harnessMessage } from "../agent-runtime/deepseek-harness-codec";
+import { harnessMessage } from "../agent-runtime/deepseek-harness/deepseek-harness-codec";
 import { prepareTodoCommandBridge, runTodoCommandBridge, stripTodoCommandBridgeInstructions, todoCommandLaunch } from "./command-bridge";
 
 const exec = promisify(execFile);

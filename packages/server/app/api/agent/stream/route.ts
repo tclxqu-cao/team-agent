@@ -2,9 +2,10 @@ import { agentHost } from "../../agent-host";
 import {
   getNativeRuntimeService,
   isNativeSessionId,
-} from "../../../../lib/native-runtime-service";
-import { ensurePushHook } from "../../../../lib/push-hook";
-import { hasPersonalAgentDevice, needsPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
+} from "../../../../lib/native-runtime/native-runtime-service";
+import { connectHostedCaSession, isHostedCaSession } from "../../../../lib/native-runtime/hosted-ca-runtime";
+import { ensurePushHook } from "../../../../lib/notifications/push-hook";
+import { hasPersonalAgentDevice, needsPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent/personal-agent-access";
 
 export async function GET(request: Request) {
   ensurePushHook();
@@ -18,6 +19,9 @@ export async function GET(request: Request) {
 
   if (isNativeSessionId(sessionId)) {
     return nativeStream(request, sessionId);
+  }
+  if (url.searchParams.get("brokerCursor") === "1" && isHostedCaSession(sessionId)) {
+    return nativeStream(request, await connectHostedCaSession(sessionId), { hosted: true });
   }
 
   let streamDone = false;
@@ -94,13 +98,13 @@ export async function GET(request: Request) {
   });
 }
 
-async function nativeStream(request: Request, sessionId: string): Promise<Response> {
+async function nativeStream(request: Request, sessionId: string, options?: { hosted: boolean }): Promise<Response> {
   let streamDone = false;
   let unsubscribe: (() => void) | null = null;
   let abortListener: (() => void) | null = null;
   const service = getNativeRuntimeService();
   const url = new URL(request.url);
-  const fromQuery = Number.parseInt(url.searchParams.get("afterSequence") ?? "", 10);
+  const fromQuery = Number.parseInt(url.searchParams.get(options?.hosted ? "afterEventId" : "afterSequence") ?? "", 10);
   const fromQueryRunId = url.searchParams.get("afterRunId");
   const lastEventId = request.headers.get("last-event-id");
 
@@ -128,7 +132,9 @@ async function nativeStream(request: Request, sessionId: string): Promise<Respon
 
       if (!push(": connected\n\n")) return;
       try {
-        const snapshot = await service.snapshot(sessionId);
+        const snapshot = options?.hosted
+          ? await service.snapshot(sessionId, Number.MAX_SAFE_INTEGER)
+          : await service.snapshot(sessionId);
         const headerCursor = parseNativeEventCursor(lastEventId);
         const queryCursor = Number.isSafeInteger(fromQuery)
           ? { runId: fromQueryRunId, sequence: fromQuery }
@@ -139,12 +145,13 @@ async function nativeStream(request: Request, sessionId: string): Promise<Respon
         // because run-local sequence numbers restart at one.
         const afterSequence = cursor
           ? (!cursor.runId || cursor.runId === snapshot.runId ? cursor.sequence : 0)
-          : snapshot.snapshotRevision;
+          : options?.hosted && snapshot.controller !== null ? 0 : snapshot.snapshotRevision;
         unsubscribe = await service.subscribe(sessionId, afterSequence, ({ runId, sequence, event }) => {
-          const payload = { ...event, _nativeRunId: runId, _nativeSequence: sequence };
+          const payload = options?.hosted ? event : { ...event, _nativeRunId: runId, _nativeSequence: sequence };
           if (!push(`id: ${runId}:${sequence}\ndata: ${JSON.stringify(payload)}\n\n`)) return;
           if (event.type === "done" || event.type === "error" || event.type === "turn_aborted") finish();
-        });
+        }, options?.hosted ? { afterRunId: cursor?.runId ?? snapshot.runId, onDisconnect: finish } : undefined);
+        if (streamDone) { unsubscribe(); unsubscribe = null; return; }
         abortListener = finish;
         if (request.signal.aborted) finish();
         else request.signal.addEventListener("abort", abortListener, { once: true });

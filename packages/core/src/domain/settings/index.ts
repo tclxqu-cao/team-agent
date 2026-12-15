@@ -1,1 +1,1 @@
-export type { ISettingsStore, SettingsData, ModelProfile } from './entities.js';
+export type { ISettingsStore, SettingsData, ModelProfile, ModelBalanceQuery } from './entities.js';

@@ -1,5 +1,5 @@
 import { TodoError, type TodoCommand } from "@agent/core";
-import { checkSharedWrite } from "../shared-write-request";
+import { checkSharedWrite } from "../settings/shared-write-request";
 import { anonymousPrincipal } from "../web-auth/anonymous";
 import { todoServices } from "./todo-service";
 export function todoOwner(request: Request): string {

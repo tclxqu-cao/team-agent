@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { CollaborationError, CronTasks, type CollaborationGroup } from "@agent/core";
 import { DeepSeekHarnessScheduleClient } from "@agent/native-runtime";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 
 export interface GroupScheduleCancellation {
   customer(taskId: string): Promise<void>;

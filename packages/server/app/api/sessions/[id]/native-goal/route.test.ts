@@ -5,8 +5,8 @@ import { RuntimeSessionError } from "@agent/native-runtime";
 const state = vi.hoisted(() => ({
   get: vi.fn(), mutate: vi.fn(),
 }));
-vi.mock("../../../../../lib/native-runtime-service", async () => {
-  const original = await vi.importActual<typeof import("../../../../../lib/native-runtime-service")>("../../../../../lib/native-runtime-service");
+vi.mock("../../../../../lib/native-runtime/native-runtime-service", async () => {
+  const original = await vi.importActual<typeof import("../../../../../lib/native-runtime/native-runtime-service")>("../../../../../lib/native-runtime/native-runtime-service");
   return { getNativeRuntimeService: () => ({ getNativeGoal: state.get, mutateNativeGoal: state.mutate }), isNativeSessionId: (id: string) => id.startsWith("runtime:"), runtimeErrorStatus: original.runtimeErrorStatus };
 });
 beforeEach(() => { state.get.mockReset().mockResolvedValue(null); state.mutate.mockReset().mockResolvedValue(null); });

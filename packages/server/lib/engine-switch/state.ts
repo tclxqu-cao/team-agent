@@ -1,6 +1,6 @@
 import { getDatabase, SQLiteEngineSwitchRepository } from "@agent/core";
 import { resolveNativeRuntimeDirectory, RuntimeSessionError } from "@agent/native-runtime";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 
 let repository: SQLiteEngineSwitchRepository | undefined;
 

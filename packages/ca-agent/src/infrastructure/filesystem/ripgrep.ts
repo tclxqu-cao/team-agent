@@ -153,7 +153,9 @@ export interface RipgrepFileResult {
   truncated: boolean;
 }
 
-export async function ripgrepFiles(options: RipgrepSearchOptions): Promise<RipgrepFileResult | undefined> {
+export async function ripgrepFiles(
+  options: RipgrepSearchOptions & { matchesPath?: (path: string) => boolean },
+): Promise<RipgrepFileResult | undefined> {
   const runner = options.runner ?? defaultRunner;
   const args = [
     "--no-config",
@@ -182,6 +184,6 @@ export async function ripgrepFiles(options: RipgrepSearchOptions): Promise<Ripgr
   }
 
   const files = stdout.split("\n").filter(Boolean).map(file => file.replace(/^\.\//, ""));
-  const truncated = files.length > options.maxResults;
-  return { files: files.slice(0, options.maxResults), truncated };
+  const matches = options.matchesPath ? files.filter(options.matchesPath) : files;
+  return { files: matches.slice(0, options.maxResults), truncated: matches.length > options.maxResults };
 }

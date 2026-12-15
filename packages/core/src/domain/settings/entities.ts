@@ -2,6 +2,13 @@
 
 import type { ReasoningEffort } from "../model/entities.js";
 
+export interface ModelBalanceQuery {
+  path: string;
+  field: string;
+  unit?: string;
+  divisor?: number;
+}
+
 export interface TaskNotificationPreferences {
   approvalEnabled?: boolean;
   todoEnabled?: boolean;
@@ -26,6 +33,8 @@ export interface ModelProfile {
   magpieConnectionId?: string;
   /** Context size advertised by the model catalog, in tokens. */
   contextWindowTokens?: number;
+  /** Optional read-only balance endpoint on the configured API origin. */
+  balanceQuery?: ModelBalanceQuery | null;
 }
 
 export interface SettingsData {

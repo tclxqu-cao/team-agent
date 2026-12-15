@@ -2,7 +2,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:f
 import { resolve } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { MANAGED_NODE_VERSION, NODE_RUNTIME_ASSETS } from "./node-runtime-manager.js";
+import { MANAGED_NODE_VERSION, NODE_RUNTIME_ASSETS } from "./runtime/node-runtime-manager.js";
 import { MINIMUM_NODE_VERSION, isSupportedNodeVersion } from "../bin/runtime-policy.mjs";
 
 const installRoot = resolve(import.meta.dirname, "../install");
@@ -73,7 +73,7 @@ describe("standalone installer contracts", () => {
       const node = resolve(root, "node");
       const calls = resolve(root, "calls");
       const entry = resolve(root, "bin/agentroam.mjs");
-      const setupModule = resolve(root, "dist/codex-desktop-setup.js");
+      const setupModule = resolve(root, "dist/codex/codex-desktop-setup.js");
       await mkdir(resolve(root, "bin"));
       await mkdir(resolve(root, "dist"));
       await writeFile(node, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_CALLS"\nif [ "$2" = service ]; then exit "$TEST_SERVICE_EXIT"; fi\n');

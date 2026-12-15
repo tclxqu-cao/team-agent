@@ -58,7 +58,7 @@ const state = {
   queueCalls: [] as Array<Record<string, unknown>>,
 };
 
-vi.mock("../../lib/native-runtime-service", () => ({
+vi.mock("../../lib/native-runtime/native-runtime-service", () => ({
   getNativeRuntimeService: () => ({
     health: async () => state.health,
     list: async () => state.sessions,

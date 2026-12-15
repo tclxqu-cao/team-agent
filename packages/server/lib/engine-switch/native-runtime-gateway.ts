@@ -6,10 +6,10 @@ import type {
   EngineSwitchSessionView,
 } from "@agent/core";
 import { decodeUnifiedSessionId, RuntimeSessionError } from "@agent/native-runtime";
-import { getNativeRuntimeService } from "../native-runtime-service";
+import { getNativeRuntimeService } from "../native-runtime/native-runtime-service";
 import { materializeEngineHistory } from "./history-artifact";
 import { createEngineSession, engineSessionDetail } from "./session-access";
-import { isNativeSessionId } from "../native-runtime-service";
+import { isNativeSessionId } from "../native-runtime/native-runtime-service";
 
 export function isMissingZCodeSwitchSession(id: string, error: unknown): boolean {
   if (!(error instanceof RuntimeSessionError) || error.code !== "NATIVE_PROTOCOL_ERROR") return false;

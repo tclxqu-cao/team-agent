@@ -433,6 +433,8 @@
   [data-web-theme] .glass-tool-cell button svg { width: 20px; height: 20px; }
 }
 
+.responsive-toolbar > .toolbar-avatar[hidden] { display: none; }
+
 @media (min-width: 900px) {
   [data-web-theme] .terminal-tabs {
     align-items: center;
@@ -457,7 +459,6 @@
   [data-web-theme] .glass-desktop-actions { display: flex; align-items: center; gap: 4px; padding-left: 8px; border-left: 1px solid var(--ui-glass-border); }
   [data-web-theme] .glass-desktop-toolbar > .toolbar-avatar { margin-left: 0; padding: 0 8px; }
   [data-web-theme] :is(.glass-desktop-actions, .glass-desktop-menu) .file-drawer-toggle { width: 36px; height: 36px; border-radius: 12px; }
-  .responsive-toolbar > .toolbar-avatar[hidden] { display: none; }
   [data-web-theme] .glass-desktop-menu { box-sizing: border-box; width: max-content; display: flex; flex-wrap: wrap; gap: 6px; max-width: min(292px, calc(100vw - 16px)); padding: 10px; border: 1px solid var(--ui-glass-border); border-radius: 18px; background: var(--ui-glass-menu); color: var(--ui-text); backdrop-filter: blur(22px); box-shadow: 0 8px 28px rgba(41, 67, 78, 0.15); }
   [data-web-theme] :is(.glass-desktop-actions, .glass-desktop-menu) button svg { width: 20px; height: 20px; }
 }

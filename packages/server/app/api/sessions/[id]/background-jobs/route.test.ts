@@ -5,8 +5,8 @@ import { GET as output } from "./[jobId]/route";
 import { POST as stop } from "./[jobId]/stop/route";
 
 const state = vi.hoisted(() => ({ list: vi.fn(), output: vi.fn(), stop: vi.fn() }));
-vi.mock("../../../../../lib/native-runtime-service", async () => {
-  const original = await vi.importActual<typeof import("../../../../../lib/native-runtime-service")>("../../../../../lib/native-runtime-service");
+vi.mock("../../../../../lib/native-runtime/native-runtime-service", async () => {
+  const original = await vi.importActual<typeof import("../../../../../lib/native-runtime/native-runtime-service")>("../../../../../lib/native-runtime/native-runtime-service");
   return { getNativeRuntimeService: () => ({ listBackgroundJobs: state.list, getBackgroundJobOutput: state.output, stopBackgroundJob: state.stop }),
     isNativeSessionId: (id: string) => id.startsWith("runtime:"), runtimeErrorStatus: original.runtimeErrorStatus };
 });

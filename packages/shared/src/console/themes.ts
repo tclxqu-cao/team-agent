@@ -1,7 +1,7 @@
 import type { ITheme } from "@xterm/xterm";
 
 // The web shell shares the desktop renderer's skin system
-// (packages/desktop/renderer/stores/uiStore SKINS) so one choice themes the
+// (workspace-ui/stores/uiStore SKINS) so one choice themes the
 // tab bar, terminal, file tree and the embedded webapp UI together.
 export type WebThemeId = "pearl" | "scifi" | "noir" | "mist" | "pine" | "graphite" | "glass";
 

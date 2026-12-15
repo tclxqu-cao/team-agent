@@ -6,8 +6,8 @@ import {
   parseWebBrowserResponse,
   type WebBrowserBinaryFrame,
   type WebBrowserMethod,
-} from "../../../core/src/domain/web-console/WebBrowserBridge";
-import type { BrowserLiveApi } from "../../../shared/src/contracts/agent-api";
+} from "@agent/core/browser";
+import type { BrowserLiveApi } from "@agent/shared/contracts/agent-api";
 
 type PendingRequest = {
   resolve: (value: unknown) => void;

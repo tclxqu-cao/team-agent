@@ -7,9 +7,9 @@
 // reach into the other package's source tree.
 
 export * from "./agent-runtime/index.js";
-export * from "./agent-runtime/session-id.js";
-export { DeepSeekHarnessScheduleClient } from "./agent-runtime/deepseek-harness-schedules.js";
-export { discoverHarnessEndpoint, type HarnessEndpoint } from "./agent-runtime/deepseek-harness-endpoint.js";
+export * from "./agent-runtime/session/session-id.js";
+export { DeepSeekHarnessScheduleClient } from "./agent-runtime/deepseek-harness/deepseek-harness-schedules.js";
+export { discoverHarnessEndpoint, type HarnessEndpoint } from "./agent-runtime/deepseek-harness/deepseek-harness-endpoint.js";
 export { CronScheduler } from "./cron/cronScheduler.js";
 export { CronTasksLock } from "./cron/cronTasksLock.js";
 export { SubAgentDispatcher } from "./sub-agent-dispatcher.js";
@@ -17,7 +17,7 @@ export type { EmitFn, RegisterSessionToolsFn } from "./sub-agent-dispatcher.js";
 export { runTodoMcpStdio, createTodoMcpServer } from "./todo-mcp/stdio";
 export { TodoServiceClient } from "@agent/core";
 export { TODO_TOOLS, TODO_TOOL_INSTRUCTIONS, todoToolOperation } from "@agent/core";
-export { TODO_NATIVE_INJECTION_SUPPORT } from "./agent-runtime/runtime-tool-injection";
-export type { RuntimeTodoContext } from "./agent-runtime/runtime-tool-injection";
+export { TODO_NATIVE_INJECTION_SUPPORT } from "./agent-runtime/execution/runtime-tool-injection";
+export type { RuntimeTodoContext } from "./agent-runtime/execution/runtime-tool-injection";
 export { provisionedTodoTools } from "@agent/core";
 export { runTodoCommandBridge } from "./todo-mcp/command-bridge";

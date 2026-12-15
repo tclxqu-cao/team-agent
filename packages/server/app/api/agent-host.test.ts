@@ -10,7 +10,7 @@ import {
   type StreamOptions,
 } from "@agent/core";
 import { AgentBuilder } from "../../../ca-agent/src/engine.js";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // These unit tests exercise host orchestration with a deterministic model.
 // The SDK/App Server transport has a separate process integration test.
@@ -36,7 +36,7 @@ const botRuntime = vi.hoisted(() => ({
 }));
 
 // Keep these route tests independent of real Codex/Claude discovery on disk.
-vi.mock("../../lib/native-runtime-service", () => ({
+vi.mock("../../lib/native-runtime/native-runtime-service", () => ({
   getNativeRuntimeService: () => ({
     health: async () => [],
     list: async () => [],
@@ -45,25 +45,40 @@ vi.mock("../../lib/native-runtime-service", () => ({
     get: async () => { throw new Error("not available in tests"); },
     run: botRuntime.run,
     setPermissionMode: botRuntime.setPermissionMode,
-    answerQuestion: async () => false,
-    abort: async () => {},
+    connectHostedCa: (...args: Parameters<NativeRuntimeBrokerClient["connectHostedCa"]>) => hostedBroker.connectHostedCa(...args),
+    startRun: (...args: Parameters<NativeRuntimeBrokerClient["startRun"]>) => hostedBroker.startRun(...args),
+    snapshot: (...args: Parameters<NativeRuntimeBrokerClient["snapshot"]>) => hostedBroker.snapshot(...args),
+    subscribe: (...args: Parameters<NativeRuntimeBrokerClient["subscribe"]>) => hostedBroker.subscribe(...args),
+    getGoals: (...args: Parameters<NativeRuntimeBrokerClient["getGoals"]>) => hostedBroker.getGoals(...args),
+    enqueueMessage: (...args: Parameters<NativeRuntimeBrokerClient["enqueueMessage"]>) => hostedBroker.enqueueMessage(...args),
+    answerQuestion: (...args: Parameters<NativeRuntimeBrokerClient["answerQuestion"]>) => hostedBroker.answerQuestion(...args),
+    abort: (...args: Parameters<NativeRuntimeBrokerClient["abort"]>) => hostedBroker.abort(...args),
   }),
   isNativeSessionId: () => false,
   runtimeErrorStatus: () => 500,
 }));
 
-vi.mock("../../lib/computer-use", () => ({
+vi.mock("../../lib/computer-use/computer-use", () => ({
   registerCustomerComputerSkill: () => {},
   registerCustomerComputerTool: async () => ({ registered: false, status: { available: false } }),
 }));
 
+import { NativeRuntimeBrokerHost, NativeRuntimeBrokerClient, CaRuntimeAdapter, UnifiedSessionService } from "@agent/native-runtime";
 import { agentHost } from "./agent-host";
+import { connectHostedCaSession } from "../../lib/native-runtime/hosted-ca-runtime";
+import { POST as abortAgent } from "./agent/abort/route";
+import { GET as streamAgent } from "./agent/stream/route";
+import { POST as enqueueAgentGoal } from "./sessions/[id]/goals/route";
+
+const hostedBroker = new NativeRuntimeBrokerClient({ directory: isolatedAgentData.runtime });
+let hostedBrokerHost: NativeRuntimeBrokerHost;
+
 import { getEngineSwitchRepository } from "../../lib/engine-switch/state";
-import { businessCatalog } from "../../lib/business-catalog";
-import { createPersonalAgentBot } from "../../lib/personal-agent";
-import { listPersonalAgentConversations, openPersonalAgentSession, readPersonalAgentProfile, updatePersonalAgentProfile } from "../../lib/personal-agent-store";
+import { businessCatalog } from "../../lib/settings/business-catalog";
+import { createPersonalAgentBot } from "../../lib/personal-agent/personal-agent";
+import { listPersonalAgentConversations, openPersonalAgentSession, readPersonalAgentProfile, updatePersonalAgentProfile } from "../../lib/personal-agent/personal-agent-store";
 import { collaborationSessionIds } from "../../lib/collaboration/visibility";
-import { sharedSettings } from "../../lib/shared-settings";
+import { sharedSettings } from "../../lib/settings/shared-settings";
 import { POST as answerAgent } from "./agent/answer/route";
 import { POST as runAgent } from "./agent/run/route";
 import { POST as registerRemoteTools } from "./remote-tools/register/route";
@@ -159,14 +174,126 @@ const projectBTool = {
 describe("agentHost singleton", () => {
   const originalEnv = { ...process.env };
 
-  afterAll(() => {
+  beforeAll(async () => {
+    hostedBrokerHost = new NativeRuntimeBrokerHost(isolatedAgentData.runtime,
+      ({ hostedCa }) => new UnifiedSessionService([new CaRuntimeAdapter(undefined, hostedCa)], async () => []));
+    await hostedBrokerHost.start();
+  });
+
+  afterAll(async () => {
+    await hostedBrokerHost?.stop();
     getDatabase(isolatedAgentData.directory).close();
-    getDatabase(isolatedAgentData.runtime).close();
     rmSync(isolatedAgentData.directory, { recursive: true, force: true });
     if (isolatedAgentData.previous === undefined) delete process.env.AGENT_DATA_DIR;
     else process.env.AGENT_DATA_DIR = isolatedAgentData.previous;
     if (isolatedAgentData.previousRuntime === undefined) delete process.env.AGENT_NATIVE_RUNTIME_DIR;
     else process.env.AGENT_NATIVE_RUNTIME_DIR = isolatedAgentData.previousRuntime;
+  });
+
+  it("admits a normal CA session through Broker, streams its reply and reuses its original history", async () => {
+    const provider = new CapturingModelProvider();
+    provider.eventBatches = [
+      [{ type: "text_chunk", text: "broker first reply" }, { type: "text_done" }],
+      [{ type: "text_chunk", text: "broker queued reply" }, { type: "text_done" }],
+    ];
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
+    const session = await agentHost.createSession("CA broker routing");
+    await agentHost.getSessionStore().addMessage(session.id, { role: "user", content: "existing history" });
+    const stream = await streamAgent(new Request(`http://test/api/agent/stream?sessionId=${session.id}&brokerCursor=1`));
+    const legacy = await streamAgent(new Request(`http://test/api/agent/stream?sessionId=${session.id}`));
+    const response = await runAgent(new Request("http://test/api/agent/run", {
+      method: "POST", body: JSON.stringify({ sessionId: session.id, input: "first broker turn" }),
+    }));
+    expect(response.status).toBe(200);
+    const start = await response.json();
+    expect(start.sessionId).toBe(session.id);
+    expect(await stream.text()).toContain("broker first reply");
+    const legacyPayload = await legacy.text();
+    expect(legacyPayload).toContain("broker first reply");
+    expect(legacyPayload).toMatch(/^id: \d+$/m);
+    const replay = await streamAgent(new Request(`http://test/api/agent/stream?sessionId=${session.id}&brokerCursor=1`, {
+      headers: { "Last-Event-ID": `${start.runId}:0` },
+    }));
+    expect(await replay.text()).toContain("broker first reply");
+    const brokerId = await connectHostedCaSession(session.id);
+    expect((await hostedBroker.snapshot(brokerId)).runId).toBe(start.runId);
+    expect(provider.messages.some(message => message.content === "existing history")).toBe(true);
+
+    const queue = await enqueueAgentGoal(new Request(`http://test/api/sessions/${session.id}/goals`, {
+      method: "POST", body: JSON.stringify({ kind: "message", objective: "queued broker turn", sourceMessageId: "queued-ca" }),
+    }), { params: { id: session.id } });
+    expect(queue.status).toBe(200);
+    await vi.waitFor(async () => {
+      const history = await agentHost.getSessionStore().get(session.id);
+      expect(history?.messages.some(message => message.content === "broker queued reply")).toBe(true);
+      const snap = await hostedBroker.snapshot(brokerId);
+      expect(snap.events.some(({ event }) => event.type === "done")).toBe(true);
+      expect((await hostedBroker.messageSnapshot(brokerId, "queued-ca")).item).toMatchObject({
+        sourceMessageId: "queued-ca", status: "completed",
+      });
+    });
+    const detail = await getSession(new Request(`http://test/api/sessions/${session.id}`), { params: { id: session.id } });
+    expect(await detail.json()).toMatchObject({
+      id: session.id,
+      goalState: { active: null, queued: [] },
+      messages: expect.arrayContaining([expect.objectContaining({ content: "broker queued reply" })]),
+    });
+  });
+
+  it("routes an ordinary CA approval and an expected-run stop through the Broker", async () => {
+    const provider = new CapturingModelProvider();
+    const ask = { type: "tool_call", toolCall: {
+      id: "hosted-ask", name: "ask_user",
+      arguments: { question: "Continue?", options: [{ label: "Yes", description: "Continue" }] },
+    } } as const;
+    provider.eventBatches = [
+      [ask, { type: "text_done" }],
+      [{ type: "text_chunk", text: "approval received" }, { type: "text_done" }],
+      [ask, { type: "text_done" }],
+    ];
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
+    const session = await agentHost.createSession("Hosted CA approval");
+    const brokerId = await connectHostedCaSession(session.id);
+    const requestRun = async () => {
+      const response = await runAgent(new Request("http://test/api/agent/run", {
+        method: "POST", body: JSON.stringify({ sessionId: session.id, input: "ask before continuing" }),
+      }));
+      expect(response.status).toBe(200);
+      return (await response.json()).runId as string;
+    };
+    const waitQuestion = async (runId: string) => vi.waitFor(async () => {
+      const snap = await hostedBroker.snapshot(brokerId);
+      expect(snap.runId).toBe(runId);
+      const question = snap.events.map(({ event }) => event).find(event => event.type === "ask_user");
+      if (!question) throw new Error("Broker has not received the question");
+      return question.questionId;
+    });
+    const first = await requestRun();
+    const questionId = await waitQuestion(first);
+    const answer = await answerAgent(new Request("http://test/api/agent/answer", {
+      method: "POST", body: JSON.stringify({ questionId, answer: "Yes" }),
+    }));
+    expect(answer.status).toBe(200);
+    await vi.waitFor(async () => {
+      const { events } = await hostedBroker.snapshot(brokerId);
+      expect(events.map(({ event }) => event)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: "approval_resolved", questionId }),
+        expect.objectContaining({ type: "done" }),
+      ]));
+    });
+    const next = await requestRun();
+    await waitQuestion(next);
+    const stop = (expectedRunId: string) => abortAgent(new Request("http://test/api/agent/abort", {
+      method: "POST", body: JSON.stringify({ sessionId: session.id, expectedRunId }),
+    }));
+    expect((await stop(first)).status).not.toBe(200);
+    expect((await hostedBroker.snapshot(brokerId)).runId).toBe(next);
+    expect((await stop(next)).status).toBe(200);
+    await vi.waitFor(async () => {
+      const snap = await hostedBroker.snapshot(brokerId);
+      expect(snap.controller).toBeNull();
+      expect(snap.events.at(-1)?.event).toMatchObject({ type: "turn_aborted" });
+    });
   });
 
   it("runs all selected agents in order and emits one terminal completion", async () => {

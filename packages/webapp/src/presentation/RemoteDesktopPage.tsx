@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import BrowserLivePanel from "@desktop/renderer/components/BrowserLivePanel";
-import { useUIStore } from "@desktop/renderer/stores/uiStore";
-import { readRemoteDesktopVisibility, REMOTE_DESKTOP_CLOSE_TYPE, REMOTE_DESKTOP_FULLSCREEN_TYPE, REMOTE_DESKTOP_CONTENT_READY_TYPE } from "../../../core/src/domain/web-console/RemoteDesktopTabBridge";
+import BrowserLivePanel from "@agent/shared/workspace-ui/components/live-view/BrowserLivePanel";
+import { useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
+import { readRemoteDesktopVisibility, REMOTE_DESKTOP_CLOSE_TYPE, REMOTE_DESKTOP_FULLSCREEN_TYPE, REMOTE_DESKTOP_CONTENT_READY_TYPE } from "@agent/core/browser";
 
 export default function RemoteDesktopPage() {
   const [visible, setVisible] = useState(false);

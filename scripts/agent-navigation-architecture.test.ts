@@ -49,16 +49,16 @@ describe("Agent navigation DDD boundaries", () => {
   });
 
   it.each([
-    "packages/desktop/renderer/App.tsx",
-    "packages/desktop/renderer/components/AgentWorkspaceHeader.tsx",
-    "packages/desktop/renderer/components/AgentWorkspaceSwitcher.tsx",
-    "packages/desktop/renderer/components/ChatHeaderActions.tsx",
-    "packages/desktop/renderer/components/ChatView.tsx",
-    "packages/desktop/renderer/components/HeaderActionMenu.tsx",
-    "packages/desktop/renderer/stores/uiStore.ts",
-    "packages/desktop/renderer/lib/native-agent-run-prefs.ts",
-    "packages/server/app/web/NavigationLayoutSwitcher.tsx",
-    "packages/server/app/web/navigation-layout-preference.ts",
+    "packages/shared/src/workspace-ui/App.tsx",
+    "packages/shared/src/workspace-ui/components/workspaces/AgentWorkspaceHeader.tsx",
+    "packages/shared/src/workspace-ui/components/workspaces/AgentWorkspaceSwitcher.tsx",
+    "packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.tsx",
+    "packages/shared/src/workspace-ui/components/chat/ChatView.tsx",
+    "packages/shared/src/workspace-ui/components/workspaces/HeaderActionMenu.tsx",
+    "packages/shared/src/workspace-ui/stores/uiStore.ts",
+    "packages/shared/src/workspace-ui/lib/composer/native-agent-run-prefs.ts",
+    "packages/shared/src/web-console/shell/NavigationLayoutSwitcher.tsx",
+    "packages/shared/src/web-console/shell/navigation-layout-preference.ts",
     "packages/webapp/src/presentation/web-shell-navigation.ts",
   ])("keeps native processes and protocol implementations out of %s", path => {
     for (const dependency of dependencies(readFileSync(resolve(root, path), "utf8"))) {
@@ -68,10 +68,11 @@ describe("Agent navigation DDD boundaries", () => {
   });
 
   it.each([
-    "qoder-client", "qoder-runtime-adapter", "qoder-session-history", "zcode-client", "zcode-runtime-adapter", "zcode-model-progress",
-    "workbuddy-client", "workbuddy-runtime-adapter", "stdio-native-runtime-adapter",
-    "native-cli-command", "native-rpc-client", "native-stdio-channel",
-    "acp-cli-client", "acp-cli-runtime-adapter", "acp-attachments", "acp-questions", "acp-session-projection",
+    "qoder/qoder-client", "qoder/qoder-runtime-adapter", "qoder/qoder-session-history",
+    "zcode/zcode-client", "zcode/zcode-runtime-adapter", "zcode/zcode-model-progress",
+    "workbuddy/workbuddy-client", "workbuddy/workbuddy-runtime-adapter", "transport/stdio-native-runtime-adapter",
+    "transport/native-cli-command", "transport/native-rpc-client", "transport/native-stdio-channel",
+    "acp/acp-cli-client", "acp/acp-cli-runtime-adapter", "acp/acp-attachments", "acp/acp-questions", "acp/acp-session-projection",
   ])("keeps %s behind the native-runtime boundary", name => {
     const path = `packages/native-runtime/src/agent-runtime/${name}.ts`;
     for (const dependency of dependencies(readFileSync(resolve(root, path), "utf8"))) {
@@ -86,8 +87,36 @@ describe("Agent navigation DDD boundaries", () => {
   });
 });
 
-
 describe("Shared and Core dependency direction", () => {
+  it("keeps CA Agent application types and use cases independent of tool implementations", () => {
+    const application = resolve(root, "packages/ca-agent/src/application");
+    const infrastructure = resolve(application, "../infrastructure") + sep;
+    for (const file of readdirSync(application, { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file) || file.includes(".test.")) continue;
+      const path = resolve(application, file);
+      for (const dependency of dependencies(readFileSync(path, "utf8"))) {
+        if (dependency.startsWith(".")) {
+          expect(resolve(path, "..", dependency).startsWith(infrastructure), `${file}: ${dependency}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it.each([
+    "session/unified-session-service.ts",
+    "workspace/agent-workspace-index.ts",
+    "broker/runtime-coordinator.ts",
+    "broker/state.ts",
+    "broker/session-projection.ts",
+  ])("keeps storage, socket and Codex compatibility implementations out of %s", file => {
+    const path = resolve(root, "packages/native-runtime/src/agent-runtime", file);
+    for (const dependency of dependencies(readFileSync(path, "utf8"))) {
+      expect(dependency, file).not.toMatch(
+        /^(?:node:)?(?:fs(?:\/|$)|net$)|(?:sqlite-state|socket-server|codex-runtime-adapter|codex-workspace-sessions|codex-session-compatibility|codex-session-disk-catalog)/,
+      );
+    }
+  });
+
   it("keeps reusable client contracts and adapters independent from application packages", () => {
     const directory = resolve(root, "packages/shared/src");
     for (const file of readdirSync(directory, { recursive: true, encoding: "utf8" })) {
@@ -105,6 +134,23 @@ describe("Shared and Core dependency direction", () => {
     }
   });
 
+  it("keeps WebApp independent of desktop and server implementation modules", () => {
+    const directory = resolve(root, "packages/webapp/src");
+    const desktop = resolve(root, "packages/desktop") + sep;
+    const server = resolve(root, "packages/server") + sep;
+    for (const file of readdirSync(directory, { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file) || file.includes(".test.")) continue;
+      const path = resolve(directory, file);
+      for (const dependency of dependencies(readFileSync(path, "utf8"))) {
+        expect(dependency, file).not.toMatch(/^@agent\/(desktop|server)(?:\/|$)/);
+        if (dependency.startsWith(".")) {
+          const target = resolve(path, "..", dependency);
+          expect(target.startsWith(desktop) || target.startsWith(server), `${file}: ${dependency}`).toBe(false);
+        }
+      }
+    }
+  });
+
   it("keeps filesystem and browser transport implementations outside Core domain modules", () => {
     const outer = ["infrastructure", "bootstrap", "application"].map(layer => resolve(domainRoot, "..", layer) + sep);
     for (const file of readdirSync(domainRoot, { recursive: true, encoding: "utf8" })) {
@@ -118,6 +164,30 @@ describe("Shared and Core dependency direction", () => {
           expect(outer.some(layer => target.startsWith(layer)), `${file}: ${dependency}`).toBe(false);
         } else {
           expect(dependency, file).not.toMatch(/^(?:node:)?(?:fs(?:\/|$)|child_process$|net$|https?$|os$|electron$|better-sqlite3$)/);
+        }
+      }
+    }
+  });
+});
+
+describe("Workspace package entry points", () => {
+  it.each([
+    ["desktop", ["main", "renderer", "scripts", "shared"]],
+    ["server", ["app", "lib"]],
+    ["webapp", ["src"]],
+    ["cli", ["src"]],
+  ] as const)("resolves production modules in %s through public package entry points", (pkg, directories) => {
+    const packages = resolve(root, "packages");
+    const own = resolve(packages, pkg) + sep;
+    for (const directory of directories) {
+      const source = resolve(own, directory);
+      for (const file of readdirSync(source, { recursive: true, encoding: "utf8" })) {
+        if (!/\.(?:tsx?|mjs|js)$/.test(file) || /(?:\.test\.|\.bench\.)/.test(file)) continue;
+        const path = resolve(source, file);
+        for (const specifier of dependencies(readFileSync(path, "utf8"))) {
+          if (!specifier.startsWith(".")) continue;
+          const target = resolve(path, "..", specifier);
+          expect(target.startsWith(packages + sep) && !target.startsWith(own), `${pkg}/${directory}/${file}: ${specifier}`).toBe(false);
         }
       }
     }

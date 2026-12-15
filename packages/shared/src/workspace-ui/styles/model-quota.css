@@ -1,0 +1,24 @@
+.model-quota-status, .model-quota-sources {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.model-quota-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.model-quota-source { min-width: 0; }
+.model-quota-source-name, .model-quota-source > small { display: block; }
+.model-quota-source > small, .model-quota-metric-text > small { color: var(--text-muted); }
+.model-quota-metric {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+}
+.model-quota-metric-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; }
+.model-quota-metric strong { color: var(--text-primary); font-weight: 600; }
+.composer-model-option-text { min-width: 0; display: grid; gap: 2px; text-align: left; }
+.composer-model-option-text small { font-size: 11px; color: var(--text-secondary); }

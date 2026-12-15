@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { isIPv4 } from "node:net";
 import type { PlatformTarget } from "../platform.js";
-import { localServiceRequest } from "../local-service-request.js";
+import { localServiceRequest } from "../service/local-service-request.js";
 import { TailscaleDaemon } from "../tailscale/daemon-manager.js";
 import { ensureTailscaleBinaries } from "../tailscale/installer.js";
 import { readTailscaleStatus, tailscaleLogout, tailscaleServe, tailscaleServeReset, tailscaleUp } from "../tailscale/tailnet-cli.js";

@@ -1,8 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { SharedServiceRoot } from "./SharedServiceRoot";
-import "./styles/global.css";
-import "./styles/composer.css";
+import { SharedServiceRoot } from "@agent/shared/workspace-ui/SharedServiceRoot";
+import "@agent/shared/workspace-ui/styles/global.css";
+import "@agent/shared/workspace-ui/styles/composer.css";
 
 // Global renderer error capture: forward errors into the desktop main
 // process's per-day log file through the preload bridge. Reporting must

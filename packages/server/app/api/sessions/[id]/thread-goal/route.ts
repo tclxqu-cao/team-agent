@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getThreadGoalService } from "../../../../../lib/thread-goal-service";
-import { isNativeSessionId } from "../../../../../lib/native-runtime-service";
+import { getThreadGoalService } from "../../../../../lib/sessions/thread-goal-service";
+import { isNativeSessionId } from "../../../../../lib/native-runtime/native-runtime-service";
 
 // 目标模式（thread goal）API：GET 查看 / PUT 设置 / PATCH 暂停恢复 / DELETE 清除。
 // 目标持久化在 thread_goals 表；续跑由 AgentHost 空闲钩子驱动，无需客户端轮询触发。

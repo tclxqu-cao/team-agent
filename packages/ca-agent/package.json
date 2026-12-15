@@ -10,32 +10,37 @@
   },
   "exports": {
     "./sdk": {
-      "types": "./dist/interfaces/sdk/index.d.ts",
+      "types": "./dist/types/ca-agent/src/interfaces/sdk/index.d.ts",
       "default": "./dist/sdk.js"
     },
     "./host": {
-      "types": "./dist/interfaces/host/index.d.ts",
+      "types": "./dist/types/ca-agent/src/interfaces/host/index.d.ts",
       "default": "./dist/host.js"
     }
   },
   "files": [
-    "dist"
+    "dist/cli.js",
+    "dist/sdk.js",
+    "dist/host.js",
+    "dist/terminal.js",
+    "dist/types"
   ],
   "scripts": {
-    "build": "bun build ./src/interfaces/cli/cli.ts --outfile ./dist/cli.js --target node --external better-sqlite3 && bun build ./src/interfaces/sdk/index.ts --outfile ./dist/sdk.js --target node && bun build ./src/interfaces/host/index.ts --outfile ./dist/host.js --target node --external @agent/core && bun ./scripts/build-terminal.mjs && tsc -p tsconfig.json --emitDeclarationOnly"
+    "build": "bun build ./src/interfaces/cli/cli.ts --outfile ./dist/cli.js --target node --external better-sqlite3 && bun build ./src/interfaces/sdk/index.ts --outfile ./dist/sdk.js --target node && bun build ./src/interfaces/host/index.ts --outfile ./dist/host.js --target node --external better-sqlite3 && bun ./scripts/build-terminal.mjs && node ./scripts/build-types.mjs",
+    "test:package": "node --test ./test/installed-package.test.mjs"
   },
   "dependencies": {
+    "@types/better-sqlite3": "9.6.0",
     "better-sqlite3": "13.0.3",
     "ink": "5.2.1",
     "marked": "15.0.12",
     "react": "18.3.1",
-    "string-width": "7.2.0"
+    "string-width": "7.2.0",
+    "zod": "^3.23.0"
   },
   "devDependencies": {
     "@agent/core": "*",
-    "@types/better-sqlite3": "9.6.0",
     "@types/react": "18.3.24",
-    "ink-testing-library": "4.0.0",
-    "zod": "^3.23.0"
+    "ink-testing-library": "4.0.0"
   }
 }

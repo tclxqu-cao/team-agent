@@ -1,11 +1,15 @@
 import type { IAgentLoop, IAgentFactory, AgentConfig } from '@agent/core';
 import { AgentLoop } from './AgentLoop.js';
-import type { ToolOutputStore } from '../../infrastructure/persistence/tool-output.js';
+import type { BackgroundToolRun, ToolOutputLimiter } from './tool-ports.js';
 
 export class AgentFactory implements IAgentFactory {
-  constructor(private readonly toolOutputs?: ToolOutputStore, private readonly allowedTools?: readonly string[]) {}
+  constructor(
+    private readonly toolOutputs?: ToolOutputLimiter,
+    private readonly allowedTools?: readonly string[],
+    private readonly bash?: BackgroundToolRun,
+  ) {}
 
   create(config: AgentConfig): IAgentLoop {
-    return new AgentLoop(config, this.toolOutputs, this.allowedTools);
+    return new AgentLoop(config, this.toolOutputs, this.allowedTools, this.bash);
   }
 }

@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: { alias: {
+    "@agent/core/browser": fileURLToPath(new URL("./packages/core/src/browser.ts", import.meta.url)),
     "ca-agent/host": fileURLToPath(new URL("./packages/ca-agent/src/interfaces/host/index.ts", import.meta.url)),
   } },
   test: {

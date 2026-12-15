@@ -1,5 +1,5 @@
 import type { PlatformTarget } from "../platform.js";
-import { PLATFORM_DEPENDENCY_VERSIONS, requirePlatformPackages } from "../platform-packages.js";
+import { PLATFORM_DEPENDENCY_VERSIONS, requirePlatformPackages } from "../runtime/platform-packages.js";
 
 export const CLOUDFLARED_VERSION = "2026.8.2";
 export const CLOUDFLARED_PACKAGE_VERSION = PLATFORM_DEPENDENCY_VERSIONS[requirePlatformPackages("darwin-arm64").cloudflared];

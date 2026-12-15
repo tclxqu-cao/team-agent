@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SQLiteDatabase } from "../packages/core/dist/index.js";
-import { probeSQLiteRuntime, probeTerminalRuntime } from "../packages/cli/dist/native-runtime.js";
+import { probeSQLiteRuntime, probeTerminalRuntime } from "../packages/cli/dist/runtime/native-runtime.js";
 import { assertSupportedNodeVersion } from "../packages/cli/bin/runtime-policy.mjs";
 
 assertSupportedNodeVersion();

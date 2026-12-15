@@ -1,6 +1,6 @@
 import type { AgentType, WorkspaceQuery } from "@agent/native-runtime";
 
-import { isAgentType } from "../../../../core/src/domain/agent/agent-type";
+import { isAgentType } from "@agent/core";
 
 export const CUSTOMER_AGENT_RECENT_WORKSPACE_ID = "customer-agent:recent";
 

@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PLATFORM_DEPENDENCY_VERSIONS } from "../platform-packages.js";
+import { PLATFORM_DEPENDENCY_VERSIONS } from "../runtime/platform-packages.js";
 import { resolveBundledCloudflared } from "./bundled-asset.js";
 
 describe("resolveBundledCloudflared", () => {

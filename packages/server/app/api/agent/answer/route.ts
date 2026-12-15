@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
+import { isHostedCaQuestion } from "../../../../lib/native-runtime/hosted-ca-runtime";
 import { agentHost } from "../../agent-host";
 import {
   getNativeRuntimeService,
   runtimeErrorStatus,
-} from "../../../../lib/native-runtime-service";
+} from "../../../../lib/native-runtime/native-runtime-service";
 
 export async function POST(request: Request) {
   try {
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
       );
     }
 
-    let resolved = agentHost.answerQuestion(
+    let resolved = !isHostedCaQuestion(body.questionId) && agentHost.answerQuestion(
       body.questionId,
       body.answer,
       body.selectedIndices,

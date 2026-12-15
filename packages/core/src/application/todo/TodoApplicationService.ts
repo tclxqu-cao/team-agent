@@ -6,11 +6,35 @@ import type { TodoCommand, TodoCommandContext, TodoListQuery } from "./contracts
 import { normalizedTodoTitle } from "./completed-work";
 import { dismissTaskReminders } from "../notification/NotificationService";
 const canonical = (v: unknown): string => v && typeof v === "object" ? Array.isArray(v) ? `[${v.map(canonical).join(",")}]` : `{${Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => `${JSON.stringify(k)}:${canonical(x)}`).join(",")}}` : JSON.stringify(v);
-export function todoDetail(tx: TodoTransaction, ownerId: string, id: string): TodoDetail {
+const commandFingerprint = (command: TodoCommand) => createHash("sha256").update(canonical(command)).digest("hex");
+
+function completionReceipts(tx: TodoTransaction, ownerId: string): Map<string, TodoTask> {
+  const completions = new Map<string, TodoTask>();
+  for (const receipt of tx.todo_command_receipts.list(ownerId)) {
+    const { task } = receipt.result;
+    if (task.status !== "completed" || task.version <= (completions.get(task.id)?.version ?? 0)) continue;
+    const command = { type: "complete", taskId: task.id, expectedVersion: task.version - 1 } as const;
+    if (receipt.fingerprint === commandFingerprint(command)) completions.set(task.id, task);
+  }
+  return completions;
+}
+
+export function todoDetail(tx: TodoTransaction, ownerId: string, id: string, completions?: ReadonlyMap<string, TodoTask>): TodoDetail {
   const task = tx.todo_tasks.get(ownerId, id);
   if (!task) throw new TodoError("NOT_FOUND", "待办不存在");
   const executions = tx.todo_executions.list(ownerId).filter(x => x.taskId === id).sort((a, b) => b.scheduledAt - a.scheduledAt || b.id.localeCompare(a.id));
-  return { task, reminders: tx.todo_reminder_schedules.list(ownerId).filter(x => x.taskId === id), links: tx.todo_schedule_links.list(ownerId).filter(x => x.taskId === id), schedule: tx.todo_execution_schedules.list(ownerId).find(x => x.taskId === id), executions: executions.slice(0, 10), ...(executions.length > 10 ? { executionCursor: executions[9].id } : {}) };
+  let completedAt: number | undefined;
+  if (task.status === "completed") {
+    const receipt = (completions ?? completionReceipts(tx, ownerId)).get(task.id);
+    if (receipt?.controlRevision === task.controlRevision) completedAt = receipt.updatedAt;
+    else {
+      for (const execution of executions) {
+        if (execution.status !== "succeeded" || execution.controlRevision !== task.controlRevision || execution.finishedAt === undefined) continue;
+        completedAt = Math.max(completedAt ?? execution.finishedAt, execution.finishedAt);
+      }
+    }
+  }
+  return { task, reminders: tx.todo_reminder_schedules.list(ownerId).filter(x => x.taskId === id), links: tx.todo_schedule_links.list(ownerId).filter(x => x.taskId === id), schedule: tx.todo_execution_schedules.list(ownerId).find(x => x.taskId === id), executions: executions.slice(0, 10), ...(executions.length > 10 ? { executionCursor: executions[9].id } : {}), ...(completedAt === undefined ? {} : { completedAt }) };
 }
 export class TodoApplicationService {
   constructor(readonly uow: ITodoUnitOfWork, private readonly clock = Date.now, private readonly calculator = new ReminderScheduleCalculator()) {}
@@ -40,7 +64,8 @@ export class TodoApplicationService {
       let tasks = tx.todo_tasks.list(ownerId).filter(t => (!query.status || t.status === query.status) && (!query.kind || t.kind === query.kind)).sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
       if (query.cursor) { const at = tasks.findIndex(t => t.id === query.cursor); tasks = at < 0 ? [] : tasks.slice(at + 1); }
       const limit = Math.max(1, Math.min(200, Number(query.limit) || 50)), page = tasks.slice(0, limit);
-      return { items: page.map(t => todoDetail(tx, ownerId, t.id)), ...(tasks.length > limit ? { cursor: page[page.length - 1].id } : {}) };
+      const completions = page.some(t => t.status === "completed") ? completionReceipts(tx, ownerId) : undefined;
+      return { items: page.map(t => todoDetail(tx, ownerId, t.id, completions)), ...(tasks.length > limit ? { cursor: page[page.length - 1].id } : {}) };
     });
   }
   executions(id: string, ownerId: string, cursor?: string) {
@@ -55,7 +80,7 @@ export class TodoApplicationService {
     if (!command || !["create", "update", "start", "complete", "cancel", "reopen", "remind", "linkSchedule", "schedule"].includes(command.type)) throw new TodoError("INVALID_ARGUMENT", "未知待办操作");
     if (command.type !== "create") text(command.taskId, 200);
     if (!context.ownerId || typeof context.requestId !== "string" || context.requestId.length < 1 || context.requestId.length > 200) throw new TodoError("INVALID_ARGUMENT", "写操作需要稳定的 requestId");
-    const fingerprint = createHash("sha256").update(canonical(command)).digest("hex");
+    const fingerprint = commandFingerprint(command);
     const receiptId = createHash("sha256").update(`${context.ownerId}\0${context.requestId}`).digest("hex");
     return this.uow.run(tx => {
       const receipt = tx.todo_command_receipts.get(context.ownerId, receiptId);
@@ -137,7 +162,7 @@ export class TodoApplicationService {
         task.version++; task.updatedAt = now;
       }
       tx.todo_tasks.put(task);
-      const result = todoDetail(tx, context.ownerId, task.id);
+      const result = todoDetail(tx, context.ownerId, task.id, command.type === "complete" ? new Map([[task.id, task]]) : undefined);
       tx.todo_command_receipts.put({ id: receiptId, ownerId: context.ownerId, fingerprint, result });
       return result;
     });

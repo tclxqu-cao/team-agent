@@ -19,7 +19,7 @@ solid = Image.new('RGBA', master.size, '#142d38')
 solid.alpha_composite(master)
 solid = solid.convert('RGB')
 touch_icon = solid.resize((180, 180), Image.Resampling.LANCZOS)
-for folder in ['packages/desktop/renderer/public', 'packages/server/public']:
+for folder in ['packages/shared/src/workspace-ui/public', 'packages/server/public']:
     p = ROOT / folder
     p.mkdir(parents=True, exist_ok=True)
     (p / 'agentroam-icon.svg').write_bytes(source)

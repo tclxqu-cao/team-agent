@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
-import type { MobilePairingInvitation } from "../../main/mobile-pairing";
+import type { MobilePairingInvitation } from "../../main/pairing/mobile-pairing";
 import type { LiteApi } from "./api";
 import { PermissionDialog } from "./PermissionDialog";
-import { useTunnelConnection } from "../lib/use-tunnel-connection";
-import { PairingRoutePicker, TunnelConnectionControl } from "../components/TunnelConnectionControl";
-import UpdateNotice, { UpdateCheckButton } from "../components/UpdateNotice";
+import { useTunnelConnection } from "@agent/shared/workspace-ui/lib/connection/use-tunnel-connection";
+import { PairingRoutePicker, TunnelConnectionControl } from "@agent/shared/workspace-ui/components/connection/TunnelConnectionControl";
+import UpdateNotice, { UpdateCheckButton } from "@agent/shared/workspace-ui/components/updates/UpdateNotice";
 
 export function LiteApp({ api = window.liteApi }: { api?: LiteApi }) {
   const [invitation, setInvitation] = useState<MobilePairingInvitation | null>(null);

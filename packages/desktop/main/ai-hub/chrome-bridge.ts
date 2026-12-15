@@ -1,5 +1,5 @@
-import type { ChromeBridgeEvent } from "../../../shared/src/contracts/chrome-bridge-types.js";
-export type { ChromeBridgeEvent } from "../../../shared/src/contracts/chrome-bridge-types.js";
+import type { ChromeBridgeEvent } from "@agent/shared/contracts/chrome-bridge-types";
+export type { ChromeBridgeEvent } from "@agent/shared/contracts/chrome-bridge-types";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";

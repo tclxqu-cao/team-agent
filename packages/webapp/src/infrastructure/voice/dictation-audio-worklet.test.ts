@@ -15,7 +15,7 @@ describe("dictation capture worklet", () => {
       AudioWorkletProcessor: class { port = { postMessage: (message: { type: string }) => messages.push(message) }; },
       registerProcessor: (_name: string, processor: typeof Processor) => { Processor = processor; },
     });
-    vm.runInContext(readFileSync(new URL("../../../../desktop/renderer/public/dictation-audio-worklet.js", import.meta.url), "utf8"), context);
+    vm.runInContext(readFileSync(new URL("../../../../shared/src/workspace-ui/public/dictation-audio-worklet.js", import.meta.url), "utf8"), context);
     const processor = new Processor!();
     const fallbackFrames: Float32Array[] = [];
     const fallback = new PcmResampler(sampleRate, (pcm) => fallbackFrames.push(new Float32Array(pcm)));

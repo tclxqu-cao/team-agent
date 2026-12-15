@@ -4,18 +4,24 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { ensureManagedNode } from "../../cli/src/node-runtime-manager";
-import cliPackage from "../../cli/package.json";
+import {
+  ensureManagedNode,
+  buildServiceEnvironmentPath,
+  createController,
+  replaceManagedService,
+  ServiceUpgradeError,
+  readServiceConfig,
+  resolveServicePaths,
+  compareAgentRoamVersions,
+  acquireUpdateLock,
+  updatePaths,
+} from "agentroam/desktop-bootstrap";
+import cliPackage from "agentroam/package.json";
 import desktopPackage from "../package.json";
 import { verifyDesktopRuntime } from "./runtime-inventory.mjs";
 import { bundledRuntimePackages } from "./bundled-runtime.mjs";
 import { runtimeServiceArguments } from "./runtime-service-args.mjs";
 import { prepareBundledMacRemoteComponent } from "./bundled-remote-component.mjs";
-import { buildServiceEnvironmentPath, createController } from "../../cli/src/service/service-platform.js";
-import { replaceManagedService, ServiceUpgradeError } from "../../cli/src/service/upgrade-service.js";
-import { readServiceConfig, resolveServicePaths } from "../../cli/src/service/service-files.js";
-import { compareAgentRoamVersions } from "../../cli/src/update/update-channel.js";
-import { acquireUpdateLock, updatePaths } from "../../cli/src/update/update-state.js";
 
 const execute = promisify(execFile);
 const progress = (message: string) => process.stdout.write(`${JSON.stringify({ message })}\n`);

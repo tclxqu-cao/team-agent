@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { StatusBar, Style } from "@capacitor/status-bar";
-import { useUIStore } from "@desktop/renderer/stores/uiStore";
+import { useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
 
 export function statusBarAppearance(color: string): { color: string; style: Style } | null {
   const match = /^#([a-f\d]{6})$/i.exec(color.trim());

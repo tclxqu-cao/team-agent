@@ -11,6 +11,9 @@ async function* readLinePreviews(path: string, signal?: AbortSignal): AsyncGener
   let truncated = false;
   try {
     for await (const chunk of stream as AsyncIterable<string>) {
+      if (chunk.includes("\0")) {
+        throw new Error("File contains binary data or non-UTF-8 text (NUL bytes). read_file expects UTF-8 text.");
+      }
       let start = 0;
       while (start < chunk.length) {
         const newline = chunk.indexOf("\n", start);

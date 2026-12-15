@@ -1,8 +1,8 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import RemoteDesktopPage from "../../src/presentation/RemoteDesktopPage";
-import { useUIStore } from "../../../desktop/renderer/stores/uiStore";
-import "../../../desktop/renderer/styles/global.css";
+import { useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
+import "@agent/shared/workspace-ui/styles/global.css";
 import "../../src/presentation/web.css";
 
 const calls: { method: string; params: any }[] = [];

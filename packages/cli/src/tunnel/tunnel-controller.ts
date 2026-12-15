@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import type { PairingRoute, TunnelStatus } from "../../../shared/src/contracts/tunnel-status.js";
+import type { PairingRoute, TunnelStatus } from "@agent/shared/contracts/tunnel-status";
 import { pairingNetworkRoutes } from "../network.js";
 import { waitForPublicReadiness } from "./public-readiness.js";
 import { resolveRelayProvider, selectRelay, type RelayOrchestratorOptions, type RelaySelection } from "./relay-orchestrator.js";

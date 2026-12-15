@@ -5,11 +5,10 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "../cli/dist/args.js";
-import { findRoutedLanUrl, pairingNetworkRoutes } from "../cli/dist/network.js";
-import { detectPlatformTarget } from "../cli/dist/platform.js";
-import { waitForPublicReadiness } from "../cli/dist/tunnel/public-readiness.js";
-import { attachTunnelControl, TunnelController } from "../cli/dist/tunnel/tunnel-controller.js";
+import {
+  attachTunnelControl, detectPlatformTarget, findRoutedLanUrl, pairingNetworkRoutes, parseArgs,
+  TunnelController, waitForPublicReadiness,
+} from "agentroam/dev-gateway";
 
 const serverDir = fileURLToPath(new URL(".", import.meta.url));
 try { process.loadEnvFile(join(serverDir, ".env.local")); }

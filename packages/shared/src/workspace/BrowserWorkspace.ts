@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { NavigationLayout } from "../../../core/src/domain/web-console/navigation-layout";
+import type { NavigationLayout } from "@agent/core/browser";
 import type { WebThemeId } from "../console/themes";
 import type { SessionDashboardIntent } from "../contracts/session-dashboard-navigation";
 import type { SessionDirectory } from "../browser/session-directory-bridge";

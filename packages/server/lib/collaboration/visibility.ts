@@ -1,6 +1,6 @@
 import { SQLiteCollaborationRepository, SQLiteSupervisionRepository } from "@agent/core";
-import { personalAgentRuntimeIds } from "../personal-agent-store";
-import { getServerBaseDir } from "../server-data-dir";
+import { personalAgentRuntimeIds } from "../personal-agent/personal-agent-store";
+import { getServerBaseDir } from "../host/server-data-dir";
 
 /** Internal member sessions remain accessible in the group, not duplicated in ordinary chat lists. */
 export function collaborationSessionIds(): Set<string> {

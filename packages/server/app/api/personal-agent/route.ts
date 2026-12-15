@@ -1,7 +1,7 @@
-import { checkSharedWrite } from "../../../lib/shared-write-request";
-import { createPersonalAgentBot, personalAgentDirectory, personalAgentOverview, savePersonalAgentProfile } from "../../../lib/personal-agent";
-import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../lib/personal-agent-access";
-import { deletePersonalAgentBot, deletePersonalAgentConversation, openPersonalAgentSession, pagePersonalAgentConversations, personalAgentBotForSession, personalAgentProfileSchema } from "../../../lib/personal-agent-store";
+import { checkSharedWrite } from "../../../lib/settings/shared-write-request";
+import { createPersonalAgentBot, personalAgentDirectory, personalAgentOverview, savePersonalAgentProfile } from "../../../lib/personal-agent/personal-agent";
+import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../lib/personal-agent/personal-agent-access";
+import { deletePersonalAgentBot, deletePersonalAgentConversation, openPersonalAgentSession, pagePersonalAgentConversations, personalAgentBotForSession, personalAgentProfileSchema } from "../../../lib/personal-agent/personal-agent-store";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";

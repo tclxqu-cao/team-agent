@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { parseNativeGoalMutation } from "@agent/native-runtime";
-import { getNativeRuntimeService, isNativeSessionId, runtimeErrorStatus } from "../../../../../lib/native-runtime-service";
+import { getNativeRuntimeService, isNativeSessionId, runtimeErrorStatus } from "../../../../../lib/native-runtime/native-runtime-service";
 
 export const dynamic = "force-dynamic";
 

@@ -1,10 +1,10 @@
-import { customerSessionChanges } from "../../../../../lib/customer-session-changes";
+import { customerSessionChanges } from "../../../../../lib/sessions/customer-session-changes";
 import {
   getNativeRuntimeService,
   isNativeSessionId,
   runtimeErrorStatus,
-} from "../../../../../lib/native-runtime-service";
-import { getNativeSessionChangeMonitor } from "../../../../../lib/native-session-change-monitor";
+} from "../../../../../lib/native-runtime/native-runtime-service";
+import { getNativeSessionChangeMonitor } from "../../../../../lib/native-runtime/native-session-change-monitor";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

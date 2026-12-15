@@ -1,7 +1,7 @@
 import { fetch as undiciFetch, ProxyAgent } from "undici";
 import type { RequestInit as UndiciRequestInit } from "undici";
 import { resolveProxyForUrl } from "./proxy-settings.js";
-import { AGENTROAM_VERSION } from "../platform-packages.js";
+import { AGENTROAM_VERSION } from "../runtime/platform-packages.js";
 import { withAbortSignal } from "../abort.js";
 
 type ReadinessFetch = (input: URL, init: RequestInit) => Promise<Response>;

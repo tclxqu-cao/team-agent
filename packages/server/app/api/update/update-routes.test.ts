@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isSharedRequestOrigin } from "../../../lib/shared-write-request";
+import { isSharedRequestOrigin } from "../../../lib/settings/shared-write-request";
 
 describe("update route security contract", () => {
   const check = readFileSync(resolve(__dirname, "check/route.ts"), "utf8");

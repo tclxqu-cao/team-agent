@@ -1,21 +1,22 @@
 import { NextResponse } from "next/server";
 import type { SessionMessagePayload } from "@agent/core";
 import { InvalidPromptAttachmentError, normalizeSessionMessageRunOptions } from "@agent/core";
-import { getCustomerGoalCoordinator } from "../../../../../lib/customer-goal-service";
+import { sessionQueueBroker } from "../../../../../lib/native-runtime/hosted-ca-runtime";
+import { getCustomerGoalCoordinator } from "../../../../../lib/sessions/customer-goal-service";
 import { assertCustomerEngineThreadRunnable } from "../../../../../lib/engine-switch/state";
 import {
   getNativeRuntimeService,
-  isNativeSessionId,
   runtimeErrorStatus,
-} from "../../../../../lib/native-runtime-service";
+} from "../../../../../lib/native-runtime/native-runtime-service";
 
 export async function GET(
   _request: Request,
   { params }: { params: { id: string } },
 ) {
   try {
-    const state = isNativeSessionId(params.id)
-      ? await getNativeRuntimeService().getGoals(params.id, "web")
+    const broker = await sessionQueueBroker(params.id);
+    const state = broker
+      ? broker.project(await getNativeRuntimeService().getGoals(broker.id, "web"))
       : await getCustomerGoalCoordinator().get(params.id);
     return NextResponse.json(state);
   } catch (error) {
@@ -38,10 +39,12 @@ export async function POST(
       return NextResponse.json({ error: "objective is required" }, { status: 400 });
     }
     const messagePayload = body.kind === "message" ? normalizeMessagePayload(body.messagePayload) : undefined;
-    if (isNativeSessionId(params.id)) {
+    const broker = await sessionQueueBroker(params.id);
+    if (broker) {
+      if (broker.id !== params.id) assertCustomerEngineThreadRunnable(params.id);
       const result = body.kind === "message"
         ? await getNativeRuntimeService().enqueueMessage(
-            params.id,
+            broker.id,
             {
               sourceMessageId: typeof body.sourceMessageId === "string"
                 ? body.sourceMessageId
@@ -52,12 +55,12 @@ export async function POST(
             "web",
           )
         : await getNativeRuntimeService().enqueueGoal(
-            params.id,
+            broker.id,
             body.objective,
             typeof body.sourceMessageId === "string" ? body.sourceMessageId : undefined,
             "web",
           );
-      return NextResponse.json(result);
+      return NextResponse.json({ ...result, state: broker.project(result.state) });
     }
     assertCustomerEngineThreadRunnable(params.id);
     if (body.kind === "message") {
@@ -95,8 +98,9 @@ export async function PATCH(
         || typeof body.objective !== "string" || !body.objective.trim() || body.objective.trim().length > 4_000) {
         return NextResponse.json({ error: "goalId and a valid objective are required" }, { status: 400 });
       }
-      const state = isNativeSessionId(params.id)
-        ? await getNativeRuntimeService().updateGoal(params.id, body.goalId, body.objective)
+      const broker = await sessionQueueBroker(params.id);
+      const state = broker
+        ? broker.project(await getNativeRuntimeService().updateGoal(broker.id, body.goalId, body.objective))
         : await getCustomerGoalCoordinator().updateGoal(params.id, body.goalId, body.objective);
       return NextResponse.json(state);
     }
@@ -104,21 +108,23 @@ export async function PATCH(
       if (typeof body.objective !== "string" || !body.objective.trim()) {
         return NextResponse.json({ error: "objective is required" }, { status: 400 });
       }
-      if (!isNativeSessionId(params.id)) return NextResponse.json(await getCustomerGoalCoordinator().updateMessage(params.id, body.messageId, body.objective, normalizeMessagePayload(body.messagePayload)));
-      return NextResponse.json(await getNativeRuntimeService().updateMessage(
-        params.id,
+      const broker = await sessionQueueBroker(params.id);
+      if (!broker) return NextResponse.json(await getCustomerGoalCoordinator().updateMessage(params.id, body.messageId, body.objective, normalizeMessagePayload(body.messagePayload)));
+      return NextResponse.json(broker.project(await getNativeRuntimeService().updateMessage(
+        broker.id,
         body.messageId,
         body.objective,
         normalizeMessagePayload(body.messagePayload),
-      ));
+      )));
     }
     if (!Array.isArray(body.orderedIds) || !body.orderedIds.every((id) => typeof id === "string")) {
       return NextResponse.json({ error: "orderedIds must be a string array" }, { status: 400 });
     }
-    const state = isNativeSessionId(params.id)
-      ? body.kind === "message"
-        ? await getNativeRuntimeService().reorderMessages(params.id, body.orderedIds)
-        : await getNativeRuntimeService().reorderGoals(params.id, body.orderedIds)
+    const broker = await sessionQueueBroker(params.id);
+    const state = broker
+      ? broker.project(body.kind === "message"
+        ? await getNativeRuntimeService().reorderMessages(broker.id, body.orderedIds)
+        : await getNativeRuntimeService().reorderGoals(broker.id, body.orderedIds))
       : await getCustomerGoalCoordinator().reorder(params.id, body.orderedIds, body.kind === "message");
     return NextResponse.json(state);
   } catch (error) {
@@ -134,10 +140,11 @@ export async function DELETE(
     const url = new URL(request.url);
     const goalId = url.searchParams.get("goalId");
     if (!goalId) return NextResponse.json({ error: "goalId is required" }, { status: 400 });
-    const state = isNativeSessionId(params.id)
-      ? url.searchParams.get("kind") === "message"
-        ? await getNativeRuntimeService().cancelMessage(params.id, goalId)
-        : await getNativeRuntimeService().cancelGoal(params.id, goalId)
+    const broker = await sessionQueueBroker(params.id);
+    const state = broker
+      ? broker.project(url.searchParams.get("kind") === "message"
+        ? await getNativeRuntimeService().cancelMessage(broker.id, goalId)
+        : await getNativeRuntimeService().cancelGoal(broker.id, goalId))
       : await getCustomerGoalCoordinator().cancel(params.id, goalId);
     return NextResponse.json(state);
   } catch (error) {

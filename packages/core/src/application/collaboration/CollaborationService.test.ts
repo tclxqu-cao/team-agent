@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CollaborationService } from "./CollaborationService.js";
-import { SQLiteCollaborationRepository } from "../../infrastructure/SQLiteCollaborationRepository.js";
-import { getDatabase } from "../../infrastructure/SQLiteDatabase.js";
+import { SQLiteCollaborationRepository } from "../../infrastructure/persistence/collaboration/SQLiteCollaborationRepository.js";
+import { getDatabase } from "../../infrastructure/persistence/sqlite/SQLiteDatabase.js";
 import { groupFixture } from "../../domain/collaboration/__tests__/fixtures.js";
 import type { CollaborationRuntime } from "./ports.js";
 

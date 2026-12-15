@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   base: "./",
   root: "renderer",
+  publicDir: resolve(__dirname, "../shared/src/workspace-ui/public"),
   build: {
     outDir: "../renderer-dist",
     emptyOutDir: true,

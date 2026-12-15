@@ -2,7 +2,7 @@ import {
   assertFlowAuthorized,
   flowCatalog,
   flowErrorResponse,
-} from "../../../../../lib/flow-protocol";
+} from "../../../../../lib/flows/flow-protocol";
 
 export const dynamic = "force-dynamic";
 

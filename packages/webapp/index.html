@@ -10,12 +10,9 @@
   <title>agentroam</title>
   <link rel="icon" type="image/svg+xml" href="./agentroam-icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-  <!-- Keep route loading indicators available while the app bundle downloads. -->
+  <!-- Render loading before the app bundle or its styles arrive. -->
   <style>
-    #boot-status { padding: 48px 24px; font: 16px/1.7 system-ui; color: #334155; }
-    .calendar-boot, .bots-boot { display: none; }
-    [data-calendar-boot] #boot-status,
-    [data-bots-boot] #boot-status {
+    #boot-status {
       position: fixed;
       inset: 0;
       display: grid;
@@ -26,82 +23,30 @@
       overflow: auto;
       overflow-wrap: anywhere;
       text-align: center;
-      background: #f5f6fa;
-    }
-    [data-bots-boot] #boot-status {
+      font: 14px/1.6 system-ui;
       color: var(--text-primary, #334155);
       background: var(--bg-deepest, #f5f6fa);
     }
-    [data-calendar-boot] .app-boot, [data-bots-boot] .app-boot { display: none; }
-    [data-calendar-boot] .calendar-boot, [data-bots-boot] .bots-boot { display: contents; }
-    .bots-boot-orbit {
-      position: relative;
-      width: 56px;
-      height: 56px;
-      color: var(--accent, #4f6ef7);
-    }
-    .bots-boot-orbit::before, .bots-boot-orbit::after {
-      content: "";
-      position: absolute;
-      border-radius: 50%;
-    }
-    .bots-boot-orbit::before { inset: 4px; border: 1px solid currentColor; opacity: .22; }
-    .bots-boot-orbit::after { inset: 23px; background: currentColor; opacity: .66; }
-    .bots-boot-dots { position: absolute; inset: 0; animation: bots-boot-orbit 1.8s linear infinite; }
-    .bots-boot-dots i {
-      position: absolute;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-    .bots-boot-dots i:nth-child(1) { top: 0; left: 24px; }
-    .bots-boot-dots i:nth-child(2) { top: 36px; left: 45px; opacity: .55; }
-    .bots-boot-dots i:nth-child(3) { top: 36px; left: 3px; opacity: .24; }
-    .bots-boot-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    @keyframes bots-boot-orbit { to { transform: rotate(360deg); } }
-    .calendar-boot-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 6px);
-      gap: 5px;
-      padding: 9px;
-      border: 1px solid #a5b4fc;
-      border-top: 5px solid #4f6ef7;
-      border-radius: 9px;
-      background: #fff;
-    }
-    .calendar-boot-grid i {
-      width: 6px;
-      height: 6px;
-      border-radius: 2px;
-      background: #4f6ef7;
-      animation: calendar-boot-pulse 1.35s ease-in-out infinite backwards;
-    }
-    .calendar-boot-grid i:nth-child(2) { animation-delay: 90ms; }
-    .calendar-boot-grid i:nth-child(3) { animation-delay: 180ms; }
-    .calendar-boot-grid i:nth-child(4) { animation-delay: 270ms; }
-    .calendar-boot-grid i:nth-child(5) { animation-delay: 360ms; }
-    .calendar-boot-grid i:nth-child(6) { animation-delay: 450ms; }
-    @keyframes calendar-boot-pulse {
-      0%, 60%, 100% { opacity: .25; }
-      20% { opacity: 1; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .calendar-boot-grid i, .bots-boot-dots { animation: none; }
-    }
+    .boot-orbit { position: relative; width: 56px; height: 56px; color: var(--accent, #4f6ef7); }
+    .boot-orbit::before, .boot-orbit::after { content: ""; position: absolute; border-radius: 50%; }
+    .boot-orbit::before { inset: 4px; border: 1px solid currentColor; opacity: .22; }
+    .boot-orbit::after { inset: 23px; background: currentColor; opacity: .66; }
+    .boot-dots { position: absolute; inset: 0; animation: boot-orbit 1.8s linear infinite; }
+    .boot-dots i { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .boot-dots i:nth-child(1) { top: 0; left: 24px; }
+    .boot-dots i:nth-child(2) { top: 36px; left: 45px; opacity: .55; }
+    .boot-dots i:nth-child(3) { top: 36px; left: 3px; opacity: .24; }
+    @keyframes boot-orbit { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .boot-dots { animation: none; } }
   </style>
 <script>
 (function () {
-  var params = new URLSearchParams(window.location.search);
-  var view = params.get('view');
-  if (params.get('newSessionWindow') !== '1') {
-    if (view === 'bots') document.documentElement.setAttribute('data-bots-boot', '');
-    if (view === 'calendar' || view === 'todo') document.documentElement.setAttribute('data-calendar-boot', '');
-  }
-
   function report(message) {
     var status = document.getElementById('boot-status');
-    if (status) status.textContent = '启动未完成：' + message + '。请截图反馈后刷新重试。';
+    if (status) {
+      status.setAttribute('role', 'alert');
+      status.textContent = '启动未完成：' + message + '。请刷新重试。';
+    }
   }
   window.addEventListener('error', function (event) {
     var target = event.target;
@@ -116,15 +61,8 @@
 <body>
   <div id="root">
     <div id="boot-status" role="status">
-      <span class="app-boot">正在加载 AgentRoam…<br>流量中继下首次加载可能需要一分钟，请保持页面打开。</span>
-      <span class="calendar-boot">
-        <span class="calendar-boot-grid" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
-        <span>正在打开日历…</span>
-      </span>
-      <span class="bots-boot">
-        <span class="bots-boot-orbit" aria-hidden="true"><span class="bots-boot-dots"><i></i><i></i><i></i></span></span>
-        <span class="bots-boot-label">正在打开 Bot…</span>
-      </span>
+      <span class="boot-orbit" aria-hidden="true"><span class="boot-dots"><i></i><i></i><i></i></span></span>
+      <span>正在打开 AgentRoam</span>
     </div>
   </div>
   <script type="module" src="/src/main.tsx"></script>

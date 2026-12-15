@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => ({ native: vi.fn(), customer: vi.fn(), stopGoal: vi.fn(), log: vi.fn() }));
 vi.mock("../../agent-host", () => ({ agentHost: { abort: calls.customer } }));
-vi.mock("../../../../lib/native-runtime-service", () => ({
+vi.mock("../../../../lib/native-runtime/native-runtime-service", () => ({
   getNativeRuntimeService: () => ({ abort: calls.native }),
   isNativeSessionId: (id: string) => id.startsWith("runtime:"),
   runtimeErrorStatus: (error: { code?: string }) => error.code === "STALE_SESSION_ANCHOR" ? 409 : 500,
 }));
-vi.mock("../../../../lib/thread-goal-service", () => ({ getThreadGoalService: () => ({ requestStop: calls.stopGoal }) }));
-vi.mock("../../../../lib/global-logger", () => ({ serverLogger: () => ({ info: calls.log }) }));
+vi.mock("../../../../lib/sessions/thread-goal-service", () => ({ getThreadGoalService: () => ({ requestStop: calls.stopGoal }) }));
+vi.mock("../../../../lib/host/global-logger", () => ({ serverLogger: () => ({ info: calls.log }) }));
 import { POST } from "./route";
 
 describe("stop request routing", () => {

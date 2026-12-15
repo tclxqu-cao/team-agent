@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { ComputerOperationError, type AccessibilityObservation, type AccessibilitySnapshotResult } from "@agent/computer-use";
-import type { DesktopInputCommand } from "../desktop-input-gateway";
+import type { DesktopInputCommand } from "./desktop-input-gateway";
 import { DesktopComputerRuntime } from "./desktop-computer-runtime";
 import { DesktopInputAdapter } from "./desktop-input-adapter";
-import { ElectronScreenCaptureAdapter } from "./electron-screen-capture-adapter";
+import { displayForComputerCapture, ElectronScreenCaptureAdapter } from "./electron-screen-capture-adapter";
 import { MacAccessibilityAdapter } from "./mac-accessibility-adapter";
 
 const observation = (revision: string, nodes: AccessibilityObservation["nodes"] = [{
@@ -20,6 +20,9 @@ const observation = (revision: string, nodes: AccessibilityObservation["nodes"] 
   nodes,
 });
 
+const primaryDisplay = { id: "screen:1", originX: 0, originY: 0, width: 1920, height: 1080, scaleFactor: 1 };
+const sideDisplay = { id: "screen:2", originX: -1000, originY: 100, width: 1000, height: 500, scaleFactor: 2 };
+
 class FakeGateway {
   trusted = true;
   snapshots: AccessibilitySnapshotResult[] = [{ status: "ok", observation: observation("ax_1") }];
@@ -28,6 +31,7 @@ class FakeGateway {
   textActions: Array<{ revision: string; nodeId: string; text: string; replace: boolean }> = [];
   actionError: ComputerOperationError | null = null;
   textError: ComputerOperationError | null = null;
+  requestPermission = vi.fn(async (_permission: "screen" | "accessibility") => {});
   async start() {}
   async checkAccessibility() { return this.trusted; }
   async snapshotAccessibility() { return this.snapshots.shift() ?? { status: "ok" as const, observation: observation("ax_tail") }; }
@@ -48,19 +52,25 @@ function fixture(options: {
   locked?: () => boolean;
   screenPermission?: () => "granted" | "denied";
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  windowBounds?: () => { x: number; y: number; width: number; height: number } | null;
 } = {}) {
   const gateway = options.gateway ?? new FakeGateway();
-  const captureSources = vi.fn(async () => [{
-    id: "screen:2",
-    thumbnail: {
-      toJPEG: () => Buffer.alloc(64, 0x7f),
-      getSize: () => ({ width: 200, height: 100 }),
-    },
-  }]);
+  const sideSource = {
+    id: sideDisplay.id,
+    thumbnail: { toJPEG: () => Buffer.alloc(64, 0x7f), getSize: () => ({ width: 200, height: 100 }) },
+  };
+  const primarySource = {
+    id: primaryDisplay.id,
+    thumbnail: { toJPEG: () => Buffer.alloc(64, 0x7f), getSize: () => ({ width: 1920, height: 1080 }) },
+  };
+  const captureSources = vi.fn(async () => [primarySource, sideSource]);
   const screenCapture = new ElectronScreenCaptureAdapter({
-    displayInfo: () => ({ id: "screen:2", originX: -1000, originY: 100, width: 1000, height: 500, scaleFactor: 2 }),
+    displayInfo: async () => options.windowBounds
+      ? displayForComputerCapture(options.windowBounds(), [primaryDisplay, sideDisplay], primaryDisplay)
+      : sideDisplay,
     captureSources,
     screenPermission: options.screenPermission ?? (() => "granted"),
+    requestScreenPermission: () => gateway.requestPermission("screen"),
   });
   const runtime = new DesktopComputerRuntime({
     accessibility: new MacAccessibilityAdapter(gateway),
@@ -75,16 +85,17 @@ function fixture(options: {
 }
 
 describe("DesktopComputerRuntime", () => {
-  it("prefers meaningful Accessibility and preserves partial observations", async () => {
+  it("preserves partial Accessibility observations without requesting screen permission", async () => {
     const gateway = new FakeGateway();
     gateway.snapshots = [{ status: "ok", observation: { ...observation("ax_partial"), coverage: "partial" } }];
-    const { runtime, captureSources } = fixture({ gateway });
+    const { runtime, captureSources } = fixture({ gateway, screenPermission: () => "denied" });
     await expect(runtime.execute({ action: "observe" })).resolves.toMatchObject({
       source: "accessibility",
       revision: "ax_partial",
       coverage: "partial",
     });
     expect(captureSources).not.toHaveBeenCalled();
+    expect(gateway.requestPermission).not.toHaveBeenCalled();
   });
 
   it("falls back to a bounded screenshot when Accessibility is unusable", async () => {
@@ -101,13 +112,46 @@ describe("DesktopComputerRuntime", () => {
   });
 
   it("converts screenshot pixels to the selected display's global logical coordinates", async () => {
-    const { runtime, gateway } = fixture();
-    await runtime.execute({ action: "screenshot" });
+    let window = { x: -450, y: 150, width: 600, height: 250 };
+    const { runtime, gateway } = fixture({ windowBounds: () => window });
+    await expect(runtime.execute({ action: "screenshot" })).resolves.toMatchObject({
+      image: { width: 200, height: 100, originX: -1000, originY: 100 },
+    });
     await runtime.execute({ action: "click", x: 100, y: 50 });
     expect(gateway.commands.slice(0, 2)).toEqual([
       { op: "down", x: -500, y: 350, button: "left", click: 1 },
       { op: "up", x: -500, y: 350, button: "left", click: 1 },
     ]);
+    window = { x: -150, y: 150, width: 600, height: 250 };
+    await expect(runtime.execute({ action: "screenshot" })).resolves.toMatchObject({
+      image: { width: 1920, height: 1080, originX: 0, originY: 0 },
+    });
+    await runtime.execute({ action: "click", x: 100, y: 50 });
+    expect(gateway.commands.slice(2)).toEqual([
+      { op: "down", x: 100, y: 50, button: "left", click: 1 },
+      { op: "up", x: 100, y: 50, button: "left", click: 1 },
+    ]);
+  });
+
+  it("uses the primary display when there is no visible foreground window", async () => {
+    const { runtime } = fixture({ windowBounds: () => null });
+    await expect(runtime.execute({ action: "screenshot" })).resolves.toMatchObject({
+      image: { width: 1920, height: 1080, originX: 0, originY: 0 },
+    });
+  });
+
+  it("rejects clicks against an old frame when the new capture source is unavailable", async () => {
+    const { runtime, captureSources, gateway } = fixture();
+    await runtime.execute({ action: "screenshot" });
+    const [primary] = await captureSources();
+    captureSources.mockResolvedValueOnce([primary]);
+    await expect(runtime.execute({ action: "screenshot" })).rejects.toMatchObject({
+      code: "vision_unavailable",
+    });
+    await expect(runtime.execute({ action: "click", x: 100, y: 50 })).rejects.toMatchObject({
+      code: "stale_observation",
+    });
+    expect(gateway.commands).toEqual([]);
   });
 
   it("focuses before replacing text and returns a fresh revision", async () => {
@@ -159,10 +203,12 @@ describe("DesktopComputerRuntime", () => {
   });
 
   it("allows observation but rejects mutation while a phone owns the desktop", async () => {
-    const { runtime } = fixture({ ownership: () => "user-controlled" });
+    const { runtime, gateway } = fixture({ ownership: () => "user-controlled" });
     await expect(runtime.execute({ action: "observe" })).resolves.toMatchObject({ source: "accessibility" });
+    gateway.trusted = false;
     await expect(runtime.execute({ action: "keypress", keys: ["Enter"] }))
       .rejects.toMatchObject({ code: "desktop_controlled_by_user" });
+    expect(gateway.requestPermission).not.toHaveBeenCalled();
   });
 
   it("reports live macOS permission status", async () => {
@@ -179,7 +225,7 @@ describe("DesktopComputerRuntime", () => {
   });
 
   it("fails closed before observing or mutating a locked desktop", async () => {
-    const { runtime, gateway, captureSources } = fixture({ locked: () => true });
+    const { runtime, gateway, captureSources } = fixture({ locked: () => true, screenPermission: () => "denied" });
     await expect(runtime.status()).resolves.toMatchObject({ available: true, desktopLocked: true });
     await expect(runtime.execute({ action: "observe" })).rejects.toMatchObject({
       code: "desktop_locked",
@@ -187,9 +233,11 @@ describe("DesktopComputerRuntime", () => {
     });
     await expect(runtime.execute({ action: "keypress", keys: ["Enter"] }))
       .rejects.toMatchObject({ code: "desktop_locked" });
+    await expect(runtime.execute({ action: "screenshot" })).rejects.toMatchObject({ code: "desktop_locked" });
     expect(gateway.snapshots).toHaveLength(1);
     expect(gateway.commands).toEqual([]);
     expect(captureSources).not.toHaveBeenCalled();
+    expect(gateway.requestPermission).not.toHaveBeenCalled();
   });
 
   it("rechecks lock state after wait before observing", async () => {
@@ -240,16 +288,39 @@ describe("DesktopComputerRuntime", () => {
     expect(gateway.snapshots).toHaveLength(1);
   });
 
-  it("returns permission-specific failures without dispatching input", async () => {
+  it("requests Accessibility for input and waits for a new action after approval", async () => {
     const gateway = new FakeGateway();
     gateway.trusted = false;
-    const deniedAccessibility = fixture({ gateway });
-    await expect(deniedAccessibility.runtime.execute({ action: "keypress", keys: ["Enter"] }))
-      .rejects.toMatchObject({ code: "accessibility_denied" });
+    const { runtime } = fixture({ gateway });
+    await expect(runtime.status()).resolves.toMatchObject({ accessibility: false });
+    expect(gateway.requestPermission).not.toHaveBeenCalled();
+    await expect(runtime.execute({ action: "keypress", keys: ["Enter"] }))
+      .rejects.toMatchObject({ code: "accessibility_denied", recovery: expect.stringContaining("System Settings") });
+    expect(gateway.requestPermission.mock.calls).toEqual([["accessibility"]]);
     expect(gateway.commands).toEqual([]);
 
-    const deniedCapture = fixture({ screenPermission: () => "denied" });
-    await expect(deniedCapture.runtime.execute({ action: "screenshot" }))
-      .rejects.toMatchObject({ code: "screen_recording_denied" });
+    gateway.trusted = true;
+    await expect(runtime.execute({ action: "keypress", keys: ["Enter"] })).resolves.toMatchObject({ source: "accessibility" });
+    expect(gateway.commands).toHaveLength(2);
+    expect(gateway.requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["screenshot", "observe", "wait"] as const)("requests Screen Recording when %s needs a screenshot", async (action) => {
+    const gateway = new FakeGateway();
+    gateway.trusted = false;
+    gateway.snapshots = [{ status: "denied" }, { status: "denied" }];
+    let permission: "denied" | "granted" = "denied";
+    const { runtime, captureSources } = fixture({ gateway, screenPermission: () => permission });
+    const request = action === "wait" ? { action, durationMs: 1 } : { action };
+    await expect(runtime.status()).resolves.toMatchObject({ screenRecording: false, accessibility: false });
+    expect(gateway.requestPermission).not.toHaveBeenCalled();
+    await expect(runtime.execute(request))
+      .rejects.toMatchObject({ code: "screen_recording_denied", recovery: expect.stringContaining("System Settings") });
+    expect(gateway.requestPermission.mock.calls).toEqual([["screen"]]);
+    expect(captureSources).not.toHaveBeenCalled();
+
+    permission = "granted";
+    await expect(runtime.execute(request)).resolves.toMatchObject({ source: "screenshot" });
+    expect(gateway.requestPermission).toHaveBeenCalledTimes(1);
   });
 });

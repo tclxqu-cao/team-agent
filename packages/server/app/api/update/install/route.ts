@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getUpdateService } from "../../../../lib/update-service";
-import { isSharedRequestOrigin } from "../../../../lib/shared-write-request";
+import { getUpdateService } from "../../../../lib/updates/update-service";
+import { isSharedRequestOrigin } from "../../../../lib/settings/shared-write-request";
 
 export const dynamic = "force-dynamic";
 

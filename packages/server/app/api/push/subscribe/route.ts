@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getWebPushService } from "../../../../lib/web-push-service.mjs";
-import { ensurePushHook } from "../../../../lib/push-hook";
+import { getWebPushService } from "../../../../lib/notifications/web-push-service.mjs";
+import { ensurePushHook } from "../../../../lib/notifications/push-hook";
 
 interface PushSubscriptionBody {
   endpoint?: unknown;

@@ -1,3 +1,4 @@
+import { startCustomerAgentRun } from "../native-runtime/hosted-ca-runtime";
 import { z } from "zod";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -5,10 +6,10 @@ import {
   type MonitoredSession, type SessionGoalState, type SessionObservation, type SupervisionDecision, type SupervisionIncident,
   type SupervisionRuntime, type SupervisionState, type SupervisionMessage, type SupervisionMessageContext, SQLiteSupervisionRepository,
 } from "@agent/core";
-import { supervisionPrompt } from "../../../core/src/application/supervision/prompts";
+import { supervisionPrompt } from "@agent/core";
 import { agentHost } from "../../app/api/agent-host";
 import { ServerCollaborationRuntime } from "../collaboration/runtime";
-import { getNativeRuntimeService, isNativeSessionId } from "../native-runtime-service";
+import { getNativeRuntimeService, isNativeSessionId } from "../native-runtime/native-runtime-service";
 
 const option = z.object({ label: z.string().min(1).max(200), description: z.string().max(2000) });
 const reason = z.string().min(1).max(8000);
@@ -163,7 +164,7 @@ export class ServerSupervisionRuntime implements SupervisionRuntime {
         if (!queued) throw new Error("接续指令未出现在原会话队列中，请核对原会话");
         receipt = queued;
       } else {
-        const admission = agentHost.startRun(prompt, target.id);
+        const admission = await startCustomerAgentRun(target.id, prompt);
         void admission.completion.catch(error => console.error("Supervised Customer Agent run:", error));
         receipt = { id: actionId, accepted: true, status: "running", runId: admission.runId };
       }
@@ -206,7 +207,7 @@ export class ServerSupervisionRuntime implements SupervisionRuntime {
     return this.collaboration.answer(target.id, questionId, answer, indices);
   }
   async notify(group: CollaborationGroup, incident: SupervisionIncident): Promise<void> {
-    const { getWebPushService } = await import("../web-push-service.mjs");
+    const { getWebPushService } = await import("../notifications/web-push-service.mjs");
     getWebPushService().notifySession({
       notificationId: `supervision:${incident.id}:${incident.status}`,
       sessionId: incident.sessionId,

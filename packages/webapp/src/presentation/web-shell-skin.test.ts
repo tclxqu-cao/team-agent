@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => {
   return { setSkinMock, getStateMock };
 });
 
-vi.mock("@desktop/renderer/stores/uiStore", () => ({
+vi.mock("@agent/shared/workspace-ui/stores/uiStore", () => ({
   useUIStore: { getState: mocks.getStateMock },
 }));
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startDictation } from "../../../../desktop/renderer/lib/speech";
+import { startDictation } from "../../../../shared/src/workspace-ui/lib/voice/speech";
 import { BrowserDictation } from "./browser-dictation";
 
 class FakeSocket extends EventTarget {

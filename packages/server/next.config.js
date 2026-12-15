@@ -1,4 +1,5 @@
-/** @type {import('next').NextConfig} */
+import { fileURLToPath } from "node:url";
+
 const allowedDevOrigins = (process.env.AGENT_WEB_ALLOWED_ORIGINS || "")
   .split(",")
   .map((value) => value.trim())
@@ -7,7 +8,9 @@ const allowedDevOrigins = (process.env.AGENT_WEB_ALLOWED_ORIGINS || "")
     try { return [new URL(origin).host]; } catch { return [origin.replace(/^https?:\/\//, "")]; }
   });
 
+/** @type {import('next').NextConfig} */
 const nextConfig = {
+  transpilePackages: ["@agent/shared"],
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   distDir: process.env.NEXT_DIST_DIR || ".next",
   ...(allowedDevOrigins.length ? { allowedDevOrigins } : {}),
@@ -16,6 +19,10 @@ const nextConfig = {
     serverComponentsExternalPackages: ["@anthropic-ai/claude-agent-sdk", "@agent/core", "@agent/computer-use", "@agent/native-runtime"],
   },
   webpack: (config, { isServer }) => {
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      "@agent/core/browser$": fileURLToPath(new URL("../core/src/browser.ts", import.meta.url)),
+    };
     config.resolve.extensionAlias = {
       ".js": [".ts", ".tsx", ".js"],
     };

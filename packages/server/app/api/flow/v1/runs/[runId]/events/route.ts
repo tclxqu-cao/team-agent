@@ -4,7 +4,7 @@ import {
   flowErrorResponse,
   flowRun,
   mapFlowEvent,
-} from "../../../../../../../lib/flow-protocol";
+} from "../../../../../../../lib/flows/flow-protocol";
 
 export async function GET(request: Request, { params }: { params: { runId: string } }) {
   try {

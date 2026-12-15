@@ -1,17 +1,18 @@
+import { startCustomerAgentRun } from "../../../../../lib/native-runtime/hosted-ca-runtime";
 import { StartAgentRunUseCase } from "@agent/core";
 import { agentHost, CustomerAgentRunConflictError } from "../../../agent-host";
-import { businessCatalog } from "../../../../../lib/business-catalog";
+import { businessCatalog } from "../../../../../lib/settings/business-catalog";
 import {
   assertFlowAuthorized,
   flowErrorResponse,
   parseFlowRunRequest,
   registerFlowRun,
   validateFlowRunRequest,
-} from "../../../../../lib/flow-protocol";
-import { sharedSettings } from "../../../../../lib/shared-settings";
-import { toolExecutionPolicies } from "../../../../../lib/tool-execution-policies";
-import { isPersonalAgentSessionId } from "../../../../../../shared/src/contracts/personal-agent";
-import { personalAgentAccessDenied } from "../../../../../lib/personal-agent-access";
+} from "../../../../../lib/flows/flow-protocol";
+import { sharedSettings } from "../../../../../lib/settings/shared-settings";
+import { toolExecutionPolicies } from "../../../../../lib/tools/tool-execution-policies";
+import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
+import { personalAgentAccessDenied } from "../../../../../lib/personal-agent/personal-agent-access";
 
 export async function POST(request: Request) {
   try {
@@ -29,8 +30,8 @@ export async function POST(request: Request) {
       assertAvailable: (sessionId) => {
         if (agentHost.isSessionRunning(sessionId)) throw new CustomerAgentRunConflictError(sessionId);
       },
-      start: (run) => {
-        const admitted = agentHost.startRun(run.message, run.sessionId, run.images, {
+      start: async (run) => {
+        const admitted = await startCustomerAgentRun(run.sessionId, run.message, run.images, {
           ...(run.modelProfileId ? { profileId: run.modelProfileId } : {}),
           agentIds: run.agent ? [run.agent.id] : [],
           enabledTools: body.orchestration

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readWorkspaceChanges } from "../../../lib/workspace-changes";
+import { readWorkspaceChanges } from "../../../lib/file-workspace/workspace-changes";
 import { projectErrorResponse, workspaceChangesPaths } from "../projects/project-http";
 
 export const dynamic = "force-dynamic";

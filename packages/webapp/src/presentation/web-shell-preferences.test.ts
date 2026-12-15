@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createJSONStorage } from "zustand/middleware";
-import { useUIStore } from "../../../desktop/renderer/stores/uiStore";
-import { NAVIGATION_LAYOUT_MESSAGE } from "../../../core/src/domain/web-console/navigation-layout";
+import { useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
+import { NAVIGATION_LAYOUT_MESSAGE } from "@agent/core/browser";
 
-vi.mock("@desktop/renderer/stores/uiStore", async () => import("../../../desktop/renderer/stores/uiStore"));
+vi.hoisted(() => {
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+});
 import { installWebShellNavigationBridge } from "./web-shell-navigation";
 import { installWebShellSkinBridge, WEB_SHELL_SKIN_MESSAGE_TYPE } from "./web-shell-skin";
 

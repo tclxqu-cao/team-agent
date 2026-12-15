@@ -32,12 +32,12 @@ import { ShowWidgetTool } from './ShowWidgetTool.js';
 import type { IToolRegistry } from '@agent/core';
 import { ToolOutputStore } from '../../persistence/tool-output.js';
 
-export function registerBuiltinTools(registry: IToolRegistry, outputs = new ToolOutputStore()): void {
+export function registerBuiltinTools(registry: IToolRegistry, outputs = new ToolOutputStore(), bash = new BashTool()): void {
   registry.register(new ReadFileTool());
   registry.register(new ReadToolOutput(outputs));
   registry.register(new WriteFileTool());
   registry.register(new StrReplaceTool());
-  registry.register(new BashTool());
+  registry.register(bash);
   registry.register(new WebFetchTool());
   registry.register(new WebSearchTool());
   registry.register(new GrepTool());

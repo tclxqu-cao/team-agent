@@ -6,12 +6,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   classifyFileContent,
   type FileContentKind,
-} from "../../../core/src/domain/file/file-types";
-import type {
-  FileWorkspaceEntry,
-  FileWorkspaceEventMessage,
-} from "../../../core/src/domain/file-workspace/entities";
-import type { FileWorkspaceGateway } from "../../../core/src/application/file-workspace/FileWorkspaceGateway";
+  type FileWorkspaceEntry,
+  type FileWorkspaceEventMessage,
+  type FileWorkspaceGateway,
+} from "@agent/core/browser";
 import {
   ArrowUp,
   ChevronDown,
@@ -51,6 +49,7 @@ interface Props {
   onOpenFile: (path: string) => void;
   selectedPath: string | null;
   ready: boolean;
+  desktopControls?: boolean;
   /** The active session or terminal working directory. */
   cwd?: string | null;
   cwdSource?: "session" | "terminal";
@@ -59,6 +58,19 @@ interface Props {
   initialFollow?: boolean;
   onTreeStateChange?: (root: string, following: boolean) => void;
   revealRequest?: FileTreeRevealRequest | null;
+}
+
+const TREE_FONT_SIZE_KEY = "agentroam.desktop-file-tree.font-size";
+const DEFAULT_TREE_FONT_SIZE = 11;
+const MIN_TREE_FONT_SIZE = 10;
+const MAX_TREE_FONT_SIZE = 20;
+
+function readTreeFontSize() {
+  try {
+    const size = Number(window.localStorage.getItem(TREE_FONT_SIZE_KEY));
+    if (Number.isInteger(size) && size >= MIN_TREE_FONT_SIZE && size <= MAX_TREE_FONT_SIZE) return size;
+  } catch { /* Local preferences may be unavailable. */ }
+  return DEFAULT_TREE_FONT_SIZE;
 }
 
 const fileIconDetails: Record<FileContentKind, { icon: LucideIcon; color: string; label: string }> = {
@@ -97,7 +109,7 @@ interface DirState {
   error?: string;
 }
 
-export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd, cwdSource = "terminal", followCwd, initialRoot, initialFollow = true, onTreeStateChange, revealRequest }: Props) {
+export default function FileTree({ gateway, onOpenFile, selectedPath, ready, desktopControls = false, cwd, cwdSource = "terminal", followCwd, initialRoot, initialFollow = true, onTreeStateChange, revealRequest }: Props) {
   const rpc = gateway.request;
   const onEvent = gateway.subscribe;
   const [root, setRoot] = useState<DirState | null>(null);
@@ -105,6 +117,7 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
   const [pathInput, setPathInput] = useState("");
   const [manualRoot, setManualRoot] = useState(!initialFollow);
   const [home, setHome] = useState("");
+  const [fontSize, setFontSize] = useState(() => desktopControls ? readTreeFontSize() : DEFAULT_TREE_FONT_SIZE);
   /** dirPath → children state map for all EXPANDED dirs */
   const dirsRef = useRef<Map<string, DirState>>(new Map());
   const lastRootRef = useRef<string | null>(null);
@@ -113,6 +126,11 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
   const startedRevealRequestRef = useRef(0);
   const [, bump] = useState(0);
   const rerender = () => bump((x) => x + 1);
+
+  useEffect(() => {
+    if (!desktopControls) return;
+    try { window.localStorage.setItem(TREE_FONT_SIZE_KEY, String(fontSize)); } catch { /* The current view still uses the selected size. */ }
+  }, [desktopControls, fontSize]);
 
   const fetchDir = useCallback(
     async (dirPath: string, depth: number): Promise<DirState> => {
@@ -358,24 +376,29 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
   const parent = parentDirectory(root.path);
   const followLabel = sessionTree ? "返回会话目录" : "跟随终端目录";
   return (
-    <div className="tree-scroll" ref={treeScrollRef}>
+    <div className={desktopControls ? "tree-scroll tree-scroll--desktop" : "tree-scroll"}
+      style={desktopControls ? { fontSize } : undefined} ref={treeScrollRef}>
       <div className="tree-location">
         <button type="button" onClick={() => browseDirectory(parent)} disabled={parent === root.path} title="返回上级目录" aria-label="返回上级目录">
           <ArrowUp size={14} aria-hidden="true" />
         </button>
-        <input
-          value={pathInput}
-          onChange={(e) => setPathInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") locatePath();
-          }}
-          placeholder="输入目录路径"
-          aria-label="文件树目录路径"
-          spellCheck={false}
-        />
-        <button tabIndex={-1} onClick={locatePath} title="定位目录" aria-label="定位目录">
-          <CornerDownLeft size={14} aria-hidden="true" />
-        </button>
+        {!desktopControls && (
+          <>
+            <input
+              value={pathInput}
+              onChange={(e) => setPathInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") locatePath();
+              }}
+              placeholder="输入目录路径"
+              aria-label="文件树目录路径"
+              spellCheck={false}
+            />
+            <button tabIndex={-1} onClick={locatePath} title="定位目录" aria-label="定位目录">
+              <CornerDownLeft size={14} aria-hidden="true" />
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={resumeFollowing}
@@ -386,6 +409,12 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, cwd
         >
           <LocateFixed size={14} aria-hidden="true" />
         </button>
+        {desktopControls && <div className="tree-font-controls" role="group" aria-label="文件树字号">
+          <button type="button" onClick={() => setFontSize(size => Math.max(MIN_TREE_FONT_SIZE, size - 1))}
+            disabled={fontSize <= MIN_TREE_FONT_SIZE} title="减小字体" aria-label="减小文件树字体">A−</button>
+          <button type="button" onClick={() => setFontSize(size => Math.min(MAX_TREE_FONT_SIZE, size + 1))}
+            disabled={fontSize >= MAX_TREE_FONT_SIZE} title="增大字体" aria-label="增大文件树字体">A+</button>
+        </div>}
       </div>
       <div className="tree-filter">
         <Search size={14} aria-hidden="true" />

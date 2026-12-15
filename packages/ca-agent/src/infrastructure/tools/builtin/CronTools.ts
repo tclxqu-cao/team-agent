@@ -68,7 +68,7 @@ export class CronDeleteTool implements ITool {
     required: ["id"],
   };
 
-  constructor(private readonly cronTasks: CronTasks) {}
+  constructor(private readonly cronTasks: Pick<CronTasks, 'delete'>) {}
 
   async execute(params: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
     const parsed = this.schema.safeParse(params);
@@ -92,7 +92,7 @@ export class CronListTool implements ITool {
   readonly schema = z.object({});
   readonly parameters = { type: "object", properties: {} };
 
-  constructor(private readonly cronTasks: CronTasks) {}
+  constructor(private readonly cronTasks: Pick<CronTasks, 'list'>) {}
 
   async execute(_params: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
     const tasks = this.cronTasks.list();

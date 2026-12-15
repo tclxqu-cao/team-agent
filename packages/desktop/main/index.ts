@@ -18,37 +18,37 @@ protocol.registerSchemesAsPrivileged([{
   scheme: "agentroam-preview",
   privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
 }]);
-import { DesktopInputGateway } from "./desktop-input-gateway.js";
-import type { ScreenPermission } from "./desktop-screen-live.js";
+import { DesktopInputGateway } from "./computer-use/desktop-input-gateway.js";
+import type { ScreenPermission } from "./live-view/desktop-screen-live.js";
 import { ComputerRelayServer } from "./computer-use/computer-relay-server.js";
 import { DesktopComputerRuntime } from "./computer-use/desktop-computer-runtime.js";
 import { DesktopInputAdapter } from "./computer-use/desktop-input-adapter.js";
-import { ElectronScreenCaptureAdapter } from "./computer-use/electron-screen-capture-adapter.js";
+import { displayForComputerCapture, ElectronScreenCaptureAdapter } from "./computer-use/electron-screen-capture-adapter.js";
 import { MacAccessibilityAdapter } from "./computer-use/mac-accessibility-adapter.js";
-import { readDesktopLiveState, writeDesktopLiveState } from "./desktop-live-state.js";
-import { DesktopLiveCliProxy } from "./desktop-live-cli-proxy.js";
-import { MeshStatusProxy } from "./mesh-status-proxy.js";
-import { SharedServiceConnection } from "./shared-service.js";
-import { DesktopRendererWindows, newSessionWindowQuery } from "./new-session-window.js";
-import { openVideoWindow } from "./video-window.js";
-import { DesktopCodexSharingSetup } from "./codex-sharing-setup.js";
-import { DesktopRuntimeBootstrap } from "./runtime-bootstrap.js";
-import { DesktopUpdateService } from "./update-service.js";
-import { installDesktopUpdate } from "./desktop-installer.js";
-import { DesktopTaskCompletionNotifier } from "./task-completion-notifier.js";
-import { createDesktopNotificationSound } from "./notification-sound.js";
-import { DesktopNotificationSubscription } from "./notification-subscription.js";
+import { readDesktopLiveState, writeDesktopLiveState } from "./live-view/desktop-live-state.js";
+import { DesktopLiveCliProxy } from "./live-view/desktop-live-cli-proxy.js";
+import { MeshStatusProxy } from "./service/mesh-status-proxy.js";
+import { SharedServiceConnection } from "./service/shared-service.js";
+import { DesktopRendererWindows, newSessionWindowQuery } from "./workspaces/new-session-window.js";
+import { openVideoWindow } from "./live-view/video-window.js";
+import { DesktopCodexSharingSetup } from "./runtime/codex-sharing-setup.js";
+import { DesktopRuntimeBootstrap } from "./runtime/runtime-bootstrap.js";
+import { DesktopUpdateService } from "./updates/update-service.js";
+import { installDesktopUpdate } from "./updates/desktop-installer.js";
+import { DesktopTaskCompletionNotifier } from "./notifications/task-completion-notifier.js";
+import { createDesktopNotificationSound } from "./notifications/notification-sound.js";
+import { DesktopNotificationSubscription } from "./notifications/notification-subscription.js";
 import { resolveTaskNotificationPreferences, type TaskCompletionNotification } from "@agent/core";
-import { directoryOpenMenuLabel, revealDirectoryWithShell, resolveDirectoryForOpen } from "./directory-context-menu.js";
-import { fileContextMenuActions, resolveArtifactTarget } from "./file-context-menu.js";
-import { installImageContextMenu } from "./image-context-menu.js";
-import { createDesktopPreviewResponse, DesktopFileWorkspaceService } from "./file-workspace-service.js";
-import { ArtifactBrowserPreview } from "./artifact-browser-preview.js";
-import { artifactApplicationPicker, artifactOpenChoices, launchArtifactApplication, openArtifactInDefaultApp } from "./artifact-open-with.js";
-import { httpLink, installMessageLinkPopups, listInstalledBrowsers } from "./message-link-browser.js";
+import { directoryOpenMenuLabel, revealDirectoryWithShell, resolveDirectoryForOpen } from "./file-workspace/directory-context-menu.js";
+import { fileContextMenuActions, resolveArtifactTarget } from "./file-workspace/file-context-menu.js";
+import { installImageContextMenu } from "./file-workspace/image-context-menu.js";
+import { createDesktopPreviewResponse, DesktopFileWorkspaceService } from "./file-workspace/file-workspace-service.js";
+import { ArtifactBrowserPreview } from "./file-workspace/artifact-browser-preview.js";
+import { artifactApplicationPicker, artifactOpenChoices, launchArtifactApplication, openArtifactInDefaultApp } from "./file-workspace/artifact-open-with.js";
+import { httpLink, installMessageLinkPopups, listInstalledBrowsers } from "./file-workspace/message-link-browser.js";
 import { supportsArtifactBrowserPreview } from "../shared/artifact-preview-types.js";
 import { AIHubManager, type HubPaneRect } from "./ai-hub/manager.js";
-import { registerTaskPanePageIpc } from "./task-pane-pages.js";
+import { registerTaskPanePageIpc } from "./workspaces/task-pane-pages.js";
 import { normalizeRelayImages, startAiHubRelay, type AiHubRelay } from "./ai-hub/relay.js";
 import { BrowserProfileImporter, HUB_PROFILE_DIR_NAME } from "./ai-hub/browser-profile-importer.js";
 import { ProfileImportStateStore } from "./ai-hub/import-state.js";
@@ -70,17 +70,17 @@ import {
   shouldRearmIgnoredWakeKeyword,
   shouldRearmWakeOnlyCapture,
   shouldRestartWakeListener,
-} from "./voice-capture-state.js";
+} from "./voice/voice-capture-state.js";
 import {
   VoiceServiceClient,
   type VoiceServiceEvent,
-} from "./voice-service-client.js";
+} from "./voice/voice-service-client.js";
 import {
   findVoiceServiceEntry,
   findVoiceServiceRuntime,
   VoiceServiceManager,
   type VoiceProvider,
-} from "./voice-service-manager.js";
+} from "./voice/voice-service-manager.js";
 
 // Suppress EPIPE errors on stdout/stderr (e.g., when output is piped to `head`)
 // Without this, broken pipes cause an uncaught exception that crashes the main process.
@@ -244,7 +244,7 @@ ipcMain.handle("service:select", async (event, id: string) => {
 });
 ipcMain.handle("service:request", (event, path: string, method: string, body?: string) => { trustedServiceSender(event); return sharedService.json(path, method, body); });
 ipcMain.handle("notification:visible", (event, target: { sessionId?: string; taskId?: string }) => { trustedServiceSender(event); taskCompletionNotifier.setVisible({ sessionId: typeof target?.sessionId === "string" ? target.sessionId.slice(0, 400) : undefined, taskId: typeof target?.taskId === "string" ? target.taskId.slice(0, 200) : undefined }); });
-ipcMain.handle("notification:read", (event, id: string, scope: import("./shared-service.js").NotificationReadScope) => { trustedServiceSender(event); return sharedService.readNotification(id, scope); });
+ipcMain.handle("notification:read", (event, id: string, scope: import("./service/shared-service.js").NotificationReadScope) => { trustedServiceSender(event); return sharedService.readNotification(id, scope); });
 ipcMain.handle("service:stream", (event, id: string, path: string, lastEventId: string) => {
   const internalId = rendererWindows.streamId(event, id);
   void sharedService.stream(internalId, path, lastEventId, (frame) => { if (!event.sender.isDestroyed()) event.sender.send("service:stream-frame", { ...frame, id }); }).catch(() => {
@@ -1181,18 +1181,21 @@ function probeScreenPermission(): ScreenPermission {
   return systemPreferences.getMediaAccessStatus("screen") as ScreenPermission;
 }
 
-function pickLiveDisplay(): { display: Electron.Display; id: string; originX: number; originY: number; width: number; height: number; scaleFactor: number } {
+function desktopDisplayInfo(display: Electron.Display) {
+  return {
+    id: String(display.id),
+    originX: display.bounds.x,
+    originY: display.bounds.y,
+    width: display.size.width,
+    height: display.size.height,
+    scaleFactor: display.scaleFactor,
+  };
+}
+
+function pickLiveDisplay() {
   const all = screen.getAllDisplays();
   const chosen = (liveDisplayId && all.find((item) => String(item.id) === liveDisplayId)) || screen.getPrimaryDisplay();
-  return {
-    display: chosen,
-    id: String(chosen.id),
-    originX: chosen.bounds.x,
-    originY: chosen.bounds.y,
-    width: chosen.size.width,
-    height: chosen.size.height,
-    scaleFactor: chosen.scaleFactor,
-  };
+  return desktopDisplayInfo(chosen);
 }
 
 function getDesktopInputGateway(): DesktopInputGateway {
@@ -1223,19 +1226,17 @@ async function startComputerRelay(): Promise<ComputerRelayServer | null> {
   if (process.platform !== "darwin") return null;
   const gateway = getDesktopInputGateway();
   const capture = new ElectronScreenCaptureAdapter({
-    displayInfo: () => {
-      const picked = pickLiveDisplay();
-      return {
-        id: picked.id,
-        originX: picked.originX,
-        originY: picked.originY,
-        width: picked.width,
-        height: picked.height,
-        scaleFactor: picked.scaleFactor,
-      };
+    displayInfo: async () => {
+      const window = await gateway.frontmostWindowBounds().catch(() => null);
+      return displayForComputerCapture(
+        window,
+        screen.getAllDisplays().map(desktopDisplayInfo),
+        desktopDisplayInfo(screen.getPrimaryDisplay()),
+      );
     },
     captureSources: captureDesktopSources,
     screenPermission: probeScreenPermission,
+    requestScreenPermission: () => gateway.requestPermission("screen"),
   });
   const runtime = new DesktopComputerRuntime({
     accessibility: new MacAccessibilityAdapter(gateway),

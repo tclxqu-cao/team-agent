@@ -2,19 +2,19 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(
-  new URL("../../../desktop/renderer/styles/composer.css", import.meta.url),
+  new URL("../../../shared/src/workspace-ui/styles/composer.css", import.meta.url),
   "utf8",
 );
 const chatView = readFileSync(
-  new URL("../../../desktop/renderer/components/ChatView.tsx", import.meta.url),
+  new URL("../../../shared/src/workspace-ui/components/chat/ChatView.tsx", import.meta.url),
   "utf8",
 );
 const toolCallCard = readFileSync(
-  new URL("../../../desktop/renderer/components/ToolCallCard.tsx", import.meta.url),
+  new URL("../../../shared/src/workspace-ui/components/messages/ToolCallCard.tsx", import.meta.url),
   "utf8",
 );
 const globalCss = readFileSync(
-  new URL("../../../desktop/renderer/styles/global.css", import.meta.url),
+  new URL("../../../shared/src/workspace-ui/styles/global.css", import.meta.url),
   "utf8",
 );
 const webCss = readFileSync(new URL("./web.css", import.meta.url), "utf8");
@@ -42,7 +42,7 @@ describe("browser composer add menu theme", () => {
 
 describe("shared composer panel layout", () => {
   it("keeps the entire input row visible when a loaded model title contains a provider separator", () => {
-    const picker = readFileSync(new URL("../../../desktop/renderer/components/ComposerModelPicker.tsx", import.meta.url), "utf8");
+    const picker = readFileSync(new URL("../../../shared/src/workspace-ui/components/chat/ComposerModelPicker.tsx", import.meta.url), "utf8");
     expect(picker).toContain('title={selected?.label ?? "切换模型"}');
     expect(chatView).toContain("label: option.label");
     expect(webCss).not.toContain('div:has(button[title*=');

@@ -24,3 +24,27 @@ it("returns bounded pages, including after an oversized line, with usable contin
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.each([
+  ["preview.png", Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")],
+  ["preview.jpg", Buffer.from("ffd8ffe000104a464946000101", "hex")],
+])("returns a text-only error for binary image data in %s", async (name, data) => {
+  const root = await mkdtemp(join(tmpdir(), "ca-read-binary-"));
+  try {
+    await writeFile(join(root, name), data);
+    const read = new ReadFileTool();
+    const ctx = { workingDirectory: root, sessionId: "read" };
+
+    await expect(read.execute({ file_path: name }, ctx)).resolves.toMatchObject({
+      isError: true,
+      content: expect.stringContaining("contains binary data"),
+    });
+
+    // The text reader uses the file contents, so an image suffix alone does not reject a text file.
+    const text = "配置说明\nemoji: 📄\nreplacement character: �";
+    await writeFile(join(root, name), text);
+    await expect(read.execute({ file_path: name }, ctx)).resolves.toEqual({ toolCallId: "", content: text });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

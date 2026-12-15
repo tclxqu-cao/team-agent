@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { TodoError } from "@agent/core";
 import { todoServices } from "./todo-service";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 export interface TodoCredential { serviceId: string; ownerId: string; scope: "manage" | "execution" | "relay"; sessionId?: string; executionId?: string; expiresAt: number; revoked?: boolean }
 export function todoServiceId(): string {
   const row = todoServices().db.prepare("SELECT value FROM settings WHERE key='todo.serviceId'").get() as { value: string } | undefined;

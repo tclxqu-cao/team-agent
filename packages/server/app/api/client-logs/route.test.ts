@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const logged: Array<{ level: string; message: string; error?: unknown; data?: unknown }> = [];
 
-vi.mock("../../../lib/global-logger", () => ({
+vi.mock("../../../lib/host/global-logger", () => ({
   serverLogger: () => ({
     log: (level: string, message: string, error?: unknown, data?: unknown) => {
       logged.push({ level, message, error, data });

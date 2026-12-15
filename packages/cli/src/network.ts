@@ -1,6 +1,6 @@
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import { createSocket } from "node:dgram";
-import type { PairingRoute } from "../../shared/src/contracts/tunnel-status.js";
+import type { PairingRoute } from "@agent/shared/contracts/tunnel-status";
 
 type InterfaceMap = NodeJS.Dict<NetworkInterfaceInfo[]>;
 

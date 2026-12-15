@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { businessCatalog, memoryScopeRef } from "../../../../lib/business-catalog";
+import { businessCatalog, memoryScopeRef } from "../../../../lib/settings/business-catalog";
 const memoryStore = businessCatalog().memory;
 
 function scopesFrom(url: URL) {

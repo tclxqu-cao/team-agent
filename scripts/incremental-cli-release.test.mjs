@@ -38,9 +38,11 @@ test("mesh tooling does not invalidate unrelated binaries", () => {
 });
 
 test("runtime staging changes retain the published cloudflared packages", () => {
-  const result = plan(["scripts/stage-cli-runtime.mjs"]);
-  assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
-  assert.ok(result.packages.slice(2, 4).every((item) => item.version === "0.2.0-preview.20"));
+  for (const script of ["scripts/stage-cli-runtime.mjs", "scripts/runtime-server-files.mjs"]) {
+    const result = plan([script]);
+    assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
+    assert.ok(result.packages.slice(2, 4).every((item) => item.version === "0.2.0-preview.20"));
+  }
 });
 
 test("Darwin helper change leaves Windows untouched", () => {
@@ -59,7 +61,7 @@ test("Core invalidates both runtime bundles", () => {
 });
 
 test("native-runtime invalidates both platform runtimes and reuses cloudflared", () => {
-  const result = plan(["packages/native-runtime/src/agent-runtime/unified-session-service.ts"]);
+  const result = plan(["packages/native-runtime/src/agent-runtime/session/unified-session-service.ts"]);
   assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
   const commands = buildCommands(result);
   assert.equal(commands.filter(([, args]) => args[0] === "scripts/stage-cli-runtime.mjs").length, 2);
@@ -127,7 +129,7 @@ test("prepare writes only changed versions and pins actual reused artifacts", as
     await writeFile(resolve(cwd, directories[i], "package.json"), JSON.stringify(baselinePackages[i]));
     if (i < 4) await writeFile(resolve(cwd, directories[i], "manifest.json"), JSON.stringify({ packageVersion: baselinePackages[i].version }));
   }
-  for (const path of ["src/platform-packages.ts", "bin/node-preflight.mjs", "install/install-agentroam.sh", "install/install-agentroam.ps1", "src/tunnel/public-readiness.ts"]) {
+  for (const path of ["src/runtime/platform-packages.ts", "bin/node-preflight.mjs", "install/install-agentroam.sh", "install/install-agentroam.ps1", "src/tunnel/public-readiness.ts"]) {
     const file = resolve(cwd, "packages/cli", path);
     await mkdir(resolve(file, ".."), { recursive: true });
     await writeFile(file, 'version = "0.2.0-preview.20"');
@@ -143,7 +145,7 @@ test("prepare writes only changed versions and pins actual reused artifacts", as
   assert.equal(downloaded.length, 4);
   const runtime = JSON.parse(await readFile(resolve(cwd, directories[0], "package.json"), "utf8"));
   assert.equal(runtime.version, "0.2.0-preview.20");
-  assert.match(await readFile(resolve(cwd, "packages/cli/src/platform-packages.ts"), "utf8"), /preview\.21/);
+  assert.match(await readFile(resolve(cwd, "packages/cli/src/runtime/platform-packages.ts"), "utf8"), /preview\.21/);
 });
 
 test("build output is ignored and CA terminal changes rebuild both runtimes", () => {

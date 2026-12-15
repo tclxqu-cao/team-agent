@@ -1,5 +1,5 @@
 import { getDatabase, SQLiteTodoUnitOfWork, TodoApplicationService, TodoScheduler, TodoExecutionService, PersistentNotificationService } from "@agent/core";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 export function createTodoServices(options: { baseDir: string; clock?: () => number }) {
   const db = getDatabase(options.baseDir).db;
   const uow = new SQLiteTodoUnitOfWork(db);

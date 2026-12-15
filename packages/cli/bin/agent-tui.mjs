@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 try {
   const [{ detectPlatform }, { resolvePlatformTui }] = await Promise.all([
     import("../dist/platform.js"),
-    import("../dist/platform-packages.js"),
+    import("../dist/runtime/platform-packages.js"),
   ]);
   const entry = resolvePlatformTui(detectPlatform(), createRequire(import.meta.url));
   const child = spawn(process.execPath, [entry, ...process.argv.slice(2)], { stdio: "inherit", windowsHide: true });

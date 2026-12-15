@@ -7,6 +7,12 @@ import type { ITool, ToolContext, ToolResult } from '@agent/core';
 import type { LSPManager } from '@agent/core';
 import type { LSPServerConfig } from '@agent/core';
 
+type LspToolClient = Pick<Awaited<ReturnType<LSPManager['getClient']>>,
+  'openDocument' | 'closeDocument' | 'getDiagnostics' | 'hover' | 'definition' | 'references'>;
+type LspToolManager = Pick<LSPManager, 'configForFile'> & {
+  getClient(config: LSPServerConfig, workingDirectory: string): Promise<LspToolClient>;
+};
+
 /** Shared helper — format a URI returned by LSP into a readable path. */
 function uriToPath(uri: string): string {
   try { return fileURLToPath(uri); } catch { return uri; }
@@ -30,7 +36,7 @@ export class LspDiagnosticsTool implements ITool {
   readonly parameters = this.schemaToParams();
 
   constructor(
-    private readonly lspManager: LSPManager,
+    private readonly lspManager: LspToolManager,
     private readonly getConfigs: () => Promise<LSPServerConfig[]>,
   ) {}
 
@@ -85,7 +91,7 @@ export class LspHoverTool implements ITool {
   readonly parameters = this.schemaToParams();
 
   constructor(
-    private readonly lspManager: LSPManager,
+    private readonly lspManager: LspToolManager,
     private readonly getConfigs: () => Promise<LSPServerConfig[]>,
   ) {}
 
@@ -144,7 +150,7 @@ export class LspDefinitionTool implements ITool {
   readonly parameters = this.schemaToParams();
 
   constructor(
-    private readonly lspManager: LSPManager,
+    private readonly lspManager: LspToolManager,
     private readonly getConfigs: () => Promise<LSPServerConfig[]>,
   ) {}
 
@@ -201,7 +207,7 @@ export class LspReferencesTool implements ITool {
   readonly parameters = this.schemaToParams();
 
   constructor(
-    private readonly lspManager: LSPManager,
+    private readonly lspManager: LspToolManager,
     private readonly getConfigs: () => Promise<LSPServerConfig[]>,
   ) {}
 

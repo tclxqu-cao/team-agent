@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import type { ReactNode } from "react";
-import UpdateNotice from "../../../../desktop/renderer/components/UpdateNotice";
+import UpdateNotice from "@agent/shared/workspace-ui/components/updates/UpdateNotice";
 import { AndroidUpdateService } from "../infrastructure/android-update";
 import { IosUpdateService } from "../infrastructure/ios-update";
 

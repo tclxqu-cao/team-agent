@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getNativeRuntimeService } from "../../../../lib/native-runtime-service";
+import { getNativeRuntimeService } from "../../../../lib/native-runtime/native-runtime-service";
 
 export const dynamic = "force-dynamic";
 

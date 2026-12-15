@@ -12,7 +12,7 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const exactVersion = /^\d+\.\d+\.\d+(?:-preview\.\d+)?$/;
 const shared = ["package.json", "bun.lock", "package-lock.json", "tsconfig.json", "config/", "patches/"];
 
-// Include source imported from Desktop by Server/WebApp. Unknown build
+// Include workspace sources consumed by the packaged gateway or its frontend. Unknown build
 // helpers conservatively invalidate bundles; generated output is git-ignored.
 // packages/computer-use and packages/native-runtime are bundled into the
 // standalone runtime artifacts by stage-cli-runtime.mjs, so either invalidates
@@ -37,7 +37,7 @@ export function affectedPackages(path) {
   if (path.startsWith("packages/native-runtime/")) return [names[0], names[1]];
   if (["packages/server/", "packages/webapp/", "packages/shared/"].some((prefix) => path.startsWith(prefix))) return names.slice(0, 2);
   if (path === "scripts/build-cli-remote-helper.mjs") return [names[0]];
-  if (path === "scripts/stage-cli-runtime.mjs") return names.slice(0, 2);
+  if (["scripts/stage-cli-runtime.mjs", "scripts/runtime-server-files.mjs"].includes(path)) return names.slice(0, 2);
   if (path === "scripts/build-tui-package.mjs") return names.slice(0, 2);
   if (path === "scripts/fetch-cloudflared-package.mjs") return names.slice(2, 4);
   if (path.startsWith("scripts/") && !/\.(?:test|spec)\./.test(path)) return names.slice();
@@ -60,7 +60,7 @@ export function normalizeReleaseInput(path, content) {
     }
     return JSON.stringify(value);
   }
-  if (["packages/cli/src/platform-packages.ts", "packages/cli/bin/node-preflight.mjs", "packages/cli/install/install-agentroam.sh", "packages/cli/install/install-agentroam.ps1", "packages/cli/src/tunnel/public-readiness.ts"].includes(path)) return content.replace(/\b\d+\.\d+\.\d+-preview\.\d+\b/g, "<release>");
+  if (["packages/cli/src/runtime/platform-packages.ts", "packages/cli/bin/node-preflight.mjs", "packages/cli/install/install-agentroam.sh", "packages/cli/install/install-agentroam.ps1", "packages/cli/src/tunnel/public-readiness.ts"].includes(path)) return content.replace(/\b\d+\.\d+\.\d+-preview\.\d+\b/g, "<release>");
   return content;
 }
 
@@ -170,7 +170,7 @@ export async function prepareRelease(cwd, plan, npmClient) {
   }
   // Existing generated release text remains compatible with the full-release
   // upgrade workflow; don't rewrite agent engine versions or arbitrary source.
-  for (const path of ["packages/cli/src/platform-packages.ts", "packages/cli/bin/node-preflight.mjs", "packages/cli/install/install-agentroam.sh", "packages/cli/install/install-agentroam.ps1", "packages/cli/src/tunnel/public-readiness.ts"]) {
+  for (const path of ["packages/cli/src/runtime/platform-packages.ts", "packages/cli/bin/node-preflight.mjs", "packages/cli/install/install-agentroam.sh", "packages/cli/install/install-agentroam.ps1", "packages/cli/src/tunnel/public-readiness.ts"]) {
     const file = resolve(cwd, path);
     const content = await readFile(file, "utf8");
     await writeFile(file, content.replace(/\b\d+\.\d+\.\d+-preview\.\d+\b/g, plan.version));

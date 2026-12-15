@@ -164,6 +164,24 @@ describe("bounded Web event streams", () => {
     expect(JSON.parse(received.mock.calls[1][0].data).type).toBe("done");
   });
 
+  it("accepts Broker turn cursors for an ordinary CA session across mobile connection rotation", async () => {
+    const pool = createPool({ maxConnections: 1 });
+    const source = open(pool, streamUrl("ordinary", "brokerCursor=1&afterEventId=42&afterRunId=old"));
+    open(pool, streamUrl("runtime:codex:competing"));
+    const received = vi.fn();
+    source.onmessage = received;
+    await flush();
+    current("ordinary")!.message("new:1", { type: "text_chunk" });
+    await vi.advanceTimersByTimeAsync(202);
+    const resumed = current("ordinary")!;
+    expect(paramsOf(resumed).get("afterRunId")).toBe("new");
+    expect(paramsOf(resumed).get("afterEventId")).toBe("1");
+    resumed.message("old:43", { type: "text_chunk" });
+    resumed.message("new:1", { type: "text_chunk" });
+    resumed.message("new:2", { type: "done" });
+    expect(received).toHaveBeenCalledTimes(2);
+  });
+
   it("never opens a queued stream after it has been cancelled", async () => {
     const pool = createPool({ maxConnections: 1 });
     open(pool, streamUrl("runtime:codex:first"));

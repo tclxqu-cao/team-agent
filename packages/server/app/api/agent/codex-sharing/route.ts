@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { combineSharingStatus, readCodexSharing, switchCodexSharing, prepareCodexSharing } from "../../../../lib/codex-sharing-service";
-import { getNativeRuntimeService } from "../../../../lib/native-runtime-service";
+import { combineSharingStatus, readCodexSharing, switchCodexSharing, prepareCodexSharing } from "../../../../lib/native-runtime/codex-sharing-service";
+import { getNativeRuntimeService } from "../../../../lib/native-runtime/native-runtime-service";
 
 export const dynamic = "force-dynamic";
 const respond = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });

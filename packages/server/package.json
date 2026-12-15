@@ -28,6 +28,7 @@
     "jsqr": "1.4.0",
     "lucide-react": "^0.468.0",
     "marked": "15.0.12",
+    "mermaid": "^11.17.2",
     "next": "^14.2.0",
     "node-pty": "^1.1.0",
     "react": "^18.3.0",
@@ -37,12 +38,17 @@
     "werift": "^0.24.4",
     "ws": "^8.21.3",
     "zod": "^3.23.0",
-    "zstd-codec": "0.1.5"
+    "zstd-codec": "0.1.5",
+    "@agent/shared": "*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@types/sanitize-html": "^2.16.1",
-    "@types/ws": "^8.18.1"
+    "@types/ws": "^8.18.1",
+    "agentroam": "*"
+  },
+  "exports": {
+    "./remote-component": "./lib/remote-control/remote-component.mjs"
   }
 }

@@ -1,9 +1,9 @@
 import { AGENT_TYPES, SQLiteCollaborationRepository, type DashboardGroup, type SessionDashboardSnapshot, monitoringConfiguration } from "@agent/core";
-import { getServerBaseDir } from "../server-data-dir";
-import { catalogSessions } from "../session-catalog";
+import { getServerBaseDir } from "../host/server-data-dir";
+import { catalogSessions } from "../sessions/session-catalog";
 import { supervisionService } from "../supervision/service";
 import { collaborationSessionIds } from "./visibility";
-import { sessionActivity } from "../session-activity";
+import { sessionActivity } from "../sessions/session-activity";
 
 export async function sessionDashboard(): Promise<SessionDashboardSnapshot> {
   const repository = new SQLiteCollaborationRepository(getServerBaseDir());

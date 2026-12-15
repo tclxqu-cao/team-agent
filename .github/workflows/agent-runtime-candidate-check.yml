@@ -80,9 +80,9 @@ jobs:
           AGENT: ${{ needs.metadata.outputs.agent }}
         run: |
           case "$AGENT" in
-            codex) bunx vitest run packages/cli/src/codex-runtime-manager.test.ts packages/desktop/main/agent-runtime/codex-runtime-adapter.test.ts ;;
-            claude) bunx vitest run packages/desktop/main/agent-runtime/claude-runtime-adapter.test.ts ;;
-            opencode) bunx vitest run packages/cli/src/opencode-runtime-manager.test.ts packages/desktop/main/agent-runtime/opencode-runtime-adapter.test.ts packages/desktop/main/agent-runtime/opencode-runtime-health.test.ts packages/desktop/main/agent-runtime/opencode-server-client.test.ts ;;
+            codex) bunx vitest run packages/cli/src/codex/codex-runtime-manager.test.ts packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts ;;
+            claude) bunx vitest run packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.test.ts ;;
+            opencode) bunx vitest run packages/cli/src/opencode/opencode-runtime-manager.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-health.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-server-client.test.ts ;;
           esac
       - name: Type checks and production builds
         id: build
@@ -232,7 +232,7 @@ jobs:
               npm install --prefix "$RUNNER_TEMP/managed" --registry=https://registry.npmjs.org --ignore-scripts --no-audit --no-fund "@openai/codex@$VERSION"
               TARGET="$TARGET" DATA_DIR="$RUNNER_TEMP/managed" bun --eval '
                 import { existsSync } from "node:fs";
-                import { managedCodexBinaryCandidates, resolveCodexRuntime } from "./packages/cli/src/codex-runtime-manager.ts";
+                import { managedCodexBinaryCandidates, resolveCodexRuntime } from "./packages/cli/src/codex/codex-runtime-manager.ts";
                 const executable = managedCodexBinaryCandidates(process.env.DATA_DIR, process.env.TARGET).find(existsSync);
                 if (!executable) throw new Error("Candidate Codex executable not found");
                 const r = await resolveCodexRuntime({ dataDir: process.env.DATA_DIR, target: process.env.TARGET, environment: { ...process.env, AGENT_CODEX_BIN: executable } });
@@ -240,7 +240,7 @@ jobs:
               ' > "$RUNNER_TEMP/executable.txt"
               ;;
             opencode)
-              TARGET="$TARGET" DATA_DIR="$RUNNER_TEMP/managed" bun --eval 'import { resolveOpenCodeRuntime } from "./packages/cli/src/opencode-runtime-manager.ts"; const r = await resolveOpenCodeRuntime({ dataDir: process.env.DATA_DIR, target: process.env.TARGET }); console.log(r.executable)' > "$RUNNER_TEMP/executable.txt"
+              TARGET="$TARGET" DATA_DIR="$RUNNER_TEMP/managed" bun --eval 'import { resolveOpenCodeRuntime } from "./packages/cli/src/opencode/opencode-runtime-manager.ts"; const r = await resolveOpenCodeRuntime({ dataDir: process.env.DATA_DIR, target: process.env.TARGET }); console.log(r.executable)' > "$RUNNER_TEMP/executable.txt"
               ;;
             claude)
               PLATFORM=darwin-arm64

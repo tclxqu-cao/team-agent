@@ -1,5 +1,5 @@
 import { SQLiteCollaborationRepository, SQLiteSupervisionRepository, SupervisionService } from "@agent/core";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 import { ServerSupervisionRuntime } from "./runtime";
 
 const shared = globalThis as typeof globalThis & { __supervisionService?: SupervisionService };

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getNativeRuntimeService, isNativeSessionId, runtimeErrorStatus } from "../../../../../../../lib/native-runtime-service";
+import { getNativeRuntimeService, isNativeSessionId, runtimeErrorStatus } from "../../../../../../../lib/native-runtime/native-runtime-service";
 
 export async function POST(_request: Request, { params }: { params: { id: string; jobId: string } }) {
   if (!isNativeSessionId(params.id) || !params.jobId.trim()) return NextResponse.json({ error: "后台任务标识无效" }, { status: 400 });

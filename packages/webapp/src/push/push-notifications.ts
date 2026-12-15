@@ -1,4 +1,4 @@
-import type { HttpClient } from "../../../shared/src/infrastructure/http/http-client.js";
+import type { HttpClient } from "@agent/shared/http/client";
 
 const SERVICE_WORKER_URL = "/service-worker.js";
 

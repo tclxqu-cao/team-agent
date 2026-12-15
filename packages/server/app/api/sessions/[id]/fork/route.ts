@@ -1,14 +1,14 @@
-import { isPersonalAgentSessionId } from "../../../../../../shared/src/contracts/personal-agent";
-import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../../lib/personal-agent-access";
-import { checkSharedWrite } from "../../../../../lib/shared-write-request";
+import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
+import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../../lib/personal-agent/personal-agent-access";
+import { checkSharedWrite } from "../../../../../lib/settings/shared-write-request";
 import { NextResponse } from "next/server";
 import { parseSessionForkPoint, RuntimeSessionError } from "@agent/native-runtime";
 import { agentHost } from "../../../agent-host";
-import { forkCustomerSession } from "../../../../../lib/session-fork-service";
+import { forkCustomerSession } from "../../../../../lib/sessions/session-fork-service";
 import {
   getNativeRuntimeService,
   runtimeErrorStatus,
-} from "../../../../../lib/native-runtime-service";
+} from "../../../../../lib/native-runtime/native-runtime-service";
 
 export async function POST(
   request: Request,

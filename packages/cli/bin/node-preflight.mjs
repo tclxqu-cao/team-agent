@@ -40,7 +40,7 @@ export async function runNodePreflight(options = {}) {
     const systemNode = await findSystemNode(environment, platform, options.currentExecutable ?? process.execPath);
     if (systemNode) return systemNode;
     const ensureNode = options.ensureNode ?? (async (installOptions) => {
-      const { ensureManagedNode } = await import("../dist/node-runtime-manager.js");
+      const { ensureManagedNode } = await import("../dist/runtime/node-runtime-manager.js");
       return ensureManagedNode(installOptions);
     });
     const resolution = await ensureNode({

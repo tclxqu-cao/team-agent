@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import type {
   IAgentLoop,
   AgentEvent,
@@ -25,7 +26,7 @@ import { validateRunCheckpoint } from '../../domain/run-checkpoint.js';
 import { RunUsageAccumulator } from './run-usage.js';
 import { withCaTurnEvents } from './turn-events.js';
 import { createRunResult, type RunReasonCode } from '@agent/core';
-import type { ToolOutputStore } from '../../infrastructure/persistence/tool-output.js';
+import type { BackgroundToolRun, ToolOutputLimiter } from './tool-ports.js';
 
 const TOOL_OBSERVATION_MESSAGE = "__tool_observation__";
 const ITERATION_FINALIZATION_MESSAGE = "__iteration_finalization__";
@@ -35,11 +36,16 @@ const FINISH_TURN_CONTINUE_MESSAGE = "__finish_turn_continue__";
 const TOOL_CYCLE_WARNING_REPEATS = 3;
 const TOOL_CYCLE_FINALIZATION_REPEATS = 4;
 const MODEL_TRANSPORT_TIMEOUT_CODE = "model_transport_timeout";
+const BACKGROUND_COMMAND_POLL_MS = 750;
 const LEADING_SKILL_COMMAND = /^\/([-\w\u4e00-\u9fff]+)(?=\s|$)/u;
 
 type FinalizationReason = "iteration_limit" | "repeated_tool_cycle";
 
 type ActiveTurn = { id: string; signal: AbortSignal; step: number };
+
+function isInjectedInput(message: Message): boolean {
+  return message.name === "__steer__" || message.name === "__mailbox__" || message.name === GOAL_MESSAGE_NAME;
+}
 
 async function decideFinishTurn(hook: FinishTurn, context: AgentTurnContext) {
   const { signal } = context;
@@ -191,7 +197,12 @@ export class AgentLoop implements IAgentLoop {
   private readonly initialToolNames: Set<string>;
   private readonly policyTools?: ReadonlySet<string>;
 
-  constructor(config: AgentConfig, private readonly toolOutputs?: ToolOutputStore, allowedTools?: readonly string[]) {
+  constructor(
+    config: AgentConfig,
+    private readonly toolOutputs?: ToolOutputLimiter,
+    allowedTools?: readonly string[],
+    private readonly bash?: BackgroundToolRun,
+  ) {
     this.config = config;
     this.compactor = new ContextCompactor(config.modelProvider);
     this.initialToolNames = new Set(config.toolRegistry.getAll().map((t) => t.name));
@@ -254,6 +265,7 @@ export class AgentLoop implements IAgentLoop {
         yield turn.step && event.type !== "turn_start" && event.type !== "turn_end" ? { ...event, step: turn.step } : event;
       }
     } finally {
+      await this.bash?.closeRun(sessionId, controller.signal);
       if (this.abortController === controller) this.abortController = null;
     }
   }
@@ -300,8 +312,10 @@ export class AgentLoop implements IAgentLoop {
 
     // 1. Load session history
     let history: Message[] = [];
+    let msgCheckpoint = 0;
     if (this.config.sessionStore) {
       const session = await this.config.sessionStore.get(sessionId);
+      msgCheckpoint = session?.messages?.length ?? 0;
       const rawHistory = (session?.messages ?? []).filter((m) => m.role !== "system");
 
       // If a compaction checkpoint exists, restore context from it so we don't
@@ -463,8 +477,15 @@ export class AgentLoop implements IAgentLoop {
       });
     };
     await checkpoint('ready');
-    // Track total session messages so we can pick up externally-added ones mid-loop
-    let msgCheckpoint = (await this.config.sessionStore?.get(sessionId))?.messages?.length ?? 0;
+    // Use the count from the history snapshot so inputs received during context assembly are also delivered.
+    const readAddedMessages = async (): Promise<Message[]> => {
+      try {
+        const session = await this.config.sessionStore?.get(sessionId);
+        return session?.messages?.slice(msgCheckpoint) ?? [];
+      } catch {
+        return [];
+      }
+    };
 
     // 3. ReAct Loop
     while (!iterationLimitReached() || finalizationReason !== null) {
@@ -489,27 +510,18 @@ export class AgentLoop implements IAgentLoop {
           : `Iteration ${step}...`,
       };
 
-      // ── Steer / Mailbox check: inject new session messages ──
-      // Picks up messages added externally (steer or sub-agent completion) while loop runs.
-      if (this.config.sessionStore) {
-        try {
-          const session = await this.config.sessionStore.get(sessionId);
-          const totalCount = session?.messages?.length ?? 0;
-          if (totalCount > msgCheckpoint) {
-            const newMsgs = session!.messages.slice(msgCheckpoint);
-            msgCheckpoint = totalCount;
-            for (const m of newMsgs) {
-              if (m.name === "__steer__" || m.name === "__mailbox__" || m.name === GOAL_MESSAGE_NAME) {
-                messages.push(m);
-              }
-            }
-          }
-        } catch {
-          // Non-critical — ignore
-        }
+      const added = await readAddedMessages();
+      msgCheckpoint += added.length;
+      messages.push(...added.filter(isInjectedInput));
+      const finishedJobs = this.bash?.takeResults(sessionId, signal) ?? [];
+      if (finishedJobs.length) {
+        const results = await Promise.all(finishedJobs.map(async result => {
+          const bounded = this.toolOutputs ? await this.toolOutputs.limit(sessionId, result) : result;
+          return { ...bounded, modelContent: bounded.content };
+        }));
+        const observation = modelToolObservation(results);
+        if (observation) messages.push(observation);
       }
-      // ───────────────────────────────────────────────────────────────────────
-
       // ── Context management ──────────────────────────────────────────
       // Step A: lightweight prune of old tool results
       messages = this.compactor.pruneToolResults(messages);
@@ -752,6 +764,26 @@ export class AgentLoop implements IAgentLoop {
 
       // A strategy can request another step after a tool-free model response.
       if (toolCalls.length === 0 || hasError) {
+        if (!hasError && !finalizationOnly && !iterationLimitReached() && this.bash?.hasBackgroundWork(sessionId, signal)) {
+          if (currentText) {
+            messages.push({ role: "assistant", content: currentText });
+            continuedText += `${currentText}\n\n`;
+          }
+          currentText = "";
+          if (!this.bash.hasNewResults(sessionId, signal)) {
+            yield { type: "runtime_progress", progressId: "ca-bash-wait", phase: "status", label: "等待后台命令，可插入消息" };
+            while (!signal.aborted && !this.bash.hasNewResults(sessionId, signal)) {
+              if ((await readAddedMessages()).some(isInjectedInput)) break;
+              await delay(BACKGROUND_COMMAND_POLL_MS, undefined, { signal }).catch(() => {});
+            }
+          }
+          if (signal.aborted) {
+            yield { type: "turn_aborted", ...usageFields() };
+            return;
+          }
+          await checkpoint("ready");
+          continue;
+        }
         if (!hasError && !finalizationOnly && this.config.finishTurn) {
           const decision = await decideFinishTurn(this.config.finishTurn, {
             turnId, sessionId, step, iteration: step, finalText: currentText, toolCallCount: 0, signal,

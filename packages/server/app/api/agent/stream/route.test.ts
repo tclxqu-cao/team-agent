@@ -27,7 +27,7 @@ afterAll(() => {
   else process.env.AGENT_DATA_DIR = isolatedAgentData.previous;
 });
 
-vi.mock("../../../../lib/native-runtime-service", () => ({
+vi.mock("../../../../lib/native-runtime/native-runtime-service", () => ({
   isNativeSessionId: (id: string) => id.startsWith("runtime:"),
   getNativeRuntimeService: () => ({
     snapshot: async (sessionId: string) => ({

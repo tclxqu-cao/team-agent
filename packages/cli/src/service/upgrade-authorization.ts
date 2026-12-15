@@ -1,7 +1,7 @@
 import { readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { resolvePlatformRuntime } from "../platform-packages.js";
+import { resolvePlatformRuntime } from "../runtime/platform-packages.js";
 import type { PlatformTarget } from "../platform.js";
 import { compareAgentRoamVersions } from "../update/update-channel.js";
 import { readUpdateState, updatePaths } from "../update/update-state.js";

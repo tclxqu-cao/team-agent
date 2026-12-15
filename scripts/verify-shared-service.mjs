@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { SharedServiceConnection } from "../packages/desktop/dist/main/shared-service.js";
+import { SharedServiceConnection } from "../packages/desktop/dist/main/service/shared-service.js";
 
 const origin = process.env.SHARED_VERIFY_URL || "http://127.0.0.1:3013";
 const registry = process.env.AGENTROAM_DISCOVERY_DIR || "/tmp/agentroam-shared-live/registry";

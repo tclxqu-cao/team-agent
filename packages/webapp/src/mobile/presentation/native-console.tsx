@@ -1,8 +1,8 @@
 import { StrictMode } from "react";
 import type { Root } from "react-dom/client";
-import { configureNativeConsole } from "../../../../shared/src/console/console-environment";
-import WorkspaceBoot from "../../../../shared/src/console/WorkspaceBoot";
-import { readComputers, rememberComputer, saveComputers } from "../../../../server/public/pwa/computer-directory.js";
+import { configureNativeConsole } from "@agent/shared/console/environment";
+import WorkspaceBoot from "@agent/shared/console/WorkspaceBoot";
+import { readComputers, rememberComputer, saveComputers } from "@agent/shared/browser/computer-directory";
 import { LocalEndpointStorage } from "../infrastructure/local-endpoint-storage";
 import { NativeCredentialStorage, NativePairingClient, scanPairingQr } from "../infrastructure/native-pairing";
 import { createNativeConsoleFetch, nativeWorkspaceFrameUrl } from "../infrastructure/native-console-transport";
@@ -51,6 +51,6 @@ export async function mountNativeConsole(root: Root, endpoint: ServerEndpoint, p
       location.reload();
     },
   });
-  const { default: Console } = await import("../../../../server/app/web/WebConsole");
+  const { default: Console } = await import("@agent/shared/web-console");
   root.render(<StrictMode><MobileUpdateNotice><Console /></MobileUpdateNotice></StrictMode>);
 }

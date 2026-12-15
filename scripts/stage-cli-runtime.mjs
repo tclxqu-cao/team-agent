@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { assertNativeTarget, sha256File } from "./native-binary.mjs";
 import { MINIMUM_NODE_VERSION, assertSupportedNodeVersion } from "../packages/cli/bin/runtime-policy.mjs";
 import { RUNTIME_TARGETS } from "./runtime-native-files.mjs";
+import { stageRuntimeGateway } from "./runtime-server-files.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const server = resolve(root, "packages/server");
@@ -35,12 +36,7 @@ await mustExist(resolve(standaloneBuild, "server"));
 await cp(standaloneBuild, resolve(target, ".next"), { recursive: true });
 await cp(resolve(standaloneServer, "server.js"), resolve(target, "server.js"));
 await cp(resolve(buildRoot, "static"), resolve(target, ".next/static"), { recursive: true });
-await cp(resolve(server, "ws-server.mjs"), resolve(target, "ws-server.mjs"));
-await mkdir(resolve(target, "lib"), { recursive: true });
-await mkdir(resolve(target, "lib/browser-live"), { recursive: true });
-for (const name of ["viewer-frame-flow.mjs", "viewer-video-flow.mjs"]) {
-  await cp(resolve(server, "lib/browser-live", name), resolve(target, "lib/browser-live", name));
-}
+await stageRuntimeGateway({ server, shared: resolve(root, "packages/shared"), target });
 await cp(resolve(server, "lib/session-search"), resolve(target, "lib/session-search"), { recursive: true, filter: (source) => !source.endsWith(".test.mjs") });
 await cp(resolve(server, "lib/mesh"), resolve(target, "lib/mesh"), { recursive: true, filter: (source) => !source.endsWith(".test.ts") });
 await cp(resolve(server, "lib/remote-control"), resolve(target, "lib/remote-control"), { recursive: true, filter: (source) => !source.endsWith(".test.ts") });
@@ -64,24 +60,13 @@ if (targetName === "windows-amd64") {
   await cp(resolve(helper, "../agentroam-remote-component.json"), resolve(target, "native/agentroam-remote-component.json"));
   await cp(resolve(server, "native/remote-helper-windows/THIRD-PARTY-NOTICES.txt"), resolve(target, "native/remote-helper-NOTICES.txt"));
 }
-await cp(resolve(server, "lib/desktop-discovery.mjs"), resolve(target, "lib/desktop-discovery.mjs"));
-for (const name of ["service-identity.mjs", "device-pairing-store.mjs", "device-pairing-gateway.mjs", "pairing-page.mjs", "pwa-assets.mjs", "web-app-cache.mjs", "voice-asr-gateway.mjs", "todo-completion-worker.mjs", "tunnel-control.mjs"]) {
-  await cp(resolve(server, "lib", name), resolve(target, "lib", name));
-}
-await cp(resolve(server, "public/pwa"), resolve(target, "public/pwa"), { recursive: true });
-await cp(resolve(server, "shell-integration.mjs"), resolve(target, "shell-integration.mjs"));
-await cp(resolve(server, "shell-platform.mjs"), resolve(target, "shell-platform.mjs"));
-await mkdir(resolve(target, "lib"), { recursive: true });
-await cp(resolve(server, "lib/file-preview-service.mjs"), resolve(target, "lib/file-preview-service.mjs"));
-await cp(resolve(server, "lib/markdown-preview.mjs"), resolve(target, "lib/markdown-preview.mjs"));
-await cp(resolve(server, "lib/ai-hub-relay-client.mjs"), resolve(target, "lib/ai-hub-relay-client.mjs"));
-await cp(resolve(server, "lib/project-picker-directory.mjs"), resolve(target, "lib/project-picker-directory.mjs"));
 
 const serverPkg = JSON.parse(await readFile(resolve(server, "package.json"), "utf8"));
 const {
   "@xterm/addon-fit": _xtermFit,
   "@xterm/xterm": _xterm,
   "lucide-react": _lucideReact,
+  mermaid: _mermaid, // stageRuntimeGateway copies the standalone browser bundle.
   ...runtimeDeps
 } = serverPkg.dependencies;
 // Every @agent/* workspace package is copied from dist further down, so npm must

@@ -1,8 +1,8 @@
-import type { MobilePairingInvitation } from "../../main/mobile-pairing";
-import type { RuntimeBootstrapStatus } from "../../main/runtime-bootstrap";
-import type { DesktopLiveCliStatus } from "../../main/desktop-live-cli-proxy";
-import type { PairingRoute, TunnelStatus } from "../../../shared/src/contracts/tunnel-status";
-import type { UpdateNoticeApi } from "../components/UpdateNotice";
+import type { MobilePairingInvitation } from "../../main/pairing/mobile-pairing";
+import type { RuntimeBootstrapStatus } from "../../main/runtime/runtime-bootstrap";
+import type { DesktopLiveCliStatus } from "../../main/live-view/desktop-live-cli-proxy";
+import type { PairingRoute, TunnelStatus } from "@agent/shared/contracts/tunnel-status";
+import type { UpdateNoticeApi } from "@agent/shared/workspace-ui/components/updates/UpdateNotice";
 
 export interface LiteApi extends UpdateNoticeApi {
   refresh(route?: string): Promise<MobilePairingInvitation>;

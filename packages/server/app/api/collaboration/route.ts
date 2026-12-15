@@ -14,11 +14,11 @@ import { homedir } from "node:os";
 import { agentHost, ProjectWorkingDirectoryError } from "../agent-host";
 import { collaborationService } from "../../../lib/collaboration/service";
 import { supervisionService } from "../../../lib/supervision/service";
-import { querySessionCatalog, querySessionContentMatches } from "../../../lib/session-catalog";
+import { querySessionCatalog, querySessionContentMatches } from "../../../lib/sessions/session-catalog";
 import { sessionDashboard } from "../../../lib/collaboration/dashboard";
-import { sessionActivity } from "../../../lib/session-activity";
-import { sessionViewRequest } from "../../../lib/session-view-request";
-import { syncSessionViews } from "../../../lib/session-views";
+import { sessionActivity } from "../../../lib/sessions/session-activity";
+import { sessionViewRequest } from "../../../lib/sessions/session-view-request";
+import { syncSessionViews } from "../../../lib/sessions/session-views";
 
 const id = z.string().min(1).max(200);
 const groupSchema = z.object({

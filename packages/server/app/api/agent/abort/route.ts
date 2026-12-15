@@ -4,9 +4,10 @@ import {
   getNativeRuntimeService,
   isNativeSessionId,
   runtimeErrorStatus,
-} from "../../../../lib/native-runtime-service";
-import { getThreadGoalService } from "../../../../lib/thread-goal-service";
-import { serverLogger } from "../../../../lib/global-logger";
+} from "../../../../lib/native-runtime/native-runtime-service";
+import { connectHostedCaSession, isHostedCaSession } from "../../../../lib/native-runtime/hosted-ca-runtime";
+import { getThreadGoalService } from "../../../../lib/sessions/thread-goal-service";
+import { serverLogger } from "../../../../lib/host/global-logger";
 
 export async function POST(request: Request) {
   let sessionId: string | undefined;
@@ -31,9 +32,10 @@ export async function POST(request: Request) {
     userAgent: request.headers.get("user-agent")?.slice(0, 256),
   });
 
-  if (sessionId && isNativeSessionId(sessionId)) {
+  if (sessionId && (isNativeSessionId(sessionId) || isHostedCaSession(sessionId))) {
     try {
-      await getNativeRuntimeService().abort(sessionId, { expectedRunId, source: "web", trigger });
+      const brokerId = isNativeSessionId(sessionId) ? sessionId : await connectHostedCaSession(sessionId);
+      await getNativeRuntimeService().abort(brokerId, { expectedRunId, source: "web", trigger });
     } catch (err) {
       return NextResponse.json(
         { error: err instanceof Error ? err.message : "Abort failed" },

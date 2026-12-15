@@ -1,6 +1,6 @@
 import { todoServices } from "./todo-service";
 import { dispatchScheduledTodos } from "./scheduled-todo-runner";
-import { serverLogger } from "../global-logger";
+import { serverLogger } from "../host/global-logger";
 export function startTodoWorkers(): void {
   const g = globalThis as typeof globalThis & { __todoWorker?: ReturnType<typeof setInterval> };
   if (g.__todoWorker) return;

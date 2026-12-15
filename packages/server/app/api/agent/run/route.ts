@@ -5,16 +5,18 @@ import { agentHost, CustomerAgentRunConflictError } from "../../agent-host";
 import {
   getNativeRuntimeService,
   isNativeSessionId,
-} from "../../../../lib/native-runtime-service";
+} from "../../../../lib/native-runtime/native-runtime-service";
+import { startCustomerAgentRun } from "../../../../lib/native-runtime/hosted-ca-runtime";
+import type { SharedRunOptions } from "../../../../lib/settings/shared-run-config";
 import { normalizeCustomerAgentRunOptions } from "./run-options";
-import { serverLogger } from "../../../../lib/global-logger";
-import { ensurePushHook } from "../../../../lib/push-hook";
-import { businessCatalog } from "../../../../lib/business-catalog";
-import { sharedSettings } from "../../../../lib/shared-settings";
-import { toolExecutionPolicies } from "../../../../lib/tool-execution-policies";
-import { isPersonalAgentSessionId } from "../../../../../shared/src/contracts/personal-agent";
-import { hasPersonalAgentDevice, needsPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent-access";
-import { personalAgentBotForSession } from "../../../../lib/personal-agent-store";
+import { serverLogger } from "../../../../lib/host/global-logger";
+import { ensurePushHook } from "../../../../lib/notifications/push-hook";
+import { businessCatalog } from "../../../../lib/settings/business-catalog";
+import { sharedSettings } from "../../../../lib/settings/shared-settings";
+import { toolExecutionPolicies } from "../../../../lib/tools/tool-execution-policies";
+import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
+import { hasPersonalAgentDevice, needsPersonalAgentDevice, personalAgentAccessDenied } from "../../../../lib/personal-agent/personal-agent-access";
+import { personalAgentBotForSession } from "../../../../lib/personal-agent/personal-agent-store";
 
 export async function POST(request: Request) {
   try {
@@ -136,10 +138,10 @@ export async function POST(request: Request) {
       assertAvailable: (sessionId) => {
         if (agentHost.isSessionRunning(sessionId)) throw new CustomerAgentRunConflictError(sessionId);
       },
-      start: (run) => {
+      start: async (run) => {
         // Browser/Desktop use persisted settings. Explicit SDK overrides remain
         // scoped to this run instead of mutating a shared builder.
-        const admitted = agentHost.startRun(run.message, run.sessionId, run.images, {
+        const options: SharedRunOptions = {
           ...(body.model ? { model: body.model } : {}),
           ...(run.modelProfileId ? { profileId: run.modelProfileId } : {}),
           ...(body.reasoningEffort ? { reasoningEffort: body.reasoningEffort } : {}),
@@ -150,7 +152,9 @@ export async function POST(request: Request) {
           ...(run.skill ? { activatedSkills: [run.skill.name] } : {}),
           ...(Object.keys(run.context).length ? { context: run.context } : {}),
           toolExecutionPolicy: run.toolExecutionPolicy,
-        });
+        };
+        const streamRef = `/api/agent/stream?sessionId=${encodeURIComponent(run.sessionId)}`;
+        const admitted = await startCustomerAgentRun(run.sessionId, run.message, run.images, options);
         admitted.completion.catch((err) => {
           serverLogger().error("agent run error", err, { sessionId: run.sessionId });
           console.error("Agent run error:", err);
@@ -158,7 +162,7 @@ export async function POST(request: Request) {
         return {
           sessionId: run.sessionId,
           runId: admitted.runId,
-          streamRef: `/api/agent/stream?sessionId=${run.sessionId}`,
+          streamRef,
         };
       },
     });

@@ -1,5 +1,5 @@
-import { readNavigationLayoutMessage } from "../../../core/src/domain/web-console/navigation-layout";
-import { useUIStore } from "@desktop/renderer/stores/uiStore";
+import { readNavigationLayoutMessage } from "@agent/core/browser";
+import { useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
 
 export function installWebShellNavigationBridge(): () => void {
   if (window.parent === window) return () => {};

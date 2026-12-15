@@ -1,4 +1,4 @@
-import { isAgentType } from "../../../core/src/shared-kernel/agent-type.js";
+import { isAgentType } from "@agent/core/browser";
 import { SESSION_DASHBOARD_NAVIGATE, type SessionDashboardIntent } from "../contracts/session-dashboard-navigation.js";
 
 const shortId = (value: unknown): value is string => typeof value === "string" && /^[\w-]{1,200}$/.test(value);

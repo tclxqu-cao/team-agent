@@ -1,9 +1,9 @@
-import { checkSharedWrite } from "../../../lib/shared-write-request";
+import { checkSharedWrite } from "../../../lib/settings/shared-write-request";
 import {
   knownToolIds,
   toolExecutionPolicies,
   toolPolicyErrorResponse,
-} from "../../../lib/tool-execution-policies";
+} from "../../../lib/tools/tool-execution-policies";
 
 export const dynamic = "force-dynamic";
 

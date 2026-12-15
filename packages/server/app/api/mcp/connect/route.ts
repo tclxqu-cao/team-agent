@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { MCPManager } from "@agent/core";
 import type { MCPServerConfig } from "@agent/core";
-import { businessCatalog } from "../../../../lib/business-catalog";
+import { businessCatalog } from "../../../../lib/settings/business-catalog";
 
 
 

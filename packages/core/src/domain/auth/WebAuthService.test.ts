@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SQLiteAuthStore } from "../../infrastructure/SQLiteAuthStore.js";
+import { SQLiteAuthStore } from "../../infrastructure/persistence/access/SQLiteAuthStore.js";
 import { WebAuthError, WebAuthService } from "./WebAuthService.js";
 
 function fixture() {

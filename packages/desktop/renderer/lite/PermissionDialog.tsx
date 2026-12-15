@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { DesktopLiveCliStatus } from "../../main/desktop-live-cli-proxy";
+import type { DesktopLiveCliStatus } from "../../main/live-view/desktop-live-cli-proxy";
 import type { LiteApi } from "./api";
 
 export function PermissionDialog({ api, onClose }: { api: LiteApi; onClose(): void }) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { parallelAgentTypes } from "@agent/core";
-import { createParallelSessionGroup, getParallelSessionGroup } from "../../../../lib/parallel-sessions";
+import { createParallelSessionGroup, getParallelSessionGroup } from "../../../../lib/sessions/parallel-sessions";
 
 export async function GET(request: Request) {
   const sessionId = new URL(request.url).searchParams.get("sessionId");

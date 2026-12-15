@@ -1,0 +1,188 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import CalendarView, { EntryRow, personalTodoCalendarTime } from "./CalendarView";
+import type { CalendarEntry, CalendarOverview } from "../../../../../core/src/domain/calendar/entities";
+import type { TodoDetail, TodoExecutionSchedule } from "@agent/core";
+import { buildCalendarMonth, calendarAgentOptions, calendarEntryMatches, calendarUndatedMatches, hasCalendarExecution, sortCalendarUndated } from "../../lib/calendar/calendar-view";
+
+const empty: CalendarOverview = {
+  from: "2026-11-01", to: "2026-12-06", generatedAt: 0,
+  days: {}, unscheduled: [], unscheduledSchedules: [],
+  sources: {
+    "customer-agent": { ok: true, entries: 0, todos: 0 }, codex: { ok: true, entries: 0, todos: 0 },
+    claude: { ok: true, entries: 0, todos: 0 }, workbuddy: { ok: true, entries: 0, todos: 0 },
+    zcode: { ok: true, entries: 0, todos: 0 }, opencode: { ok: true, entries: 0, todos: 0 },
+    deepseek: { ok: true, entries: 0, todos: 0 },
+  },
+};
+
+describe("CalendarView", () => {
+  it("labels and colors scheduled Todos by the assigned Agent, with the source as fallback", () => {
+    const entry = { id: "schedule", kind: "cron", state: "upcoming", source: "customer-agent", at: 0, title: "调研" } as const;
+    const render = (executionAgentType?: string) => renderToStaticMarkup(createElement(EntryRow, {
+      entry: { ...entry, executionAgentType },
+    }));
+    expect(render("codex")).toContain('class="cal-entry-src">Codex</span>');
+    expect(render("zcode")).toContain('class="cal-entry-src">ZCode</span>');
+    expect(render("zcode")).toContain('data-source="zcode"');
+    expect(render("claude-code")).toContain('data-source="claude"');
+    expect(render()).toContain('class="cal-entry-src">AgentRoam</span>');
+  });
+
+  it("provides a return-to-chat action only when hosted as a desktop pane", () => {
+    const html = renderToStaticMarkup(createElement(CalendarView, { loadOverview: async () => empty, onClose: () => {} }));
+    expect(html).toContain('aria-label="返回聊天"');
+    const standalone = renderToStaticMarkup(createElement(CalendarView, { loadOverview: async () => empty }));
+    expect(standalone).not.toContain('aria-label="返回聊天"');
+  });
+  it("puts the desktop sorting control below the calendar and its date detail", () => {
+    const html = renderToStaticMarkup(createElement(CalendarView, { spreadUndated: true, loadOverview: async () => empty }));
+    expect(html).toMatch(/<\/aside><\/div><section class="cal-unscheduled cal-unscheduled--spread"/);
+    expect(html).toContain('aria-label="无日期待办排序"');
+    for (const order of ["created-desc", "created-asc", "completed-desc", "completed-asc"]) {
+      expect(html).toContain(`value="${order}"`);
+    }
+  });
+  it("keeps todos and scheduled tasks inside the calendar without notification controls", () => {
+    const html = renderToStaticMarkup(createElement(CalendarView, { loadOverview: async () => empty }));
+    expect(html).toContain("无日期待办");
+    expect(html).toContain("定时任务");
+    expect(html).not.toContain("cal-stats");
+    expect(html).toContain('aria-label="按类型筛选"');
+    expect(html).not.toContain("未排期任务");
+    expect(html).not.toContain("通知");
+    expect(html).not.toContain("todo-notifications");
+    expect(html).not.toContain("创建 / 管理待办");
+    expect(html).not.toContain("管理待办");
+    expect(html).not.toContain("我的待办");
+  });
+  it("renders the shared type filter, a single Agent dropdown and the loading calendar", () => {
+    const html = renderToStaticMarkup(createElement(CalendarView, { loadOverview: async () => empty }));
+    expect(html).toContain("智能体日历");
+    expect(html).toContain("所有 Agent");
+    expect(html.match(/aria-label="按 Agent 筛选"/g)).toHaveLength(1);
+    expect(html).toContain("AgentRoam");
+    expect(html).toContain("Claude Code");
+    expect(html).toContain("DeepSeek");
+    expect(html).toContain("cal-grid is-skeleton");
+    expect(html).toContain("无日期待办");
+    expect(html).toContain("月视图");
+    expect(html).not.toContain("cal-source-chip");
+  });
+});
+
+describe("calendar layout and filtering", () => {
+  const scheduled: CalendarEntry = {
+    id: "schedule", kind: "cron", source: "customer-agent", executionAgentType: "zcode",
+    state: "upcoming", title: "自动检查", at: 0,
+  };
+
+  it("intersects the displayed Agent with the task type, excluding old session plans", () => {
+    expect(calendarEntryMatches(scheduled, "scheduled", "zcode")).toBe(true);
+    expect(calendarEntryMatches(scheduled, "scheduled", "customer-agent")).toBe(false);
+    expect(calendarEntryMatches(scheduled, "todo", "zcode")).toBe(false);
+    expect(calendarEntryMatches({ ...scheduled, kind: "run", state: "completed" }, "scheduled", "zcode")).toBe(true);
+    expect(calendarEntryMatches({ ...scheduled, kind: "reminder", executionAgentType: undefined }, "todo", "customer-agent")).toBe(true);
+    expect(calendarEntryMatches({ ...scheduled, kind: "due" }, "scheduled", "")).toBe(false);
+    expect(calendarEntryMatches({ ...scheduled, kind: "todo" }, "all", "")).toBe(false);
+    expect(calendarEntryMatches({ ...scheduled, executionAgentType: "claude-code" }, "all", "claude")).toBe(true);
+  });
+
+  it("includes additional assigned Agents and keeps the selection across date ranges", () => {
+    const qoderEntry = { ...scheduled, executionAgentType: "qoder" };
+    const allAgents = calendarAgentOptions({ ...empty, days: { "2026-12-14": [scheduled, qoderEntry] } }, [], null);
+    expect(allAgents.get("zcode")).toBe("ZCode");
+    expect(allAgents.get("qoder")).toBe("Qoder");
+    expect(calendarAgentOptions(empty, [], { key: "qoder", label: "Qoder" }).get("qoder")).toBe("Qoder");
+  });
+
+  it("recognizes reconciled executions without counting manually completed plans as runs", () => {
+    const completed: CalendarEntry = { ...scheduled, state: "completed" };
+    expect(hasCalendarExecution(completed)).toBe(false);
+    expect(hasCalendarExecution({ ...completed, executedAt: 0 })).toBe(true);
+    expect(hasCalendarExecution({ ...completed, kind: "run" })).toBe(true);
+  });
+
+  it("builds whole weeks with distinct local dates, including adjacent month and year dates", () => {
+    const december = buildCalendarMonth(2026, 11);
+    expect(december).toHaveLength(35);
+    expect(december[0]?.key).toBe("2026-11-30");
+    expect(december.at(-1)?.key).toBe("2027-01-03");
+    expect(new Set(december.map(day => day.key)).size).toBe(35);
+    const november = buildCalendarMonth(2026, 10);
+    expect(november).toHaveLength(42);
+    expect(november.at(-1)?.key).toBe("2026-12-06");
+    expect(new Set(november.map(day => day.key)).size).toBe(42);
+  });
+});
+
+describe("personal todo calendar time", () => {
+  const scheduledAt = Date.parse("2026-11-18T23:00:00+08:00");
+  const undated: TodoDetail = {
+    task: {
+      id: "task", ownerId: "owner", title: "调研", description: "", kind: "normal", status: "pending",
+      version: 1, controlRevision: 0, createdAt: 0, updatedAt: 0,
+    },
+    reminders: [], links: [], executions: [],
+  };
+  const schedule: TodoExecutionSchedule = {
+    id: "schedule", ownerId: "owner", taskId: "task", enabled: true, nextFireAt: scheduledAt, generation: 1,
+    timeZone: "Asia/Shanghai", trigger: { kind: "once", at: scheduledAt },
+    target: { agentType: "zcode", cwd: "/workspace", permissionMode: "default" },
+  };
+  const scheduled: TodoDetail = { ...undated, task: { ...undated.task, kind: "scheduled" }, schedule };
+
+  it("filters undated tasks by their type and assigned Agent", () => {
+    expect(calendarUndatedMatches(undated, "todo", "customer-agent")).toBe(true);
+    expect(calendarUndatedMatches(undated, "all", "zcode")).toBe(false);
+    expect(calendarUndatedMatches(scheduled, "scheduled", "zcode")).toBe(true);
+    expect(calendarUndatedMatches(scheduled, "todo", "")).toBe(false);
+  });
+
+  it("sorts both timestamps in either direction and keeps missing completion times last", () => {
+    const make = (id: string, createdAt: number, completedAt?: number): TodoDetail => ({
+      ...undated,
+      task: { ...undated.task, id, createdAt, updatedAt: 1000, status: completedAt === undefined ? "pending" : "completed" },
+      completedAt,
+    });
+    const rows = [make("older", 0, 40), make("pending", 10), make("newer", 20, 30)];
+    const ids = (order: Parameters<typeof sortCalendarUndated>[1]) => sortCalendarUndated(rows, order).map(row => row.task.id);
+    expect(ids("created-desc")).toEqual(["newer", "pending", "older"]);
+    expect(ids("created-asc")).toEqual(["older", "pending", "newer"]);
+    expect(ids("completed-desc")).toEqual(["older", "newer", "pending"]);
+    expect(ids("completed-asc")).toEqual(["newer", "older", "pending"]);
+    expect(rows.map(row => row.task.id)).toEqual(["older", "pending", "newer"]);
+  });
+
+  it("places an executable todo on the scheduled date even without a due date", () => {
+    expect(personalTodoCalendarTime(scheduled)).toBe(scheduledAt);
+    expect(personalTodoCalendarTime(undated)).toBeUndefined();
+    const dueAt = scheduledAt + 3600000;
+    expect(personalTodoCalendarTime({ ...scheduled, task: { ...scheduled.task, dueAt } })).toBe(dueAt);
+  });
+
+  it("keeps a fired one-time todo on its execution date and ignores obsolete plans", () => {
+    const fired: TodoDetail = {
+      ...scheduled,
+      schedule: { ...schedule, enabled: false, nextFireAt: null },
+      executions: [{
+        id: "execution", ownerId: "owner", taskId: "task", scheduleId: schedule.id,
+        generation: 1, scheduledAt, controlRevision: 0, status: "running", target: schedule.target,
+      }],
+    };
+    expect(personalTodoCalendarTime(fired)).toBe(scheduledAt);
+    expect(personalTodoCalendarTime({ ...fired, executions: [] })).toBeUndefined();
+    expect(personalTodoCalendarTime({ ...fired, schedule: { ...schedule, enabled: false, nextFireAt: null, generation: 2 } })).toBeUndefined();
+  });
+
+  it("keeps the intended date when a scheduled todo is completed before it fires", () => {
+    const completed: TodoDetail = {
+      ...scheduled,
+      task: { ...scheduled.task, status: "completed" },
+      schedule: { ...schedule, enabled: false, nextFireAt: null, generation: 2 },
+    };
+    expect(personalTodoCalendarTime(completed)).toBe(scheduledAt);
+    expect(personalTodoCalendarTime({ ...undated, task: { ...undated.task, status: "completed" } })).toBeUndefined();
+  });
+});

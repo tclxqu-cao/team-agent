@@ -7,6 +7,7 @@ import {
 export interface MacAccessibilityGateway {
   start(): Promise<void>;
   checkAccessibility(): Promise<boolean>;
+  requestPermission(permission: "accessibility"): Promise<void>;
   snapshotAccessibility(): Promise<AccessibilitySnapshotResult>;
   performAccessibilityAction(revision: string, nodeId: string, action: "press" | "focus"): Promise<void>;
   setAccessibilityText(revision: string, nodeId: string, text: string, replace: boolean): Promise<void>;
@@ -53,10 +54,11 @@ export class MacAccessibilityAdapter {
       throw new ComputerOperationError("desktop_offline", error instanceof Error ? error.message : String(error));
     });
     if (!await this.gateway.checkAccessibility()) {
+      await this.gateway.requestPermission("accessibility");
       throw new ComputerOperationError(
         "accessibility_denied",
         "macOS Accessibility permission is required",
-        "Enable AgentRoam in System Settings > Privacy & Security > Accessibility, then try again.",
+        "Follow the macOS permission prompt if shown. Otherwise, enable AgentRoam in System Settings > Privacy & Security > Accessibility, then try again.",
       );
     }
   }

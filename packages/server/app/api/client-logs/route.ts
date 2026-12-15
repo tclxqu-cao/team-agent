@@ -1,4 +1,4 @@
-import { serverLogger } from "../../../lib/global-logger";
+import { serverLogger } from "../../../lib/host/global-logger";
 
 export const dynamic = "force-dynamic";
 

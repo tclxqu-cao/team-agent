@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SQLiteDatabase, SQLiteTodoUnitOfWork, TodoApplicationService, processNextTodoCompletion, type AgentEvent } from "@agent/core";
-import { RuntimeNotificationOutbox } from "../../../native-runtime/src/agent-runtime/runtime-notification-outbox";
+import { RuntimeNotificationOutbox } from "../../../native-runtime/src/agent-runtime/execution/runtime-notification-outbox";
 import { TodoServiceClient } from "@agent/core";
 import { POST } from "../../app/api/internal/todo-mcp/route";
 import { commitCustomerNotification } from "../notifications/customer-notifications";

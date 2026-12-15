@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import CalendarView from "../../../desktop/renderer/components/CalendarView";
-import { useUIStore } from "@desktop/renderer/stores/uiStore";
+import CalendarView from "@agent/shared/workspace-ui/components/calendar/CalendarView";
+import { useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
 import type { CalendarOverview } from "@agent/core";
 
 export default function CalendarPage() {

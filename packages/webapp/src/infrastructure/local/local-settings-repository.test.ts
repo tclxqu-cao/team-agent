@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { LocalSettingsRepository } from "../../../../shared/src/infrastructure/local/local-settings-repository";
+import { LocalSettingsRepository } from "@agent/shared/workspace/local-settings";
 
 const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 

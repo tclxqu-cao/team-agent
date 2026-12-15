@@ -4,7 +4,7 @@
 // symlink, so packaging replaces each link with a real copy of exactly what the
 // desktop runtime needs (package.json + dist, declaration maps out).
 import { cp, lstat, mkdir, readFile, realpath, rm, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -35,20 +35,20 @@ const packages = await Promise.all(["core", "computer-use", "native-runtime", "c
     console.log(`[stage-agent-packages] ${link} already staged — refreshing`);
     await rm(link, { recursive: true, force: true });
   }
-  return { name, link, source: expected, distOnly: Array.isArray(files) && files.length === 1 && files[0] === "dist" };
+  return { name, link, source: expected, files };
 }));
 
 for (const { link, source } of packages) await mkdir(join(link, ".."), { recursive: true });
 
-for (const { name, link, source, distOnly } of packages) {
+for (const { name, link, source, files } of packages) {
   await cp(source, link, {
     recursive: true,
     filter: (from) => {
-      const relative = from.slice(source.length);
-      if (relative.startsWith("/node_modules")) return false; // hoisted deps stay at the root
-      if (distOnly && relative && relative !== "/package.json" && relative !== "/dist" && !relative.startsWith("/dist/")) return false;
-      if (relative.endsWith(".d.ts.map") || relative.endsWith(".js.map")) return false;
-      return true;
+      const path = relative(source, from).split(sep).join("/");
+      if (path === "node_modules" || path.startsWith("node_modules/")) return false; // hoisted deps stay at the root
+      if (path.endsWith(".d.ts.map") || path.endsWith(".js.map")) return false;
+      if (!path || path === "package.json" || !Array.isArray(files)) return true;
+      return files.some(entry => path === entry || path.startsWith(entry + "/") || entry.startsWith(path + "/"));
     },
   });
   const staged = await stat(join(link, "dist", name === "ca-agent" ? "cli.js" : "index.js"));

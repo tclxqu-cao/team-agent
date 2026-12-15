@@ -11,7 +11,7 @@ vi.mock("@capacitor/status-bar", () => ({
   StatusBar: { setOverlaysWebView: mocks.overlay, setBackgroundColor: mocks.background, setStyle: mocks.style },
   Style: { Light: "LIGHT", Dark: "DARK" },
 }));
-vi.mock("@desktop/renderer/stores/uiStore", () => ({
+vi.mock("@agent/shared/workspace-ui/stores/uiStore", () => ({
   useUIStore: { getState: () => ({ skin: "pearl" }) },
 }));
 import { installNativeStatusBarBridge, statusBarAppearance } from "./native-status-bar";

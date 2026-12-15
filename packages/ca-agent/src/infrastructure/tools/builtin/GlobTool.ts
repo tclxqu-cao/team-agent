@@ -36,7 +36,17 @@ function globToRegex(pattern: string): RegExp {
         src += `(?:${alts.join("|")})`;
         i = end + 1;
       }
-    } else if ("[]*+.^$|()\\".includes(ch) && ch !== "[") {
+    } else if (ch === "[") {
+      const end = pattern.indexOf("]", i + 1);
+      if (end > i + 1) {
+        const characters = pattern.slice(i + 1, end).replaceAll("\\", "\\\\");
+        src += `(?!/)[${characters}]`;
+        i = end + 1;
+      } else {
+        src += "\\[";
+        i++;
+      }
+    } else if ("[]*+.^$|()\\".includes(ch)) {
       src += "\\" + ch;
       i++;
     } else {
@@ -105,6 +115,7 @@ export class GlobTool implements ITool {
       return { toolCallId: "", content: `Invalid glob pattern: ${pattern}`, isError: true };
     }
 
+    const matchesPath = (path: string) => regex.test(path);
     const matches: string[] = [];
     const timeout = AbortSignal.timeout(30_000);
     const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
@@ -118,16 +129,17 @@ export class GlobTool implements ITool {
           signal,
           maxResults: max_results,
           hidden: include_hidden,
+          matchesPath,
         });
       } catch {
         result = undefined;
       }
       if (result) {
-        matches.push(...result.files.filter(file => regex.test(file)));
+        matches.push(...result.files);
       } else {
         for await (const file of searchFiles(root, { signal, hidden: include_hidden })) {
           const relPath = relative(root, file).split(sep).join("/");
-          if (regex.test(relPath)) matches.push(relPath);
+          if (matchesPath(relPath)) matches.push(relPath);
           if (matches.length >= max_results) break;
         }
       }

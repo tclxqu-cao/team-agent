@@ -1,5 +1,5 @@
 import { renderQr } from "../qr.js";
-import { localServiceRequest } from "../local-service-request.js";
+import { localServiceRequest } from "../service/local-service-request.js";
 import { meshQrPayload } from "./mesh-payload.js";
 
 export { meshQrPayload };

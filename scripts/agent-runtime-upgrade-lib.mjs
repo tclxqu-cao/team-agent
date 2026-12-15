@@ -40,20 +40,20 @@ const RELEASE_TEXT_FILES = [];
 const AGENT_TEXT_FILES = {
   codex: [
     // Codex installs follow latest; upgrades only move the tested baseline and fixtures.
-    ["packages/cli/src/runtime-manager.test.ts", 1],
+    ["packages/cli/src/runtime/runtime-manager.test.ts", 1],
     ["packages/cli/src/service/service-command.test.ts", 1],
-    ["packages/native-runtime/src/agent-runtime/codex-session-compatibility.test.ts", 6],
-    ["packages/native-runtime/src/agent-runtime/codex-session-disk-catalog.test.ts", 15],
-    ["packages/native-runtime/src/agent-runtime/codex-session-disk-catalog.bench.test.ts", 1],
-    ["packages/native-runtime/src/agent-runtime/agent-workspace-index.test.ts", 2],
-    ["packages/native-runtime/src/agent-runtime/native-runtime-broker.ts", 1],
-    ["packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts", 8],
-    ["packages/native-runtime/src/agent-runtime/unified-session-service.test.ts", 3],
+    ["packages/native-runtime/src/agent-runtime/codex/codex-session-compatibility.test.ts", 6],
+    ["packages/native-runtime/src/agent-runtime/codex/codex-session-disk-catalog.test.ts", 15],
+    ["packages/native-runtime/src/agent-runtime/codex/codex-session-disk-catalog.bench.test.ts", 1],
+    ["packages/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts", 2],
+    ["packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts", 1],
+    ["packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts", 8],
+    ["packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts", 1],
   ],
   claude: [],
   opencode: [
-    ["packages/cli/src/runtime-manager.test.ts", 1],
-    ["packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.test.ts", 1],
+    ["packages/cli/src/runtime/runtime-manager.test.ts", 1],
+    ["packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts", 1],
   ],
 };
 
@@ -175,28 +175,28 @@ export async function checkRuntimeVersionDrift(root, options = {}) {
   }
   if (!manifest) throwDrift(issues);
 
-  await checkTextValue(io, root, "packages/cli/src/codex-runtime-manager.ts", /export const CODEX_RUNTIME_TAG = "([^"]+)";/, "latest", "Codex runtime tag", issues);
+  await checkTextValue(io, root, "packages/cli/src/codex/codex-runtime-manager.ts", /export const CODEX_RUNTIME_TAG = "([^"]+)";/, "latest", "Codex runtime tag", issues);
   // The tested Codex baseline must satisfy the supported compatibility floor.
   try {
-    const codex = await io.readFile(resolve(root, "packages/cli/src/codex-runtime-manager.ts"), "utf8");
+    const codex = await io.readFile(resolve(root, "packages/cli/src/codex/codex-runtime-manager.ts"), "utf8");
     const minimum = codex.match(/export const CODEX_MINIMUM_VERSION = "([^"]+)";/)?.[1];
     if (!minimum) {
-      issues.push("packages/cli/src/codex-runtime-manager.ts is missing the Codex minimum constant");
+      issues.push("packages/cli/src/codex/codex-runtime-manager.ts is missing the Codex minimum constant");
     } else if (compareStableSemver(manifest.codex.version, minimum) < 0) {
       issues.push(`Codex tested runtime must be >=${minimum}`);
     }
   } catch (error) {
     issues.push(`Codex minimum runtime: ${error.message}`);
   }
-  await checkTextValue(io, root, "packages/cli/src/opencode-runtime-manager.ts", /export const OPENCODE_RUNTIME_VERSION = "([^"]+)";/, manifest.opencode.cliVersion, "OpenCode managed runtime", issues);
+  await checkTextValue(io, root, "packages/cli/src/opencode/opencode-runtime-manager.ts", /export const OPENCODE_RUNTIME_VERSION = "([^"]+)";/, manifest.opencode.cliVersion, "OpenCode managed runtime", issues);
   // A default CLI/SDK upgrade must not silently raise the supported minimum.
   try {
-    const cli = await io.readFile(resolve(root, "packages/cli/src/opencode-runtime-manager.ts"), "utf8");
+    const cli = await io.readFile(resolve(root, "packages/cli/src/opencode/opencode-runtime-manager.ts"), "utf8");
     const minimum = cli.match(/export const OPENCODE_MINIMUM_VERSION = "([^"]+)";/)?.[1];
     if (compareStableSemver(manifest.opencode.cliVersion, minimum) < 0) {
       issues.push(`OpenCode managed runtime must be >=${minimum}`);
     }
-    await checkTextValue(io, root, "packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.ts", /const OPENCODE_MINIMUM_VERSION = "([^"]+)";/, minimum, "OpenCode minimum runtime", issues);
+    await checkTextValue(io, root, "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts", /const OPENCODE_MINIMUM_VERSION = "([^"]+)";/, minimum, "OpenCode minimum runtime", issues);
   } catch (error) {
     issues.push(`OpenCode minimum runtime: ${error.message}`);
   }
@@ -257,7 +257,7 @@ export async function applyAgentUpgrade(root, candidateValue, options = {}) {
   const oldAgentVersion = candidateValue.agent === "opencode" ? current.cli : current.cli ?? current.sdk;
   const newAgentVersion = candidateValue.agent === "opencode" ? candidateValue.target.cli : candidateValue.target.cli ?? candidateValue.target.sdk;
   if (candidateValue.agent === "opencode") {
-    const file = "packages/cli/src/opencode-runtime-manager.ts";
+    const file = "packages/cli/src/opencode/opencode-runtime-manager.ts";
     stage(file, replaceExactOccurrences(await read(file),
       `export const OPENCODE_RUNTIME_VERSION = "${oldAgentVersion}";`,
       `export const OPENCODE_RUNTIME_VERSION = "${newAgentVersion}";`, 1, file));

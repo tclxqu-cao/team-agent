@@ -4,8 +4,8 @@ import { groupFixture } from "../../../core/src/domain/collaboration/__tests__/f
 const mocks = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), permission: vi.fn(), enqueue: vi.fn(), snapshot: vi.fn(), get: vi.fn(), goals: vi.fn(), notify: vi.fn() }));
 vi.mock("../collaboration/runtime", () => ({ ServerCollaborationRuntime: class { createSession = mocks.create; execute = mocks.execute; answer = vi.fn(); } }));
 vi.mock("../../app/api/agent-host", () => ({ agentHost: {} }));
-vi.mock("../web-push-service.mjs", () => ({ getWebPushService: () => ({ notifySession: mocks.notify }) }));
-vi.mock("../native-runtime-service", () => ({ isNativeSessionId: (id: string) => id.startsWith("codex:"), getNativeRuntimeService: () => ({ setPermissionMode: mocks.permission, enqueueMessage: mocks.enqueue, snapshot: mocks.snapshot, get: mocks.get, getGoals: mocks.goals }) }));
+vi.mock("../notifications/web-push-service.mjs", () => ({ getWebPushService: () => ({ notifySession: mocks.notify }) }));
+vi.mock("../native-runtime/native-runtime-service", () => ({ isNativeSessionId: (id: string) => id.startsWith("codex:"), getNativeRuntimeService: () => ({ setPermissionMode: mocks.permission, enqueueMessage: mocks.enqueue, snapshot: mocks.snapshot, get: mocks.get, getGoals: mocks.goals }) }));
 import { ServerSupervisionRuntime } from "./runtime";
 function setup() {
   const group = groupFixture(); group.monitoring = { supervisorId: "a", targets: [{ id: "codex:source", agentType: "codex", cwd: "/project", title: "开发任务" }, { id: "codex:target", agentType: "codex", cwd: "/project", title: "交付任务" }] };

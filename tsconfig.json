@@ -27,5 +27,5 @@
       "@agent/sdk": ["./packages/sdk/src"]
     }
   },
-  "exclude": ["node_modules", "dist", "packages/desktop/renderer", "packages/webapp", "packages/sdk/dist"]
+  "exclude": ["node_modules", "dist", "packages/shared/src/workspace-ui", "packages/webapp", "packages/sdk/dist"]
 }

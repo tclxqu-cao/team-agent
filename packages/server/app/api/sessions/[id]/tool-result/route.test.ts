@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
   getSessionToolResult: vi.fn(),
 }));
 
-vi.mock("../../../../../lib/native-runtime-service", () => ({
+vi.mock("../../../../../lib/native-runtime/native-runtime-service", () => ({
   getNativeRuntimeService: () => ({ getSessionToolResult: state.getSessionToolResult }),
   isNativeSessionId: (id: string) => id.startsWith("runtime:"),
   runtimeErrorStatus: (error: { code?: string }) => error.code === "STALE_SESSION_ANCHOR" ? 409 : 500,

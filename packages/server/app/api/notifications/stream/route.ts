@@ -1,7 +1,7 @@
 import { todoServices } from "../../../../lib/todo/todo-service";
 import { todoOwner, todoHttpError } from "../../../../lib/todo/todo-http";
 import { todoServiceId } from "../../../../lib/todo/todo-mcp-credentials";
-import { sharedSettings } from "../../../../lib/shared-settings";
+import { sharedSettings } from "../../../../lib/settings/shared-settings";
 import { resolveTaskNotificationPreferences } from "@agent/core";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {

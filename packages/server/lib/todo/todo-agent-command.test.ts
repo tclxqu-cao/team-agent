@@ -4,7 +4,7 @@ import { encodeUnifiedSessionId } from "@agent/native-runtime";
 import { resolveAgentTodoCommand, type AgentTodoCommand } from "./todo-agent-command";
 
 const { getSummary, validate } = vi.hoisted(() => ({ getSummary: vi.fn(), validate: vi.fn() }));
-vi.mock("../native-runtime-service", () => ({ getNativeRuntimeService: () => ({ getSummary }) }));
+vi.mock("../native-runtime/native-runtime-service", () => ({ getNativeRuntimeService: () => ({ getSummary }) }));
 vi.mock("./scheduled-todo-runner", () => ({ validateExecutionTarget: validate }));
 
 const trigger = { kind: "once", at: 1795100700000 } as const;

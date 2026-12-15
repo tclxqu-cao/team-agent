@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentHttpGateway } from "../../../../shared/src/infrastructure/http/agent-http-gateway";
-import { HttpClient } from "../../../../shared/src/infrastructure/http/http-client";
+import { AgentHttpGateway } from "@agent/shared/http/agent-gateway";
+import { HttpClient } from "@agent/shared/http/client";
 
 class FailedEventSource {
   static readonly CLOSED = 2;

@@ -9,12 +9,76 @@
     "react": "^18.3.0",
     "highlight.js": "11.11.1",
     "lucide-react": "^0.468.0",
-    "react-dom": "^18.3.0"
+    "react-dom": "^18.3.0",
+    "mermaid": "^11.17.2",
+    "zustand": "^4.5.0",
+    "@agent/core": "*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
-    "@agent/core": "*",
-    "@agent/native-runtime": "*"
+    "@agent/native-runtime": "*",
+    "ca-agent": "*"
+  },
+  "exports": {
+    "./web-console": "./src/web-console/shell/WebConsole.tsx",
+    "./workspace-ui/App": "./src/workspace-ui/App.tsx",
+    "./workspace-ui/NewSessionWindow": "./src/workspace-ui/NewSessionWindow.tsx",
+    "./workspace-ui/SharedServiceRoot": "./src/workspace-ui/SharedServiceRoot.tsx",
+    "./workspace-ui/stores/uiStore": "./src/workspace-ui/stores/uiStore.ts",
+    "./workspace-ui/components/live-view/BrowserLivePanel": "./src/workspace-ui/components/live-view/BrowserLivePanel.tsx",
+    "./workspace-ui/components/live-view/browser-live-header-context": "./src/workspace-ui/components/live-view/browser-live-header-context.ts",
+    "./workspace-ui/styles/*": "./src/workspace-ui/styles/*",
+    "./contracts/codex-sharing": {
+      "types": "./src/contracts/codex-sharing.d.ts"
+    },
+    "./contracts/desktop-connection": {
+      "types": "./src/contracts/desktop-connection.d.ts"
+    },
+    "./workspace/BrowserWorkspace": {
+      "types": "./src/workspace/BrowserWorkspace.ts"
+    },
+    "./browser/computer-directory": "./src/browser/computer-directory.js",
+    "./browser/pairing-scan": "./src/browser/pairing-scan.js",
+    "./workspace-ui/lib/connection/page-activity": "./src/workspace-ui/lib/connection/page-activity.ts",
+    "./workspace-ui/web/webTaskSplit": "./src/workspace-ui/web/webTaskSplit.ts",
+    "./workspace-ui/components/collaboration/CollaborationPage": "./src/workspace-ui/components/collaboration/CollaborationPage.tsx",
+    "./workspace-ui/components/collaboration/CollaborationDashboard": "./src/workspace-ui/components/collaboration/CollaborationDashboard.tsx",
+    "./workspace-ui/components/collaboration/SessionDashboard": "./src/workspace-ui/components/collaboration/SessionDashboard.tsx",
+    "./workspace-ui/components/settings/ModelQuotasPage": "./src/workspace-ui/components/settings/ModelQuotasPage.tsx",
+    "./workspace-ui/components/agents/PersonalAgentWorkspace": "./src/workspace-ui/components/agents/PersonalAgentWorkspace.tsx",
+    "./workspace-ui/components/calendar/CalendarView": "./src/workspace-ui/components/calendar/CalendarView.tsx",
+    "./workspace-ui/web/shellEvents": "./src/workspace-ui/web/shellEvents.ts",
+    "./workspace-ui/components/updates/UpdateNotice": "./src/workspace-ui/components/updates/UpdateNotice.tsx",
+    "./workspace-ui/components/chat/EmptySessionWelcome": "./src/workspace-ui/components/chat/EmptySessionWelcome.tsx",
+    "./workspace-ui/components/workspaces/AgentWorkspaceSwitcher": "./src/workspace-ui/components/workspaces/AgentWorkspaceSwitcher.tsx",
+    "./workspace-ui/lib/connection/use-tunnel-connection": "./src/workspace-ui/lib/connection/use-tunnel-connection.ts",
+    "./workspace-ui/components/connection/TunnelConnectionControl": "./src/workspace-ui/components/connection/TunnelConnectionControl.tsx",
+    "./contracts/agent-api": {
+      "types": "./src/contracts/agent-api.d.ts"
+    },
+    "./contracts/chrome-bridge-types": {
+      "types": "./src/contracts/chrome-bridge-types.d.ts"
+    },
+    "./contracts/tunnel-status": {
+      "types": "./src/contracts/tunnel-status.d.ts"
+    },
+    "./contracts/customer-agent-dispatch": "./src/contracts/customer-agent-dispatch.ts",
+    "./contracts/model-quota": "./src/contracts/model-quota.ts",
+    "./contracts/personal-agent": "./src/contracts/personal-agent.ts",
+    "./voice/dictation-port": {
+      "types": "./src/domain/ports/dictation-port.ts"
+    },
+    "./console/ResponsiveToolbar": "./src/console/ResponsiveToolbar.tsx",
+    "./console/WorkspaceBoot": "./src/console/WorkspaceBoot.tsx",
+    "./console/styles": "./src/console/console-styles.ts",
+    "./console/themes": "./src/console/themes.ts",
+    "./console/environment": "./src/console/console-environment.ts",
+    "./console/neural-boot.css": "./src/console/neural-boot.css",
+    "./http/client": "./src/infrastructure/http/http-client.ts",
+    "./http/agent-gateway": "./src/infrastructure/http/agent-http-gateway.ts",
+    "./http/codex-history-image-fallback": "./src/infrastructure/http/codex-history-image-fallback.ts",
+    "./workspace/local-settings": "./src/infrastructure/local/local-settings-repository.ts",
+    "./workspace/project-bridge": "./src/infrastructure/web-shell-project-bridge.ts"
   }
 }

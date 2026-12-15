@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
   unsubscribes: 0,
 }));
 
-vi.mock("../../../../../lib/native-runtime-service", () => ({
+vi.mock("../../../../../lib/native-runtime/native-runtime-service", () => ({
   getNativeRuntimeService: () => ({
     getSessionWatchPath: async () => state.watchPath,
   }),
@@ -15,7 +15,7 @@ vi.mock("../../../../../lib/native-runtime-service", () => ({
   runtimeErrorStatus: () => 500,
 }));
 
-vi.mock("../../../../../lib/native-session-change-monitor", () => ({
+vi.mock("../../../../../lib/native-runtime/native-session-change-monitor", () => ({
   getNativeSessionChangeMonitor: () => ({
     subscribe: (
       _id: string,

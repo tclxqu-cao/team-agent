@@ -2,10 +2,10 @@ import { isAbsolute } from "node:path";
 import { stat } from "node:fs/promises";
 import { TodoError, type TodoExecutionTarget, type NativeAgentType } from "@agent/core";
 import { TODO_NATIVE_INJECTION_SUPPORT } from "@agent/native-runtime";
-import { getNativeRuntimeService } from "../native-runtime-service";
+import { getNativeRuntimeService } from "../native-runtime/native-runtime-service";
 import { todoServices } from "./todo-service";
 import { createRuntimeTodoContext } from "./runtime-todo-context";
-import { isPersonalAgentSessionId } from "../../../shared/src/contracts/personal-agent";
+import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
 export async function validateExecutionTarget(target?: TodoExecutionTarget): Promise<void> {
   if (!target || !isAbsolute(target.cwd) || !await stat(target.cwd).then(s => s.isDirectory()).catch(() => false)) throw new TodoError("INVALID_ARGUMENT", "执行工作目录必须是存在的绝对路径");
   if (!["session", "launch", "command-bridge"].includes(TODO_NATIVE_INJECTION_SUPPORT[target.agentType as NativeAgentType])) throw new TodoError("UNAVAILABLE", "此 Agent 尚未通过个人待办工具接入验证，请选择支持个人待办工具的 Agent");
@@ -29,8 +29,8 @@ export async function dispatchScheduledTodos(): Promise<void> {
       const sourceSessionId = task.sourceSessionRef;
       const personal = isPersonalAgentSessionId(sourceSessionId);
       const verifyPersonalTarget = async () => {
-        const { resolvePersonalAgentProject, resolvePersonalAgentType } = await import("../personal-agent");
-        const { personalAgentBotForSession } = await import("../personal-agent-store");
+        const { resolvePersonalAgentProject, resolvePersonalAgentType } = await import("../personal-agent/personal-agent");
+        const { personalAgentBotForSession } = await import("../personal-agent/personal-agent-store");
         const project = await resolvePersonalAgentProject(task.projectId ?? "", personalAgentBotForSession(sourceSessionId!));
         resolvePersonalAgentType(project.botId, e.target.agentType);
         if (e.target.cwd !== project.path || e.target.permissionMode !== "default") {
@@ -49,7 +49,7 @@ export async function dispatchScheduledTodos(): Promise<void> {
       if (!snapshot.item) {
         let observed = "";
         if (personal) {
-          const { inspectPersonalAgentSession, readPersonalAgentWatch } = await import("../personal-agent");
+          const { inspectPersonalAgentSession, readPersonalAgentWatch } = await import("../personal-agent/personal-agent");
           try {
             const project = await verifyPersonalTarget();
             const watchedSessionId = readPersonalAgentWatch(task.id);

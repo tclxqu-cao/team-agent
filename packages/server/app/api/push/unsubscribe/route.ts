@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getWebPushService } from "../../../../lib/web-push-service.mjs";
+import { getWebPushService } from "../../../../lib/notifications/web-push-service.mjs";
 
 export async function POST(request: Request) {
   try {

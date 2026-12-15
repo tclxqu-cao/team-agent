@@ -10,9 +10,7 @@ import {
   type SessionHistoryQuery,
   type SessionSummary,
 } from "@agent/core";
-import {
-  type AskUserResponse,
-} from "../../infrastructure/tools/builtin/index.js";
+import type { AskUserResponse } from "../../domain/run/user-question.js";
 import { CaAgentFault } from "../../domain/run/fault.js";
 import type { CaModelSettings, CaRunRequest } from "../../domain/run/input.js";
 import type { CaSessionSummary } from "../../domain/session/summary.js";

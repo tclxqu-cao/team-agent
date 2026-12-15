@@ -15,8 +15,8 @@ afterEach(async () => { for (const close of closers.splice(0).reverse()) await c
 it("changes only the tunnel over real Node IPC while the server and its running task survive", async () => {
   const root = await mkdtemp(join(tmpdir(), "tunnel-ipc-"));
   closers.push(() => rm(root, { recursive: true, force: true }));
-  const discovery = new URL("../../../server/lib/desktop-discovery.mjs", import.meta.url).href;
-  const gateway = new URL("../../../server/lib/tunnel-control.mjs", import.meta.url).href;
+  const discovery = new URL("../../../server/lib/pairing/desktop-discovery.mjs", import.meta.url).href;
+  const gateway = new URL("../../../server/lib/tunnel/tunnel-control.mjs", import.meta.url).href;
   const source = `
     import { createServer } from 'node:http';
     import { spawn } from 'node:child_process';
@@ -61,7 +61,7 @@ it("changes only the tunnel over real Node IPC while the server and its running 
   let end!: () => void;
   const handle = { publicUrl: "https://working.example", close: vi.fn(async () => {}), exited: new Promise<{ code: number | null; signal: string | null }>(resolve => { end = () => resolve({ code: 1, signal: null }); }) };
   const controller = new TunnelController({
-    relay: { cli: parseArgs(["--local-only"]), target: "windows-amd64", localUrl: base, port: ready.port, log: vi.fn(),
+    relay: { cli: parseArgs(["--local-only", "--relay", "cloudflare"]), target: "windows-amd64", localUrl: base, port: ready.port, log: vi.fn(),
       readiness: async () => {}, providerFactories: { cloudflare: async () => ({ start: async () => handle }) } },
     lanUrl: async () => `http://192.168.1.10:${ready.port}`,
     publish: async status => { await reporter.ready({ localUrl: base, publicUrl: new URL(status.accessUrl!).origin, accessUrl: status.accessUrl!, provider: status.provider }); },

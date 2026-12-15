@@ -19,6 +19,7 @@ import { PolicyAwareToolExecutor } from '../infrastructure/tools/policy-executor
 import { AgentFactory } from '../application/run/AgentFactory.js';
 import { ToolRegistry } from '../domain/tool/ToolRegistry.js';
 import {
+  BashTool,
   registerBuiltinTools,
   RemoteProjectActionTool,
   SkillDiscoverTool,
@@ -205,7 +206,10 @@ export class AgentBuilder {
 
   private createToolRegistry(remoteToolStore: RemoteToolStore | undefined, projectId: string): ToolRegistry {
     const registry = new ToolRegistry();
-    registerBuiltinTools(registry, this.toolOutputs);
+    // A resumable checkpoint cannot reattach to a process-owned Bash job.
+    const canBackground = !this.runCheckpointStore &&
+      (!this.toolExecutionPolicy || this.toolExecutionPolicy.commands.mode === "unrestricted");
+    registerBuiltinTools(registry, this.toolOutputs, new BashTool(canBackground));
     for (const tool of this.customTools) registry.register(tool);
     if (remoteToolStore) {
       registry.register(new RemoteProjectActionTool({ store: remoteToolStore, projectId }));
@@ -379,7 +383,7 @@ export class AgentBuilder {
       finishTurn: this.finishTurn,
     };
 
-    return new AgentFactory(this.toolOutputs, this.toolExecutionPolicy?.allowedTools).create(config);
+    return this.createAgent(config);
   }
 
   /** Synchronous build — loads skills from disk */
@@ -450,16 +454,33 @@ export class AgentBuilder {
       finishTurn: this.finishTurn,
     };
 
-    return new AgentFactory(this.toolOutputs, this.toolExecutionPolicy?.allowedTools).create(config);
+    return this.createAgent(config);
+  }
+
+  private createAgent(config: AgentConfig): IAgentLoop {
+    const bash = config.toolRegistry.get("bash");
+    return new AgentFactory(
+      this.toolOutputs, this.toolExecutionPolicy?.allowedTools, bash instanceof BashTool ? bash : undefined,
+    ).create(config);
   }
 
   private decorateExecutor(executor: IToolExecutor): IToolExecutor {
     return this.toolExecutorDecorator ? this.toolExecutorDecorator(executor) : executor;
   }
 
-  private composeToolExecutor(registry: IToolExecutor): IToolExecutor {
-    const approved = this.toolPermissionGate
-      ? new PermissionAwareToolExecutor(registry, this.toolPermissionGate)
+  private composeToolExecutor(registry: ToolRegistry): IToolExecutor {
+    const gate = this.toolPermissionGate;
+    const bash = registry.get("bash");
+    const approved = gate
+      ? new PermissionAwareToolExecutor(registry, {
+        authorize: (name, args, ctx) => {
+          if (name === "bash" && bash instanceof BashTool && registry.get(name) === bash && bash.isJobControl(args)) {
+            // These actions only inspect or stop an existing job owned by this run.
+            return Promise.resolve(ctx.signal?.aborted ? "cancel" : "allow");
+          }
+          return gate.authorize(name, args, ctx);
+        },
+      })
       : registry;
     const decorated = this.decorateExecutor(approved);
     return this.toolExecutionPolicy

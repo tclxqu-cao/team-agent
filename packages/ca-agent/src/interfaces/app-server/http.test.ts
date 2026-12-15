@@ -1,6 +1,6 @@
 import type { IncomingMessage, RequestListener, RequestOptions, Server, ServerOptions } from "node:http";
 import { request } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { duplexPair } from "node:stream";
@@ -89,6 +89,12 @@ const modelTool = (value: number) => modelReply({
     function: { name: "fixture_lookup", arguments: JSON.stringify({ value }) },
   }],
 }, "tool_calls");
+const bashCall = (id: string, args: Record<string, unknown>) => modelReply({
+  tool_calls: [{
+    index: 0, id, type: "function",
+    function: { name: "bash", arguments: JSON.stringify(args) },
+  }],
+}, "tool_calls");
 
 describe("CA App Server host request lifetime", () => {
   let directory: string;
@@ -162,6 +168,110 @@ describe("CA App Server host request lifetime", () => {
     expect(JSON.parse(String(fetchModel.mock.calls[1][1]?.body)).messages).toContainEqual(
       expect.objectContaining({ role: "tool", content: "answer" }),
     );
+  });
+
+  it("accepts steering while a shell job waits and stops the old process before replacing it", async () => {
+    const pidFile = join(directory, "command.pid");
+    const target = join(directory, "result.txt");
+    const script = join(directory, "wait.cjs");
+    await writeFile(script, [
+      'const fs = require("node:fs");',
+      `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+      `setTimeout(() => fs.writeFileSync(${JSON.stringify(target)}, "old command"), 15_000);`,
+    ].join("\n"));
+    const replacement = join(directory, "replace.cjs");
+    await writeFile(replacement,
+      `require("node:fs").writeFileSync(${JSON.stringify(target)}, "replacement");`);
+
+    const messages: import("@agent/core").Message[] = [];
+    let jobId = "";
+    let pid: number;
+    fetchModel
+      .mockResolvedValueOnce(bashCall("old", { command: `"${process.execPath}" "${script}"`, yield_time_ms: 50 }))
+      .mockResolvedValueOnce(modelReply({ content: "Waiting for the job" }))
+      .mockImplementationOnce(async (_url, options) => {
+        const request = JSON.parse(String(options?.body));
+        expect(request.messages).toContainEqual(expect.objectContaining({
+          role: "user", content: "Cancel the wait and save the replacement now",
+        }));
+        expect(() => process.kill(pid, 0)).not.toThrow();
+        return bashCall("new", { command: `"${process.execPath}" "${replacement}"`, replace_job_id: jobId });
+      })
+      .mockResolvedValueOnce(modelReply({ content: "Replacement saved" }));
+
+    const run = await plan().withSessionStore({
+      get: async () => ({ messages }),
+      addMessage: async (_sessionId, message) => { messages.push(message); },
+    }).build();
+    const events: AgentEvent[] = [];
+    for await (const event of run.run("Wait before writing", "background-steering")) {
+      events.push(event);
+      if (event.type === "tool_result" && event.result.metadata?.status === "running") {
+        jobId = String(event.result.metadata.jobId);
+      }
+      if (event.type === "runtime_progress" && event.progressId === "ca-bash-wait") {
+        await vi.waitFor(async () => { pid = Number(await readFile(pidFile, "utf8")); }, { timeout: 1500 });
+        messages.push({ role: "user", name: "__steer__", content: "Cancel the wait and save the replacement now" });
+      }
+    }
+    expect(jobId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Replacement saved" });
+    expect(() => process.kill(pid!, 0)).toThrow();
+    expect(await readFile(target, "utf8")).toBe("replacement");
+    expect(fetchModel).toHaveBeenCalledTimes(4);
+  });
+
+  it("runs an independent inserted request before delivering the background result in the same run", async () => {
+    const script = join(directory, "finish.cjs");
+    const finish = join(directory, "finish.signal");
+    await writeFile(script, [
+      'const fs = require("node:fs");',
+      `const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(finish)})) {`,
+      '  clearInterval(timer); console.log("background result ready");',
+      "} }, 25);",
+    ].join("\n"));
+    const messages: import("@agent/core").Message[] = [];
+    let waiting = 0;
+    fetchModel
+      .mockResolvedValueOnce(bashCall("background", { command: `"${process.execPath}" "${script}"`, background: true }))
+      .mockResolvedValueOnce(modelReply({ content: "Waiting for the result" }))
+      .mockImplementationOnce(async (_url, options) => {
+        expect(JSON.parse(String(options?.body)).messages).toContainEqual(expect.objectContaining({
+          role: "user", content: "Run a quick command while the first one waits",
+        }));
+        return bashCall("independent", { command: "echo independent command" });
+      })
+      .mockImplementationOnce(async (_url, options) => {
+        expect(JSON.parse(String(options?.body)).messages).toContainEqual(expect.objectContaining({
+          role: "tool", content: expect.stringContaining("independent command"),
+        }));
+        await expect(readFile(finish)).rejects.toMatchObject({ code: "ENOENT" });
+        return modelReply({ content: "Independent command finished" });
+      })
+      .mockImplementationOnce(async (_url, options) => {
+        expect(JSON.parse(String(options?.body)).messages).toContainEqual(expect.objectContaining({
+          content: expect.stringContaining("background result ready"),
+        }));
+        return modelReply({ content: "Background result received" });
+      });
+    const run = await plan().withSessionStore({
+      get: async () => ({ messages }),
+      addMessage: async (_sessionId, message) => { messages.push(message); },
+    }).build();
+    const events: AgentEvent[] = [];
+    for await (const event of run.run("Start a background command", "background-completion")) {
+      events.push(event);
+      if (event.type === "runtime_progress" && event.progressId === "ca-bash-wait") {
+        if (++waiting === 1) {
+          messages.push({ role: "user", name: "__steer__", content: "Run a quick command while the first one waits" });
+        } else {
+          await writeFile(finish, "");
+        }
+      }
+    }
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Independent command finished\n\nBackground result received" });
+    expect(events.filter(event => event.type === "tool_call")).toHaveLength(2);
+    expect(fetchModel).toHaveBeenCalledTimes(5);
   });
 
   it("completes distinct tool steps whose combined duration crosses the old HTTP deadline", async () => {

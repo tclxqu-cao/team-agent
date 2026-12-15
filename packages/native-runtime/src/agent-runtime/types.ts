@@ -1,8 +1,9 @@
 import type { SessionForkPoint } from "@agent/core";
-import type { NativeGoalMutation, NativeSessionGoal } from "./native-session-goal.js";
-export type { NativeGoalMutation, NativeGoalRef, NativeSessionGoal } from "./native-session-goal.js";
-export type { RuntimeBackgroundJob, RuntimeBackgroundJobOutput, RuntimeBackgroundJobStopResult } from "./background-jobs.js";
-import type { RuntimeBackgroundJob, RuntimeBackgroundJobOutput, RuntimeBackgroundJobStopResult } from "./background-jobs.js";
+import type { NativeGoalMutation, NativeSessionGoal } from "./execution/native-session-goal.js";
+import type { WorkspaceSessionPolicy, WorkspaceSessionPolicyContext } from "./workspace/workspace-session-policy.js";
+export type { NativeGoalMutation, NativeGoalRef, NativeSessionGoal } from "./execution/native-session-goal.js";
+export type { RuntimeBackgroundJob, RuntimeBackgroundJobOutput, RuntimeBackgroundJobStopResult } from "./execution/background-jobs.js";
+import type { RuntimeBackgroundJob, RuntimeBackgroundJobOutput, RuntimeBackgroundJobStopResult } from "./execution/background-jobs.js";
 import type {
   AgentType,
   AgentEvent,
@@ -189,8 +190,8 @@ export interface WorkspaceSessionQuery {
 }
 
 export interface CreateRuntimeSessionOptions {
-  todoContext?: import("./runtime-tool-injection").RuntimeTodoContext;
-  todoMcp?: import("./runtime-tool-injection").NativeTodoMcpConfiguration;
+  todoContext?: import("./execution/runtime-tool-injection").RuntimeTodoContext;
+  todoMcp?: import("./execution/runtime-tool-injection").NativeTodoMcpConfiguration;
   title: string;
   cwd: string;
   projectId?: string;
@@ -227,10 +228,15 @@ export interface RuntimeModelInfo {
  * already admitted turn.
  */
 export interface RuntimeRunOptions {
-  /** ZCode uses null to remove a previous turn's scoped Todo MCP configuration. */
-  todoMcp?: import("./runtime-tool-injection").NativeTodoMcpConfiguration | null;
+  /** ZCode and OpenCode use null to clear a previous turn's scoped Todo MCP configuration. */
+  todoMcp?: import("./execution/runtime-tool-injection").NativeTodoMcpConfiguration | null;
   permissionMode?: ToolPermissionMode;
   brokerRunId?: string;
+  /** Gateway-local options reference for a hosted CA turn. */
+  hostedCaRunToken?: string;
+  /** Cancels delivery before a hosted CA has received its admitted turn. */
+  hostedCaSignal?: AbortSignal;
+  profileId?: string;
   model?: RuntimeModelSelection;
   reasoningEffort?: NativeReasoningEffort;
   codexMode?: "default" | "plan";
@@ -241,14 +247,20 @@ export interface RuntimeRunOptions {
   };
 }
 
-export type NativeRunOverrides = Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode">;
+export type NativeRunOverrides = Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode" | "hostedCaRunToken" | "profileId">;
 
 export interface NativeComposerCatalog {
   skills: Array<{ name: string; description: string; displayName?: string }>;
   files: string[];
 }
 
+export type RunAdmissionMode = "adapter-writer-lock" | "external-guidance";
+export type RuntimeQuestionRoute = "native" | "native-with-receipt";
+
 export interface AgentRuntimeAdapter {
+  readonly runAdmissionMode?: RunAdmissionMode;
+  questionRoute?(questionId: string): RuntimeQuestionRoute | undefined;
+  createWorkspaceSessionPolicy?(context: WorkspaceSessionPolicyContext): WorkspaceSessionPolicy;
   readonly agentType: AgentType;
   health(): Promise<RuntimeHealth>;
   getCapabilities?(): Promise<import("@agent/core").RuntimeCapabilities>;

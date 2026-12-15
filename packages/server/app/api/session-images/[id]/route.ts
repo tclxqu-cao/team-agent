@@ -1,4 +1,4 @@
-import { getSessionImageStore } from "../../../../lib/session-images";
+import { getSessionImageStore } from "../../../../lib/sessions/session-images";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

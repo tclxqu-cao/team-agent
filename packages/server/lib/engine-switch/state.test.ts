@@ -7,7 +7,7 @@ vi.mock("@agent/core", () => ({
   },
 }));
 vi.mock("@agent/native-runtime", () => ({ resolveNativeRuntimeDirectory: () => "target" }));
-vi.mock("../server-data-dir", () => ({ getServerBaseDir: () => "legacy" }));
+vi.mock("../host/server-data-dir", () => ({ getServerBaseDir: () => "legacy" }));
 import { getEngineSwitchRepository } from "./state";
 it("retries a failed legacy import before exposing the authoritative ledger", () => {
   state.imports.mockImplementationOnce(() => { throw new Error("locked legacy database"); });

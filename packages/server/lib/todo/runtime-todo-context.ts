@@ -5,7 +5,7 @@ import { TodoError } from "@agent/core";
 import { issueTodoCredential, bindTodoCredentialSession, authenticateTodoCredential, todoServiceId } from "./todo-mcp-credentials";
 import { todoServices } from "./todo-service";
 import { anonymousPrincipal } from "../web-auth/anonymous";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 

@@ -1,5 +1,5 @@
 import { SQLiteAuthStore, SQLiteWebConsoleStore, WebAuthError, WebAuthService, type AuthClientInfo, type AuthenticatedSession } from "@agent/core";
-import { getServerBaseDir } from "../server-data-dir";
+import { getServerBaseDir } from "../host/server-data-dir";
 
 export const AUTH_COOKIE = "customer_agent_session";
 export const DEVICE_COOKIE = "customer_agent_device";

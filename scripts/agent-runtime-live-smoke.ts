@@ -361,7 +361,7 @@ export async function main(args = process.argv.slice(2)) {
 
 async function createAdapter(agent: SmokeAgent, runtimeHome: string, executable?: string): Promise<AgentRuntimeAdapter> {
   if (agent === "codex") {
-    const { CodexRuntimeAdapter } = await import("../packages/native-runtime/src/agent-runtime/codex-runtime-adapter.js");
+    const { CodexRuntimeAdapter } = await import("../packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.js");
     return new CodexRuntimeAdapter({
       codexExecutable: executable,
       environment: process.env,
@@ -371,10 +371,10 @@ async function createAdapter(agent: SmokeAgent, runtimeHome: string, executable?
     });
   }
   if (agent === "claude") {
-    const { ClaudeRuntimeAdapter } = await import("../packages/native-runtime/src/agent-runtime/claude-runtime-adapter.js");
+    const { ClaudeRuntimeAdapter } = await import("../packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.js");
     return new ClaudeRuntimeAdapter({ sessionRoot: resolve(runtimeHome, "projects") });
   }
-  const { OpenCodeRuntimeAdapter } = await import("../packages/native-runtime/src/agent-runtime/opencode-runtime-adapter.js");
+  const { OpenCodeRuntimeAdapter } = await import("../packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.js");
   return new OpenCodeRuntimeAdapter({
     executable,
     environment: process.env,

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
 import { ArrowUp, Camera, ChevronLeft, LayoutGrid, Menu, MonitorUp, Palette, PanelRight, Plus, RefreshCw, UsersRound } from "lucide-react";
-import ResponsiveToolbar from "../../../../shared/src/console/ResponsiveToolbar";
-import WorkspaceBoot from "../../../../shared/src/console/WorkspaceBoot";
-import { CONSOLE_CSS } from "../../../../shared/src/console/console-styles";
-import { resolveWebTheme } from "../../../../shared/src/console/themes";
-import EmptySessionWelcome from "../../../../desktop/renderer/components/EmptySessionWelcome";
-import AgentWorkspaceSwitcher from "../../../../desktop/renderer/components/AgentWorkspaceSwitcher";
-import { UpdateCheckButton } from "../../../../desktop/renderer/components/UpdateNotice";
+import ResponsiveToolbar from "@agent/shared/console/ResponsiveToolbar";
+import WorkspaceBoot from "@agent/shared/console/WorkspaceBoot";
+import { CONSOLE_CSS } from "@agent/shared/console/styles";
+import { resolveWebTheme } from "@agent/shared/console/themes";
+import EmptySessionWelcome from "@agent/shared/workspace-ui/components/chat/EmptySessionWelcome";
+import AgentWorkspaceSwitcher from "@agent/shared/workspace-ui/components/workspaces/AgentWorkspaceSwitcher";
+import { UpdateCheckButton } from "@agent/shared/workspace-ui/components/updates/UpdateNotice";
 import "./unpaired-home.css";
 
 const SCAN_HINT = "请点击扫码按钮扫码";
