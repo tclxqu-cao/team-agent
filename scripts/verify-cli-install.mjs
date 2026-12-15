@@ -167,7 +167,32 @@ try {
     child.kill("SIGTERM");
     await waitExit(child, 10_000).catch(() => {});
   }
-  rmSync(workdir, { recursive: true, force: true });
+  // The broker outlives the gateway. Windows keeps its SQLite file locked until
+  // that process exits. Match both the bootstrap and this test's unique directory.
+  if (process.platform === "win32") {
+    const directory = resolve(workdir, "native-runtime");
+    const config = JSON.stringify({ directory }).slice(0, -1) + ",";
+    const quoted = config.replace(/(\\*)"/g, (_, slashes) => slashes + slashes + '\\"');
+    execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", [
+      "$ErrorActionPreference = 'Stop'",
+      "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object {",
+      "  $_.CommandLine -and $_.CommandLine.Contains('native-runtime-start.lock') -and",
+      "  $_.CommandLine.Contains('createNativeRuntimeBrokerHostRuntime') -and",
+      "  $_.CommandLine.Contains($env:AGENTROAM_TEST_HOST_CONFIG)",
+      "} | ForEach-Object {",
+      "  $broker = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue",
+      "  if ($broker) {",
+      "    $broker.Kill()",
+      "    if (!$broker.WaitForExit(10000)) { throw 'Test broker still running' }",
+      "    Write-Output 'Stopped isolated install-test broker'",
+      "  }",
+      "}",
+    ].join("\n")], {
+      env: { ...process.env, AGENTROAM_TEST_HOST_CONFIG: quoted },
+      stdio: "inherit", timeout: 20000, windowsHide: true,
+    });
+  }
+  rmSync(workdir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
 function runBootstrapSmoke(artifacts, parentWorkdir, archivePath) {
