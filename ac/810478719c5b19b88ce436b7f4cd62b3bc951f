@@ -1,0 +1,23 @@
+packages/website/public/release-snapshot.js
+  s_bef15f370f2982::t_a147a7ccb47941 3-45
+packages/website/src/pages.mjs
+  s_bef15f370f2982::t_035c5d752905dd 27
+packages/website/src/website.test.mjs
+  s_bef15f370f2982::t_cee1c3f50efb9e 96,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ac810478719c5b19b88ce436b7f4cd62b3bc951f",
+  "prompts": {},
+  "sessions": {
+    "s_bef15f370f2982": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
