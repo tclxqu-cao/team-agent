@@ -1,0 +1,19 @@
+scripts/verify-cli-install.mjs
+  s_bef15f370f2982::t_3355047fe7d6de 170-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2cd698e640a959fbb13b60862ea622d7b5b3f7cd",
+  "prompts": {},
+  "sessions": {
+    "s_bef15f370f2982": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
