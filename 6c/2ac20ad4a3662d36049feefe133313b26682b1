@@ -7,7 +7,7 @@ packages/messaging/assets/wecom/静态资料读取说明.md
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.7",
   "base_commit_sha": "6c2ac20ad4a3662d36049feefe133313b26682b1",
   "prompts": {},
   "humans": {
