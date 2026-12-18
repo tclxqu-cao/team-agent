@@ -1,36 +1,53 @@
 bun.lock
-  h_b0bf4228a0b7ec 18,36-40,43,48,52,140,144,229,236
+  s_f3e3fb0135b664::t_e5439d1d1dd8e3 18,36-40,43,48,52,140,144,229,236
 packages/cli/package.json
-  h_b0bf4228a0b7ec 3,30-33,36-37
+  s_bef15f370f2982::t_7aec7acc43dc49 3,30-33,36-37
 packages/cloudflared-darwin-arm64/manifest.json
-  h_b0bf4228a0b7ec 2
+  s_e8bdfbc5f0f660::t_ea542b112b3acc 2
 packages/cloudflared-darwin-arm64/package.json
-  h_b0bf4228a0b7ec 3
+  s_e8bdfbc5f0f660::t_7d1fa656406e05 3
 packages/cloudflared-win32-x64/manifest.json
-  h_b0bf4228a0b7ec 2
+  s_e8bdfbc5f0f660::t_37042aef59c3ff 2
 packages/cloudflared-win32-x64/package.json
-  h_b0bf4228a0b7ec 3
+  s_e8bdfbc5f0f660::t_e3558b11c431ee 3
 packages/runtime-darwin-arm64/manifest.json
-  h_b0bf4228a0b7ec 2,10
+  s_e8bdfbc5f0f660::t_a6ce681b81cd3d 2,10
 packages/runtime-darwin-arm64/package.json
-  h_b0bf4228a0b7ec 3
+  s_e8bdfbc5f0f660::t_9d5b95029ede2e 3
 packages/runtime-win32-x64/manifest.json
-  h_b0bf4228a0b7ec 2,10-11
+  s_e8bdfbc5f0f660::t_47b56adea87fc1 2,10-11
 packages/runtime-win32-x64/package.json
-  h_b0bf4228a0b7ec 3
-packages/tui-darwin-arm64/package.json
-  h_b0bf4228a0b7ec 3
-packages/tui-win32-x64/package.json
-  h_b0bf4228a0b7ec 3
+  s_e8bdfbc5f0f660::t_afd3d0a4cbb9de 3
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.7.7",
   "base_commit_sha": "617c2e2ab821fd0828677bf022f93263e1999cfe",
   "prompts": {},
-  "humans": {
-    "h_b0bf4228a0b7ec": {
-      "author": "无敌就是寂寞 <qu.cao@ly.com>"
+  "sessions": {
+    "s_bef15f370f2982": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e8bdfbc5f0f660": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536a-1c04-7e01-a0c8-7c75aa6e878b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_f3e3fb0135b664": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27949-f263-71a0-b35a-25fc12d8162a",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     }
   }
 }
