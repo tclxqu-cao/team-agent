@@ -1,42 +1,38 @@
-packages/desktop/renderer/components/file-workspace/FileWorkspaceDrawer.test.tsx
-  s_ff7244b574d569::t_d54cfadfefb5cb 17,32,43
-packages/desktop/renderer/components/ChatView.tsx
-  s_51db01ca9c1e9c::t_cae363d8806f9b 263,270
-  s_51db01ca9c1e9c::t_7ec085ef48eb73 369
-  s_51db01ca9c1e9c::t_0feaae395f5829 5,16,352-355,358-361,366-368,370-376,378,426
-packages/desktop/renderer/lib/session-history.ts
-  s_51db01ca9c1e9c::t_e19fbd839295fa 629,1042
-  s_51db01ca9c1e9c::t_c61733e0c387a8 27,995,1041
-packages/desktop/renderer/components/MessageArtifactLink.tsx
-  s_f6bbf8d6fad04b::t_2d072b87064e7f 5,9,23
-packages/desktop/renderer/components/SessionTurnResults.test.tsx
-  s_f6bbf8d6fad04b::t_60ab39c2de7e9d 6,11-19
-packages/desktop/renderer/lib/markdown-links.test.ts
-  s_f6bbf8d6fad04b::t_49a5b898779ae5 133-151
-packages/desktop/renderer/lib/markdown-links.ts
-  s_f6bbf8d6fad04b::t_93d98109d75595 6,23,41,45,51-57,128
-packages/desktop/renderer/lib/session-turn-results.test.ts
-  s_f6bbf8d6fad04b::t_9a6159955c3851 60-61,64-67
-packages/desktop/renderer/lib/session-turn-results.ts
-  s_f6bbf8d6fad04b::t_218e2def6b78af 184
-packages/desktop/renderer/App.tsx
-  s_51db01ca9c1e9c::t_181dc55d9abce7 76,582-583,603,1266,1902,1905
-packages/desktop/renderer/components/file-workspace/DesktopFileWorkspaceLayout.test.ts
-  s_51db01ca9c1e9c::t_ef7028e0b499a9 49-53
-packages/desktop/renderer/components/file-workspace/FileWorkspaceDrawer.tsx
-  s_51db01ca9c1e9c::t_a056708005dfd3 3,14,27,34,85,88
-packages/desktop/renderer/lib/json-format.test.ts
-  s_51db01ca9c1e9c::t_e0c3bf320a875c 1-24
 packages/desktop/renderer/lib/json-format.ts
-  s_51db01ca9c1e9c::t_120d41bad427b2 1-26
+  s_51db01ca9c1e9c::t_980d116a9438c3 17-18
+  s_51db01ca9c1e9c::t_fc8eda45d7124c 1-16,19-26
+packages/desktop/renderer/lib/markdown-links.ts
+  s_51db01ca9c1e9c::t_419e03d41328d9 6,23,41,45,51-57,128
 packages/desktop/renderer/lib/session-history.test.ts
-  s_51db01ca9c1e9c::t_06cab0a4014566 728-741,753-766
-packages/server/app/web/drawerLayout.test.ts
-  s_51db01ca9c1e9c::t_0f2287e66c7350 47-48
+  s_51db01ca9c1e9c::t_1ea5308cc95ef7 728-741,753-766
 packages/server/app/web/page.tsx
-  s_51db01ca9c1e9c::t_79bfbee2fa573c 39,260-261,499-502,662,716,1131,1133
+  s_51db01ca9c1e9c::t_77c3bba2ef2ae3 39,260-261,499-502,662,716,1131,1133
+packages/desktop/renderer/components/file-workspace/FileWorkspaceDrawer.tsx
+  s_51db01ca9c1e9c::t_927030c03a384f 3,14,27,34,85,88
+packages/desktop/renderer/lib/json-format.test.ts
+  s_51db01ca9c1e9c::t_7dfc056871e081 1-24
+packages/desktop/renderer/lib/session-turn-results.test.ts
+  s_51db01ca9c1e9c::t_eb2455824ff518 60-61,64-67
 packages/shared/src/file-workspace/FilePreview.tsx
-  s_51db01ca9c1e9c::t_d84ddb0881a5f0 216-220,222,229-231,254,272,274,335-338,340,370-371,386,389-390,458-459,467,505,511,641-651,928
+  s_51db01ca9c1e9c::t_0d23c5f2d29e7e 272,370-371,389-390
+  s_51db01ca9c1e9c::t_c966d389681b95 335-338,340,386,641-651,928
+  s_51db01ca9c1e9c::t_5e8a0d4786258d 505,511
+  s_51db01ca9c1e9c::t_89f8e28b55f5df 216-220,222,229-231,254,274,458-459,467
+packages/desktop/renderer/components/file-workspace/DesktopFileWorkspaceLayout.test.ts
+  s_51db01ca9c1e9c::t_248b8e1f5e7e93 49-53
+packages/desktop/renderer/App.tsx
+  s_51db01ca9c1e9c::t_214f8c760f6034 76,582-583,603,1266,1902,1905
+packages/desktop/renderer/components/MessageArtifactLink.tsx
+  s_51db01ca9c1e9c::t_6f72fdfda2eb21 5,9,23
+packages/desktop/renderer/lib/session-turn-results.ts
+  s_51db01ca9c1e9c::t_b75100b858baa6 184
+packages/desktop/renderer/lib/markdown-links.test.ts
+  s_51db01ca9c1e9c::t_63f158296905cb 133-151
+packages/server/app/web/drawerLayout.test.ts
+  s_51db01ca9c1e9c::t_42064aea4f9aa8 47-48
+packages/desktop/renderer/components/SessionTurnResults.test.tsx
+  s_51db01ca9c1e9c::t_b3e44044858607 6,11-18
+  s_51db01ca9c1e9c::t_12adcffe17fcdb 19
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -48,22 +44,6 @@ packages/shared/src/file-workspace/FilePreview.tsx
       "agent_id": {
         "tool": "codex",
         "id": "01a2598c-e910-73d0-b9f5-5e919c94a58e",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": null
-    },
-    "s_f6bbf8d6fad04b": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a25a39-383c-7a41-893c-235bd99a7c8c",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
-    },
-    "s_ff7244b574d569": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a25ecc-8341-7330-9f59-7446daff7a88",
         "model": "gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
