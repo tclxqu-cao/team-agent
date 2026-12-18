@@ -8,6 +8,7 @@ packages/cli/src/update/update-channel.ts
   s_7ef1ac7905a81d::t_46660fd066301c 28-29
 packages/server/app/api/agent/composer/route.ts
   s_ad0266f1ffa17d::t_dd7220a424f3ce 1-35
+  s_bef15f370f2982::t_62447444b80a56 1-35
 packages/cli/src/tunnel/tunnel-controller.ts
   s_30a53aa7ebec40::t_0e1dd786cf825b 3-9,15,26-27,34-35,37,42-45,51-54,60-79,81-83,90-91,93,187-188,208-213,219
   s_30a53aa7ebec40::t_1c03d49b1562c6 80,84-89,92
@@ -17,6 +18,7 @@ packages/cli/src/tunnel/tunnel-controller.ts
   s_30a53aa7ebec40::t_1ffff858fa2cb8 214-218
   s_f9f0adebce2766::t_4fbce443d2f412 55-59,194-199
   s_4dd3bff5b942a5::t_38745a2198c618 200-201
+  s_bef15f370f2982::t_2bdfd5fb5442bc 2-9,15,26-27,34-93,156-161,187-188,194-201,208-219
 packages/cli/src/desktop-authorization.ts
   s_4fc7b6e298bb24::t_bb31e25d2fbf8a 2-3,7,34,43-49,110-112,114,125,136
   s_4fc7b6e298bb24::t_da654848ec26a6 132-133
@@ -25,12 +27,15 @@ packages/desktop/renderer/components/UpdateNotice.css
 packages/desktop/renderer/lite/PermissionDialog.tsx
   s_4fc7b6e298bb24::t_9ebb1e53d5082a 14
   s_4fc7b6e298bb24::t_9cea70181f20e8 32
+  s_bef15f370f2982::t_391aa2e94afa55 14,32
 packages/desktop/scripts/bundled-remote-component.mjs
   s_4fc7b6e298bb24::t_cbcb8997267d40 1-28
+  s_bef15f370f2982::t_cc32031534d4c9 1-28
 packages/server/lib/pwa-assets.mjs
   s_30a53aa7ebec40::t_ff4337544aabd7 15-17
 packages/shared/src/contracts/agent-api.d.ts
   s_ad0266f1ffa17d::t_dd7220a424f3ce 145-149,396-397
+  s_694c67b27b9f57::t_66aeb9c9cd4ff3 145-149,396-397
 packages/desktop/renderer/components/DesktopLiveSettings.tsx
   s_4fc7b6e298bb24::t_9cea70181f20e8 148
 packages/server/public/pwa/manifest.webmanifest
@@ -45,6 +50,7 @@ packages/native-runtime/src/agent-runtime/runtime-notification-outbox.ts
   s_59b653dc92917e::t_e88d5ae28cb860 13,31-38,42-45,60-75
 packages/shared/src/browser/artifact-links.ts
   s_b56f78d007e766::t_4ed87e17dc8bbb 9-17
+  s_4c407a025a350f::t_47330619a9010a 9-17
 packages/server/lib/remote-control/helper-manager.mjs
   s_4fc7b6e298bb24::t_487a31d13b9fb4 185,193-195,223-235
   s_4fc7b6e298bb24::t_da654848ec26a6 84-87,180-184,186-192,196,210
@@ -67,6 +73,7 @@ scripts/verify-macos-remote-install.mjs
   s_4fc7b6e298bb24::t_97d746885d5acb 9,21-24,59-65,80
 packages/server/app/api/agent/run/route.ts
   s_ad0266f1ffa17d::t_e3aa3f47e2489f 39,73
+  s_c4b8ebdd3dd019::t_0de11fc5f6d2ce 39,73
 packages/server/app/api/internal/todo-mcp/route.ts
   s_59b653dc92917e::t_e88d5ae28cb860 1,11,25-34
   s_59b653dc92917e::t_e1852c5692d7e5 24,35-37
@@ -82,6 +89,7 @@ packages/desktop/main/lite-index.ts
   s_4fc7b6e298bb24::t_9ebb1e53d5082a 30-33
   s_7ef1ac7905a81d::t_419e366b725e69 37-38
   s_7ef1ac7905a81d::t_b8e2db4f56640f 10-11,14,35-36,39-44,49-51,87
+  s_bef15f370f2982::t_f52bb371e76f5d 10-11,14,30-33,35-44,49-52,54,60,87
 packages/core/src/domain/live-view/remote-video-policy.ts
   s_4fc7b6e298bb24::t_e58dc895f976e0 8,35,40,42,62,98,102-111,113,115,120,168,191-192,228-229,245,255
 packages/native-runtime/src/agent-runtime/zcode-runtime-adapter.test.ts
@@ -95,8 +103,10 @@ packages/cli/src/service/service-controller.ts
 packages/mobile/android/app/src/main/java/com/agentroam/mobile/AppUpdatePlugin.java
   s_7ef1ac7905a81d::t_79defb55bb4670 1-97,99-217
   s_7ef1ac7905a81d::t_98cbdf2b3905f8 98
+  s_c864c58a06e63f::t_6a16ad8f1ac08e 1-217
 packages/webapp/src/mobile/presentation/native-console.tsx
   s_7ef1ac7905a81d::t_8052cd4a53e158 10,45
+  s_bef15f370f2982::t_ba4d9429f24a71 10,45
 packages/desktop/renderer/styles/global.css
   s_b64e62c6723617::t_0114c66c363de2 4300-4302,4307-4328
   s_b64e62c6723617::t_bef3becd9b345d 4303-4306
@@ -110,28 +120,34 @@ packages/native-runtime/src/agent-runtime/types.ts
   s_ad0266f1ffa17d::t_e3aa3f47e2489f 236,244
   s_ad0266f1ffa17d::t_8a62630040a21e 246-249,316-317
   s_ad0266f1ffa17d::t_9029bcf3b3bc4d 245
+  s_202165e07ee43b::t_da395b2759d057 236,244-249,316-317
 packages/native-runtime/src/agent-runtime/codex-app-server-client.ts
   s_ad0266f1ffa17d::t_8a62630040a21e 105,107
 packages/core/src/application/todo/TodoApplicationService.test.ts
   s_59b653dc92917e::t_43a9c7a6d91ba7 22-43
+  s_bef15f370f2982::t_3205b87ab150bc 22-43
 packages/shared/src/infrastructure/http/agent-http-gateway.ts
   s_ad0266f1ffa17d::t_dd7220a424f3ce 16,664-675
   s_b56f78d007e766::t_f335dc011d865a 151
   s_b56f78d007e766::t_4ed87e17dc8bbb 6,137,139-150,152-153
   s_ad0266f1ffa17d::t_e3aa3f47e2489f 234
   s_ad0266f1ffa17d::t_b34fc1fc4261fd 676
+  s_694c67b27b9f57::t_4091575d59c37f 6,16,137,139-153,234,664-676
 packages/desktop/renderer/components/MobilePairingButton.tsx
   s_30a53aa7ebec40::t_5124015c04b4a0 6,20,24,30,32,39,54-55,61
 packages/cli/src/update/update-command.test.ts
   s_7ef1ac7905a81d::t_c25f295564691d 25,58,61,65-66
+  s_8ef7627c506162::t_2744c1aa0fad6a 25,58,61,65-66
 packages/desktop/renderer/lib/shared-service.ts
   s_30a53aa7ebec40::t_d72ce07c2e5224 7,17-18
 packages/core/src/domain/update/update-checker.test.ts
   s_7ef1ac7905a81d::t_c25f295564691d 2-3,9-11,28,31,35,37,41-42,80,83-84,88,91-104,107-108,111-124,126-129
   s_7ef1ac7905a81d::t_c13f611fba6d49 105-106,109-110
+  s_56362cc861e88c::t_7a087ad2ed2f07 2-3,9-11,28,31,35,37,41-42,80,83-84,88,91-124,126-129
 scripts/audit-runtime-tarball.mjs
   s_59b653dc92917e::t_b1349aaab84bbd 57
   s_30a53aa7ebec40::t_ff4337544aabd7 71-72
+  s_4c407a025a350f::t_0005885b251339 57,71-72
 packages/desktop/renderer/components/tunnel-connection.css
   s_30a53aa7ebec40::t_5124015c04b4a0 9,12-13
   s_f9f0adebce2766::t_551a8ce9fe54f6 10-11
@@ -143,8 +159,10 @@ packages/cli/src/tunnel/self-hosted-provider.ts
   s_30a53aa7ebec40::t_4eecb7faa1a1a9 1,3-20,22-23,32-138
   s_30a53aa7ebec40::t_83cac3fd1f57aa 2,21,25-31
   s_30a53aa7ebec40::t_016057d5443dff 24
+  s_c864c58a06e63f::t_c48192858f303a 1-138
 packages/server/ws-server.mjs
   s_59b653dc92917e::t_b1349aaab84bbd 9,1502,1506,1548-1549
+  s_b6473300551639::t_22964a89ce13bb 9,1502,1506,1548-1549
 packages/native-runtime/src/agent-runtime/codex-runtime-adapter.ts
   s_ad0266f1ffa17d::t_8afc0880fb526e 64,224,304,401-409,1331,1595,1743-1744,2079-2080,2083,2464-2466
   s_b64e62c6723617::t_de7e6f3533e9be 10,269,334,340,883-887,2666,2690,2715-2716
@@ -159,6 +177,7 @@ packages/native-runtime/src/agent-runtime/codex-runtime-adapter.ts
 packages/desktop/renderer/lite/api.ts
   s_7ef1ac7905a81d::t_8c525d757dadb5 5,7
   s_30a53aa7ebec40::t_d72ce07c2e5224 4,8-9
+  s_bef15f370f2982::t_471c6117b40f72 4-5,7-9
 packages/desktop/renderer/lib/composer-keyboard.ts
   s_ad0266f1ffa17d::t_cbcc091751e561 4-6,15-16,20-30
 packages/server/lib/remote-control/macos-helper-permissions.mjs
@@ -169,6 +188,7 @@ packages/server/lib/remote-control/macos-helper-permissions.mjs
   s_4fc7b6e298bb24::t_487a31d13b9fb4 88-89,91-92
   s_4fc7b6e298bb24::t_638550351ed0ea 90
   s_4fc7b6e298bb24::t_da654848ec26a6 101-107
+  s_c62d3af70ac6c4::t_802c7cffa5384f 1-113
 packages/desktop/renderer/styles/composer.css
   s_ad0266f1ffa17d::t_de465528bf851c 54-110,112-146
   s_ad0266f1ffa17d::t_18ffb336a359bd 111
@@ -180,6 +200,7 @@ packages/native-runtime/src/agent-runtime/claude-runtime-adapter.test.ts
   s_b64e62c6723617::t_40dd94659c9fbb 803-809
 packages/webapp/src/infrastructure/http/agent-http-gateway.test.ts
   s_b56f78d007e766::t_0480c4a5d83d24 116-145
+  s_bef15f370f2982::t_81e9afeea897cf 116-145
 packages/desktop/renderer/components/remote-video-playout.ts
   s_4fc7b6e298bb24::t_ff1cd91a3fc449 9,13-22,25-28
   s_4fc7b6e298bb24::t_9e8dfa9ff39226 37
@@ -193,11 +214,13 @@ deploy/https-relay/relay.mjs
   s_30a53aa7ebec40::t_7b8c05c75e21bf 4,6,13,21
   s_30a53aa7ebec40::t_b25f3b9f7064fb 62-63
   s_30a53aa7ebec40::t_ba3276b9f3bd1d 77,89-90,161-172,179-184
+  s_c864c58a06e63f::t_f97ac004e635c9 1-203
 packages/server/lib/remote-control/remote-video-signal.test.ts
   s_4fc7b6e298bb24::t_cf3f256d67a765 6-11
 packages/core/src/domain/update/update-checker.ts
   s_7ef1ac7905a81d::t_3afd77574fe321 11,13-15,23,28,46,87-88,91,94,102-108,111,114-115,117-118,120-125,129-130
   s_7ef1ac7905a81d::t_e405b1e3faee4c 89,112,119
+  s_8ef7627c506162::t_d5ee9f3bb29ee3 11,13-15,23,28,46,87-89,91,94,102-108,111-112,114-115,117-125,129-130
 packages/server/lib/remote-control/infrastructure/native-video-encoder.mjs
   s_4fc7b6e298bb24::t_6ffa4f416f2ceb 16,65,71-72,80-83,125-126
   s_4fc7b6e298bb24::t_cf3f256d67a765 66-67
@@ -207,6 +230,7 @@ packages/cli/src/update/update-command.ts
   s_7ef1ac7905a81d::t_d0f3cb9560a510 2-3,10,13,20-21,30,32-33,35,37-38,40,42-43,66-67,69-86,89-90
   s_30a53aa7ebec40::t_a77f135d783c3a 61
   s_7ef1ac7905a81d::t_e405b1e3faee4c 29,31,34,49-50
+  s_a9cefc38077ebc::t_738a508fe9571e 2-3,10,13,20-21,29-35,37-38,40,42-43,49-50,61,66-67,69-86,89-90
 packages/cli/src/tunnel/relay-orchestrator.ts
   s_30a53aa7ebec40::t_296c58e96b3589 6,91,94-97
   s_30a53aa7ebec40::t_02a42c83ba5fa8 40,43-44
@@ -225,12 +249,14 @@ packages/desktop/renderer/components/UpdateNotice.test.tsx
 packages/core/src/application/todo/TodoApplicationService.ts
   s_59b653dc92917e::t_e1852c5692d7e5 6,18-21,26,32-37
   s_b64e62c6723617::t_ce2097c1314ba7 22-25,27-31
+  s_694c67b27b9f57::t_ed72df26e9d71a 6,18-37
 packages/cli/src/device-pairing.test.ts
   s_f9f0adebce2766::t_dcecc63c02381e 3,8-28,49
   s_30a53aa7ebec40::t_6ec098da329602 4,36-48
 packages/webapp/src/mobile/infrastructure/android-update.ts
   s_7ef1ac7905a81d::t_cda2a9e0fcce69 22,73,81
   s_7ef1ac7905a81d::t_8052cd4a53e158 1-21,23-72,74-80,82-84
+  s_bef15f370f2982::t_0977aec0afb13d 1-84
 packages/desktop/renderer/components/ChatView.tsx
   s_b64e62c6723617::t_0114c66c363de2 421-423
   s_b64e62c6723617::t_4a1b2d9e63866e 1117,4356-4358
@@ -253,6 +279,7 @@ packages/desktop/renderer/components/ChatView.tsx
   s_ad0266f1ffa17d::t_137889412e229a 6242
 packages/cli/src/service/service-files.ts
   s_30a53aa7ebec40::t_296c58e96b3589 35,41
+  s_c62d3af70ac6c4::t_5fa141fd3b2cef 35,41
 packages/webapp/src/mobile/presentation/AndroidUpdateNotice.tsx
   s_7ef1ac7905a81d::t_8052cd4a53e158 1-9
 packages/desktop/renderer/components/ChatView.goal-mode.test.ts
@@ -264,9 +291,11 @@ packages/cli/src/cli.ts
   s_7ef1ac7905a81d::t_d0f3cb9560a510 22,60,173-179,237-241
   s_30a53aa7ebec40::t_2991c5696ceda8 11,47-48,101-105
   s_30a53aa7ebec40::t_296c58e96b3589 377
+  s_bef15f370f2982::t_2e1f5cb32510ee 11,22,44-48,60,101-105,173-179,237-241,377
 packages/cli/src/service/service-command.ts
   s_30a53aa7ebec40::t_eca06d1d165dba 81,93
   s_7ef1ac7905a81d::t_941d3f56fc2241 234
+  s_bef15f370f2982::t_55b56382cd7cb4 81,93,234
 packages/server/lib/remote-control/application/paced-video-sender.mjs
   s_4fc7b6e298bb24::t_3932a663202508 9,19-21,105-118,146,217
 packages/desktop/main/runtime-bootstrap.test.ts
@@ -299,16 +328,20 @@ packages/server/lib/remote-control/infrastructure/native-video-encoder.test.ts
   s_4fc7b6e298bb24::t_cf3f256d67a765 9-24
 packages/cli/install/write-relay-default.mjs
   s_30a53aa7ebec40::t_a77f135d783c3a 1-6
+  s_c864c58a06e63f::t_0dcf31b71e7a79 1-6
 packages/webapp/src/main.tsx
   s_7ef1ac7905a81d::t_8052cd4a53e158 37,183,189
   s_30a53aa7ebec40::t_ff4337544aabd7 71
+  s_bef15f370f2982::t_e10957db7bfb18 37,71,183,189
 packages/webapp/index.html
   s_30a53aa7ebec40::t_ff4337544aabd7 12
+  s_694c67b27b9f57::t_b210f28029fb29 12
 packages/cli/src/device-pairing.ts
   s_30a53aa7ebec40::t_2991c5696ceda8 11,40-49,51-55,57-72,105
   s_f9f0adebce2766::t_4d955f14a6f359 50,56
   s_30a53aa7ebec40::t_7dcf708591adc4 75-82,86,88-89,97-104
   s_ee6fbf66274edd::t_77992058db2994 73,106
+  s_bef15f370f2982::t_d30cf3f4f7fd00 11,40-73,75-82,86,88-89,97-106
 packages/native-runtime/src/agent-runtime/claude-runtime-adapter.ts
   s_b64e62c6723617::t_a7268d236b5376 1456-1457,1460-1464
 packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts
@@ -319,11 +352,14 @@ packages/server/lib/remote-control/application/paced-video-sender.test.ts
   s_4fc7b6e298bb24::t_cf3f256d67a765 10,18,25-39
 packages/server/lib/remote-control/remote-authorization.test.ts
   s_4fc7b6e298bb24::t_dec4f5fb98547a 407,411,420
+  s_312626cce528c3::t_b02d3d06805239 407,411,420
 packages/server/lib/remote-control/remote-authorization.mjs
   s_4fc7b6e298bb24::t_6bcc365b6442e5 538
   s_4fc7b6e298bb24::t_e3905a23ca4647 578
+  s_312626cce528c3::t_2861e5000bc2ae 538,578
 packages/server/app/api/agent-host.ts
   s_5e6099b7999b22::t_4b2bdd97a7b1f9 48,442,496-497,1072-1079
+  s_bef15f370f2982::t_564675ebe720d5 48,442,496-497,1072-1079
 packages/server/lib/pairing-page.mjs
   s_30a53aa7ebec40::t_141c2aedca3f1f 3,6-7,74,77
 packages/server/lib/remote-control/helper-manager.test.ts
@@ -351,6 +387,7 @@ packages/desktop/renderer/lib/use-composer-prediction.ts
 packages/native-runtime/src/todo-mcp/todo-mcp-server.test.ts
   s_59b653dc92917e::t_16d3584a5cbfcf 88-89
   s_59b653dc92917e::t_ff77da467443a2 84-87,96-101
+  s_694c67b27b9f57::t_574b8a30dfe024 84-89,96-101
 packages/server/native/remote-helper/service/VideoEncoder.swift
   s_4fc7b6e298bb24::t_1eaa8799cb3abc 176-180,187,206-207
   s_4fc7b6e298bb24::t_939c72d8b31c01 53,83,110,114-119
@@ -367,6 +404,7 @@ packages/server/lib/remote-control/macos-helper-app.test.ts
   s_4fc7b6e298bb24::t_729f87c2ab3d77 246-268
   s_4fc7b6e298bb24::t_e5379ae19945b2 7,45-46,215-245,269-270,272-281,291,303-320
   s_4dd3bff5b942a5::t_a57c7776c4cc3e 321
+  s_c62d3af70ac6c4::t_cdb4531e5f8ef9 7,22-24,45-51,215-321
 packages/desktop/main/shared-service.test.ts
   s_30a53aa7ebec40::t_bdad6d814745ea 177-192
   s_f9f0adebce2766::t_2815f3add11020 193-212
@@ -377,8 +415,10 @@ packages/desktop/renderer/lite/LiteApp.tsx
   s_30a53aa7ebec40::t_5124015c04b4a0 7,17,20,24,45,51-52
 packages/server/app/api/sessions/[id]/route.ts
   s_5e6099b7999b22::t_10601d3ce5e0da 72,76-81,105
+  s_bef15f370f2982::t_20b25de402c00f 72,76-81,105
 scripts/stage-cli-runtime.mjs
   s_59b653dc92917e::t_b1349aaab84bbd 66
+  s_b6473300551639::t_fb86fd2ba479c4 66
 packages/desktop/main/update-service.ts
   s_7ef1ac7905a81d::t_ab7f99f2ebe35d 29-31
   s_7ef1ac7905a81d::t_cda2a9e0fcce69 34-35
@@ -399,13 +439,16 @@ packages/cli/src/tunnel/tunnel-controller.test.ts
   s_30a53aa7ebec40::t_1c03d49b1562c6 28-56
   s_30a53aa7ebec40::t_765fde07a8e037 4
   s_4dd3bff5b942a5::t_2efb6428b0d549 10,17,20,100-108
+  s_bef15f370f2982::t_020ee87154406b 4,10,17,20,28-56,100-109,151-170
 packages/core/src/domain/update/update-release.ts
   s_7ef1ac7905a81d::t_3afd77574fe321 30
+  s_56362cc861e88c::t_f5a37b2078c966 30
 packages/mobile/android/app/src/main/java/com/agentroam/mobile/MainActivity.java
   s_7ef1ac7905a81d::t_79defb55bb4670 3,6-12
 packages/server/lib/todo/completed-work.test.ts
   s_59b653dc92917e::t_fd675fb98d3e9b 120-121
   s_59b653dc92917e::t_3b95e812f88c45 1-119,122-133
+  s_bef15f370f2982::t_6e732120b32049 1-133
 packages/desktop/renderer/lib/composer-keyboard.test.ts
   s_ad0266f1ffa17d::t_0a24f50398f7da 24-33
 packages/core/src/application/todo/index.ts
@@ -431,6 +474,7 @@ packages/desktop/renderer/lib/session-history.ts
   s_b64e62c6723617::t_abd3096150869b 512-513
 packages/shared/src/domain/ports/agent-port.ts
   s_ad0266f1ffa17d::t_dd7220a424f3ce 16
+  s_b388050ba31a3a::t_aa4740a44f58d0 16
 packages/native-runtime/src/agent-runtime/codex-runtime-adapter.test.ts
   s_b64e62c6723617::t_aa7a78d01b8486 6
   s_ad0266f1ffa17d::t_5aaae03e401a2a 1063-1067
@@ -443,6 +487,7 @@ packages/native-runtime/src/agent-runtime/codex-runtime-adapter.test.ts
 packages/desktop/scripts/runtime-bootstrap-worker.ts
   s_4fc7b6e298bb24::t_9ebb1e53d5082a 25-26,28-29,32
   s_4fc7b6e298bb24::t_cbcb8997267d40 13,27
+  s_bef15f370f2982::t_50e02f734d0dee 13,25-29,32
 packages/desktop/renderer/lib/ask-user-answer-display.test.ts
   s_5e6099b7999b22::t_ffb488e848723d 7,32-41,46-47
   s_5e6099b7999b22::t_2090e5fbc080f4 1-2,8,42-45
@@ -451,8 +496,10 @@ packages/cli/src/args.test.ts
   s_30a53aa7ebec40::t_c8fd190ca315fb 6-9,11-13
   s_f9f0adebce2766::t_994e5e23808f97 10
   s_7ef1ac7905a81d::t_c25f295564691d 107,110-113
+  s_8ef7627c506162::t_f9d7d346215177 6-13,107,110-113
 scripts/generate-brand-icons.py
   s_30a53aa7ebec40::t_ff4337544aabd7 17-21,26,28-30,32
+  s_bef15f370f2982::t_54eac9642a0d4f 17-21,26,28-30,32
 packages/core/src/domain/live-view/remote-video-receiver.test.ts
   s_4fc7b6e298bb24::t_cf3f256d67a765 7-22
 packages/server/lib/notifications/customer-notifications.ts
@@ -461,6 +508,7 @@ packages/server/lib/notifications/customer-notifications.ts
   s_59b653dc92917e::t_fd675fb98d3e9b 5,19
 packages/cli/package.json
   s_30a53aa7ebec40::t_a77f135d783c3a 20
+  s_bef15f370f2982::t_6b6eb69de1b610 20
 packages/core/src/domain/live-view/remote-video-receiver.ts
   s_4fc7b6e298bb24::t_e58dc895f976e0 18-19,21-22,24,27-39,46,55,67-70,74
 packages/desktop/main/runtime-bootstrap.ts
@@ -474,10 +522,13 @@ packages/server/lib/remote-control/macos-helper-app.mjs
   s_4fc7b6e298bb24::t_5ba4950b7232da 269,295
   s_4fc7b6e298bb24::t_efac83c45ebd04 4,105-126,152,166-180,187-195
   s_4fc7b6e298bb24::t_365fe0c22d094a 11,32,153,181,183-186,196-198,209-211,219-220,222,255,259,268,270,290-294,299
+  s_c62d3af70ac6c4::t_eff5b4b6724245 4,11,32,105-126,144-153,166-181,183-198,209-211,219-220,222,255,259,268-270,290-295,299
 packages/desktop/electron-builder-lite.yml
   s_7ef1ac7905a81d::t_b8e2db4f56640f 21-22
+  s_bef15f370f2982::t_1e633c9bb284fc 21-22
 packages/core/src/index.ts
   s_59b653dc92917e::t_16d3584a5cbfcf 99
+  s_bef15f370f2982::t_feccb1836a8f56 99
 packages/cli/src/node-runtime-manager.ts
   s_4fc7b6e298bb24::t_4b7ef4f432383d 17,238-239
 packages/core/src/application/todo/completed-work.test.ts
@@ -486,8 +537,10 @@ packages/desktop/renderer/lib/session-history.test.ts
   s_b64e62c6723617::t_d6a51dad12d1fe 698-707
 packages/server/app/api/update/check/route.ts
   s_7ef1ac7905a81d::t_941d3f56fc2241 8-10
+  s_bef15f370f2982::t_860ec685a2e601 8-10
 packages/core/src/domain/model/entities.ts
   s_5e6099b7999b22::t_10601d3ce5e0da 71,76,78-79
+  s_1f480e2ceb7c74::t_7b8b1d746b45bb 71,76,78-79
 packages/native-runtime/src/agent-runtime/native-runtime-broker.ts
   s_b64e62c6723617::t_d2b5027c576724 4131-4133,4135-4138
   s_b64e62c6723617::t_9cdba7163da5cc 174,1382-1386,1391,1641,3550
@@ -510,8 +563,10 @@ packages/core/src/domain/update/index.ts
   s_7ef1ac7905a81d::t_3afd77574fe321 3
 packages/server/app/api/sessions/[id]/query-index/route.ts
   s_5e6099b7999b22::t_10601d3ce5e0da 42,44
+  s_bef15f370f2982::t_2a397e4b4f5598 42,44
 packages/webapp/src/presentation/RemoteDesktopPage.tsx
   s_4fc7b6e298bb24::t_9e8dfa9ff39226 37
+  s_4c407a025a350f::t_43861564cc5b37 37
 packages/desktop/main/desktop-installer.ts
   s_7ef1ac7905a81d::t_b75e1db1930c5b 1,3-63,66-113
   s_7ef1ac7905a81d::t_419e366b725e69 2,64-65
@@ -529,6 +584,7 @@ packages/cli/src/args.ts
   s_30a53aa7ebec40::t_296c58e96b3589 6,21,167-168,171-172,196
   s_f9f0adebce2766::t_91c63119bdedb5 152
   s_30a53aa7ebec40::t_5c83c6956dfcf5 3,31-32,149-151,153-154,198-200
+  s_8ef7627c506162::t_cc1196f19b5d3a 3-4,6,21,31-32,34,141-142,149-154,167-168,171-172,192-193,196,198-200
 packages/desktop/main/desktop-live-cli-proxy.ts
   s_4fc7b6e298bb24::t_9ebb1e53d5082a 72,101-104
 packages/server/lib/update-service.ts
@@ -542,14 +598,17 @@ packages/server/native/remote-helper/main.swift
   s_4fc7b6e298bb24::t_cf3f256d67a765 475
   s_4fc7b6e298bb24::t_c1bcbff5eba000 260-261,263-265,267-270,272-282,284,289-299,302-308,329,331-353,355,358-375,418,434,473,476,484-489,494-499,501,505-506,508,513,527-528,537,591,596,620,626-627,631-635,637,645
   s_4fc7b6e298bb24::t_6bcc365b6442e5 271
+  s_312626cce528c3::t_2ea2def271fc4e 260-261,263-265,267-282,284,289-299,302-308,329,331-353,355,358-375,418,434,473,475-476,484-489,494-499,501,505-506,508,513,527-528,537,591,596,620,626-627,631-635,637,645
 packages/cli/src/network.ts
   s_30a53aa7ebec40::t_02a42c83ba5fa8 3,7-13,17-20,25
   s_f9f0adebce2766::t_2e03545104cf4d 14-16,21-24
   s_ee6fbf66274edd::t_98f8657f5d8844 26
+  s_bef15f370f2982::t_66d6b317d8e9e9 3,7-26
 packages/cli/src/update/update-worker.ts
   s_7ef1ac7905a81d::t_d0f3cb9560a510 3-4,18-22,26,29,35-42,44-45,49,68,70,73-75
   s_7ef1ac7905a81d::t_941d3f56fc2241 10,59-60,76-78,80-99
   s_7ef1ac7905a81d::t_ab7f99f2ebe35d 11-12,30-34,65,69,79
+  s_c62d3af70ac6c4::t_d535184e281e0b 3-4,10-12,18-22,26,29-42,44-45,49,59-60,65,68-70,73-99
 packages/server/lib/remote-control/infrastructure/werift-video-transport.mjs
   s_4fc7b6e298bb24::t_6ffa4f416f2ceb 45,52,98
 packages/server/lib/native-runtime-service.ts
@@ -567,6 +626,7 @@ packages/cli/src/tunnel/self-hosted-relay.integration.test.ts
   s_30a53aa7ebec40::t_b25f3b9f7064fb 1-6,8-90,92-124,126-129,131-149
   s_30a53aa7ebec40::t_7b8c05c75e21bf 7,91
   s_30a53aa7ebec40::t_ba3276b9f3bd1d 125,130
+  s_4c407a025a350f::t_ae13d83addc4a8 1-149
 packages/desktop/scripts/bundled-remote-component.test.ts
   s_4fc7b6e298bb24::t_aa98bddd915aa3 1-63
 packages/desktop/renderer/components/ChatComposerStyle.test.ts
@@ -575,6 +635,7 @@ packages/desktop/renderer/components/ChatComposerStyle.test.ts
 packages/cli/src/update/update-state.ts
   s_30a53aa7ebec40::t_eca06d1d165dba 3,14
   s_30a53aa7ebec40::t_a77f135d783c3a 16
+  s_8ef7627c506162::t_b98b28c74e91a1 3,14,16
 packages/desktop/scripts/bundled-runtime.mjs
   s_4fc7b6e298bb24::t_9ebb1e53d5082a 6,23,29
 packages/desktop/renderer/components/BrowserLivePanel.tsx
@@ -595,14 +656,22 @@ packages/server/app/api/agent-host.test.ts
   s_5e6099b7999b22::t_085aa7960f316e 724-726,730-733,735,738,749-750,776-777
   s_5e6099b7999b22::t_25e558bfa295d0 35,709-723,727-729,734,736-737,739-748,751-775,778
   s_5e6099b7999b22::t_412156ba47c105 779
+  s_c4b8ebdd3dd019::t_33491b0cf1ad94 35,709-779
 packages/desktop/main/preload.ts
   s_30a53aa7ebec40::t_d72ce07c2e5224 293-294
+  s_312626cce528c3::t_3812ee22c686bd 293-294
 deploy/https-relay/README.md
   s_30a53aa7ebec40::t_7a9722c51beed2 1-18
+  s_e8bdfbc5f0f660::t_2db07ee74cb318 1-18
 deploy/https-relay/package-lock.json
   s_30a53aa7ebec40::t_bd1ca3c5539fc7 1-34
 packages/native-runtime/src/todo-mcp/stdio.ts
   s_b64e62c6723617::t_5d043d8311086a 5,8
+  s_694c67b27b9f57::t_5d6ffab178daf2 5,8
+packages/desktop/main/index.ts
+  s_312626cce528c3::t_3ee2c9ee135d0c 6,37,125-132,188,215,217,222,352-354,446-456
+scripts/verify-cli-install.mjs
+  s_699c09100c678d::t_89d16cc8b9003f 99-103
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -618,6 +687,22 @@ packages/native-runtime/src/todo-mcp/stdio.ts
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
+    "s_1f480e2ceb7c74": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25fca-7fb4-74c1-811b-168cc72eef7a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_202165e07ee43b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27868-aee9-7e13-8f20-7da7f8ffb2f3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_30a53aa7ebec40": {
       "agent_id": {
         "tool": "codex",
@@ -626,11 +711,27 @@ packages/native-runtime/src/todo-mcp/stdio.ts
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
+    "s_312626cce528c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2841f-658a-74d3-809f-9f7216df46f4",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_46fd03fbd1f410": {
       "agent_id": {
         "tool": "codex",
         "id": "01a21365-b220-7a40-954c-e2de524aaf3a",
         "model": "gpt-6.2-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_4c407a025a350f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27278-4e22-7a90-8cb6-4b700e9ce815",
+        "model": "gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
@@ -650,6 +751,14 @@ packages/native-runtime/src/todo-mcp/stdio.ts
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
+    "s_56362cc861e88c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21205-1836-71f2-af15-1e1945841e2c",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_59b653dc92917e": {
       "agent_id": {
         "tool": "codex",
@@ -666,11 +775,43 @@ packages/native-runtime/src/todo-mcp/stdio.ts
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
+    "s_694c67b27b9f57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2752f-0079-7a03-9013-030749541fca",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_699c09100c678d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25552-789d-7730-967c-9a0d3bec864b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_7ef1ac7905a81d": {
       "agent_id": {
         "tool": "codex",
         "id": "01a21582-d5b0-7990-9338-6d202247e247",
         "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_8ef7627c506162": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21b38-7ff3-7580-8542-23f39a72e8c2",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_a9cefc38077ebc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21af0-919e-77d0-baa6-050b52da3de9",
+        "model": "codex/gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
@@ -682,11 +823,27 @@ packages/native-runtime/src/todo-mcp/stdio.ts
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
+    "s_b388050ba31a3a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f56-af52-7e50-a4fd-4908ff98f1be",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_b56f78d007e766": {
       "agent_id": {
         "tool": "codex",
         "id": "01a21201-2df1-7e70-b402-3a6151fb0fd4",
         "model": "gpt-6.2-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_b6473300551639": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278a2-37f8-79c0-ade4-5cd935ca0116",
+        "model": "gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
@@ -698,11 +855,51 @@ packages/native-runtime/src/todo-mcp/stdio.ts
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
+    "s_bef15f370f2982": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c4b8ebdd3dd019": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28188-06f7-7603-b72a-b1cf37b8010b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c62d3af70ac6c4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e9-4fcc-7b91-9e1f-30d7e0e353d4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c864c58a06e63f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21bbc-a068-7e91-9cec-3de1afcb8cfa",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_cf7b38132b5953": {
       "agent_id": {
         "tool": "codex",
         "id": "01a2173f-1320-7fc0-b225-b5427efe5425",
         "model": "chat-gpt-omhk9/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e8bdfbc5f0f660": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536a-1c04-7e01-a0c8-7c75aa6e878b",
+        "model": "unknown"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
