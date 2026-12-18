@@ -1,0 +1,129 @@
+bun.lock
+  s_f3e3fb0135b664::t_45f855bb65560a 9,18,46,50,75,144,148,216,223,325,327,329,385,505,639,745,749,849,887,905,973,1225,1263,1335,1443,1869,1887,2057
+package.json
+  s_699c09100c678d::t_62d00ab7d4a570 83
+packages/core/src/application/engine-switch/SwitchEngineUseCase.test.ts
+  s_e3d883c6e721d7::t_7224701955d30b 1-379
+packages/core/src/application/engine-switch/SwitchEngineUseCase.ts
+  s_4c407a025a350f::t_6dbacfed52984a 1-191
+packages/core/src/domain/engine-switch/EngineSwitchRuntime.ts
+  s_ff7244b574d569::t_2429abfb0b31d1 1-26
+packages/core/src/domain/engine-switch/thread-history.ts
+  s_ff7244b574d569::t_0b3e451c1b12b4 1-115
+packages/core/src/domain/session/index.ts
+  s_8780182abd5fca::t_b89a08616ac075 21
+packages/core/src/index.ts
+  s_bef15f370f2982::t_41f5f67f5638ca 6,70
+packages/core/src/infrastructure/index.ts
+  s_bef15f370f2982::t_a602fe0b2c52a8 21
+packages/native-runtime/src/agent-runtime/types.ts
+  s_202165e07ee43b::t_c6731bd6d15853 102-110,309
+packages/server/app/api/engine-threads/route.ts
+  s_4c407a025a350f::t_fe3323f4cac67c 1-58
+packages/server/app/api/native-runtime.test.ts
+  s_bef15f370f2982::t_9d2f275c2ec6e5 5-6,610-612
+packages/server/app/api/sessions/[id]/query-index/route.test.ts
+  s_bef15f370f2982::t_e5f110cb58bac8 4-5
+packages/server/app/api/sessions/[id]/query-index/route.ts
+  s_bef15f370f2982::t_54c51c15605f2f 4,16,26-27,33,35
+packages/server/app/api/sessions/[id]/route.ts
+  s_bef15f370f2982::t_193cd218d68255 21,49-50,57,59
+packages/server/app/api/sessions/[id]/switch-engine/route.ts
+  s_bef15f370f2982::t_e4c4ab63c785ae 1-90
+packages/server/app/api/sessions/[id]/tool-result/route.test.ts
+  s_bef15f370f2982::t_e36750dfbf2527 3
+packages/server/app/api/sessions/[id]/tool-result/route.ts
+  s_bef15f370f2982::t_9b9e17d7465416 3-4,27,37
+packages/server/lib/engine-switch/history.test.ts
+  s_bef15f370f2982::t_3bb6432a0bb0e7 1-245
+packages/server/lib/engine-switch/history.ts
+  s_4c407a025a350f::t_357a77c1526a54 1-311
+packages/server/lib/engine-switch/native-runtime-gateway.ts
+  s_bef15f370f2982::t_6aefdeea3db669 1-101
+packages/server/lib/engine-switch/state.test.ts
+  s_4c407a025a350f::t_69d8328e2f8625 1-19
+packages/server/lib/engine-switch/state.ts
+  s_4c407a025a350f::t_dbf53dd9303501 1-17
+packages/server/tsconfig.json
+  s_694c67b27b9f57::t_8f0aed77d3d594 27-29,48-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4a7e15595aedffb191e7d3af42b25b92017abb63",
+  "prompts": {},
+  "sessions": {
+    "s_202165e07ee43b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27868-aee9-7e13-8f20-7da7f8ffb2f3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_4c407a025a350f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27278-4e22-7a90-8cb6-4b700e9ce815",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_694c67b27b9f57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2752f-0079-7a03-9013-030749541fca",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_699c09100c678d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25552-789d-7730-967c-9a0d3bec864b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_8780182abd5fca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27df4-54d2-7900-977a-de309c73144f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_bef15f370f2982": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e3d883c6e721d7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27283-f48e-7370-9f7b-acf5c5909bf3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_f3e3fb0135b664": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27949-f263-71a0-b35a-25fc12d8162a",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_ff7244b574d569": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ecc-8341-7330-9f59-7446daff7a88",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
