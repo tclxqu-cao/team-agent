@@ -2,6 +2,7 @@ packages/desktop/native/wakelistener.js
   s_97952ea3cd0d5a::t_a2e8320dc2c328 4,22-32,38-40,52-78,80,83-85,95-100,111-118,125-127,134-144,146,170,176-181,185-187
 packages/desktop/main/index.ts
   s_97952ea3cd0d5a::t_a2e8320dc2c328 555,563-619,809,913
+  s_312626cce528c3::t_b7ed9730955d37 555,563-619,809,913
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -9,6 +10,14 @@ packages/desktop/main/index.ts
   "base_commit_sha": "ddbd9fc4d348e02065ed3c4f7723f1749f805ea0",
   "prompts": {},
   "sessions": {
+    "s_312626cce528c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2841f-658a-74d3-809f-9f7216df46f4",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_97952ea3cd0d5a": {
       "agent_id": {
         "tool": "codex",
