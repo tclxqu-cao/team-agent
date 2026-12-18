@@ -7,7 +7,7 @@ packages/desktop/renderer/lib/engine-thread-index.ts
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.7",
   "base_commit_sha": "657cc3d19f71d2ba163e072ab4cb69f902dbbf6d",
   "prompts": {},
   "humans": {
