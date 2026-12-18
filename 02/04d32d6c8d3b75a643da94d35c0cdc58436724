@@ -1,7 +1,7 @@
 README.en.md
-  s_e8bdfbc5f0f660::t_7d0d267843e4ea 10,28
+  s_e8bdfbc5f0f660::t_77e6a72192c6dd 10,28
 README.md
-  s_e8bdfbc5f0f660::t_7d0d267843e4ea 7,13,25,125,174
+  s_e8bdfbc5f0f660::t_838aa92add865b 7,13,25,125,174
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -13,7 +13,7 @@ README.md
       "agent_id": {
         "tool": "codex",
         "id": "01a2536a-1c04-7e01-a0c8-7c75aa6e878b",
-        "model": "group/free-model"
+        "model": "gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     }
