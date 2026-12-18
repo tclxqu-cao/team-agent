@@ -1,36 +1,46 @@
-packages/cli/package.json
-  h_b0bf4228a0b7ec 3,30-35
-packages/cli/src/tunnel/tunnel-controller.ts
-  h_b0bf4228a0b7ec 2
-packages/cloudflared-darwin-arm64/manifest.json
-  h_b0bf4228a0b7ec 2
 packages/cloudflared-darwin-arm64/package.json
-  h_b0bf4228a0b7ec 3
-packages/cloudflared-win32-x64/manifest.json
-  h_b0bf4228a0b7ec 2
-packages/cloudflared-win32-x64/package.json
-  h_b0bf4228a0b7ec 3
-packages/runtime-darwin-arm64/manifest.json
-  h_b0bf4228a0b7ec 2,10
-packages/runtime-darwin-arm64/package.json
-  h_b0bf4228a0b7ec 3
-packages/runtime-win32-x64/manifest.json
-  h_b0bf4228a0b7ec 2
-packages/runtime-win32-x64/package.json
   h_b0bf4228a0b7ec 3
 packages/tui-darwin-arm64/package.json
   h_b0bf4228a0b7ec 3
+packages/cloudflared-win32-x64/manifest.json
+  h_b0bf4228a0b7ec 2
+packages/runtime-win32-x64/package.json
+  h_b0bf4228a0b7ec 3
 packages/tui-win32-x64/package.json
   h_b0bf4228a0b7ec 3
+packages/cloudflared-darwin-arm64/manifest.json
+  h_b0bf4228a0b7ec 2
+packages/cloudflared-win32-x64/package.json
+  h_b0bf4228a0b7ec 3
+packages/cli/package.json
+  h_b0bf4228a0b7ec 3,30-35
+packages/runtime-win32-x64/manifest.json
+  h_b0bf4228a0b7ec 2
+packages/runtime-darwin-arm64/package.json
+  h_b0bf4228a0b7ec 3
+packages/runtime-darwin-arm64/manifest.json
+  h_b0bf4228a0b7ec 2,10
+packages/cli/src/tunnel/tunnel-controller.ts
+  s_bef15f370f2982::t_6734d784faddfd 2
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.7",
   "base_commit_sha": "d2a1ed4c95bfd28ba782c4dffb6fb554cce8abfd",
   "prompts": {},
   "humans": {
     "h_b0bf4228a0b7ec": {
       "author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  },
+  "sessions": {
+    "s_bef15f370f2982": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     }
   }
 }
