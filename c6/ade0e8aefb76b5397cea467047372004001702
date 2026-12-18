@@ -1,0 +1,147 @@
+packages/server/lib/codex-sharing-route.test.ts
+  s_c62d3af70ac6c4::t_2a1bb9e22bcdae 2,4,17-27,30-37
+  s_c62d3af70ac6c4::t_2fade281ac70bc 28-29
+packages/native-runtime/src/todo-mcp/todo-service-client.ts
+  s_c62d3af70ac6c4::t_619f113d55972a 3,6-18,20-25,37
+  s_c62d3af70ac6c4::t_63dd436a02dc87 19
+packages/server/app/api/agent/codex-sharing/route.ts
+  s_c62d3af70ac6c4::t_aecd28a498f8fb 9-17
+packages/native-runtime/src/agent-runtime/native-runtime-broker.ts
+  s_c62d3af70ac6c4::t_42e307dc5be1dd 2896-2900
+packages/desktop/main/desktop-installer.ts
+  s_c62d3af70ac6c4::t_9e18903e4fa293 2-4,6,9,15,30-31,41-45,81-157,166-177
+  s_c62d3af70ac6c4::t_8bbcba8b933057 158-165
+  s_c62d3af70ac6c4::t_a6aa26037c942e 178
+packages/native-runtime/src/agent-runtime/runtime-notification-outbox.test.ts
+  s_c62d3af70ac6c4::t_1da5f564775015 47-48
+  s_c62d3af70ac6c4::t_7a1bda71cdda85 2,10,12-13,15-22,30-46,49-61
+packages/native-runtime/src/agent-runtime/runtime-notification-outbox.ts
+  s_c62d3af70ac6c4::t_1f0778657c2894 4,30-45
+  s_c62d3af70ac6c4::t_5cec87f44aeb4a 46
+packages/desktop/main/desktop-installer.test.ts
+  s_c62d3af70ac6c4::t_46d84211c5afd2 1-92
+packages/desktop/main/lite-index.ts
+  s_c62d3af70ac6c4::t_e0c37feb6fadb7 11,35-36,43,81-92
+packages/native-runtime/src/agent-runtime/native-runtime-broker.test.ts
+  s_c62d3af70ac6c4::t_347dc74bd929e5 1,268-293
+bun.lock
+  s_f3e3fb0135b664::t_9f774fb075736b 18,36-40,43,48,52,77,140,144,229,236
+packages/cli/package.json
+  s_bef15f370f2982::t_e707df4c18e804 3,30-33,36-37
+packages/cloudflared-darwin-arm64/manifest.json
+  s_e8bdfbc5f0f660::t_ad9033dd141bef 2
+packages/cloudflared-darwin-arm64/package.json
+  s_e8bdfbc5f0f660::t_41d4743209ba8a 3
+packages/cloudflared-win32-x64/manifest.json
+  s_e8bdfbc5f0f660::t_aad33df7178c1c 2
+packages/cloudflared-win32-x64/package.json
+  s_e8bdfbc5f0f660::t_53f04f8b3332bd 3
+packages/core/src/domain/collaboration/types.ts
+  s_16bedc4109e851::t_ea4ea74931fa3d 160-161
+packages/core/src/domain/supervision/types.ts
+  s_16bedc4109e851::t_eb65148ec2a75b 20
+packages/desktop/package.json
+  s_bef15f370f2982::t_5bc7c237a607ae 3
+packages/runtime-darwin-arm64/manifest.json
+  s_e8bdfbc5f0f660::t_78dfd544d27c25 2,10
+packages/runtime-darwin-arm64/package.json
+  s_e8bdfbc5f0f660::t_15389e0ef7d080 3
+packages/runtime-win32-x64/manifest.json
+  s_e8bdfbc5f0f660::t_9ad8cecf60b922 2,10-11
+packages/runtime-win32-x64/package.json
+  s_e8bdfbc5f0f660::t_75c49e958fcbc5 3
+packages/server/app/api/collaboration/route.ts
+  s_bef15f370f2982::t_80f601f623edb3 17,62-63,131
+packages/server/app/api/sessions/[id]/route.ts
+  s_bef15f370f2982::t_951bf993668432 22,57
+packages/server/lib/session-search/host.mjs
+  s_4c407a025a350f::t_d2ff09f9a3aadc 1-47
+packages/server/lib/session-search/index.d.mts
+  s_16bedc4109e851::t_6989248b590456 1-2
+packages/server/lib/session-search/index.mjs
+  s_4c407a025a350f::t_e080a8facb2ff1 1-121
+packages/server/lib/session-search/observe.ts
+  s_16bedc4109e851::t_c85c20394d3b27 1-43
+packages/server/lib/session-search/session-search.test.mjs
+  s_4c407a025a350f::t_ea99949b597be0 1-151
+packages/server/lib/session-search/sources.mjs
+  s_d05f897b9b5b92::t_9a8f2e9f332685 1-255
+packages/server/lib/session-search/worker.mjs
+  s_4c407a025a350f::t_2fd574ff82d939 1-209
+packages/server/ws-server.mjs
+  s_b6473300551639::t_10078fcc8b63a8 9,1510,1514,1557-1558
+scripts/stage-cli-runtime.mjs
+  s_b6473300551639::t_19798fd3f20246 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c6ade0e8aefb76b5397cea467047372004001702",
+  "prompts": {},
+  "sessions": {
+    "s_16bedc4109e851": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a236f0-e30b-7e50-b6ac-4a998f1e73e7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_4c407a025a350f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27278-4e22-7a90-8cb6-4b700e9ce815",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_b6473300551639": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278a2-37f8-79c0-ade4-5cd935ca0116",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_bef15f370f2982": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c62d3af70ac6c4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e9-4fcc-7b91-9e1f-30d7e0e353d4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_d05f897b9b5b92": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27344-e0fe-74f1-8f4e-007e14efcbe3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e8bdfbc5f0f660": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536a-1c04-7e01-a0c8-7c75aa6e878b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_f3e3fb0135b664": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27949-f263-71a0-b35a-25fc12d8162a",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
