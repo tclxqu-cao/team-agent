@@ -3,7 +3,7 @@ packages/server/app/api/sessions/[id]/thread-history/route.ts
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.7",
   "base_commit_sha": "cd3d59465ddafa77688758f461f84db3b8e878fd",
   "prompts": {},
   "humans": {
