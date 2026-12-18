@@ -1,19 +1,15 @@
-packages/desktop/package.json
-  s_e8bdfbc5f0f660::t_8e4635fee54944 18-19
-packages/desktop/scripts/run-dev-app.mjs
-  s_e8bdfbc5f0f660::t_474578c6d0c31d 6,15-17
 README.en.md
-  s_e8bdfbc5f0f660::t_d3bd21ea747342 78
-  s_e8bdfbc5f0f660::t_8e4635fee54944 79
+  s_e8bdfbc5f0f660::t_b34463e7655460 78-79
 README.md
-  s_e8bdfbc5f0f660::t_d3bd21ea747342 153
-  s_e8bdfbc5f0f660::t_8e4635fee54944 154
+  s_e8bdfbc5f0f660::t_cc50cef243db11 153-154
 packages/desktop/main/index.ts
-  s_e8bdfbc5f0f660::t_d3bd21ea747342 113-114,373,375,410,490,1318,1364
-  s_e8bdfbc5f0f660::t_8e4635fee54944 1338
-  s_e8bdfbc5f0f660::t_474578c6d0c31d 115-116,1319-1337,1385,1434,1446
+  s_312626cce528c3::t_3ffc3d6110bdef 113-116,373,375,410,490,1318-1338,1364,1385,1434,1446
+packages/desktop/package.json
+  s_bef15f370f2982::t_55c1fb8c8f4752 18-19
+packages/desktop/scripts/run-dev-app.mjs
+  s_e8bdfbc5f0f660::t_edd4f62f5db8ce 6,15-17
 packages/desktop/scripts/start-desktop-vite.mjs
-  s_e8bdfbc5f0f660::t_474578c6d0c31d 1-20
+  s_e8bdfbc5f0f660::t_a1a6b5afd8d0af 1-20
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -21,6 +17,22 @@ packages/desktop/scripts/start-desktop-vite.mjs
   "base_commit_sha": "ede6e2fab74e331a5aa923a4c512d051863082a8",
   "prompts": {},
   "sessions": {
+    "s_312626cce528c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2841f-658a-74d3-809f-9f7216df46f4",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_bef15f370f2982": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_e8bdfbc5f0f660": {
       "agent_id": {
         "tool": "codex",
