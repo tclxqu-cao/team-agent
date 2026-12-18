@@ -1,9 +1,9 @@
 packages/website/public/release-snapshot.js
-  s_bef15f370f2982::t_a147a7ccb47941 3-45
+  s_bef15f370f2982::t_38d1ca7f7e3d7a 3-45
 packages/website/src/pages.mjs
-  s_bef15f370f2982::t_035c5d752905dd 27
+  s_bef15f370f2982::t_fd4a493415da31 27
 packages/website/src/website.test.mjs
-  s_bef15f370f2982::t_cee1c3f50efb9e 96,137
+  s_bef15f370f2982::t_f24e140a5fd7bc 96,137
 ---
 {
   "schema_version": "authorship/3.0.0",
