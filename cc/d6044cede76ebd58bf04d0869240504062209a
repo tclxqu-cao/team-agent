@@ -1,144 +1,137 @@
-scripts/verify-cli-install.mjs
-  s_30a53aa7ebec40::t_610fabc9d6480e 99-103
-packages/cli/src/codex-sharing.ts
-  s_30a53aa7ebec40::t_610fabc9d6480e 139-143,149-150
-packages/cli/src/codex-sharing.test.ts
-  s_30a53aa7ebec40::t_ad6a219bcb6250 38-40,42-52,54-56
-  s_30a53aa7ebec40::t_95f16dc09dadfc 41,53
-packages/desktop/renderer/App.tsx
-  s_30a53aa7ebec40::t_4fd78e44c3700c 1,301,1468,1472,1476-1481,1483,1485
 packages/cli/package.json
-  s_bef15f370f2982::t_fb66dc2e4d590f 20
+  s_bef15f370f2982::t_6b6eb69de1b610 20
 packages/cli/src/cli.ts
-  s_bef15f370f2982::t_c5cdefbe3e0918 11,22,44-48,60,101-105,173-179,237-241,377
+  s_bef15f370f2982::t_2e1f5cb32510ee 11,22,44-48,60,101-105,173-179,237-241,377
 packages/cli/src/network.ts
-  s_bef15f370f2982::t_dd428e9369cb04 3,7-26
+  s_bef15f370f2982::t_66d6b317d8e9e9 3,7-26
 packages/cli/src/service/service-command.ts
-  s_bef15f370f2982::t_9105df73366cf2 81,93,234
+  s_bef15f370f2982::t_55b56382cd7cb4 81,93,234
 packages/cli/src/tunnel/self-hosted-relay.integration.test.ts
-  s_4c407a025a350f::t_16cca253a320e1 1-149
+  s_4c407a025a350f::t_ae13d83addc4a8 1-149
 packages/cli/src/tunnel/tunnel-controller.test.ts
-  s_bef15f370f2982::t_41a9a7f7045a34 4,10,17,20,28-56,100-109,151-170
+  s_bef15f370f2982::t_020ee87154406b 4,10,17,20,28-56,100-109,151-170
 packages/cli/src/tunnel/tunnel-controller.ts
-  s_bef15f370f2982::t_ae621de6a9bb64 2-9,15,26-27,34-93,156-161,187-188,194-201,208-219
+  s_bef15f370f2982::t_2bdfd5fb5442bc 2-9,15,26-27,34-93,156-161,187-188,194-201,208-219
 packages/cli/src/update/update-command.ts
-  s_a9cefc38077ebc::t_1c2b2ac4ca5056 2-3,10,13,20-21,29-35,37-38,40,42-43,49-50,61,66-67,69-86,89-90
+  s_a9cefc38077ebc::t_738a508fe9571e 2-3,10,13,20-21,29-35,37-38,40,42-43,49-50,61,66-67,69-86,89-90
 packages/core/src/application/todo/TodoApplicationService.test.ts
-  s_bef15f370f2982::t_46d2614ec77071 22-43
+  s_bef15f370f2982::t_3205b87ab150bc 22-43
 packages/core/src/domain/model/entities.ts
-  s_1f480e2ceb7c74::t_fb7e69d7128d4e 71,76,78-79
+  s_1f480e2ceb7c74::t_7b8b1d746b45bb 71,76,78-79
 packages/core/src/domain/update/update-checker.test.ts
-  s_56362cc861e88c::t_9dbca97cf2d394 2-3,9-11,28,31,35,37,41-42,80,83-84,88,91-124,126-129
+  s_56362cc861e88c::t_7a087ad2ed2f07 2-3,9-11,28,31,35,37,41-42,80,83-84,88,91-124,126-129
 packages/core/src/domain/update/update-release.ts
-  s_56362cc861e88c::t_a7604f74edddb9 30
+  s_56362cc861e88c::t_f5a37b2078c966 30
 packages/core/src/index.ts
-  s_bef15f370f2982::t_f344e56e8dc61e 99
+  s_bef15f370f2982::t_feccb1836a8f56 99
 packages/desktop/electron-builder-lite.yml
-  s_bef15f370f2982::t_f66a0792556a8d 21-22
+  s_bef15f370f2982::t_1e633c9bb284fc 21-22
 packages/desktop/main/index.ts
-  s_312626cce528c3::t_c21722b6c34305 6,37,125-132,188,215,217,222,352-354,446-456
+  s_312626cce528c3::t_3ee2c9ee135d0c 6,37,125-132,188,215,217,222,352-354,446-456
 packages/desktop/main/lite-index.ts
-  s_bef15f370f2982::t_caa34085ba8144 10-11,14,30-33,35-44,49-52,54,60,87
+  s_bef15f370f2982::t_f52bb371e76f5d 10-11,14,30-33,35-44,49-52,54,60,87
 packages/desktop/main/preload.ts
-  s_312626cce528c3::t_ecfcc0228596b7 293-294
+  s_312626cce528c3::t_3812ee22c686bd 293-294
 packages/desktop/renderer/lite/PermissionDialog.tsx
-  s_bef15f370f2982::t_165a77e0166c90 14,32
+  s_bef15f370f2982::t_391aa2e94afa55 14,32
 packages/desktop/renderer/lite/api.ts
-  s_bef15f370f2982::t_90f3ea57209bf8 4-5,7-9
+  s_bef15f370f2982::t_471c6117b40f72 4-5,7-9
 packages/desktop/scripts/bundled-remote-component.mjs
-  s_bef15f370f2982::t_0ed2b59edbd41d 1-28
+  s_bef15f370f2982::t_cc32031534d4c9 1-28
 packages/desktop/scripts/runtime-bootstrap-worker.ts
-  s_bef15f370f2982::t_f3e390f4154d9a 13,25-29,32
+  s_bef15f370f2982::t_50e02f734d0dee 13,25-29,32
 packages/native-runtime/src/agent-runtime/types.ts
-  s_202165e07ee43b::t_4bd6547cc07340 236,244-249,316-317
+  s_202165e07ee43b::t_da395b2759d057 236,244-249,316-317
 packages/native-runtime/src/todo-mcp/stdio.ts
-  s_694c67b27b9f57::t_5d766c4f536f6f 5,8
+  s_694c67b27b9f57::t_5d6ffab178daf2 5,8
 packages/native-runtime/src/todo-mcp/todo-mcp-server.test.ts
-  s_694c67b27b9f57::t_6ded58089344d0 84-89,96-101
+  s_694c67b27b9f57::t_574b8a30dfe024 84-89,96-101
 packages/server/app/api/agent-host.test.ts
-  s_c4b8ebdd3dd019::t_d588188717fd42 35,709-779
+  s_c4b8ebdd3dd019::t_33491b0cf1ad94 35,709-779
 packages/server/app/api/agent-host.ts
-  s_bef15f370f2982::t_6e6bcb439adced 48,442,496-497,1072-1079
+  s_bef15f370f2982::t_564675ebe720d5 48,442,496-497,1072-1079
 packages/server/app/api/agent/composer/route.ts
-  s_bef15f370f2982::t_1aea2bb80c6921 1-35
+  s_bef15f370f2982::t_62447444b80a56 1-35
 packages/server/app/api/agent/run/route.ts
-  s_c4b8ebdd3dd019::t_b956420df05a20 39,73
+  s_c4b8ebdd3dd019::t_0de11fc5f6d2ce 39,73
 packages/server/app/api/sessions/[id]/query-index/route.ts
-  s_bef15f370f2982::t_f372c956ed5d01 42,44
+  s_bef15f370f2982::t_2a397e4b4f5598 42,44
 packages/server/app/api/sessions/[id]/route.ts
-  s_bef15f370f2982::t_978e53b199e944 72,76-81,105
+  s_bef15f370f2982::t_20b25de402c00f 72,76-81,105
 packages/server/app/api/update/check/route.ts
-  s_bef15f370f2982::t_a9d66a78ecb41f 8-10
+  s_bef15f370f2982::t_860ec685a2e601 8-10
 packages/server/lib/remote-control/macos-helper-app.test.ts
-  s_c62d3af70ac6c4::t_803cb9929ecfde 7,22-24,45-51,215-321
+  s_c62d3af70ac6c4::t_cdb4531e5f8ef9 7,22-24,45-51,215-321
 packages/server/lib/remote-control/remote-authorization.mjs
-  s_312626cce528c3::t_bedfb35051ed93 538,578
+  s_312626cce528c3::t_2861e5000bc2ae 538,578
 packages/server/lib/remote-control/remote-authorization.test.ts
-  s_312626cce528c3::t_b4ffdfbfc053bf 407,411,420
+  s_312626cce528c3::t_b02d3d06805239 407,411,420
 packages/server/lib/todo/completed-work.test.ts
-  s_bef15f370f2982::t_6c643cbb0876ed 1-133
+  s_bef15f370f2982::t_6e732120b32049 1-133
 packages/server/native/remote-helper/main.swift
-  s_312626cce528c3::t_9b2b39a723a364 260-261,263-265,267-282,284,289-299,302-308,329,331-353,355,358-375,418,434,473,475-476,484-489,494-499,501,505-506,508,513,527-528,537,591,596,620,626-627,631-635,637,645
+  s_312626cce528c3::t_2ea2def271fc4e 260-261,263-265,267-282,284,289-299,302-308,329,331-353,355,358-375,418,434,473,475-476,484-489,494-499,501,505-506,508,513,527-528,537,591,596,620,626-627,631-635,637,645
 packages/server/ws-server.mjs
-  s_b6473300551639::t_95122477b35384 9,1502,1506,1548-1549
+  s_b6473300551639::t_22964a89ce13bb 9,1502,1506,1548-1549
 packages/shared/src/browser/artifact-links.ts
-  s_4c407a025a350f::t_42bb29a8b83d5e 9-17
+  s_4c407a025a350f::t_47330619a9010a 9-17
 packages/shared/src/contracts/agent-api.d.ts
-  s_694c67b27b9f57::t_7e79a959b7aeba 145-149,396-397
+  s_694c67b27b9f57::t_66aeb9c9cd4ff3 145-149,396-397
 packages/shared/src/infrastructure/http/agent-http-gateway.ts
-  s_694c67b27b9f57::t_f1f4be825977e7 6,16,137,139-153,234,664-676
+  s_694c67b27b9f57::t_4091575d59c37f 6,16,137,139-153,234,664-676
 packages/webapp/index.html
-  s_694c67b27b9f57::t_1d34a8aa7636db 12
+  s_694c67b27b9f57::t_b210f28029fb29 12
 packages/webapp/src/infrastructure/http/agent-http-gateway.test.ts
-  s_bef15f370f2982::t_08d2ac89a0aaf9 116-145
+  s_bef15f370f2982::t_81e9afeea897cf 116-145
 packages/webapp/src/main.tsx
-  s_bef15f370f2982::t_49704c0ecfae95 37,71,183,189
+  s_bef15f370f2982::t_e10957db7bfb18 37,71,183,189
 packages/webapp/src/mobile/presentation/native-console.tsx
-  s_bef15f370f2982::t_d39a613ab7c8d0 10,45
+  s_bef15f370f2982::t_ba4d9429f24a71 10,45
 packages/webapp/src/presentation/RemoteDesktopPage.tsx
-  s_4c407a025a350f::t_06383601717f01 37
+  s_4c407a025a350f::t_43861564cc5b37 37
 scripts/audit-runtime-tarball.mjs
-  s_4c407a025a350f::t_00a8b56efbcebd 57,71-72
+  s_4c407a025a350f::t_0005885b251339 57,71-72
 scripts/stage-cli-runtime.mjs
-  s_b6473300551639::t_fa3677301721e2 66
+  s_b6473300551639::t_fb86fd2ba479c4 66
+scripts/verify-cli-install.mjs
+  s_699c09100c678d::t_89d16cc8b9003f 99-103
 deploy/https-relay/README.md
-  s_e8bdfbc5f0f660::t_5f50542099c660 1-18
+  s_e8bdfbc5f0f660::t_2db07ee74cb318 1-18
 deploy/https-relay/relay.mjs
-  s_c864c58a06e63f::t_e502f24f800d63 1-203
+  s_c864c58a06e63f::t_f97ac004e635c9 1-203
 packages/cli/install/write-relay-default.mjs
-  s_c864c58a06e63f::t_a0a9927325f85e 1-6
+  s_c864c58a06e63f::t_0dcf31b71e7a79 1-6
 packages/cli/src/args.test.ts
-  s_8ef7627c506162::t_8f3a2978de1062 6-13,107,110-113
+  s_8ef7627c506162::t_f9d7d346215177 6-13,107,110-113
 packages/cli/src/args.ts
-  s_8ef7627c506162::t_58cd13dc13df5a 3-4,6,21,31-32,34,141-142,149-154,167-168,171-172,192-193,196,198-200
+  s_8ef7627c506162::t_cc1196f19b5d3a 3-4,6,21,31-32,34,141-142,149-154,167-168,171-172,192-193,196,198-200
 packages/cli/src/device-pairing.ts
-  s_bef15f370f2982::t_c74c323f133407 11,40-73,75-82,86,88-89,97-106
+  s_bef15f370f2982::t_d30cf3f4f7fd00 11,40-73,75-82,86,88-89,97-106
 packages/cli/src/service/service-files.ts
-  s_c62d3af70ac6c4::t_7ff68f25595fb2 35,41
+  s_c62d3af70ac6c4::t_5fa141fd3b2cef 35,41
 packages/cli/src/tunnel/self-hosted-provider.ts
-  s_c864c58a06e63f::t_0ea3b73eb7c037 1-138
+  s_c864c58a06e63f::t_c48192858f303a 1-138
 packages/cli/src/update/update-command.test.ts
-  s_8ef7627c506162::t_bcf657f6e8369a 25,58,61,65-66
+  s_8ef7627c506162::t_2744c1aa0fad6a 25,58,61,65-66
 packages/cli/src/update/update-state.ts
-  s_8ef7627c506162::t_6ffa4b17d48a8f 3,14,16
+  s_8ef7627c506162::t_b98b28c74e91a1 3,14,16
 packages/cli/src/update/update-worker.ts
-  s_c62d3af70ac6c4::t_174890e8bd009e 3-4,10-12,18-22,26,29-42,44-45,49,59-60,65,68-70,73-99
+  s_c62d3af70ac6c4::t_d535184e281e0b 3-4,10-12,18-22,26,29-42,44-45,49,59-60,65,68-70,73-99
 packages/core/src/application/todo/TodoApplicationService.ts
-  s_694c67b27b9f57::t_49e73586d73818 6,18-37
+  s_694c67b27b9f57::t_ed72df26e9d71a 6,18-37
 packages/core/src/domain/update/update-checker.ts
-  s_8ef7627c506162::t_66be4ddf808253 11,13-15,23,28,46,87-89,91,94,102-108,111-112,114-115,117-125,129-130
+  s_8ef7627c506162::t_d5ee9f3bb29ee3 11,13-15,23,28,46,87-89,91,94,102-108,111-112,114-115,117-125,129-130
 packages/mobile/android/app/src/main/java/com/agentroam/mobile/AppUpdatePlugin.java
-  s_c864c58a06e63f::t_32dd5ae904c210 1-217
+  s_c864c58a06e63f::t_6a16ad8f1ac08e 1-217
 packages/server/lib/remote-control/macos-helper-app.mjs
-  s_c62d3af70ac6c4::t_13070ea536a3aa 4,11,32,105-126,144-153,166-181,183-198,209-211,219-220,222,255,259,268-270,290-295,299
+  s_c62d3af70ac6c4::t_eff5b4b6724245 4,11,32,105-126,144-153,166-181,183-198,209-211,219-220,222,255,259,268-270,290-295,299
 packages/server/lib/remote-control/macos-helper-permissions.mjs
-  s_c62d3af70ac6c4::t_ba68e392c9ad80 1-113
+  s_c62d3af70ac6c4::t_802c7cffa5384f 1-113
 packages/shared/src/domain/ports/agent-port.ts
-  s_b388050ba31a3a::t_36704aa615a88b 16
+  s_b388050ba31a3a::t_aa4740a44f58d0 16
 packages/webapp/src/mobile/infrastructure/android-update.ts
-  s_bef15f370f2982::t_09256eff4c59c8 1-84
+  s_bef15f370f2982::t_0977aec0afb13d 1-84
 scripts/generate-brand-icons.py
-  s_bef15f370f2982::t_0b153cd69e37e9 17-21,26,28-30,32
+  s_bef15f370f2982::t_54eac9642a0d4f 17-21,26,28-30,32
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -159,14 +152,6 @@ scripts/generate-brand-icons.py
         "tool": "codex",
         "id": "01a27868-aee9-7e13-8f20-7da7f8ffb2f3",
         "model": "gpt-6.3-astra"
-      },
-      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
-    },
-    "s_30a53aa7ebec40": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a20c46-6028-7b10-b00a-b40d026206f2",
-        "model": "gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
@@ -199,6 +184,14 @@ scripts/generate-brand-icons.py
         "tool": "codex",
         "id": "01a2752f-0079-7a03-9013-030749541fca",
         "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_699c09100c678d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25552-789d-7730-967c-9a0d3bec864b",
+        "model": "gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
