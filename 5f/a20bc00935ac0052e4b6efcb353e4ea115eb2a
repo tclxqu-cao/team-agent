@@ -1,24 +1,29 @@
-packages/core/src/application/engine-switch/EngineSwitchLedger.ts
-  h_b0bf4228a0b7ec 21-29
 packages/core/src/application/engine-switch/SwitchEngineUseCase.test.ts
-  h_b0bf4228a0b7ec 34
-packages/core/src/domain/engine-switch/EngineSwitchRepository.ts
-  h_b0bf4228a0b7ec 20
-packages/core/src/infrastructure/SQLiteEngineSwitchRepository.ts
-  h_b0bf4228a0b7ec 92-96
+  s_e3d883c6e721d7::t_b87fd30b4d174c 34
 packages/server/app/api/engine-threads/route.ts
-  h_b0bf4228a0b7ec 1-58
-packages/server/app/api/sessions/[id]/thread-history/route.ts
-  h_b0bf4228a0b7ec 7,9-14,16-28,30,34-39,47-51,53-80,83,86,88-93,102-109,112,115,121-122
+  s_4c407a025a350f::t_ad40ebb44cb4ff 1-58
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.7",
   "base_commit_sha": "5fa20bc00935ac0052e4b6efcb353e4ea115eb2a",
   "prompts": {},
-  "humans": {
-    "h_b0bf4228a0b7ec": {
-      "author": "无敌就是寂寞 <qu.cao@ly.com>"
+  "sessions": {
+    "s_4c407a025a350f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27278-4e22-7a90-8cb6-4b700e9ce815",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e3d883c6e721d7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27283-f48e-7370-9f7b-acf5c5909bf3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     }
   }
 }
