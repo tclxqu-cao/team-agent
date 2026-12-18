@@ -1,16 +1,21 @@
 docs/research/bot-landscape-and-comparison.md
-  h_b0bf4228a0b7ec 1-695
-docs/research/bots-only-landscape.md
-  h_b0bf4228a0b7ec 1-279
+  s_879acbe1db7329::t_5820ba2842a3f1 114-507
+  s_879acbe1db7329::t_362c8ce0e8602c 111-113
+  s_879acbe1db7329::t_00cb945256b7fc 508-510
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.7",
   "base_commit_sha": "6b544467607d15e1893d3d7325c0dca798483cee",
   "prompts": {},
-  "humans": {
-    "h_b0bf4228a0b7ec": {
-      "author": "无敌就是寂寞 <qu.cao@ly.com>"
+  "sessions": {
+    "s_879acbe1db7329": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1b3ad-0d60-7be1-bbca-60fe4ffe67e3",
+        "model": "ap-southeast-1-v5cjq-gptdy-17usoft-com/gpt-6.1-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     }
   }
 }
