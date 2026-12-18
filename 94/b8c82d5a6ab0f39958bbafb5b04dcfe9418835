@@ -1,19 +1,27 @@
-scripts/stage-cli-runtime.mjs
-  s_40a044c6acf2d3::t_68d709b53cb73f 41-43
 scripts/audit-runtime-tarball.mjs
-  s_40a044c6acf2d3::t_68d709b53cb73f 44-45
+  s_4c407a025a350f::t_012a4fdecdce1f 44-45
+scripts/stage-cli-runtime.mjs
+  s_b6473300551639::t_3a81368b7dc865 41-43
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.7",
   "base_commit_sha": "94b8c82d5a6ab0f39958bbafb5b04dcfe9418835",
   "prompts": {},
   "sessions": {
-    "s_40a044c6acf2d3": {
+    "s_4c407a025a350f": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a1c52e-2f48-7b92-93fa-9415096d3477",
-        "model": "ap-southeast-1-v5cjq-gptdy-17usoft-com/gpt-6.1-sol"
+        "id": "01a27278-4e22-7a90-8cb6-4b700e9ce815",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_b6473300551639": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278a2-37f8-79c0-ade4-5cd935ca0116",
+        "model": "gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     }
