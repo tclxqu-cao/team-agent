@@ -1,0 +1,62 @@
+packages/shared/src/workspace-ui/lib/composer/composer-popover-position.test.ts
+  s_a3e438bb956c81::t_588d8c70e449bf 8,12-26,28,33,40,49
+packages/shared/src/workspace-ui/styles/composer.css
+  s_3ae8ec8de7c58b::t_687d5daa0a2105 705
+packages/shared/src/workspace-ui/components/chat/ComposerNewSessionControls.test.tsx
+  s_3ae8ec8de7c58b::t_687d5daa0a2105 162,165-166
+packages/shared/src/workspace-ui/components/chat/ComposerWorkspacePicker.tsx
+  s_a3e438bb956c81::t_588d8c70e449bf 44
+packages/shared/src/workspace-ui/lib/composer/use-composer-popover-position.ts
+  s_a3e438bb956c81::t_588d8c70e449bf 2,6,14,31,51
+packages/webapp/src/presentation/browser-composer.test.ts
+  s_a3e438bb956c81::t_5a67833cea9b24 147-152,154,156-158
+packages/shared/src/workspace-ui/styles/all-sessions.css
+  s_a3e438bb956c81::t_f420df3932c1cf 1,4
+  s_a3e438bb956c81::t_cedbf4a0dffb93 7-10
+  s_8bf12d1da4b121::t_90ddc61c303343 5-6
+packages/shared/src/workspace-ui/components/sessions/SidebarReferenceStyle.test.ts
+  s_3ae8ec8de7c58b::t_fa6b98bcdc9cd8 106-107,112,116-119
+packages/shared/src/workspace-ui/styles/controls.css
+  s_3ae8ec8de7c58b::t_fa6b98bcdc9cd8 167
+packages/shared/src/workspace-ui/lib/composer/composer-popover-position.ts
+  s_a3e438bb956c81::t_588d8c70e449bf 1,3-7,10,19,23,25,27
+packages/shared/src/workspace-ui/styles/global.css
+  s_3ae8ec8de7c58b::t_fa6b98bcdc9cd8 174,4955
+  s_a3e438bb956c81::t_5a67833cea9b24 3663
+packages/webapp/src/presentation/web.css
+  s_a3e438bb956c81::t_5a67833cea9b24 905-906
+packages/shared/src/workspace-ui/styles/glass.css
+  s_3ae8ec8de7c58b::t_fa6b98bcdc9cd8 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c7c09a3f494c2fcfa124be425f1f284a875cca64",
+  "prompts": {},
+  "sessions": {
+    "s_3ae8ec8de7c58b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28e9d-2d9b-7db0-84ff-048251a9964a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    },
+    "s_8bf12d1da4b121": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d744d01e3fferAwQqz5AxC0D64",
+        "model": "deepseek-v4.1-flash-free"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_a3e438bb956c81": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a289a4-ec65-7f81-8df7-f6beb05c35c5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": null
+    }
+  }
+}
