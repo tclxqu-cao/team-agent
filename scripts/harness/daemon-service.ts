@@ -193,7 +193,7 @@ export class HarnessCompanion {
     }
     if (!key || !claim) return;
     if (immediate) run.reported = true;
-    const evidence = this.store.evidence(key, records);
+    const evidence = this.store.evidence(key, records, q.id);
     if (key.startsWith('periodic-review')) evidence.representatives = records.filter(record => record.endedAt).slice(0, 3).map(record => ({ ...record, observations: record.observations.slice(-30), evidenceTruncated: true }));
     this.queue.push({ task: { input: 'Diagnose the supplied cross-session Harness evidence; do not execute sampled user tasks.',
       sessionId: randomUUID(), workingDirectory: this.config.sourceRoot, maxIterations: 30 },

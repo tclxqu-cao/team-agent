@@ -1,3 +1,4 @@
+import WorkspaceTabLoading from "../../../console/WorkspaceTabLoading";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -169,19 +170,10 @@ export default function CollaborationPage({
   useEffect(() => {
     follow.current = true;
   }, [selected]);
-  if (!group)
-    return (
-      <div className="collab-loading">
-        {error ? (
-          <p role="alert">{error}</p>
-        ) : (
-          <>
-            <LoaderCircle className="collab-spin" />
-            正在打开协作群…
-          </>
-        )}
-      </div>
-    );
+  if (!group) {
+    return error ? <div className="collab-loading"><p role="alert">{error}</p></div>
+      : <WorkspaceTabLoading tab="collaboration" />;
+  }
   const owner = group.members.find((m) => m.id === group.ownerId)!;
   const mode = discussion?.mode ?? "task-graph";
   const isChat = mode === "chat";

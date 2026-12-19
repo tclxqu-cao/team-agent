@@ -33,6 +33,7 @@ const ENVIRONMENT_ERROR_PATTERNS = [
   /\bauthentication_error\b/i,
   /\bincorrect api key\b/i,
   /\binvalid (?:api key|x-api-key)\b/i,
+  /\baccio 额度或认证失败[（(]error_code=402 unauthorized[）)]/i,
   /\b(?:rate_limited|rate_limit_error|overloaded_error|insufficient_quota|quota_exceeded)\b/i,
   /\b(?:OpenAI|Anthropic|DeepSeek) API error (?:429|529)\b/i,
 ];
@@ -113,10 +114,16 @@ export function analyze(run: QualityRun): Finding[] {
   }
   for (const width of [2, 3, 4]) {
     for (let end = width * 3; end <= completed.length; end++) {
-      const a = completed.slice(end - width * 3, end - width * 2).join();
-      if (a === completed.slice(end - width * 2, end - width).join() && a === completed.slice(end - width, end).join()) {
-        add('step-cycle', `width-${width}`, `A ${width}-step completed-call/result sequence repeated at least three times; suspected cycle`, true);
-      }
+      const block = completed.slice(end - width * 3, end - width * 2);
+      const signature = block.join();
+      if (signature !== completed.slice(end - width * 2, end - width).join() ||
+          signature !== completed.slice(end - width, end).join()) continue;
+      // A single repeated signature is already reported as repeated-tool.
+      if (block.every(step => step === block[0])) continue;
+      // A two-call cycle can also match the four-call window.
+      if (width === 4 && block[0] === block[2] && block[1] === block[3]) continue;
+      add('step-cycle', `width-${width}`, `A ${width}-step completed-call/result sequence repeated at least three times; suspected cycle`, true);
+      break;
     }
   }
   if (run.compactions >= 3) add('compaction-churn', 'churn', `${run.compactions} compactions during this run; inspect summary retention and input growth`);

@@ -2,9 +2,7 @@ import {
   CaAgentClient, CaRpcError, type CaSessionSummary, type CaSession,
 } from "ca-agent/sdk";
 import { StaleSessionAnchorError, type AgentEvent, type Message, type SessionHistoryQuery } from "@agent/core";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { extname, join, resolve } from "node:path";
+import { stageCaFiles } from "../attachments/prompt-file-attachments.js";
 import { readPromptAttachments } from "@agent/core";
 import { hostedCaUnavailable, parseHostedCaId, type HostedCaRequest } from "./hosted-ca-protocol.js";
 import type { HostedCaRegistry } from "./hosted-ca-registry.js";
@@ -193,17 +191,4 @@ export class CaRuntimeAdapter implements AgentRuntimeAdapter {
       if (admitted) this.ownedRuns.delete(id);
     }
   }
-}
-
-async function stageCaFiles(attachments: NonNullable<ReturnType<typeof readPromptAttachments>>) {
-  const storageRoot = join(homedir(), ".agentroam", "agentroam-files", "customer-agent");
-  await mkdir(storageRoot, { recursive: true, mode: 0o700 });
-  const directory = await mkdtemp(join(storageRoot, "turn-"));
-  return Promise.all(attachments.map(async (file, index) => {
-    const extension = extname(file.name);
-    const safeExtension = /^\.[a-z\d]{1,16}$/i.test(extension) ? extension : "";
-    const localPath = resolve(join(directory, `file-${index + 1}${safeExtension}`));
-    await writeFile(localPath, Buffer.from(file.data, "base64"), { flag: "wx", mode: 0o600 });
-    return { name: file.name, mimeType: file.mimeType, localPath };
-  }));
 }

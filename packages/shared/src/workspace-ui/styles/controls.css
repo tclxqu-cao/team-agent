@@ -1,0 +1,303 @@
+/* Shared controls use the local Codex desktop default system font stack.
+   Palette colors remain supplied by the selected skin. No web font requests. */
+:root, :root[data-skin], [data-web-theme] {
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --radius-sm: 9px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --surface-control: color-mix(in srgb, var(--bg-surface, var(--ui-tree-bg, #f8fafb)) 75%, transparent);
+  --surface-control-hover: color-mix(in srgb, var(--bg-elevated, var(--ui-tree-bg, #fff)) 94%, transparent);
+  --surface-menu: color-mix(in srgb, var(--bg-elevated, var(--ui-tree-bg, #fff)) 94%, transparent);
+  --surface-selected: linear-gradient(165deg,
+    color-mix(in srgb, var(--accent, var(--ui-tab-accent, #357b88)) 10%, transparent),
+    color-mix(in srgb, var(--accent, var(--ui-tab-accent, #357b88)) 17%, transparent));
+  --border-control: color-mix(in srgb, var(--bg-elevated, var(--ui-tree-bg, #fff)) 76%, var(--border-default, #cadce1));
+  --shadow-control: none;
+  --shadow-menu: none;
+}
+
+:root body { font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
+:root :is(button, input, textarea, select) { font-family: var(--font-body); }
+:root :is(.web-root, .app-shell, .computer-menu, .computer-dialog) { font-family: var(--font-body); }
+:root :is(button, [role="tab"]) { -webkit-tap-highlight-color: transparent; }
+:root :is(.sidebar-project-title, .sidebar-agent-header-name, .chat-top-bar-title) { font-weight: 600; }
+:root :is(.sidebar-project-count, .sidebar-project-session-count) { font-size: 11px; }
+:root :is(.chat-view--unified-history .chat-message-text, .chat-view--unified-history .markdown-body) {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+:root :is(pre, code, kbd, .monaco-editor, .xterm) { font-family: var(--font-mono); }
+
+/* Text actions carry the preview's soft raised surface. Small icon actions stay
+   quiet until hovered, preserving the density of navigation and message tools. */
+:root :is(.ui-quiet-button, .settings-button, .agent-session-flyout-new, .all-sessions-more) {
+  min-height: 36px;
+  border: 1px solid var(--border-control);
+  border-radius: 11px;
+  background: var(--surface-control);
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 8px 12px;
+}
+:root :is(.ui-quiet-button, .settings-button, .agent-session-flyout-new, .all-sessions-more):enabled:hover {
+  background: var(--surface-control-hover);
+  color: var(--accent);
+  border-color: var(--border-default);
+}
+:root .ui-icon-button {
+  border-radius: 9px;
+  transition: background-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out;
+}
+@media (hover: hover) {
+  :root .ui-icon-button:enabled:hover:where(:not([aria-haspopup][aria-expanded="true"])) {
+    background: var(--surface-control);
+    box-shadow: none;
+  }
+  :root .ui-icon-button--danger:enabled:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+}
+:root .settings-button--primary, :root .sidebar-new-session-primary {
+  background: var(--accent);
+  color: var(--text-inverse);
+  border: 1px solid color-mix(in srgb, var(--accent) 86%, var(--text-primary));
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 550;
+  box-shadow: none;
+}
+:root .settings-button--primary:enabled:hover, :root .sidebar-new-session-primary:enabled:hover {
+  background: color-mix(in srgb, var(--accent) 91%, var(--text-primary));
+  color: var(--text-inverse);
+}
+
+/* Floating surfaces use a flat border and skin-tinted material. */
+:root :is(.header-action-menu-panel, .theme-popover, .appearance-panel,
+    .composer-model-menu, .composer-agent-picker-menu, .composer-workspace-picker-menu,
+    .composer-picker, .parallel-agent-settings-menu, .sidebar-layout-menu,
+    .web-native-permission-menu, .web-native-effort-menu, .glass-desktop-menu,
+    .computer-menu, .message-link-actions) {
+  border: 1px solid var(--border-control);
+  border-radius: 16px;
+  background: var(--surface-menu);
+  box-shadow: none;
+  backdrop-filter: blur(20px) saturate(1.26);
+  -webkit-backdrop-filter: blur(20px) saturate(1.26);
+  color: var(--text-primary, var(--ui-text));
+}
+:root .header-action-menu-panel { padding: 10px; width: min(344px, calc(100vw - 20px)); }
+:root .desktop-header-menu__heading {
+  padding: 5px 10px 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+:root .desktop-header-menu__grid { gap: 2px 8px; }
+:root .desktop-header-menu__item button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  gap: 9px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 400;
+}
+:root .desktop-header-menu__item button svg { width: 16px; height: 16px; color: var(--text-secondary); stroke-width: 1.7; }
+:root .desktop-header-menu__item button:enabled:is(:hover, :focus-visible, :active, .is-active, [aria-pressed=true], [aria-expanded=true]) {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+}
+:root .desktop-header-menu__item button:enabled:is(:hover, :focus-visible, .is-active, [aria-pressed=true], [aria-expanded=true]) svg { color: var(--accent); }
+:root .header-action-menu-panel[data-motion-highlight=item]::before { content: none; display: none; }
+:root .desktop-header-menu__customize {
+  margin-top: 8px;
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+:root .desktop-header-menu__customize:enabled:is(:hover, :focus-visible) { background: var(--surface-selected); color: var(--text-primary); }
+:root :is(.desktop-header-menu__item button, .desktop-header-menu__customize):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:root :is(.theme-popover-item, .composer-model-menu [role="option"], .sidebar-layout-option) { border-radius: 9px; }
+:root :is(.composer-agent-picker-menu, .composer-workspace-picker-menu, .composer-model-menu) { padding: 7px; }
+:root :is(.composer-model-menu [role="option"], .composer-picker-option, .composer-workspace-picker-menu > button) { min-height: 38px; font-size: 13px; font-weight: 500; }
+:root .glass-desktop-menu .sortable-toolbar-action button {
+  border: 1px solid var(--border-control);
+  border-radius: 12px;
+  background: var(--surface-control);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Keep chat text from showing through the pickers, even without backdrop blur. */
+:root .composer-agent-picker-menu,
+:root .composer-workspace-picker-menu {
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+}
+:root .composer-agent-picker-menu:not([data-glide]) > button.is-active,
+:root .composer-agent-picker-menu .composer-agent-option.is-active {
+  background: var(--surface-selected);
+}
+:root .composer-agent-picker-menu[data-glide] > button[role="menuitemradio"] {
+  background: transparent;
+}
+
+/* Compact session rows keep only a text and edge marker for the current conversation. */
+:root .app-sidebar .sidebar-session-row {
+  position: relative;
+  isolation: isolate;
+  min-height: 38px;
+  border-radius: 8px;
+  margin-block: 0;
+}
+:root .app-sidebar .sidebar-session-row .sidebar-session-button {
+  font-size: 14px !important;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+:root body .app-sidebar .sidebar-session-row.sidebar-row-active,
+:root[data-skin] body [data-desktop-workspace] .app-sidebar .sidebar-session-row.sidebar-row-active {
+  background: transparent !important;
+}
+:root .app-sidebar .sidebar-session-row.sidebar-row-active::after { content: none; display: none; }
+:root .app-sidebar .sidebar-session-row.sidebar-row-active::before {
+  display: block;
+  inset-block: 9px;
+  width: 2px;
+  border-radius: 2px;
+}
+:root .app-sidebar .sidebar-session-row.sidebar-row-active .sidebar-session-button {
+  color: var(--text-primary) !important;
+  font-weight: 600;
+}
+:root .app-sidebar .sidebar-session-row .sidebar-row-action { border-radius: 7px; }
+:root .app-sidebar .sidebar-session-row:hover:not(.sidebar-row-active) { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+:root .app-sidebar .sidebar-search-field { border-radius: 11px; min-height: 36px; border-color: var(--border-default); box-shadow: none; }
+:root .sidebar-search-field input { font-size: 13px; }
+:root .sidebar-search-field:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+:root .composer-shell .web-native-composer-textarea { font-size: 14px; line-height: 1.7; }
+:root .composer-shell .web-native-send-button { border-radius: 12px; }
+:root :is(.appearance-choice, .appearance-segment) { border-radius: 10px; }
+:root :is(dialog[open], .computer-dialog) { border-radius: 20px; box-shadow: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root :is(.ui-quiet-button, .settings-button, .sidebar-new-session-primary, .desktop-header-menu__item button,
+      .composer-agent-picker-button, .composer-workspace-picker-button, .all-sessions-more) {
+    transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out;
+  }
+}
+@media (pointer: coarse) {
+  :root :is(.ui-quiet-button, .settings-button, .desktop-header-menu__item button, .all-sessions-more) { min-height: 44px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root[data-skin], [data-web-theme] { --surface-control: var(--bg-surface); --surface-menu: var(--bg-elevated); }
+}
+
+:root .empty-session-welcome__starters button {
+  border-radius: 12px;
+  border-color: var(--border-control);
+  background: var(--surface-control);
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+:root .empty-session-welcome__starters button:hover:not(:disabled) {
+  background: var(--surface-control-hover);
+  color: var(--accent);
+}
+:root :is(.theme-popover-item, .appearance-choice, .computer-menu-item) { font-weight: 500; }
+/* A portalled settings section should retain its full-width click target. */
+:root .desktop-header-menu__item button { box-sizing: border-box; }
+
+:root .settings-button--danger {
+  color: var(--danger);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+:root .settings-button--danger:enabled:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+  border-color: transparent;
+}
+
+:root :is(.cal-nav-btn, .cal-refresh, .collab-card-actions button, .collab-create-actions button:not(.collab-primary)) {
+  border-radius: 9px;
+  border: 1px solid var(--border-control);
+  background: var(--surface-control);
+  box-shadow: none;
+  font-weight: 500;
+}
+:root :is(.cal-nav-btn, .cal-refresh, .collab-card-actions button, .collab-create-actions button:not(.collab-primary)):enabled:hover {
+  background: var(--surface-control-hover);
+  color: var(--accent);
+}
+:root .collab-primary { border-radius: 11px; box-shadow: none; }
+
+/* Text metrics follow Codex desktop's default prose, including progress text. */
+:root .chat-view--unified-history .execution-trace {
+  --execution-trace-font-size: 15px;
+  --execution-trace-line-height: 1.5;
+}
+:root .chat-view--unified-history :is(.execution-trace__commentary, .reasoning-summary--inline, .chat-message-bubble--assistant) {
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+:root .chat-view--unified-history :is(.chat-message-text, .markdown-body, .execution-trace__commentary) :is(strong, b) { font-weight: 600; }
+
+/* Every selected surface, including portalled controls and file tabs, uses
+   the same tint. The accent line and text remain distinct from the fill. */
+:root [data-glide]::before { background: var(--surface-selected); box-shadow: none; }
+:root :is(.tree-row[data-selected="1"], .theme-popover-item[aria-pressed=true],
+    .sidebar-layout-option[aria-checked=true], .appearance-choice.is-active,
+    .appearance-segment.is-active, .composer-model-menu [aria-selected=true],
+    .composer-workspace-picker-menu [aria-checked=true], .web-native-permission-menu > button.is-active,
+    .web-native-effort-menu > button.is-active) { background: var(--surface-selected); }
+:root[data-skin] :is([role=tab][aria-selected=true], .desktop-file-drawer-tabs button.is-active) {
+  background: var(--surface-selected) !important;
+  color: var(--accent);
+  box-shadow: none;
+}
+:root .desktop-file-drawer-tabs { align-items: center; gap: 3px; padding: 6px; }
+:root .desktop-file-drawer-tabs button {
+  min-height: 32px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+:root .desktop-file-drawer-tabs button.is-active { border-bottom-color: transparent; color: var(--accent); }
+:root :is(.header-action-menu-panel, .theme-popover, .appearance-panel, .composer-model-menu,
+    .composer-agent-picker-menu, .composer-workspace-picker-menu, .composer-picker,
+    .parallel-agent-settings-menu, .sidebar-layout-menu, .web-native-permission-menu,
+    .web-native-effort-menu, .glass-desktop-menu, .computer-menu, .message-link-actions) { box-shadow: none !important; }
+
+@media (pointer: coarse) {
+  :root .app-sidebar .sidebar-session-row, :root .app-sidebar .sidebar-session-row .sidebar-session-button { min-height: 44px; }
+}

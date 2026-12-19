@@ -137,16 +137,16 @@ describe("Customer Agent computer tool registration", () => {
       { action: "observe" },
       expect.any(AbortSignal),
     );
-    expect(events).toContainEqual({
+    expect(events).toContainEqual(expect.objectContaining({
       type: "tool_call",
       toolCall: { id: "computer-observe-1", name: "computer", arguments: { action: "observe" } },
-    });
+    }));
     expect(requests[1]?.messages).toContainEqual(expect.objectContaining({
       role: "tool",
       toolCallId: "computer-observe-1",
       content: expect.stringContaining('"source":"accessibility"'),
     }));
-    expect(events).toContainEqual({ type: "done", finalText: "Observed Fixture." });
+    expect(events).toContainEqual(expect.objectContaining({ type: "done", finalText: "Observed Fixture." }));
   });
 
   it.each([
@@ -202,4 +202,18 @@ describe("Customer Agent computer tool registration", () => {
     const contents = await Promise.all(files.map((file) => readFile(file, "utf8")));
     expect(contents.join("\n")).not.toContain("@agent/computer-use");
   });
+});
+
+it("registers conversational lock and unlock tools beside computer", async () => {
+  const builder = new AgentBuilder();
+  const command = vi.fn(async (action: string) => ({ locked: action === "lock" }));
+  await registerCustomerComputerTool(builder, {
+    probe: runtime({available:true,platform:"darwin",protocolVersion:1}),
+    desktopSession: command,
+  });
+  const ctx = {signal:new AbortController().signal} as any;
+  const lock = builder.getToolRegistry().get("desktop_lock")!;
+  const unlock = builder.getToolRegistry().get("desktop_unlock")!;
+  expect(await lock.execute({},ctx)).toMatchObject({content:'{"locked":true}'});
+  expect(await unlock.execute({},ctx)).toMatchObject({content:'{"locked":false}'});
 });

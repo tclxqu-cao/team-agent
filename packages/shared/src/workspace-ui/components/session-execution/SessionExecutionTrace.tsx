@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import type { NativeSubagentActivity, RuntimeProgress, SessionToolResultRef } from "@agent/core";
-import type { SessionExecutionGroup } from "../../lib/session-execution/session-execution-trace";
+import type { ExecutionBoundary, SessionExecutionGroup } from "../../lib/session-execution/session-execution-trace";
 import ExecutionTrace, { ExecutionTraceContent, useExecutionTraceDisclosure } from "./ExecutionTrace";
 
 interface SessionExecutionTraceProps {
   group: SessionExecutionGroup;
+  sessionId?: string | null;
+  boundary?: ExecutionBoundary;
   showWorkDuration: boolean;
   active?: boolean;
   renderContent: (text: string) => ReactNode;
@@ -16,12 +18,15 @@ interface SessionExecutionTraceProps {
   onOpenArtifact?: (path: string) => void;
 }
 
-export default function SessionExecutionTrace({ group, showWorkDuration, active = group.isRunning, ...contentProps }: SessionExecutionTraceProps) {
+export default function SessionExecutionTrace({ group, sessionId, boundary, showWorkDuration, active = group.isRunning, ...contentProps }: SessionExecutionTraceProps) {
   const { expanded, setExpanded } = useExecutionTraceDisclosure(group.id, group.isRunning);
   return (
     <ExecutionTrace
       messageId={group.id}
       turnId={group.turnId}
+      sessionId={sessionId}
+      segmentIndex={group.segmentIndex}
+      boundary={boundary}
       isRunning={group.isRunning}
       durationMs={group.durationMs}
       summaryLabel={showWorkDuration ? undefined : "执行过程"}

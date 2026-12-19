@@ -14,6 +14,7 @@ import { loadQoderModelCatalog, type QoderModelCatalogLoader } from "./qoder-mod
 import { QoderDesktopActivityReader, type QoderActivityReader } from "./qoder-desktop-activity.js";
 
 interface Run {
+  scheduledFullAccess: boolean;
   queue: AsyncEventQueue<AgentEvent>;
   text: string;
   aborted: boolean;
@@ -256,6 +257,7 @@ export class QoderClient implements NativeSessionProtocol {
       const prompt: NativeJsonPacket[] = [{ type: "text", text: input }, ...parseImageDataUrls(images).map(image => ({ type: "image", mimeType: image.mimeType, data: image.base64 }))];
       const history = this.histories.get(id) ?? [];
       const run: Run = { queue: new AsyncEventQueue(), text: "", aborted: false, reasoningId: randomUUID(), reasoningActive: false,
+        scheduledFullAccess: options?.scheduledFullAccess === true,
         historyMessageIds: new Set(history.flatMap(message => message.historyId ? [message.historyId] : [])),
         historyToolIds: new Set(history.flatMap(message => message.toolCalls?.map(call => call.id) ?? [])) };
       this.runs.set(id, run);
@@ -335,6 +337,10 @@ export class QoderClient implements NativeSessionProtocol {
     const run = this.runs.get(sessionId);
     const options = records(params.options).filter(option => typeof option.optionId === "string");
     if (!run || !options.length) return { outcome: { outcome: "cancelled" } };
+    const once = options.find(option => option.kind === "allow_once");
+    if (run.scheduledFullAccess && !run.aborted && once) {
+      return { outcome: { outcome: "selected", optionId: once.optionId } };
+    }
     const id = `qoder-permission:${randomUUID()}`;
     return new Promise(resolve => {
       const timer = setTimeout(() => this.resolvePermission(id, { outcome: { outcome: "cancelled" } }), 10 * 60_000);

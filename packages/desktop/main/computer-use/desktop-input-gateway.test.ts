@@ -20,7 +20,10 @@ class FakeHelperProcess implements InputGatewayProcess {
   kill() { this.killed = true; this.exitListeners.forEach((listener) => listener(0)); }
 
   emitLine(line: string) {
-    this.stdoutListeners.forEach((listener) => listener(Buffer.from(`${line}\n`)));
+    this.emitChunk(Buffer.from(`${line}\n`));
+  }
+  emitChunk(chunk: Buffer) {
+    this.stdoutListeners.forEach((listener) => listener(chunk));
   }
   emitStderr(line: string) {
     this.stderrListeners.forEach((listener) => listener(Buffer.from(line)));
@@ -31,6 +34,26 @@ class FakeHelperProcess implements InputGatewayProcess {
 }
 
 describe("DesktopInputGateway", () => {
+  it("preserves Chinese OCR split across chunks and matches replies by id", async () => {
+    const child = new FakeHelperProcess();
+    const gateway = new DesktopInputGateway({ helperPath: "/tmp/desktop-input", spawnImpl: () => child });
+    await gateway.start();
+    try {
+      const reading = gateway.recognizeText("YWJj");
+      await Promise.resolve();
+      expect(JSON.parse(child.written[0])).toEqual({ id: 1, op: "recognize_text", jpeg: "YWJj" });
+      const checking = gateway.checkAccessibility();
+      child.emitLine(JSON.stringify({ id: 2, ok: true, trusted: true }));
+      await expect(checking).resolves.toBe(true);
+      const lines = [{ text: "商品", bounds: { x: 2, y: 4, width: 5, height: 6 } }];
+      const bytes = Buffer.from(JSON.stringify({ id: 1, ok: true, lines }) + "\n");
+      const split = bytes.indexOf("商") + 1;
+      child.emitChunk(bytes.subarray(0, split));
+      child.emitChunk(bytes.subarray(split));
+      await expect(reading).resolves.toEqual(lines);
+    } finally { await gateway.stop(); }
+  });
+
   it("accepts the old hit-test envelope without weakening other command errors", async () => {
     const child = new FakeHelperProcess();
     const gateway = new DesktopInputGateway({ helperPath: "/tmp/desktop-input", spawnImpl: () => child });
@@ -73,6 +96,23 @@ describe("DesktopInputGateway", () => {
     child.emitLine(JSON.stringify({ id: 1, ok: true }));
     await expect(dispatching).resolves.toMatchObject({ ok: true });
     await gateway.stop();
+  });
+
+  it("reads the macOS session lock state without treating an unknown value as unlocked", async () => {
+    const child = new FakeHelperProcess();
+    const gateway = new DesktopInputGateway({ helperPath: "/tmp/desktop-input", spawnImpl: () => child });
+    await gateway.start();
+    try {
+      const locked = gateway.checkDesktopLocked();
+      await Promise.resolve();
+      expect(JSON.parse(child.written[0])).toEqual({ id: 1, op: "check" });
+      child.emitLine(JSON.stringify({ id: 1, ok: true, locked: true }));
+      await expect(locked).resolves.toBe(true);
+      const unknown = gateway.checkDesktopLocked();
+      await Promise.resolve();
+      child.emitLine(JSON.stringify({ id: 2, ok: true, locked: null }));
+      await expect(unknown).rejects.toThrow("lock state");
+    } finally { await gateway.stop(); }
   });
 
   it("reports accessibility trust from the check command", async () => {

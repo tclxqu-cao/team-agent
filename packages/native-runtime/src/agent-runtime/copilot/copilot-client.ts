@@ -192,7 +192,11 @@ export class CopilotClient implements NativeSessionProtocol {
         const turn = state.activeTurn?.id === active.turn ? state.activeTurn : state.turns.find(turn => turn.id === active.turn);
         if (!turn || terminal) return;
         for (const event of projection.consume(turn)) queue.push(event);
-        const questions = this.approvals.events(host, state);
+        const questions = this.approvals.events(host, state,
+          options?.scheduledFullAccess && !steeringId && !active.cancelled && active.turn ? {
+            turnId: active.turn,
+            onError: error => finish({ type: "error", code: "NATIVE_PROTOCOL_ERROR", message: `Copilot 定时任务工具授权未确认：${error.message}` }),
+          } : undefined);
         const next = new Set(questions.map(question => question.questionId));
         for (const questionId of visibleQuestions) if (!next.has(questionId)) queue.push({ type: "approval_resolved", questionId });
         for (const question of questions) if (!visibleQuestions.has(question.questionId)) queue.push(question);

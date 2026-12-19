@@ -795,15 +795,14 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
     return queuedSessionMessages(this.getGoalState(sessionId));
   }
 
-  listResumableQueueItems(): SessionGoal[] {
+  listPendingQueueSessionIds(): string[] {
     const rows = this.database.db.prepare(
       "SELECT session_id, payload FROM native_runtime_goal_state",
     ).all() as Array<{ session_id: string; payload: string }>;
     return rows.flatMap((row) => {
       try {
-        let state = readSessionGoalState({ goalState: JSON.parse(row.payload) });
-        if (!state.active && state.queued.length > 0) state = this.promoteNextItem(row.session_id);
-        return state.active ? [state.active] : [];
+        const state = readSessionGoalState({ goalState: JSON.parse(row.payload) });
+        return state.active || state.queued.length > 0 ? [row.session_id] : [];
       } catch {
         return [];
       }

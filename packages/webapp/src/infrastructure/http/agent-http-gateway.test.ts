@@ -376,22 +376,22 @@ describe("AgentHttpGateway", () => {
     ]);
   });
 
-  it("settles the run and dispatches an error when the event stream cannot open", async () => {
+  it("recovers an admitted CA turn when the event stream cannot open", async () => {
     globalThis.EventSource = FailedEventSource as unknown as typeof EventSource;
-    const http = { post: vi.fn() };
-    const settings = { getModelOverride: vi.fn(() => null) };
-    const gateway = new AgentHttpGateway(http as never, settings as never);
+    const http = {
+      post: vi.fn().mockResolvedValue({ runId: "run-1" }),
+      get: vi.fn().mockResolvedValue({ status: "completed", metadata: { lastRunResult: { runId: "run-1" } } }),
+    };
+    const gateway = new AgentHttpGateway(http as never, {} as never);
     const events: unknown[] = [];
-    gateway.onEvent((event) => events.push(event));
+    gateway.onEvent(event => events.push(event));
 
     await expect(gateway.run("hello", "session-1")).resolves.toEqual([]);
-
-    expect(http.post).not.toHaveBeenCalled();
-    expect(events).toContainEqual({
-      type: "error",
-      message: "事件流连接失败",
-      _sid: "session-1",
-    });
+    expect(http.post).toHaveBeenCalledOnce();
+    expect(events).toEqual([
+      expect.objectContaining({ type: "run_admitted", _nativeRunId: "run-1" }),
+      expect.objectContaining({ type: "done", _ordinaryRecoveredFromSnapshot: true }),
+    ]);
   });
 
   it("recovers a completed ordinary run when SSE never delivers its terminal event", async () => {
@@ -412,8 +412,8 @@ describe("AgentHttpGateway", () => {
     gateway.onEvent((event) => events.push(event as Record<string, unknown>));
 
     const run = gateway.run("你是", "ca-session-1");
+    await vi.advanceTimersByTimeAsync(0);
     const source = ObservableEventSource.instances[0];
-    source.onopen?.();
     await vi.advanceTimersByTimeAsync(1_000);
     await run;
 
@@ -444,8 +444,8 @@ describe("AgentHttpGateway", () => {
     gateway.onEvent((event) => events.push(event as Record<string, unknown>));
 
     const run = gateway.run("你是", "ca-session-1");
+    await vi.advanceTimersByTimeAsync(0);
     const source = ObservableEventSource.instances[0];
-    source.onopen?.();
     await vi.advanceTimersByTimeAsync(0);
     emit(source, { type: "text_chunk", text: "我是 " });
     source.readyState = ObservableEventSource.CLOSED;
@@ -478,7 +478,6 @@ describe("AgentHttpGateway", () => {
     gateway.onEvent((event) => events.push(event as Record<string, unknown>));
 
     const run = gateway.run("执行", "ca-session-failed");
-    ObservableEventSource.instances[0].onopen?.();
     await vi.advanceTimersByTimeAsync(1_000);
     await run;
 
@@ -939,7 +938,7 @@ describe("AgentHttpGateway", () => {
     const http = {
       get: vi.fn().mockResolvedValue({
         status: "active",
-        activeRun: { runId: "ca-run-1", eventId: 7, running: true },
+        activeRun: { runId: "ca-run-1", eventId: 7, brokerEventId: 5, running: true },
         messages: [
           { role: "user", content: "inspect" },
           { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "lookup", arguments: {} }] },
@@ -954,7 +953,7 @@ describe("AgentHttpGateway", () => {
     expect(session).toMatchObject({ status: "active" });
     expect(ObservableEventSource.instances).toHaveLength(1);
     expect(ObservableEventSource.instances[0].url).toBe(
-      "/api/agent/stream?sessionId=ca-session-1&afterEventId=7",
+      "/api/agent/stream?sessionId=ca-session-1&brokerCursor=1&afterEventId=5&afterRunId=ca-run-1",
     );
   });
 
@@ -1524,9 +1523,8 @@ describe("AgentHttpGateway", () => {
     const run = gateway.run("configured run", "session-settings", undefined, undefined, undefined, {
       profileId: "aihub-deepseek",
     });
+    await vi.waitFor(() => expect(ObservableEventSource.instances).toHaveLength(1));
     const source = ObservableEventSource.instances[0];
-    source.onopen?.();
-    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(http.post).toHaveBeenCalledWith("/api/agent/run", {
       input: "configured run",

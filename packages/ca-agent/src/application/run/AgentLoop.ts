@@ -514,13 +514,13 @@ export class AgentLoop implements IAgentLoop {
       msgCheckpoint += added.length;
       messages.push(...added.filter(isInjectedInput));
       const finishedJobs = this.bash?.takeResults(sessionId, signal) ?? [];
+      let backgroundObservation: Message | undefined;
       if (finishedJobs.length) {
         const results = await Promise.all(finishedJobs.map(async result => {
           const bounded = this.toolOutputs ? await this.toolOutputs.limit(sessionId, result) : result;
           return { ...bounded, modelContent: bounded.content };
         }));
-        const observation = modelToolObservation(results);
-        if (observation) messages.push(observation);
+        backgroundObservation = modelToolObservation(results);
       }
       // ── Context management ──────────────────────────────────────────
       // Step A: lightweight prune of old tool results
@@ -528,7 +528,7 @@ export class AgentLoop implements IAgentLoop {
 
       // Step B: token check → AutoCompact if over threshold
       const messagesForRequest = () => {
-        const transientMessages = [pendingToolObservation, pendingCycleWarning]
+        const transientMessages = [backgroundObservation, pendingToolObservation, pendingCycleWarning]
           .filter((message): message is Message => message !== undefined);
         const withObservation = transientMessages.length > 0
           ? [...messages, ...transientMessages]
@@ -762,6 +762,9 @@ export class AgentLoop implements IAgentLoop {
       pendingToolObservation = undefined;
       pendingCycleWarning = undefined;
 
+      // Failed finalization already emitted its terminal error.
+      if (hasError && finalizationOnly) return;
+
       // A strategy can request another step after a tool-free model response.
       if (toolCalls.length === 0 || hasError) {
         if (!hasError && !finalizationOnly && !iterationLimitReached() && this.bash?.hasBackgroundWork(sessionId, signal)) {
@@ -851,22 +854,24 @@ export class AgentLoop implements IAgentLoop {
             sessionId,
             signal,
           };
-          const result = await Promise.race([
-            this.config.toolExecutor.execute(tc.name, tc.arguments, ctx),
-            new Promise<never>((_, reject) => {
-              if (signal.aborted) {
-                reject(new Error("turn_aborted"));
-                return;
-              }
-              signal.addEventListener(
-                "abort",
-                () => reject(new Error("turn_aborted")),
-                { once: true },
-              );
-            }),
-          ]);
-          result.toolCallId = tc.id;
-          return result;
+          let onAbort: (() => void) | undefined;
+          try {
+            const result = await Promise.race([
+              this.config.toolExecutor.execute(tc.name, tc.arguments, ctx),
+              new Promise<never>((_, reject) => {
+                onAbort = () => reject(new Error("turn_aborted"));
+                if (signal.aborted) {
+                  onAbort();
+                  return;
+                }
+                signal.addEventListener("abort", onAbort, { once: true });
+              }),
+            ]);
+            result.toolCallId = tc.id;
+            return result;
+          } finally {
+            if (onAbort) signal.removeEventListener("abort", onAbort);
+          }
         }),
       );
 

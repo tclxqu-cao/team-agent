@@ -1,16 +1,21 @@
+import WorkspaceTabLoading from "../../../console/WorkspaceTabLoading";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Activity, ChevronDown, ChevronLeft, ChevronRight, Files, MessagesSquare, PanelLeftOpen, PanelRight, Plus, Search, Settings2, SquarePen, Trash2, X } from "lucide-react";
 import { postDashboardIntent } from "../../lib/workspaces/dashboard-navigation-delivery";
+import { readSessionDashboardIntent } from "../../../browser/session-dashboard-bridge";
+import { SESSION_DASHBOARD_NAVIGATE } from "../../../contracts/session-dashboard-navigation";
 import { resolveDashboardSession } from "../../lib/workspaces/dashboard-session-navigation";
 import { personalAgentDispatchTarget, readPersonalAgentDelegationReceipt, readPersonalAgentDispatchReceipt } from "../../lib/agents/personal-agent-dispatch";
 import type { SessionHistorySeed } from "../../lib/session-history/session-history";
 import { createAgentStore, type ChatMessage } from "../../stores/agentStore";
+import { useQuestionClosures } from "../../lib/chat/question-closures";
+import { hasPendingSessionQuestion } from "../../lib/workspaces/sidebar-session-status";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useUIStore } from "../../stores/uiStore";
 import type { MonitoredSession } from "@agent/core/browser";
 import type { UnifiedSessionSummary } from "../../../contracts/agent-api";
 import { postWebArtifactOpen } from "../../../browser/artifact-links";
-import { PERSONAL_AGENT_SESSION_ID, type PersonalAgentBot, type PersonalAgentConversation, type PersonalAgentConversationPage, type PersonalAgentDirectory } from "../../../contracts/personal-agent";
+import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId, type PersonalAgentBot, type PersonalAgentConversation, type PersonalAgentConversationPage, type PersonalAgentDirectory } from "../../../contracts/personal-agent";
 import { MOBILE_BOT_HOME, MOBILE_BOT_MORE, MOBILE_BOT_SETTINGS, type MobileBotHome } from "../../../console/mobile-bot-home";
 import ChatView from "../chat/ChatView";
 import ChatHeaderActions, { type ChatHeaderActionsProps } from "../chat/ChatHeaderActions";
@@ -29,6 +34,7 @@ type ToolCall = NonNullable<ChatMessage["toolCalls"]>[number];
 type ConversationList = PersonalAgentConversationPage & { botId: string; loading: boolean; error?: string };
 
 interface WorkspaceProps {
+  sessionRequest?: { sessionId: string };
   onOpenExecution?: (session: MonitoredSession) => void;
   onOpenArtifact?: (path: string, line?: number) => void;
   fileWorkspace?: ReactNode;
@@ -36,7 +42,7 @@ interface WorkspaceProps {
   workspaceHeaderActions?: ChatHeaderActionsProps;
 }
 
-export default function PersonalAgentWorkspace({ onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions }: WorkspaceProps) {
+export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions }: WorkspaceProps) {
   const skin = useUIStore(state => state.skin);
   const layout = useUIStore(state => state.layout);
   useEffect(() => { document.documentElement.dataset.skin = skin; }, [skin]);
@@ -56,7 +62,9 @@ export default function PersonalAgentWorkspace({ onOpenExecution, onOpenArtifact
   const [selectedDesktopBot, setSelectedDesktopBot] = useState(PERSONAL_AGENT_SESSION_ID);
   const [conversations, setConversations] = useState<ConversationList>();
   const conversationRequest = useRef<AbortController>();
-  const selectFirstConversation = useRef<string | undefined>(PERSONAL_AGENT_SESSION_ID);
+  const initialSessionId = useRef(sessionRequest?.sessionId ?? new URLSearchParams(location.search).get("session"));
+  const explicitConversation = useRef(isPersonalAgentSessionId(initialSessionId.current));
+  const selectFirstConversation = useRef<string | undefined>(explicitConversation.current ? undefined : PERSONAL_AGENT_SESSION_ID);
   const [conversationToDelete, setConversationToDelete] = useState<PersonalAgentConversation>();
   const [deletingConversation, setDeletingConversation] = useState(false);
   const [conversationDeleteError, setConversationDeleteError] = useState("");
@@ -83,9 +91,9 @@ export default function PersonalAgentWorkspace({ onOpenExecution, onOpenArtifact
   const activeBotId = desktopBot ? selectedDesktopBot : current?.botId;
   const activeSessionId = current?.session.id;
   const sessionRunning = agentStore(state => desktopBot && Boolean(activeSessionId && state.runningSessionId === activeSessionId));
-  const waitingForAnswer = agentStore(state => desktopBot && Boolean(activeSessionId && state.messagesBySession[activeSessionId]?.some(
-    message => message.askUser && !message.askUser.answered && !message.askUser.cancelled,
-  )));
+  const closedQuestions = useQuestionClosures();
+  const waitingForAnswer = agentStore(state => desktopBot && Boolean(activeSessionId
+    && hasPendingSessionQuestion(state.messagesBySession[activeSessionId] ?? [], closedQuestions)));
   const usage = agentStore(state => desktopBot && activeSessionId ? state.contextUsageBySession[activeSessionId] : undefined);
   const contextWindow = useSettingsStore(state => state.contextWindow);
 
@@ -106,22 +114,56 @@ export default function PersonalAgentWorkspace({ onOpenExecution, onOpenArtifact
     return () => window.removeEventListener("message", receive);
   }, []);
 
-  const openChat = useCallback(async (botId: string, target?: MonitoredSession, sessionId?: string) => {
+  const openChat = useCallback(async (botId?: string, target?: MonitoredSession, sessionId?: string) => {
     openRequest.current?.abort();
     const controller = new AbortController();
     openRequest.current = controller;
     setError("");
     setOpening(true);
     try {
-      const sessionTarget = target ?? await window.agentApi.openPersonalAgent(botId, sessionId);
+      // Conversation IDs do not encode their owning Bot. Resolve ownership on
+      // the server, including for older conversations outside the first page.
+      const resolvedBotId = botId ?? (await window.agentApi.getPersonalAgent({ sessionId, signal: controller.signal })).bot.id;
+      if (controller.signal.aborted) return;
+      const sessionTarget = target ?? await window.agentApi.openPersonalAgent(resolvedBotId, sessionId);
+      if (controller.signal.aborted) return;
+      if (sessionId && sessionTarget.id !== sessionId) throw new Error("Bot 会话身份不匹配，请重试");
       const { session, initialHistory } = await resolveDashboardSession(window.agentApi, sessionTarget, controller.signal);
-      if (!controller.signal.aborted) setCurrent({ botId, session, initialHistory });
+      if (!controller.signal.aborted) {
+        setSelectedDesktopBot(resolvedBotId);
+        setCurrent({ botId: resolvedBotId, session, initialHistory });
+      }
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "无法打开 Bot 会话");
     } finally {
       if (!controller.signal.aborted) setOpening(false);
     }
   }, []);
+
+  const openNotificationConversation = useCallback((sessionId: string) => {
+    if (!isPersonalAgentSessionId(sessionId)) return;
+    explicitConversation.current = true;
+    selectFirstConversation.current = undefined;
+    conversationRequest.current?.abort();
+    setDrawerOpen(false);
+    setPanel(undefined);
+    setFilter("");
+    void openChat(undefined, undefined, sessionId);
+  }, [openChat]);
+
+  useEffect(() => {
+    const sessionId = sessionRequest?.sessionId ?? initialSessionId.current;
+    if (sessionId) openNotificationConversation(sessionId);
+  }, [sessionRequest, openNotificationConversation]);
+
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      const intent = readSessionDashboardIntent(event, location.origin, window.parent !== window ? window.parent : null);
+      if (intent?.kind === "bots" && intent.sessionId) openNotificationConversation(intent.sessionId);
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [openNotificationConversation]);
 
   const loadConversations = useCallback(async (botId: string, cursor?: string) => {
     conversationRequest.current?.abort();
@@ -182,7 +224,7 @@ export default function PersonalAgentWorkspace({ onOpenExecution, onOpenArtifact
       if (controller.signal.aborted) return;
       setDirectory(result);
       if (result.bots.length) {
-        if (!desktopBot) void openChat(PERSONAL_AGENT_SESSION_ID);
+        if (!desktopBot && !explicitConversation.current) void openChat(PERSONAL_AGENT_SESSION_ID);
       }
       else setDrawerOpen(true);
     }).catch(cause => {
@@ -371,6 +413,11 @@ export default function PersonalAgentWorkspace({ onOpenExecution, onOpenArtifact
     ><PanelRight size={17} aria-hidden="true" /></button>}
   </div>;
 
+  const loadingFirstList = desktopBot && directory?.bots.length && (!conversations || conversations.loading);
+  if (!error && (!directory || (!current && (loadingFirstList || opening)))) {
+    return <WorkspaceTabLoading tab="bots" />;
+  }
+
   return <section className={`personal-agent-workspace layout-${layout}${desktopBot ? " personal-agent-workspace--desktop" : ""}${mobileHome ? ` personal-agent-workspace--mobile${railCollapsed ? " is-rail-collapsed" : ""}` : ""}`} aria-label="我的 Bot">
     <SessionCompletionTracker viewedSessionId={visible && !opening ? current?.session.id ?? null : null} />
     {!mobileHome && drawerOpen && <button type="button" className="personal-agent-workspace-scrim" aria-label="收起 Bot 列表" onClick={() => setDrawerOpen(false)} />}
@@ -499,7 +546,7 @@ export default function PersonalAgentWorkspace({ onOpenExecution, onOpenArtifact
         mobileBot={mobileHome ? { header: botHeader } : undefined} renderBotDispatch={renderDispatch} onBotForked={openForkedBot} />
       : <div className="chat-top-bar personal-agent-workspace-empty-header">{mobileHome ? botHeader : <>{openListButton}<span>{desktopBot ? activeBot?.name ?? "会话" : "会话"}</span>{desktopHeaderActions}</>}</div>}
       {!current && workspaceHeaderActions && <ChatHeaderActions {...workspaceHeaderActions} />}
-      {opening || (!directory && !error) ? <SessionLoading className="personal-agent-workspace-placeholder" label="正在打开 Bot" /> : null}
+      {opening && <SessionLoading className="personal-agent-workspace-placeholder" label="正在打开 Bot" />}
       {error && <div className="personal-agent-workspace-error" role="alert">
         <span>{error}</span>
         {!directory && <button className="ui-quiet-button" type="button" onClick={() => setRevision(value => value + 1)}>重试</button>}

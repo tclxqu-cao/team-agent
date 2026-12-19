@@ -5,6 +5,7 @@ describe("getSidebarSessionVisualState", () => {
   it("does not label cancelled history cards as pending input", () => {
     const question = { questionId: "question", question: "使用形态？" };
     expect(hasPendingSessionQuestion([{ askUser: question }])).toBe(true);
+    expect(hasPendingSessionQuestion([{ askUser: question }], new Map([["question", "failed"]]))).toBe(false);
     expect(hasPendingSessionQuestion([{ askUser: { ...question, answered: true } }])).toBe(false);
     expect(hasPendingSessionQuestion([{ askUser: { ...question, answered: false, cancelled: true } }])).toBe(false);
     expect(hasPendingSessionQuestion([{ askUser: { ...question, cancelled: true } }, { askUser: question }])).toBe(true);

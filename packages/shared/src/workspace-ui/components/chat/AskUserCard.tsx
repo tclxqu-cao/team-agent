@@ -1,9 +1,13 @@
 import { useRef, useState } from "react";
 import type { AskUserField } from "ca-agent/host";
-import { CircleHelp, Pencil } from "lucide-react";
+import type { AgentType } from "@agent/core/browser";
+import { CircleHelp, Pencil, X } from "lucide-react";
+import { setQuestionClosure } from "../../lib/chat/question-closures";
+import { questionSkip } from "../../lib/chat/question-skip";
 import "../../styles/ask-user-card.css";
 
 interface AskUserCardProps {
+  engine?: AgentType;
   questionId: string;
   question: string;
   options?: Array<{ label: string; description: string }>;
@@ -18,6 +22,7 @@ interface AskUserCardProps {
 }
 
 export default function AskUserCard({
+  engine,
   questionId,
   question,
   options,
@@ -39,19 +44,23 @@ export default function AskUserCard({
   const [submitError, setSubmitError] = useState("");
   const hasFields = Boolean(fields?.length);
   const hasOptions = Boolean(options?.length);
+  const skip = questionSkip({ questionId, question, options, fields, allowFreeText, answered, cancelled }, engine);
   const hasAnswer = hasFields
     ? selectedIndices.size > 0 || Object.values(fieldValues).some((value) => value.trim())
     : selectedIndices.size > 0 || Boolean(freeText.trim());
 
-  const submit = async (value: string, indices?: number[]) => {
+  const submit = async (value: string, indices?: number[], skipping = false) => {
     if (settled || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     setSubmitError("");
+    if (skipping) setQuestionClosure(questionId, "dismissed");
     try {
       await onAnswer(value, indices);
+      setQuestionClosure(questionId, "resolved");
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "回答发送失败，请重试。");
+      if (skipping) setQuestionClosure(questionId, "failed");
+      else setSubmitError(error instanceof Error ? error.message : "回答发送失败，请重试。");
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -114,6 +123,18 @@ export default function AskUserCard({
         <CircleHelp size={14} aria-hidden="true" />
         <span>{cancelled ? "已中断" : "问题"}</span>
         {multiSelect && !settled && <span className="ask-user-card__multi-select">可多选</span>}
+        {skip && (
+          <button
+            type="button"
+            className="ask-user-card__skip"
+            aria-label="跳过此问题"
+            title="跳过此问题"
+            disabled={submitting}
+            onClick={() => { void submit(skip.answer, skip.indices, true); }}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        )}
       </div>
       <div className="ask-user-card__question">{question}</div>
 

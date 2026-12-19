@@ -8,3 +8,6 @@
  * without pulling React types into its typecheck program.
  */
 export const OPEN_BROWSER_LIVE_EVENT = "agentroam:open-browser-live";
+
+/** Open the shared settings dialog from the browser shell's permanent menu. */
+export const OPEN_SETTINGS_EVENT = "agentroam:open-settings";

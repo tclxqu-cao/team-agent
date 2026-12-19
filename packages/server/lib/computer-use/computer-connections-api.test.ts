@@ -7,7 +7,6 @@ import { SQLiteWebConsoleStore } from "@agent/core";
 import { SQLiteDatabase, getDatabase } from "@agent/core";
 
 const state = vi.hoisted(() => ({ store: null as SQLiteWebConsoleStore | null }));
-vi.mock("@agent/core", async () => import("../../../core/src/domain/web-console/computer-directory"));
 vi.mock("../web-auth/anonymous", () => ({
   anonymousPrincipal: () => ({ userId: "owner" }),
   webConsoleStore: {

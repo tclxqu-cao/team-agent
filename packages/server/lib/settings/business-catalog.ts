@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { importedSkill } from "./skill-bundle";
+import { nativeSettings } from "./native-settings";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +17,7 @@ import { configuredSkillsDirectory } from "../tools/configured-skill-catalog";
 /** Explicit method table: no arbitrary method/property invocation over HTTP. */
 export class BusinessCatalog {
   readonly agents; readonly lsp; readonly mcp; readonly skills; readonly uploads; readonly memory;
-  constructor(baseDir: string) {
+  constructor(readonly baseDir: string) {
     this.agents = new SQLiteAgentStore(baseDir);
     this.lsp = new SQLiteLSPServerStore(baseDir);
     this.mcp = new SQLiteMCPServerStore(baseDir);
@@ -27,6 +30,7 @@ export class BusinessCatalog {
     const enabled = () => { if (typeof args[1] !== "boolean") throw new Error("enabled must be boolean"); return args[1]; };
     const item = () => record(args[0]);
     switch (method) {
+      case "nativeSettings": return nativeSettings(this, item());
       case "importLegacy": {
         const legacy = item();
         const result = { profiles: 0, agents: 0, lsp: 0, preserved: 0 };
@@ -66,7 +70,11 @@ export class BusinessCatalog {
         const loader = new SkillLoader();
         const discovered = await loader.loadAll(sharedSettings().read().workingDirectory);
         const all = new Map(discovered.map((s) => [s.name, { ...s, enabled: true }]));
-        for (const s of stored) all.set(s.name, { ...all.get(s.name), ...s, enabled: (s as SkillDefinition & { enabled?: boolean }).enabled !== false });
+        for (const s of stored) {
+          const copy = importedSkill(this.baseDir, s.name);
+          all.set(s.name, { ...all.get(s.name), ...s, filePath: existsSync(copy) ? copy : all.get(s.name)?.filePath || s.filePath,
+            enabled: (s as SkillDefinition & { enabled?: boolean }).enabled !== false });
+        }
         const additional = await loader.loadFromDirectory(configuredSkillsDirectory(), "project");
         for (const skill of additional) {
           const current = all.get(skill.name);

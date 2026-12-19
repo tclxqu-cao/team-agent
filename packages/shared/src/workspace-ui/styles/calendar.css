@@ -40,6 +40,7 @@
 }
 @keyframes cal-drift { to { transform: translate3d(0, -1.5%, 0) scale(1.05); } }
 .cal-root > *:not(.cal-aurora) { position: relative; z-index: 1; min-width: 0; flex-shrink: 0; }
+.cal-root[hidden] { display: none; }
 .cal-root--spread { min-height: 0; }
 
 .cal-root [data-source="customer-agent"] { --src: var(--src-customer-agent); }
@@ -269,10 +270,24 @@ details[open] > summary > .cal-disclosure-chevron,
 }
 .cal-unscheduled--spread .cal-fold-head { width: auto; flex: 1 1 160px; padding-inline: 2px; font-size: 14px; }
 .cal-unscheduled--spread .cal-fold-count { font-size: 12px; }
-.cal-undated-sort { display: flex; flex: 0 0 auto; }
+.cal-undated-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.cal-unfinished-first {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--cal-control-height);
+  color: var(--text-secondary); font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.cal-unfinished-first input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+.cal-unfinished-first:has(:checked) { color: var(--accent); }
 .cal-undated-sort .live-view-select { display: flex; width: 170px; min-height: var(--cal-control-height); }
 .cal-undated-sort select { padding-inline: 9px 24px; font-size: 13px; }
 .cal-undated-sort .live-view-select-icon { right: 7px; }
+.cal-detail .cal-undated-sort {
+  justify-content: space-between; gap: 4px 8px; padding: 0 8px 8px;
+  background: var(--bg-workspace);
+}
+.cal-detail .cal-undated-sort .live-view-select { flex: 1 1 155px; min-width: 0; }
+@media (pointer: coarse) {
+  .cal-undated-sort { --cal-control-height: 44px; }
+}
 .cal-unscheduled--spread .cal-unscheduled-body {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 288px), 1fr));
   align-items: start;

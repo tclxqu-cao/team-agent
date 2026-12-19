@@ -8,7 +8,9 @@
     "@xterm/xterm": "^6.0.0",
     "react": "^18.3.0",
     "highlight.js": "11.11.1",
+    "jsqr": "1.4.0",
     "lucide-react": "^0.468.0",
+    "marked": "15.0.12",
     "react-dom": "^18.3.0",
     "mermaid": "^11.17.2",
     "zustand": "^4.5.0",
@@ -21,6 +23,8 @@
     "ca-agent": "*"
   },
   "exports": {
+    "./motion": "./src/motion/install.ts",
+    "./motion/presence": "./src/motion/presence.ts",
     "./web-console": "./src/web-console/shell/WebConsole.tsx",
     "./workspace-ui/App": "./src/workspace-ui/App.tsx",
     "./workspace-ui/NewSessionWindow": "./src/workspace-ui/NewSessionWindow.tsx",
@@ -42,6 +46,7 @@
     "./browser/pairing-scan": "./src/browser/pairing-scan.js",
     "./workspace-ui/lib/connection/page-activity": "./src/workspace-ui/lib/connection/page-activity.ts",
     "./workspace-ui/web/webTaskSplit": "./src/workspace-ui/web/webTaskSplit.ts",
+    "./workspace-ui/web/mobileSessionReload": "./src/workspace-ui/web/mobileSessionReload.ts",
     "./workspace-ui/components/collaboration/CollaborationPage": "./src/workspace-ui/components/collaboration/CollaborationPage.tsx",
     "./workspace-ui/components/collaboration/CollaborationDashboard": "./src/workspace-ui/components/collaboration/CollaborationDashboard.tsx",
     "./workspace-ui/components/collaboration/SessionDashboard": "./src/workspace-ui/components/collaboration/SessionDashboard.tsx",
@@ -64,6 +69,7 @@
       "types": "./src/contracts/tunnel-status.d.ts"
     },
     "./contracts/customer-agent-dispatch": "./src/contracts/customer-agent-dispatch.ts",
+    "./contracts/native-settings": "./src/contracts/native-settings.ts",
     "./contracts/model-quota": "./src/contracts/model-quota.ts",
     "./contracts/personal-agent": "./src/contracts/personal-agent.ts",
     "./voice/dictation-port": {

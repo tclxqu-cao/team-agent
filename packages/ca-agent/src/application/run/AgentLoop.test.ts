@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { getEventListeners } from "node:events";
 import { AgentLoop } from './AgentLoop.js';
 import type { AgentConfig, AgentEvent, AgentTurnContext } from '@agent/core';
 import type { IModelProvider, StreamEvent, Message, StreamOptions } from '@agent/core';
@@ -992,6 +993,38 @@ describe("AgentLoop", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "final answer from collected evidence" });
   });
 
+  it.each([
+    { trigger: "the iteration limit", maxIterations: 10, toolIterations: 10, prompt: "__iteration_finalization__" },
+    { trigger: "a repeated tool batch", maxIterations: 0, toolIterations: 4, prompt: "__tool_cycle_finalization__" },
+  ])("keeps a provider error terminal when finalizing after $trigger", async ({ maxIterations, toolIterations, prompt }) => {
+    const model = createMockModel();
+    let request = 0;
+    const error = { type: "error" as const, code: "MODEL_HTTP_500", message: "OpenAI API error 500: Fixture assertion failed" };
+    model.streamChat = async function* (messages, options) {
+      if (++request <= toolIterations) {
+        const message = maxIterations === 0 ? "unchanged" : `value ${request}`;
+        yield { type: "tool_call", toolCall: { id: `echo-${request}`, name: "echo", arguments: { message } } };
+        yield { type: "text_done" };
+        return;
+      }
+      expect(options?.tools).toBeUndefined();
+      expect(messages.at(-1)?.name).toBe(prompt);
+      yield error;
+    };
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({
+      modelProvider: model,
+      maxIterations,
+      streamMaxRetries: 1,
+    })).run("Inspect, then answer", "failed-finalization")) events.push(event);
+
+    expect(request).toBe(toolIterations + 1);
+    expect(events.filter(event => event.type === "tool_result")).toHaveLength(toolIterations);
+    expect(events.filter(event => event.type === "done" || event.type === "error")).toEqual([
+      { ...error, step: toolIterations + 1, turnId: events[0].turnId },
+    ]);
+  });
+
   it("treats zero maximum iterations as unlimited", async () => {
     const requests: Array<{ options?: StreamOptions }> = [];
     let request = 0;
@@ -1715,5 +1748,62 @@ describe('turn boundaries and finishTurn', () => {
     expect(request).toBeLessThanOrEqual(3); // 2 iterations + 1 finalization request
     expect(events.some((e) => e.type === "done")).toBe(true);
     expect(events.filter((e) => e.type === "turn_end")).toHaveLength(1);
+  });
+});
+
+describe("AgentLoop tool cancellation listener lifetime", () => {
+  it.each(["success", "error"] as const)("releases listeners after settled %s batches", async (outcome) => {
+    const model = createMockModel();
+    let request = 0;
+    let signal: AbortSignal | undefined;
+    const counts: number[] = [];
+    model.streamChat = async function* () {
+      if (signal) counts.push(getEventListeners(signal, "abort").length);
+      if (request++ < 12) {
+        yield { type: "tool_call", toolCall: { id: `call-${request}`, name: "echo", arguments: { message: String(request) } } };
+      } else {
+        yield { type: "text_chunk", text: "completed" };
+      }
+    };
+    const executor = createMockToolRegistry();
+    executor.execute = async (_name, _args, ctx) => {
+      signal = ctx.signal;
+      if (outcome === "error") throw new Error("fixture failure");
+      return { toolCallId: "", content: "fixture result" };
+    };
+    const events: AgentEvent[] = [];
+    for await (const event of new AgentLoop(createConfig({ modelProvider: model, toolExecutor: executor, maxIterations: 20 })).run("fixture", "listeners")) events.push(event);
+    expect(counts).toHaveLength(12);
+    expect(counts).toEqual(Array(12).fill(0));
+    expect(getEventListeners(signal!, "abort")).toHaveLength(0);
+    expect(events.filter(event => event.type === "tool_result")).toHaveLength(12);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "completed" });
+  });
+
+  it("still cancels an unresolved tool and releases its listener", async () => {
+    const model = createMockModel();
+    model.streamChat = async function* () {
+      yield { type: "tool_call", toolCall: { id: "pending", name: "echo", arguments: {} } };
+    };
+    const executor = createMockToolRegistry();
+    let signal: AbortSignal | undefined;
+    let started!: () => void;
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    executor.execute = async (_name, _args, ctx) => {
+      signal = ctx.signal;
+      started();
+      return new Promise<ToolResult>(() => {});
+    };
+    const loop = new AgentLoop(createConfig({ modelProvider: model, toolExecutor: executor }));
+    const events: AgentEvent[] = [];
+    const run = (async () => { for await (const event of loop.run("fixture", "pending")) events.push(event); })();
+    await ready;
+    expect(getEventListeners(signal!, "abort")).toHaveLength(1);
+    loop.abort();
+    await run;
+    expect(signal!.aborted).toBe(true);
+    expect(getEventListeners(signal!, "abort")).toHaveLength(0);
+    expect(events.some(event => event.type === "turn_aborted")).toBe(true);
+    expect(events.some(event => event.type === "tool_result")).toBe(false);
   });
 });

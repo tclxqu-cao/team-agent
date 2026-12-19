@@ -8,6 +8,7 @@ import type {
   RunResult,
   TokenUsage,
   SessionToolResultRef,
+  SessionMessageRunOptions,
 } from "@agent/core";
 import type {
   AskUserField,
@@ -157,6 +158,8 @@ export interface ChatMessage {
   };
   /** True when this user message is queued and waiting for the current run to finish */
   isQueued?: boolean;
+  /** Pending local queues must retain attachment references until dispatch. */
+  runOptions?: SessionMessageRunOptions;
   /** Durable broker queue identity; absent for legacy in-memory queues. */
   queueItemId?: string;
   /** Keeps the queued input while its steering acknowledgement is in flight. */

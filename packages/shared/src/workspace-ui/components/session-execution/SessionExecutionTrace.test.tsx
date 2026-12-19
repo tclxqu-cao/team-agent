@@ -2,20 +2,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import SessionExecutionTrace from "./SessionExecutionTrace";
 import { ExecutionTraceContent } from "./ExecutionTrace";
-import { groupSessionExecutionMessages, sessionExecutionTraceProps, type SessionExecutionGroup } from "../../lib/session-execution/session-execution-trace";
+import { executionInputBoundaries, groupSessionExecutionMessages, sessionExecutionTraceProps, type ExecutionBoundary, type SessionExecutionGroup } from "../../lib/session-execution/session-execution-trace";
 import type { ChatMessage } from "../../stores/agentStore";
 
-function renderTrace(group: SessionExecutionGroup, timedTurns = new Set<string>()) {
-  const trace = sessionExecutionTraceProps(group, timedTurns);
-  return trace && <SessionExecutionTrace key={group.id} {...trace}
+function renderTrace(group: SessionExecutionGroup, timedTurns = new Set<string>(), boundary?: ExecutionBoundary, sessionId?: string) {
+  const trace = sessionExecutionTraceProps({ ...group, isRunning: group.isRunning && !boundary }, timedTurns);
+  return trace && <SessionExecutionTrace key={group.id} {...trace} boundary={boundary} sessionId={sessionId}
     renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} onLoadResult={vi.fn()}
   />;
 }
 
-function renderTranscript(messages: ChatMessage[], isRunning: boolean) {
+function renderTranscript(messages: ChatMessage[], isRunning: boolean, sessionId?: string) {
   const timedTurns = new Set<string>();
-  return renderToStaticMarkup(<>{groupSessionExecutionMessages(messages, isRunning).map(message => message.executionGroup
-    ? renderTrace(message.executionGroup, timedTurns)
+  const grouped = groupSessionExecutionMessages(messages, isRunning);
+  const boundaries = executionInputBoundaries(grouped);
+  return renderToStaticMarkup(<>{grouped.map(message => message.executionGroup
+    ? renderTrace(message.executionGroup, timedTurns, boundaries.get(message.id), sessionId)
     : <div key={message.id}>{message.askUser?.answer ?? message.content}</div>)}</>);
 }
 
@@ -30,6 +32,62 @@ function render(isRunning: boolean, durationMs?: number) {
 }
 
 describe("SessionExecutionTrace", () => {
+  it("restores both question splits and continues the same turn below the answers", () => {
+    const work = (id: string): ChatMessage => ({ id, role: "assistant", content: "核对", timestamp: 1,
+      presentation: { agentMessagePhase: "commentary" } });
+    const card = (id: string): ChatMessage => ({ id, role: "assistant", content: "", timestamp: 1,
+      askUser: { questionId: id, question: "继续？", answered: true, answer: "继续" } });
+    const messages: ChatMessage[] = [
+      { id: "user", role: "user", content: "开始", timestamp: 1 },
+      work("a"), card("q1"), work("b"), card("q2"), work("c"),
+    ];
+    const scope = "session-execution:user";
+    const times = new Map([[`agentroam.execution-clock:${scope}`, "10000"],
+      [`agentroam.execution-split:${scope}:0`, "175000"], [`agentroam.execution-split:${scope}:1`, "388000"]]);
+    vi.stubGlobal("window", { sessionStorage: { getItem: (key: string) => times.get(key) ?? null } });
+    const now = vi.spyOn(Date, "now").mockReturnValue(444_000);
+    try {
+      const live = renderTranscript(messages, true);
+      expect(live.match(/已工作[^<]*/g)).toEqual(["已工作 2 分 55 秒", "已工作 6 分 28 秒", "已工作 7 分 14 秒"]);
+      const done = renderTranscript([...messages, { ...work("done"),
+        presentation: { agentMessagePhase: "final_answer", completionDurationMs: 490_000 } }], false);
+      expect(done.match(/已工作[^<]*/g)).toEqual(["已工作 2 分 55 秒", "已工作 6 分 28 秒", "已工作 8 分 10 秒"]);
+    } finally {
+      now.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the observed split above an insertion and resumes only the same turn below", () => {
+    const messages: ChatMessage[] = [
+      { id: "user", role: "user", content: "开始", timestamp: 1 },
+      { id: "work", role: "assistant", content: "执行中", timestamp: 1, presentation: { agentMessagePhase: "commentary" } },
+      { id: "steer", role: "user", content: "补充", isSteered: true, timestamp: 1 },
+      { id: "more", role: "assistant", content: "继续", timestamp: 1, presentation: { agentMessagePhase: "commentary" } },
+    ];
+    const scope = JSON.stringify(["session-A", "session-execution:user"]);
+    const times = new Map([[`agentroam.execution-clock:${scope}`, "10000"],
+      [`agentroam.execution-split:${scope}:0`, "810000"]]);
+    vi.stubGlobal("window", { sessionStorage: { getItem: (key: string) => times.get(key) ?? null } });
+    const now = vi.spyOn(Date, "now").mockReturnValue(825_000);
+    try {
+      const live = renderTranscript(messages, true, "session-A");
+      expect(live).toContain("已工作 13 分 30 秒");
+      expect(live).toContain("已工作 13 分 35 秒");
+      const completed = renderTranscript([...messages, { id: "final", role: "assistant", content: "好了", timestamp: 1,
+        presentation: { completionDurationMs: 832_000 } }], false, "session-A");
+      expect(completed).toContain("已工作 13 分 30 秒");
+      expect(completed).toContain("已工作 13 分 52 秒");
+      const next = renderTranscript(messages.map(m => m.isSteered ? { ...m, isSteered: false } : m), true, "session-A");
+      expect(next).toContain("已工作 0 秒");
+      expect(next).not.toContain("已工作 13 分 35 秒");
+      expect(renderTranscript(messages, true, "session-B")).not.toContain("已工作 13 分");
+    } finally {
+      now.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("renders a computer completion as an accessible icon without showing the raw marker", () => {
     const raw = '::browser-complete{title="Checked desktop session activity"}';
     const renderContent = vi.fn((text: string) => text);

@@ -150,6 +150,29 @@ describe("OpenCode persisted execution failures", () => {
 });
 
 describe("OpenCode mid-turn steering", () => {
+  it("anchors the latest active page on the submitted user ID before the steer receives any output", async () => {
+    const fixture = mockServer();
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    const result = drain(adapter.run("ses_1", "start"));
+    await vi.waitFor(() => expect(fixture.client.session.promptAsync).toHaveBeenCalledOnce());
+    await adapter.steer("ses_1", "hint");
+    const [first, steer] = fixture.client.session.promptAsync.mock.calls.map(([request]) => request!.body!.messageID!);
+    const history = [
+      v2Message({ id: "older", type: "user", text: "start" }, "ses_1"),
+      v2Message({ id: first, type: "user", text: "start" }, "ses_1"),
+      v2Message({ id: steer, type: "user", text: "hint" }, "ses_1"),
+    ];
+    Object.assign(fixture.client.session, { messages: vi.fn(async () => ({ data: history })) });
+    const page = await adapter.getSessionPaged("ses_1", { limit: 1 });
+    expect(page.messages.map(row => row.content)).toEqual(["start", "hint"]);
+    const older = await adapter.getSessionPaged("ses_1", { before: page.history!.olderCursor!, limit: 1 });
+    expect(older.messages.map(row => row.content)).toEqual(["start"]);
+    expect(older.messages[0].historyId).not.toBe(page.messages[0].historyId);
+    fixture.emit({ type: "session.idle", properties: { sessionID: "ses_1" } });
+    await result;
+    expect((await adapter.getSessionPaged("ses_1", { limit: 1 })).messages.map(row => row.content)).toEqual(["hint"]);
+  });
+
   it("admits steering on the existing run and ignores echoed user text in the assistant stream", async () => {
     const fixture = mockServer();
     const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });

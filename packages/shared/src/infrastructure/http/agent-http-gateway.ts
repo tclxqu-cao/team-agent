@@ -27,8 +27,10 @@ import type {
 } from "../../domain/ports/agent-port";
 import type { DictationPort } from "../../domain/ports/dictation-port";
 import type { MagpieConnectionInput, MagpieModel } from "../../contracts/agent-api";
+import { isPersonalAgentSessionId } from "../../contracts/personal-agent";
 import type { ModelQuotaRequest, ModelQuotaResponse } from "../../contracts/model-quota";
 import { ApiError, HttpClient, RequestTimeoutError, listOf } from "./http-client";
+import { PromptUploader } from "./prompt-upload";
 import { createHttpUpdateApi } from "./http-update-api";
 
 import type { LocalSettingsRepository } from "../local/local-settings-repository";
@@ -61,6 +63,7 @@ interface NativeRunRecovery {
 }
 
 interface OrdinaryRunRecovery {
+  runId?: string;
   inFlight: boolean;
   timer: ReturnType<typeof setInterval>;
 }
@@ -98,14 +101,17 @@ export interface AgentHttpGatewayOptions {
  *   - run() resolves only when the whole run settles;
  *   - events are fanned out through the persistent onEvent bus, stamped with
  *     the `_sid` session tag the renderer routes by;
- *   - ordinary runs open SSE before admission; native runs admit first and
- *     replay from their persisted pre-run cursor, avoiding mobile connection
- *     limits without losing early events.
+ *   - submit before subscribing so a busy mobile SSE connection cannot
+ *     block a send. Resume the admitted turn from its own replay cursor.
  *
  * Dictation delegates capture to the browser and recognition to the local
  * voice service through the authenticated gateway. Wake remains browser-handled.
  */
 export class AgentHttpGateway {
+  desktopUnlockStatus() { return this.http.get<{ supported: boolean; configured: boolean; ready: boolean; unpaired?: boolean }>("/api/desktop-unlock"); }
+  async desktopUnlockSave(password: string): Promise<void> { await this.http.post("/api/desktop-unlock", { action: "save", password }); }
+  async desktopUnlockRemove(): Promise<void> { await this.http.post("/api/desktop-unlock", { action: "remove" }); }
+
   readonly sessionHistoryObservationMode: "sse" | "polling";
   private readonly updates: ReturnType<typeof createHttpUpdateApi>;
   private readonly streams = new Map<string, EventSource>();
@@ -278,6 +284,12 @@ export class AgentHttpGateway {
     };
   }
 
+  private promptUploader?: PromptUploader;
+
+  uploadPromptFile(file: File, signal: AbortSignal, progress: (sent: number) => void) {
+    return (this.promptUploader ??= new PromptUploader(this.http)).upload(file, signal, progress);
+  }
+
   async run(
     input: string,
     sessionId: string,
@@ -294,9 +306,6 @@ export class AgentHttpGateway {
     let pendingResolve: (() => void) | null = null;
     let finished: Promise<void> | null = null;
     try {
-      if (!isNativeSession) {
-        await this.openStream(sessionId, this.nativeStreamCursors.get(sessionId));
-      }
       finished = hadPendingRun
         ? null
         : new Promise<void>((resolve) => {
@@ -321,7 +330,9 @@ export class AgentHttpGateway {
       const started = isNativeSession && !images?.length && !nativeOptions?.attachments?.length
         ? await this.http.post<{ runId?: string; snapshotRevision?: number }>("/api/agent/run", payload, { timeoutMs: NATIVE_TEXT_RUN_TIMEOUT_MS })
         : await this.http.post<{ runId?: string; snapshotRevision?: number }>("/api/agent/run", payload);
-      if (!isNativeSession && this.pendingRuns.has(sessionId)) this.startOrdinaryRunRecovery(sessionId);
+      if (!isNativeSession && this.pendingRuns.has(sessionId)) {
+        this.startOrdinaryRunRecovery(sessionId, started.runId);
+      }
       if (isNativeSession) {
         const recovery = this.nativeRunRecoveries.get(sessionId);
         if (recovery) {
@@ -345,6 +356,9 @@ export class AgentHttpGateway {
         type: "run_admitted",
         ...(typeof started.runId === "string" ? { _nativeRunId: started.runId } : {}),
       });
+      if (!isNativeSession && this.pendingRuns.has(sessionId)) {
+        this.followOrdinaryRun(sessionId, started.runId);
+      }
       if (finished) await finished;
     } catch (err) {
       const recoveredCursor = !hadPendingRun && isNativeSession && isTransportFailure(err)
@@ -633,7 +647,8 @@ export class AgentHttpGateway {
             this.settle(id);
           }
         }
-      } else if (!id.startsWith("runtime:") && session.status === "active" && !options.lifecycleOnly) {
+      } else if (!id.startsWith("runtime:") && session.status === "active" && !options.lifecycleOnly
+        && !this.pendingRuns.has(id)) {
         const activeRun = session.activeRun as {
           runId?: unknown; eventId?: unknown; brokerEventId?: unknown; running?: unknown;
         } | undefined;
@@ -823,7 +838,8 @@ export class AgentHttpGateway {
     id: string,
     message: { sourceMessageId: string; content: string; images?: string[]; agentIds?: string[]; agentName?: string; runOptions?: SessionMessageRunOptions },
   ): Promise<SessionGoalState> {
-    await this.openStream(id, this.nativeStreamCursors.get(id));
+    const isNativeSession = id.startsWith("runtime:");
+    if (isNativeSession) await this.openStream(id, this.nativeStreamCursors.get(id));
     const images = message.images?.length ? await normalizeOutgoingComposerImages(message.images) : message.images;
     const result = await this.http.post<{
       state: SessionGoalState;
@@ -839,6 +855,10 @@ export class AgentHttpGateway {
         ...(message.runOptions ? { runOptions: message.runOptions } : {}),
       },
     });
+    if (!isNativeSession) {
+      if (result.started?.runId) this.startOrdinaryRunRecovery(id, result.started.runId);
+      this.followOrdinaryRun(id, result.started?.runId);
+    }
     if (typeof result.started?.snapshotRevision === "number") {
       this.dispatch(id, {
         type: "run_admitted",
@@ -1030,12 +1050,17 @@ export class AgentHttpGateway {
   }
   async subscribe(): Promise<void> {}
   async handoffSession(id: string): Promise<unknown> { return this.http.post(`/api/sessions/${encodeURIComponent(id)}/handoff`, {}); }
-  async saveSettings(update: Record<string, unknown>): Promise<any> { return this.http.post("/api/settings", update); }
+  private async notifySettingsChange<T>(request: Promise<T>): Promise<T> {
+    const result = await request;
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("agentroam-settings-saved"));
+    return result;
+  }
+  async saveSettings(update: Record<string, unknown>): Promise<any> { return this.notifySettingsChange(this.http.post("/api/settings", update)); }
   listMagpieModels(input: MagpieConnectionInput): Promise<{ models: MagpieModel[] }> {
     return this.http.post("/api/settings/magpie/models", input);
   }
   async saveMagpieModels(input: MagpieConnectionInput & { modelIds: string[]; revision?: number }): Promise<void> {
-    await this.http.patch("/api/settings/magpie/models", input);
+    await this.notifySettingsChange(this.http.patch("/api/settings/magpie/models", input));
   }
   getModelQuotas(input: ModelQuotaRequest): Promise<ModelQuotaResponse> {
     return this.http.post("/api/settings/model-quotas", input);
@@ -1054,6 +1079,9 @@ export class AgentHttpGateway {
     await this.business("importLegacy", [{ profiles: legacy.profiles || [], agents: read("webapp.agentDefs", []), lsp: read("webapp.lspServers", []) }]);
     localStorage.setItem(marker, "1");
   }
+  nativeSettings(request: import("../../contracts/native-settings").SyncRequest): Promise<import("../../contracts/native-settings").SyncResponse> {
+    return this.business("nativeSettings", [request]);
+  }
   private business(method: string, args: unknown[]): Promise<any> { return this.http.post("/api/business", { method, args }); }
   async listMemories(): Promise<any> { return this.business("listMemories", []); }
   async searchMemories(query: string): Promise<any> { return this.business("searchMemories", [query]); }
@@ -1061,22 +1089,22 @@ export class AgentHttpGateway {
   async setMemory(entry: Record<string, unknown>): Promise<any> { return this.business("setMemory", [entry]); }
   async deleteMemory(name: string, scope?: MemoryScopeRef): Promise<any> { return this.business("deleteMemory", scope ? [name, scope] : [name]); }
   async mcpList(): Promise<any> { return this.business("mcpList", []); }
-  async mcpSave(server: Record<string, unknown>): Promise<any> { return this.business("mcpSave", [server]); }
+  async mcpSave(server: Record<string, unknown>): Promise<any> { return this.notifySettingsChange(this.business("mcpSave", [server])); }
   async mcpDelete(id: string): Promise<any> { return this.business("mcpDelete", [id]); }
   async mcpSetEnabled(id: string, enabled: boolean): Promise<any> { return this.business("mcpSetEnabled", [id, enabled]); }
   async mcpProbe(server: Record<string, unknown>): Promise<any> { return this.business("mcpProbe", [server]); }
   async listSkills(): Promise<any> { return this.business("listSkills", []); }
-  async saveSkill(skill: Record<string, unknown>): Promise<any> { return this.business("saveSkill", [skill]); }
+  async saveSkill(skill: Record<string, unknown>): Promise<any> { return this.notifySettingsChange(this.business("saveSkill", [skill])); }
   async deleteSkill(name: string): Promise<any> { return this.business("deleteSkill", [name]); }
   async setSkillEnabled(name: string, enabled: boolean): Promise<any> { return this.business("setSkillEnabled", [name, enabled]); }
   async listAgentDefs(): Promise<any> { return this.business("listAgentDefs", []); }
   async getAgentDef(id: string): Promise<any> { return this.business("getAgentDef", [id]); }
   async createAgentDef(data: Partial<AgentDefinition>): Promise<any> { return this.business("createAgentDef", [data]); }
-  async updateAgentDef(id: string, update: Partial<AgentDefinition>): Promise<any> { return this.business("updateAgentDef", [id, update]); }
+  async updateAgentDef(id: string, update: Partial<AgentDefinition>): Promise<any> { return this.notifySettingsChange(this.business("updateAgentDef", [id, update])); }
   async deleteAgentDef(id: string): Promise<any> { return this.business("deleteAgentDef", [id]); }
   async setActiveAgentDef(id: string): Promise<any> { return this.business("setActiveAgentDef", [id]); }
   async lspList(): Promise<any> { return this.business("lspList", []); }
-  async lspSave(config: Partial<LSPServerConfig> & { name: string }): Promise<any> { return this.business("lspSave", [config]); }
+  async lspSave(config: Partial<LSPServerConfig> & { name: string }): Promise<any> { return this.notifySettingsChange(this.business("lspSave", [config])); }
   async lspDelete(id: string): Promise<any> { return this.business("lspDelete", [id]); }
   async lspSetEnabled(id: string, enabled: boolean): Promise<any> { return this.business("lspSetEnabled", [id, enabled]); }
   async listUploads(): Promise<any> { return this.business("listUploads", []); }
@@ -1344,9 +1372,23 @@ export class AgentHttpGateway {
     });
   }
 
-  private startOrdinaryRunRecovery(sessionId: string): void {
+  private followOrdinaryRun(sessionId: string, runId?: string): void {
+    // Hosted CA sequences restart per turn. Bot sessions use a monotonic
+    // host cursor and replay the active turn when no cursor is supplied.
+    const cursor = runId && !isPersonalAgentSessionId(sessionId) ? { runId, sequence: 0 } : undefined;
+    try {
+      void this.openStream(sessionId, cursor, { waitForOpen: false });
+    } catch {
+      // EventSource construction can fail synchronously. Keep the accepted
+      // send and let history recovery deliver the result without resending.
+      this.closeStream(sessionId);
+    }
+  }
+
+  private startOrdinaryRunRecovery(sessionId: string, runId?: string): void {
     if (this.ordinaryRunRecoveries.has(sessionId)) return;
     const recovery: OrdinaryRunRecovery = {
+      runId,
       inFlight: false,
       timer: setInterval(() => void this.recoverSettledOrdinaryRun(sessionId), ORDINARY_RUN_RECOVERY_INTERVAL_MS),
     };
@@ -1366,10 +1408,26 @@ export class AgentHttpGateway {
     try {
       const session = await this.getSession(sessionId, { limit: 1 }, { lifecycleOnly: true }) as {
         status?: string;
+        activeRun?: { runId?: string };
+        metadata?: { lastRunResult?: { runId?: string } };
+        history?: { hasMore?: boolean };
         events?: Array<{ type?: string; message?: string }>;
       } | null;
       if (this.ordinaryRunRecoveries.get(sessionId) !== recovery || !session) return;
       if (session.status !== "completed" && session.status !== "failed" && session.status !== "aborted") return;
+      // The host can acknowledge a new turn before its first write.
+      const savedRunId = session.activeRun?.runId ?? session.metadata?.lastRunResult?.runId;
+      if (recovery.runId && savedRunId && savedRunId !== recovery.runId) {
+        // A queued turn can replace lastRunResult between polls. Only
+        // reconcile if history proves our own turn has finished as well.
+        if (!session.history?.hasMore) return;
+        const recent = await this.getSession(sessionId, { limit: 50, view: "core" }, { lifecycleOnly: true }) as {
+          messages?: Array<{ role?: string; presentation?: { runResult?: { runId?: string } } }>;
+        } | null;
+        if (this.ordinaryRunRecoveries.get(sessionId) !== recovery) return;
+        if (!recent?.messages?.some(message => message.role === "assistant"
+          && message.presentation?.runResult?.runId === recovery.runId)) return;
+      }
 
       // The renderer may already hold a history snapshot as well as streamed
       // text. Load the saved turn in place instead of appending it as deltas.
@@ -1401,7 +1459,6 @@ export class AgentHttpGateway {
   ): Promise<void> {
     if (sessionId.startsWith("runtime:")) this.startNativeRunRecovery(sessionId, cursor?.runId);
     if (this.streams.has(sessionId)) return Promise.resolve();
-    this.thinkFilters.set(sessionId, new StreamingThinkFilter());
     const query = new URLSearchParams({ sessionId });
     if (!sessionId.startsWith("runtime:")) query.set("brokerCursor", "1");
     if (Number.isSafeInteger(cursor?.sequence)) {
@@ -1409,6 +1466,7 @@ export class AgentHttpGateway {
     }
     if (cursor?.runId) query.set("afterRunId", cursor.runId);
     const source = this.createEventSource(`/api/agent/stream?${query.toString()}`);
+    this.thinkFilters.set(sessionId, new StreamingThinkFilter());
     this.streams.set(sessionId, source);
 
     const waitForOpen = options.waitForOpen !== false;
@@ -1443,6 +1501,16 @@ export class AgentHttpGateway {
         event = JSON.parse(message.data) as Record<string, unknown>;
       } catch {
         return;
+      }
+      const ordinaryRunId = this.ordinaryRunRecoveries.get(sessionId)?.runId;
+      if (ordinaryRunId) {
+        // Hosted CA carries the run identity in the SSE id, including
+        // non-terminal chunks. The host also stamps terminal results.
+        const id = message.lastEventId;
+        const separator = id?.lastIndexOf(":");
+        if (separator > 0 && id.slice(0, separator) !== ordinaryRunId) return;
+        const resultRunId = (event.result as { runId?: string } | undefined)?.runId;
+        if (resultRunId && resultRunId !== ordinaryRunId) return;
       }
       if (typeof event._nativeSequence === "number") {
         const runId = typeof event._nativeRunId === "string" ? event._nativeRunId : undefined;

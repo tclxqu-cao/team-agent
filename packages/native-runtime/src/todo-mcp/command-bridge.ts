@@ -1,3 +1,4 @@
+import { sessionTools, sessionToolSchemas, sessionScope } from "./session-tools.js";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -41,6 +42,13 @@ export async function runTodoCommandBridge(encodedOptions: string, encodedReques
     ...(typeof options.registry === "string" ? { registry: options.registry } : {}) });
   const identity = await client.call("identity");
   const request = object(decode(encodedRequest));
+  if (identity.scope === "manage" && options.session && typeof request.name === "string"
+    && sessionToolSchemas.some(t => t.name === request.name)) {
+    const call = sessionTools(options.descriptorPath, async () => identity.serviceId === options.serviceId,
+      sessionScope(object(options.session) as Record<string, string>));
+    if (!call) throw new Error("AgentRoam 会话工具不可用");
+    return call(request.name, object(request.input));
+  }
   if (typeof request.name !== "string" || !toolsForScope(identity.scope).some(tool => tool.name === request.name)) {
     throw new Error("Todo tool is not permitted by this credential scope");
   }
@@ -102,11 +110,16 @@ export async function prepareTodoCommandBridge(configuration: NativeTodoMcpConfi
   const options: TodoClientOptions = { serviceId: descriptor.serviceId, descriptorPath,
     ...(configuration.env.AGENTROAM_DISCOVERY_DIR ? { registry: configuration.env.AGENTROAM_DISCOVERY_DIR } : {}) };
   const identity = await (dependencies.clientFactory ?? createClient)(options).call("identity");
-  const tools = toolsForScope(identity.scope);
+  const interactive = identity.scope === "manage" && configuration.env.AGENTROAM_SESSION_TOOLS === "1";
+  const tools = [...toolsForScope(identity.scope), ...(interactive ? sessionToolSchemas : [])];
   const runtime = dependencies.runtime ?? { executable: configuration.command,
     moduleUrl: pathToFileURL(createRequire(import.meta.url).resolve("@agent/native-runtime")).href, platform: process.platform,
     ...(configuration.env.ELECTRON_RUN_AS_NODE ? { env: { ELECTRON_RUN_AS_NODE: configuration.env.ELECTRON_RUN_AS_NODE } } : {}) };
-  const launch = todoCommandLaunch(options, runtime);
+  const launchOptions = interactive ? { ...options, session: {
+    AGENTROAM_ROLE_IDS: configuration.env.AGENTROAM_ROLE_IDS,
+    AGENTROAM_WORKSPACE: configuration.env.AGENTROAM_WORKSPACE,
+  } } : options;
+  const launch = todoCommandLaunch(launchOptions, runtime);
   const example = encode({ name: tools.some(tool => tool.name === "todo_list") ? "todo_list" : "todo_get",
     input: tools.some(tool => tool.name === "todo_list") ? {} : { taskId: "CURRENT_TASK_ID" } });
   const instructions = [INSTRUCTION_TITLE,

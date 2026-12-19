@@ -18,8 +18,15 @@ describe("shared glass toolbar layout", () => {
     expect(mobile).toContain('.glass-tool-cell > * { width: 100%; min-width: 0; border-radius: inherit; }');
     expect(mobile).toMatch(/\.glass-tool-cell button \{[^}]*width: 100%;[^}]*padding: 0; border-radius: inherit;/);
   });
+  it("keeps chat text behind a solid sheet and draws only the original cell border", () => {
+    const controls = readFileSync(new URL("../../workspace-ui/styles/controls.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.glass-tools-sheet\s*\{[^}]*background: var\(--ui-tree-bg\);[^}]*box-shadow: none;/);
+    expect(css).toMatch(/\.glass-tool-cell\s*\{[^}]*border: 1px solid var\(--ui-glass-border\);[^}]*border-radius: 16px;/);
+    expect(css).toMatch(/\.glass-tool-cell button\.file-drawer-toggle\s*\{[^}]*background: transparent;[^}]*border: 0;/);
+    expect(controls).not.toMatch(/\.glass-tools-sheet[^{]*\.sortable-toolbar-action button/);
+  });
   it("positions the desktop menu using its actual width and observes size changes", () => {
-    expect(toolbar).toContain('overflow.current?.getBoundingClientRect().width');
+    expect(toolbar).toContain('overflow.current?.offsetWidth');
     expect(toolbar).toContain('if (overflow.current) observer.observe(overflow.current)');
     expect(css).toContain('.glass-desktop-menu { box-sizing: border-box; width: max-content;');
     expect(css).toContain(':is(.glass-desktop-actions, .glass-desktop-menu) button svg { width: 20px; height: 20px; }');
@@ -55,11 +62,17 @@ describe("shared glass toolbar layout", () => {
     expect(toolbar).toMatch(/\{controls\}\s*<div className="toolbar-avatar" hidden=\{hideAvatar\}>/);
     expect(toolbar).toContain("<SortableToolbarAction");
   });
-  it("hides the phone toolbar avatar across tabs while retaining the computer switcher", () => {
-    expect(page).toContain("hideTrigger={phoneUi} toolbarPanel={computerToolbarPanel}");
-    expect(page).toContain("hideAvatar={phoneUi}");
+  it("omits the computer avatar and its spacing at every width while retaining the dialogs", () => {
+    expect(page).toContain("hideTrigger toolbarPanel={computerToolbarPanel}");
+    expect(page).toMatch(/<ResponsiveToolbar\b[^>]*\s+hideAvatar\s/);
     expect(page).toContain("avatar={computerSwitcher}");
     expect(css).toMatch(/^\.responsive-toolbar > \.toolbar-avatar\[hidden\] \{ display: none; \}/m);
+  });
+  it("offers computer management in both the phone overflow and the wide workspace device group", () => {
+    const overflow = page.split("overflowActions={[")[1].split("]}")[0];
+    expect(overflow).toContain('content: computerManagement.control');
+    expect(page.split("const headerActions: WorkspaceHeaderAction[] = [")[1]).toMatch(/^\s*computerManagement,$/m);
+    expect(page).toContain('computerManagementAction(() => setComputerToolbarPanel("manage"))');
   });
   it("places updates in the same sortable overflow as files", () => {
     expect(page).toContain('{ id: "update", label: "检查更新", content: <UpdateCheckButton iconOnly /> }');
@@ -95,5 +108,16 @@ describe("shared glass toolbar layout", () => {
     const mobile = css.slice(css.indexOf("@media (max-width: 899px)"));
     expect(mobile).toContain('[data-web-theme] .terminal-tabs');
     expect(mobile).toContain('[data-web-theme] .glass-tools-sheet');
+  });
+  it("moves the phone tab background instead of drawing a second indicator", () => {
+    const mobile = css.split("@media (max-width: 899px)")[1].split("@media (min-width: 900px)")[0];
+    const motion = mobile.split("@media (prefers-reduced-motion: no-preference)")[1];
+    expect(mobile).toMatch(/\.terminal-tab\.active \{[^}]*background: var\(--mobile-tab-fill\)/);
+    expect(motion).toContain(".terminal-tab.active[data-tab-slide] { background: transparent; }");
+    const pill = motion.split(".terminal-tab.active[data-tab-slide]::after {")[1].split("}")[0];
+    expect(pill).toContain("inset: 0;");
+    expect(pill).toContain("height: auto;");
+    expect(pill).toContain("background: var(--mobile-tab-fill);");
+    expect(pill).toContain("animation-name: mobile-tab-slide;");
   });
 });

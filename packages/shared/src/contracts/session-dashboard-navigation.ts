@@ -10,6 +10,6 @@ export type SessionDashboardIntent =
   | { kind: "group"; groupId: string; title: string; discussionId?: string }
   | { kind: "groups" }
   | { kind: "dashboard" }
-  | { kind: "bots" }
+  | { kind: "bots"; sessionId?: string }
   | { kind: "new-session" }
   | { kind: "session-list" };

@@ -268,6 +268,9 @@ contextBridge.exposeInMainWorld("desktopDeviceApi", {
   },
 
   // Desktop live view (screen capture + remote control)
+  desktopUnlockStatus: () => ipcRenderer.invoke("desktop-unlock:status"),
+  desktopUnlockSave: (password: string) => ipcRenderer.invoke("desktop-unlock:save", password),
+  desktopUnlockRemove: () => ipcRenderer.invoke("desktop-unlock:remove"),
   desktopLiveSetup: () => ipcRenderer.invoke("desktop-live:setup"),
   desktopLiveRecheck: () => ipcRenderer.invoke("desktop-live:recheck"),
   desktopLiveOpenPermission: (permission: "screen" | "accessibility") => ipcRenderer.invoke("desktop-live:open-permission", permission),
@@ -300,7 +303,7 @@ contextBridge.exposeInMainWorld("sharedServiceApi", {
   bootstrapStatus: () => ipcRenderer.invoke("service:bootstrap-status"),
   prepareRuntime: () => ipcRenderer.invoke("service:bootstrap"),
   select: (id: string) => ipcRenderer.invoke("service:select", id),
-  request: (path: string, method: string, body?: string) => ipcRenderer.invoke("service:request", path, method, body),
+  request: (path: string, method: string, body?: string | ArrayBuffer) => ipcRenderer.invoke("service:request", path, method, body),
   stream: (id: string, path: string, lastEventId: string) => ipcRenderer.invoke("service:stream", id, path, lastEventId),
   stop: (id: string) => ipcRenderer.invoke("service:stream-stop", id),
   terminalSocket: {

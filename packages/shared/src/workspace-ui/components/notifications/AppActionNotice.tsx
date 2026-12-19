@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useMotionPresence } from "../../../motion/presence";
+import { useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -22,10 +23,14 @@ export default function AppActionNotice({
     return () => window.clearTimeout(timer);
   }, [notice, onDismiss]);
 
-  if (!notice) return null;
-  const { message, type } = notice;
+  const popup = useMotionPresence(Boolean(notice), "toast");
+  const previous = useRef(notice);
+  useEffect(() => { if (notice || !popup.mounted) previous.current = notice; }, [notice, popup.mounted]);
+  const current = notice ?? previous.current;
+  if (!popup.mounted || !current) return null;
+  const { message, type } = current;
   const body = (
-    <div className={`app-action-notice is-${type}`} data-inline={inline || undefined}>
+    <div {...popup.props} className={`app-action-notice is-${type}`} data-inline={inline || undefined}>
       <span className="app-action-notice-mark" aria-hidden="true">
         {type === "success" ? "✓" : type === "info" ? "i" : "!"}
       </span>

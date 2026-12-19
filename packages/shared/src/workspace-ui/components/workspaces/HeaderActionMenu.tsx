@@ -1,9 +1,11 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
 
 export default function HeaderActionMenu({ children, onClose, aboveWorkspace }: { children: ReactNode; onClose?: () => void; aboveWorkspace?: boolean }) {
   const [open, setOpen] = useState(false);
+  const popup = useMotionPresence(open);
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const [position, setPosition] = useState<{ top: number; left: number; maxHeight?: number }>({ top: 0, left: 0 });
   const trigger = useRef<HTMLButtonElement>(null);
@@ -25,6 +27,7 @@ export default function HeaderActionMenu({ children, onClose, aboveWorkspace }: 
       const below = Math.max(0, window.innerHeight - anchor.bottom - 14);
       const above = Math.max(0, anchor.top - 14);
       const opensBelow = height <= below || below >= above;
+      if (panel.current) panel.current.dataset.side = opensBelow ? "down" : "up";
       setPosition({
         top: opensBelow ? anchor.bottom + 6 : anchor.top - Math.min(height, above) - 6,
         left: Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8)),
@@ -64,7 +67,7 @@ export default function HeaderActionMenu({ children, onClose, aboveWorkspace }: 
   }, [open, close]);
 
   // Keep controls mounted: pairing and other actions own portalled dialogs.
-  const content = <div ref={panel} id={panelId} className="header-action-menu-panel" data-above-workspace={aboveWorkspace ? "" : undefined} role="dialog" aria-label="更多功能" hidden={!open} style={{ position: "fixed", ...position }}
+  const content = <div {...popup.props} ref={panel} id={panelId} className="header-action-menu-panel" data-motion-highlight="item" data-above-workspace={aboveWorkspace ? "" : undefined} role="dialog" aria-label="更多功能" hidden={!popup.mounted} style={{ position: "fixed", ...position }}
     onClick={event => {
       if (event.target instanceof Element && event.currentTarget.contains(event.target)
         && event.target.closest(".desktop-header-menu__item button")) close();

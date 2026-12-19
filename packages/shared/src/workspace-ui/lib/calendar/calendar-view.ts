@@ -10,7 +10,19 @@ import {
 import { AGENT_LABELS } from "../agents/agent-catalog";
 
 export type CalendarTypeFilter = "all" | "scheduled" | "todo";
-export type CalendarTodoOrder = "created-desc" | "created-asc" | "completed-desc" | "completed-asc";
+export const CALENDAR_TODO_ORDERS = {
+  "created-desc": "创建时间 · 从新到旧",
+  "created-asc": "创建时间 · 从旧到新",
+  "completed-desc": "完成时间 · 从新到旧",
+  "completed-asc": "完成时间 · 从旧到新",
+} as const;
+export type CalendarTodoOrder = keyof typeof CALENDAR_TODO_ORDERS;
+export const DEFAULT_CALENDAR_TODO_ORDER: CalendarTodoOrder = "created-desc";
+
+export function isCalendarTodoOrder(value: unknown): value is CalendarTodoOrder {
+  return typeof value === "string" && Object.hasOwn(CALENDAR_TODO_ORDERS, value);
+}
+
 export type CalendarAgentOption = { key: string; label: string };
 export type CalendarDay = { date: Date; key: string; inMonth: boolean };
 
@@ -65,10 +77,14 @@ export function calendarUndatedMatches(detail: TodoDetail, type: CalendarTypeFil
   return (type === "all" || type === taskType) && (!agentKey || calendarUndatedIdentity(detail).key === agentKey);
 }
 
-export function sortCalendarUndated(details: TodoDetail[], order: CalendarTodoOrder): TodoDetail[] {
+export function sortCalendarUndated(details: TodoDetail[], order: CalendarTodoOrder, unfinishedFirst = false): TodoDetail[] {
   const byCompletion = order.startsWith("completed");
   const direction = order.endsWith("asc") ? 1 : -1;
   return [...details].sort((a, b) => {
+    if (unfinishedFirst && a.task.status !== b.task.status) {
+      if (a.task.status === "completed") return 1;
+      if (b.task.status === "completed") return -1;
+    }
     const aTime = byCompletion ? a.completedAt : a.task.createdAt;
     const bTime = byCompletion ? b.completedAt : b.task.createdAt;
     if (aTime === undefined || bTime === undefined) {
@@ -76,7 +92,8 @@ export function sortCalendarUndated(details: TodoDetail[], order: CalendarTodoOr
     } else if (aTime !== bTime) {
       return direction * (aTime - bTime);
     }
-    return b.task.createdAt - a.task.createdAt || b.task.id.localeCompare(a.task.id);
+    // Use the same direction for missing or identical completion times.
+    return direction * (a.task.createdAt - b.task.createdAt || a.task.id.localeCompare(b.task.id));
   });
 }
 

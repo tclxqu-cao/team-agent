@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useTabMotion } from "../../../motion/layout";
+import { reducedMotion } from "../../../motion/presence";
 import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import type { AgentType, RuntimeHealth } from "../../../contracts/agent-api";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
@@ -15,6 +17,7 @@ interface AgentWorkspaceSwitcherProps {
 
 export default function AgentWorkspaceSwitcher({ value, health, onChange, vertical = false, onPreview }: AgentWorkspaceSwitcherProps) {
   const track = useRef<HTMLDivElement>(null);
+  useTabMotion(track, value);
   const [showPrevious, setShowPrevious] = useState(false);
   useEffect(() => {
     if (vertical) return;
@@ -23,8 +26,8 @@ export default function AgentWorkspaceSwitcher({ value, health, onChange, vertic
       const selected = element?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
       if (!element || !selected) return;
       const left = selected.offsetLeft;
-      if (left < element.scrollLeft) element.scrollTo({ left, behavior: "smooth" });
-      else if (left + selected.offsetWidth > element.scrollLeft + element.clientWidth) element.scrollTo({ left: left + selected.offsetWidth - element.clientWidth, behavior: "smooth" });
+      if (left < element.scrollLeft) element.scrollTo({ left, behavior: reducedMotion() ? "auto" : "smooth" });
+      else if (left + selected.offsetWidth > element.scrollLeft + element.clientWidth) element.scrollTo({ left: left + selected.offsetWidth - element.clientWidth, behavior: reducedMotion() ? "auto" : "smooth" });
     };
     reveal();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
@@ -58,7 +61,7 @@ export default function AgentWorkspaceSwitcher({ value, health, onChange, vertic
         const element = track.current;
         if (!element) return;
         const end = element.scrollWidth - element.clientWidth;
-        element.scrollTo({ left: showPrevious ? 0 : end, behavior: "smooth" });
+        element.scrollTo({ left: showPrevious ? 0 : end, behavior: reducedMotion() ? "auto" : "smooth" });
       }}>{showPrevious ? <ChevronsLeft size={20} strokeWidth={1.8} aria-hidden="true" /> : <ChevronsRight size={20} strokeWidth={1.8} aria-hidden="true" />}</button>
     </div>
   );

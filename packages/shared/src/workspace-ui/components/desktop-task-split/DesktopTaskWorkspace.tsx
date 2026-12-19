@@ -322,7 +322,6 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
   const webShell = isWebShell();
   const embeddedWebShell = webShell && window.parent !== window;
   const activePane = state?.panes.find(pane => pane.id === state.activePaneId);
-  const activePaneAgent = activePane?.session?.agentType ?? activePane?.draft?.agentType;
   const changeDraft = (id: string, draft: TaskPaneDraft) => setState(value => value ? updateTaskPaneDraft(value, id, draft) : value);
   const setContent = (id: string, content: { surface: TaskPaneSurfaceKind } | { webUrl: string } | null) => {
     if (hydrating.current) return;
@@ -443,7 +442,6 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
             ? () => props.desktopWorkspaceActive === false ? props.onOpenCalendar?.() : openSurface("calendar", onOpenCalendar)
             : undefined}
           appearanceOpen={Boolean(props.appearanceOpen)} settingsOpen={Boolean(props.settingsOpen)}
-          showSettings={!webShell || activePaneAgent === "customer-agent"}
           onHideToBackground={props.onHideToBackground} onToggleAppearance={props.onToggleAppearance} onOpenSettings={props.onOpenSettings}
           onOpenSessionDashboard={embeddedWebShell ? undefined : () => props.desktopWorkspaceActive === false
             ? props.onOpenSessionDashboard?.() : openSurface("dashboard", props.onOpenSessionDashboard)}

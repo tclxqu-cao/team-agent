@@ -1,3 +1,5 @@
+import { useMotionPresence } from "../motion/presence";
+import WorkspaceTabLoading from "../console/WorkspaceTabLoading";
 import { toolbarAnchor } from "../console/toolbar-anchor";
 import { isPageActive, usePageActive } from "./lib/connection/page-activity";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
@@ -37,6 +39,7 @@ import { fetchEngineThreadIndex, activeThreadSession, foldEngineThreadSessions, 
 import DesktopWorkspaceTabs from "./components/collaboration/DesktopWorkspaceTabs";
 import WorkspaceShell from "../workspace/WorkspaceShell";
 import type { BrowserWorkspace } from "../workspace/BrowserWorkspace";
+import { OPEN_SETTINGS_EVENT } from "./web/shellEvents";
 import UpdateNotice from "./components/updates/UpdateNotice";
 import SettingsDialog, { type SettingsTab } from "./components/settings/SettingsDialog";
 import DesktopLiveControlBanner from "./components/live-view/DesktopLiveControlBanner";
@@ -108,6 +111,7 @@ import {
 } from "./lib/workspaces/agent-workspace-cache";
 import { useSettingsStore } from "./stores/settingsStore";
 import { useAgentStore } from "./stores/agentStore";
+import { useQuestionClosures } from "./lib/chat/question-closures";
 import { useUIStore, SKINS, LAYOUTS } from "./stores/uiStore";
 import { startWakeListener, isASRSupported, type WakeListenerHandle } from "./lib/voice/speech";
 import { getDesktopDirectoryContextMenuPath } from "./lib/workspaces/sidebar-directory-context-menu";
@@ -407,6 +411,10 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
         setCalendarFocusKey(k => k + 1);
       } else if (target.sessionId) {
         setCalendarOpen(false);
+        if (isPersonalAgentSessionId(target.sessionId)) {
+          dashboardNavigation.current({ kind: "bots", sessionId: target.sessionId });
+          return;
+        }
         if (requestTaskPaneNotification(target.sessionId)) return;
         void window.agentApi.getSession(target.sessionId, { limit: 1 }).then(value => {
           if (version !== navigationVersion) return;
@@ -427,6 +435,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const [collaborationDashboardVisible, setCollaborationDashboardVisible] = useState(false);
   const [desktopSessionDashboardOpen, setSessionDashboardOpen] = useState(false);
   const [botsTab, setBotsTab] = useState<"closed" | "inactive" | "active">("closed");
+  const [botSessionRequest, setBotSessionRequest] = useState<{ sessionId: string }>();
   const [modelQuotasTab, setModelQuotasTab] = useState<"closed" | "inactive" | "active">("closed");
   const botsTabActive = browserWorkspace?.botsActive ?? botsTab === "active";
   const botsTabVisible = browserWorkspace?.botsVisible ?? botsTab !== "closed";
@@ -520,9 +529,10 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const removePinnedSessions = useUIStore((s) => s.removePinnedSessions);
   const pinnedSessionIdSet = new Set(pinnedSessionIds);
   const runningSessionId = useAgentStore((s) => s.runningSessionId);
+  const closedQuestions = useQuestionClosures();
   const sessionsNeedingInput = useAgentStore(useShallow((s) =>
     Object.entries(s.messagesBySession)
-      .filter(([, messages]) => hasPendingSessionQuestion(messages))
+      .filter(([, messages]) => hasPendingSessionQuestion(messages, closedQuestions))
       .map(([sessionId]) => sessionId),
   ));
 
@@ -642,6 +652,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   }, [selectedProjectId]);
 
   const [showAppearance, setShowAppearance] = useState(false);
+  const appearancePopup = useMotionPresence(showAppearance);
   const [appearanceAnchor, setAppearanceAnchor] = useState<{ right: number; bottom: number } | null>(null);
   const [wakeTrigger, setWakeTrigger] = useState(0);
   const [wakeHeard, setWakeHeard] = useState<string | undefined>(undefined);
@@ -829,6 +840,20 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const toggleSettings = useCallback(() => {
     setShowAppearance(false);
     setShowSettings((visible) => !visible);
+  }, []);
+
+  useEffect(() => {
+    const open = () => { setShowAppearance(false); setShowSettings(true); };
+    const message = (event: MessageEvent) => {
+      if (window.parent !== window && event.source === window.parent
+        && event.origin === location.origin && event.data?.type === OPEN_SETTINGS_EVENT) open();
+    };
+    window.addEventListener(OPEN_SETTINGS_EVENT, open);
+    window.addEventListener("message", message);
+    return () => {
+      window.removeEventListener(OPEN_SETTINGS_EVENT, open);
+      window.removeEventListener("message", message);
+    };
   }, []);
 
   useEffect(() => {
@@ -1129,6 +1154,12 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     if (mobileDrawer) closeSidebarDrawer();
   };
   dashboardNavigation.current = intent => {
+    if (intent.kind === "bots") {
+      navigationRequest.current?.abort();
+      navigationRequest.current = null;
+      navigationHistory.current = null;
+      setPendingSessionNavigation(null);
+    }
     if (browserWorkspace) {
       if (intent.kind === "bots" || intent.kind === "dashboard" || intent.kind === "groups" || intent.kind === "group") {
         browserWorkspace.onNavigate(intent);
@@ -1143,6 +1174,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       }
       setSidebarDrawerOpen(false);
       leaveModelQuotasTab();
+      if (intent.sessionId) setBotSessionRequest({ sessionId: intent.sessionId });
       setBotsTab("active");
       setSessionDashboardOpen(false);
       setCollaborationDashboardOpen(false);
@@ -1254,7 +1286,8 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     if (window.parent !== window) window.parent.postMessage({ type: SESSION_DASHBOARD_CHAT_READY, instanceId: chatNavigationInstance.current }, window.location.origin);
     const query = new URLSearchParams(location.search);
     const sessionId = query.get("session"), agent = query.get("agent");
-    if (sessionId) void window.agentApi.getSession(sessionId, sessionId.startsWith("runtime:codex:")
+    if (isPersonalAgentSessionId(sessionId)) dashboardNavigation.current({ kind: "bots", sessionId });
+    else if (sessionId) void window.agentApi.getSession(sessionId, sessionId.startsWith("runtime:codex:")
       ? { limit: 1, view: "core" } : { limit: 1 }).then(value => {
       const session = value as UnifiedSessionSummary | null;
       if (!session?.id || !isAgentType(session.agentType)) {
@@ -2038,8 +2071,8 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
         }}
       />, document.body)}
       {botsTabVisible && <div className="collab-desktop-overlay" style={{ display: botsTabActive ? undefined : "none" }}>
-        <Suspense fallback={<SessionLoading label="正在打开 Bot" />}>
-          <PersonalAgentWorkspace visible={botsTabActive} onOpenExecution={session => dashboardNavigation.current({ kind: "session", session })}
+        <Suspense fallback={<WorkspaceTabLoading tab="bots" />}>
+          <PersonalAgentWorkspace visible={botsTabActive} sessionRequest={botSessionRequest} onOpenExecution={session => dashboardNavigation.current({ kind: "session", session })}
             workspaceHeaderActions={hasDesktopWorkspaceTabs ? {
               ...chatHeaderProps, filesOpen: workspaceTreeOpen, desktopTarget: botsTabActive ? workspaceActionsTarget : null,
               browserActions: browserWorkspace?.headerActions,
@@ -2050,7 +2083,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       </div>}
       {modelQuotasTab !== "closed" && <div className="collab-desktop-overlay" style={{ display: modelQuotasTabActive ? undefined : "none" }}>
         {modelQuotasTabActive && <ChatHeaderActions {...chatHeaderProps} desktopTarget={workspaceActionsTarget} />}
-        <Suspense fallback={<SessionLoading label="正在打开模型额度" />}>
+        <Suspense fallback={<WorkspaceTabLoading tab="model-quotas" />}>
           <ModelQuotasPage visible={modelQuotasTabActive} />
         </Suspense>
       </div>}
@@ -2058,7 +2091,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       {(activeCollaboration || collaborationDashboardOpen || sessionDashboardOpen) && <div className="collab-desktop-overlay">
         <div className={`workspace-page-body${browserWorkspace ? ` app-main${workspaceFileClasses}` : ""}`}>
           <div className="collab-desktop-body">
-            <Suspense fallback={<SessionLoading label="正在打开工作区" />}>
+            <Suspense fallback={<WorkspaceTabLoading tab={sessionDashboardOpen ? "session-dashboard" : collaborationDashboardOpen ? "collaboration-dashboard" : "collaboration"} />}>
               {sessionDashboardOpen ? <SessionDashboard
                 onNewSession={browserWorkspace ? () => dashboardNavigation.current({ kind: "new-session" }) : handleBottomNewSession}
                 onOpenGroup={item => dashboardNavigation.current({ kind: "group", groupId: item.group.id, title: item.group.name, discussionId: item.discussionId })}
@@ -2897,14 +2930,14 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
         </div>
 
         {calendarOpen && (
-          <Suspense fallback={<SessionLoading label="正在打开日历" />}><CalendarView loadOverview={loadCalendarOverview} onClose={() => setCalendarOpen(false)} initialTaskId={notificationTaskId} focusKey={calendarFocusKey} spreadUndated={!webShell} /></Suspense>
+          <Suspense fallback={<WorkspaceTabLoading tab="calendar" />}><CalendarView loadOverview={loadCalendarOverview} onClose={() => setCalendarOpen(false)} initialTaskId={notificationTaskId} focusKey={calendarFocusKey} spreadUndated={!webShell} /></Suspense>
         )}
 
         {pendingSessionNavigation && <SessionLoading className="session-navigation-loading" />}
 
         {/* AI Hub（多 AI 网页聚合）：与 ChatView 互斥显示 */}
         {hubOpen && (
-          <Suspense fallback={<SessionLoading label="正在打开 AI Hub" />}><AIHubView conversationId={selectedSessionId} onExit={() => setHubOpen(false)} /></Suspense>
+          <Suspense fallback={<WorkspaceTabLoading tab="aihub" />}><AIHubView conversationId={selectedSessionId} onExit={() => setHubOpen(false)} /></Suspense>
         )}
 
         {(browserWorkspace ? assistantActive : !assistantHidden) && fileWorkspaceContent}
@@ -2919,8 +2952,9 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       <div className="noise-overlay" />
 
       {/* ── Appearance panel (skins / layout / voice) ── */}
-      {showAppearance && appearanceAnchor && createPortal(
+      {appearancePopup.mounted && appearanceAnchor && createPortal(
         <div
+          {...appearancePopup.layerProps}
           data-task-page-overlay=""
           onClick={() => setShowAppearance(false)}
           style={{ position: "fixed", inset: 0, zIndex: 10000, WebkitAppRegion: "no-drag" } as React.CSSProperties}
@@ -2943,7 +2977,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
               display: "flex",
               flexDirection: "column",
               gap: 16,
-              animation: "fadeInUp 0.2s var(--ease-out)",
               backdropFilter: "blur(14px)",
               WebkitBackdropFilter: "blur(14px)",
             }}

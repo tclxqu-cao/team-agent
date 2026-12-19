@@ -4,6 +4,7 @@
 // soft-keyboard resizing, touch scroll forwarding, and cwd reporting.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import WorkspaceTabLoading from "./WorkspaceTabLoading";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -803,7 +804,7 @@ export default function TerminalPane({ terminalId, title, initialCommand, cwd, s
           }}
           style={{ height: "100%", padding: "3px 5px 3px 9px", background: terminalTheme.termHostBg, touchAction: "none", overflow: "hidden" }}
         />
-        {!sessionReady && !startupTimedOut && !sessionError && visible && <div className="terminal-boot" role="status" aria-live="polite" style={{background:terminalTheme.termHostBg,color:terminalTheme.xterm.foreground}}><span className="terminal-boot-spinner" aria-hidden="true" style={{color:terminalTheme.keybar.accent}}/><span>正在启动终端</span></div>}
+        {!sessionReady && !startupTimedOut && !sessionError && visible && <WorkspaceTabLoading tab="terminal" overlay />}
         {!sessionReady && startupTimedOut && !sessionError && visible && <div className="terminal-boot-warning" role="status" style={{background:terminalTheme.keybar.bg,borderColor:terminalTheme.keybar.border,color:terminalTheme.keybar.keyText}}><span className="terminal-boot-spinner" aria-hidden="true" />终端初始化较慢</div>}
       </div>
       {sessionError && visible && <div role="alert" style={{position:"absolute",inset:"42% auto auto 50%",transform:"translate(-50%,-50%)",zIndex:47,maxWidth:"min(420px,calc(100% - 32px))",padding:"10px 12px",border:`1px solid ${terminalTheme.keybar.keyBorder}`,borderRadius:7,background:"rgba(24,24,29,.96)",color:terminalTheme.xterm.foreground,fontSize:12,lineHeight:1.5,textAlign:"center"}}>终端启动失败：{sessionError}</div>}

@@ -6,6 +6,16 @@ const web = readFileSync(new URL("../../../../../webapp/src/presentation/web.css
 const navigation = shared.slice(shared.indexOf("/* Shared workspace navigation;"));
 
 describe("shared workspace navigation across phone, tablet and desktop", () => {
+  it("slides the whole selection behind Agent icons in both orientations", () => {
+    const css = readFileSync(new URL("../../styles/sidebar-navigation.css", import.meta.url), "utf8");
+    const fill = css.match(/\.agent-workspace-track > button\[aria-selected="true"\]::after \{([^}]+)\}/)?.[1];
+    expect(fill).toContain("height: auto;");
+    expect(fill).toContain("border-radius: inherit;");
+    expect(fill).toContain("background: var(--surface-selected");
+    expect(css).toMatch(/\.agent-workspace-track > button\[data-tab-slide\]::after \{\s*animation-name: agent-tab-slide;/);
+    expect(css).not.toMatch(/\.agent-workspace-switcher[^{}]*::after\s*\{[^}]*height: 2px/);
+  });
+
   it("shares Agent rail and sidebar styles with a pointer-specific row density", () => {
     expect(navigation.match(/@media[^\n{]+/g)).toEqual(["@media (hover: hover) and (pointer: fine) "]);
     expect(navigation).not.toContain("data-web-shell");

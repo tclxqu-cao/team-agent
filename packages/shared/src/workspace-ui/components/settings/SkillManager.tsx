@@ -1,3 +1,4 @@
+import { SyncButton, useSettingsFilter } from "../settings/NativeSettings";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { FileUp, Plus } from "lucide-react";
 import { parseSkillMarkdown } from "@agent/core/browser";
@@ -18,6 +19,7 @@ const emptySkill = (): Skill => ({ name: "", description: "", triggers: [], prom
 type SkillAction = "import" | "save" | "toggle" | "delete";
 
 export default function SkillManager() {
+  const matches = useSettingsFilter();
   const form = useRef<HTMLFormElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
@@ -195,7 +197,7 @@ export default function SkillManager() {
 
       <div className="settings-provider-list">
         {skills.length === 0 && !editing && <p className="settings-copy settings-card__empty">暂无技能</p>}
-        {skills.map(skill => {
+        {skills.filter(skill => matches(skill.name, skill.description)).map(skill => {
           const enabled = skill.enabled !== false;
           const builtin = skill.filePath?.startsWith("builtin://");
           return (
@@ -212,9 +214,11 @@ export default function SkillManager() {
                   <span aria-hidden="true" />
                 </button>
               )}
-              {!skill.filePath && <div className="settings-actions skill-settings__row-actions">
+              {!builtin && <div className="settings-actions skill-settings__row-actions">
+                <SyncButton id={skill.name} name={skill.name} />
+                {!skill.filePath && <>
                 <button type="button" className="settings-button" onClick={() => startDraft(skill, false)} disabled={pending !== null}>编辑</button>
-                <button type="button" className="settings-button settings-button--danger" onClick={() => handleDelete(skill.name)} disabled={pending !== null}>删除</button>
+                <button type="button" className="settings-button settings-button--danger" onClick={() => handleDelete(skill.name)} disabled={pending !== null}>删除</button></>}
               </div>}
             </article>
           );

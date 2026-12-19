@@ -10,6 +10,7 @@ vi.mock("../../web/webLayout", () => ({
   useNarrowViewport: () => false,
 }));
 import ChatHeaderActions from "./ChatHeaderActions";
+import { computerManagementAction, DesktopServiceOrigin } from "../../../web-console/computers/ComputerManagementAction";
 import UpdateNotice, { type UpdateNoticeApi } from "../updates/UpdateNotice";
 
 const noop = () => {};
@@ -20,8 +21,8 @@ const updateApi: UpdateNoticeApi = {
   installUpdate: getUpdateStatus,
   onUpdateStatus: () => noop,
 };
-const render = (showSettings: boolean) => renderToStaticMarkup(createElement(UpdateNotice, { api: updateApi }, createElement(ChatHeaderActions, {
-  appearanceOpen: false, settingsOpen: false, showSettings,
+const render = () => renderToStaticMarkup(createElement(UpdateNotice, { api: updateApi }, createElement(ChatHeaderActions, {
+  appearanceOpen: false, settingsOpen: false,
   onHideToBackground: noop, onToggleAppearance: noop, onOpenSettings: noop,
   onToggleFiles: noop, onOpenHub: noop, onOpenDesktopLive: noop,
   onOpenCollaborationDashboard: noop, onOpenSessionDashboard: noop,
@@ -34,9 +35,21 @@ const render = (showSettings: boolean) => renderToStaticMarkup(createElement(Upd
 describe("chat header action layout", () => {
   beforeEach(() => { state.navigationLayout = "classic"; state.webShell = false; });
 
+  it("shares the computer management action between the desktop service and wide Web", () => {
+    const props = { appearanceOpen: false, settingsOpen: false };
+    const desktop = createElement(DesktopServiceOrigin.Provider, { value: "http://127.0.0.1:3000" },
+      createElement(ChatHeaderActions, props));
+    const web = createElement(ChatHeaderActions, { ...props, browserActions: [computerManagementAction(noop)] });
+    for (const header of [desktop, web]) {
+      const html = renderToStaticMarkup(header);
+      expect(html.match(/aria-label="电脑管理"/g)).toHaveLength(1);
+      expect(html.split('data-header-group="apps"')[1].split('data-header-group="settings"')[0]).toContain('data-header-action="computers"');
+    }
+  });
+
   it.each(["classic", "agent-rail", "all-sessions"])("uses the same one-level desktop menu and default pins in %s", navigationLayout => {
     state.navigationLayout = navigationLayout;
-    const html = render(true);
+    const html = render();
     expect(Array.from(html.matchAll(/class="desktop-header-pin" data-header-action="([^"]+)"/g), match => match[1]))
       .toEqual(["changes", "files"]);
     expect(html).not.toContain('class="desktop-header-menu__item" data-header-action="changes"');
@@ -63,21 +76,23 @@ describe("chat header action layout", () => {
   it.each(["classic", "agent-rail", "all-sessions"])("shows web conversation actions directly with %s navigation", navigationLayout => {
     state.navigationLayout = navigationLayout;
     state.webShell = true;
-    const html = render(true);
+    const html = render();
     expect(html).not.toContain("header-action-menu-trigger");
     expect(html).not.toContain('role="dialog"');
     expect(html).not.toContain('aria-label="检查更新"');
     expect(html).not.toContain('aria-label="更换任务"');
     expect(html).not.toContain('打开 AI Hub');
-    for (const label of ["我的文件", "设置"]) {
+    for (const label of ["我的文件"]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
   });
 
-  it("offers update checks when the Agent settings are hidden", () => {
+  it("keeps settings in More even when previously pinned", () => {
     state.navigationLayout = "agent-rail";
-    const html = render(false);
-    expect(html).not.toContain('aria-label="设置"');
+    const html = render();
+    expect(html).toContain('aria-label="设置"');
+    expect(html).toContain('class="desktop-header-menu__item" data-header-action="settings"');
+    expect(html).not.toContain('class="desktop-header-pin" data-header-action="settings"');
     expect(html).toContain('aria-label="检查更新"');
   });
 

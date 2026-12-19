@@ -1,9 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { supportsWebTaskSplit } from "./webTaskSplit";
+import { observeWebTaskSplit, supportsWebTaskSplit } from "./webTaskSplit";
 
 const desktop = { width: 1440, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36", coarsePointer: false, nativeApp: false };
 
 describe("desktop browser split workspace eligibility", () => {
+  it("keeps a console opened narrow in sync with the workspace after resize and restore", () => {
+    const pointer = Object.assign(new EventTarget(), { matches: false });
+    const host = Object.assign(new EventTarget(), {
+      innerWidth: 720, navigator: { userAgent: desktop.userAgent },
+      document: { body: { dataset: {} } }, matchMedia: () => pointer,
+    });
+    const widths: boolean[] = [];
+    const stop = observeWebTaskSplit(host as unknown as Window, wide => widths.push(wide));
+    host.innerWidth = 1635;
+    host.dispatchEvent(new Event("resize"));
+    pointer.matches = true;
+    pointer.dispatchEvent(new Event("change"));
+    pointer.matches = false;
+    host.dispatchEvent(new Event("pageshow"));
+    stop();
+    host.innerWidth = 720;
+    host.dispatchEvent(new Event("resize"));
+    expect(widths).toEqual([false, true, false, true]);
+  });
+
   it("allows wide desktop browsers on macOS, Windows and Linux", () => {
     for (const userAgent of [desktop.userAgent, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0", "Mozilla/5.0 (X11; Linux x86_64) Firefox/132.0"]) {
       expect(supportsWebTaskSplit({ ...desktop, userAgent })).toBe(true);

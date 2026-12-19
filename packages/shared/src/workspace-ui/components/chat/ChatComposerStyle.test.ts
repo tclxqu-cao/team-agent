@@ -28,6 +28,24 @@ describe("shared Electron and Web composer", () => {
     expect(chatView).not.toContain("React.RefObject<HTMLInputElement>");
   });
 
+  it("keeps desktop Tab and the left prediction icon edit-only, with direct send on the right", () => {
+    const editor = chatView.slice(chatView.indexOf('className="composer-edit-area"'), chatView.indexOf("{/* Shared action toolbar */}"));
+    expect(editor).toContain("value={skillProjection.value}");
+    expect(editor).toContain("placeholder={prediction.text ||");
+    expect(editor).toContain('aria-keyshortcuts={prediction.text ? "Tab" : undefined}');
+    expect(chatView).toMatch(/action === "accept-prediction"\) \{\s*acceptPrediction\(\)/);
+    expect(chatView).toContain("canAcceptPagePrediction(inputRef.current) && acceptPrediction()");
+    const edit = chatView.slice(chatView.indexOf("  const acceptPrediction ="), chatView.indexOf("  const handlePageTab"));
+    expect(edit).toContain("setInput(text)");
+    expect(edit).toContain("focus({ preventScroll: true })");
+    expect(edit).not.toContain("submitChatMessage");
+    const send = chatView.slice(chatView.indexOf("  const sendPrediction ="), chatView.indexOf("  const handleSuggestionSend"));
+    expect(send).toContain("const text = takePrediction()");
+    expect(send).toContain("submitChatMessage(createComposerSubmission({ text }))");
+    expect(editor).toMatch(/onClick=\{acceptPrediction\}>\s*<Pencil [^>]+\/>\s*<\/button>[\s\S]*onClick=\{sendPrediction\}>\s*<Send [^>]+\/>\s*<\/button>/);
+    expect(css.match(/\.composer-prediction-actions\s*\{[^}]*\}/)?.[0]).not.toContain("position: absolute");
+  });
+
   it("keeps the composer area open to the message canvas", () => {
     const start = chatView.indexOf('className="chat-input-area"');
     const end = chatView.indexOf("{isReadOnly && (", start);
@@ -94,10 +112,11 @@ describe("shared Electron and Web composer", () => {
     const start = chatView.indexOf("{/* Queued messages — shown above input when agent is running */}");
     const end = chatView.indexOf("{/* Input box */}", start);
     const queue = chatView.slice(start, end);
+    const sortable = readFileSync(new URL("./QueuedMessageList.tsx", import.meta.url), "utf8");
 
     expect(start).toBeGreaterThan(-1);
     expect(queue).not.toContain("排队消息（{queuedMsgs.length}）");
-    expect(queue).toContain("<GripVertical");
+    expect(sortable).toContain("<GripVertical");
     expect(queue).toContain("<CornerUpRight");
     expect(queue).toContain("<Copy");
     expect(queue).toContain("<Pencil");
@@ -105,8 +124,11 @@ describe("shared Electron and Web composer", () => {
     expect(queue).toContain('aria-label="复制排队消息"');
     expect(queue).toContain('"编辑排队消息"');
     expect(queue).toContain('aria-label="删除排队消息"');
-    expect(queue).toContain('aria-label="拖动调整排队顺序"');
-    expect(queue).toContain("reorderQueuedMessage(draggedQueuedMessageId, msg.id)");
+    expect(sortable).toContain('aria-label="拖动调整排队顺序"');
+    expect(queue).toContain("onReorder={reorderQueuedMessage}");
+    expect(sortable).toContain("setPointerCapture(event.pointerId)");
+    expect(sortable).not.toContain("draggable=");
+    expect(sortable).not.toContain("onDragStart");
     expect(queue).not.toContain("<svg");
     expect(globalCss).toMatch(/\.queued-message-list\s*\{[\s\S]*?gap:\s*0;/);
     expect(globalCss).toMatch(/\.queued-message-list\s*\{[\s\S]*?border:\s*1px solid var\(--border-subtle\);/);

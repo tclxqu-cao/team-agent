@@ -1,3 +1,4 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, ChevronDown, Paperclip, Plus, Send, Trash2, X } from "lucide-react";
 import {
@@ -73,6 +74,7 @@ export default function AIHubView({ onExit, conversationId }: AIHubViewProps) {
   const [sending, setSending] = useState(false);
   const [chips, setChips] = useState<SendChip[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerMotion = useMotionPresence(pickerOpen);
   const [formOpen, setFormOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newUrl, setNewUrl] = useState("");
@@ -512,9 +514,9 @@ export default function AIHubView({ onExit, conversationId }: AIHubViewProps) {
           ref={pickerRef}
           style={{ position: "relative", display: "flex", flexDirection: "column", gap: 8 }}
         >
-          {pickerOpen && (
+          {pickerMotion.mounted && (
             <div
-              role="listbox"
+              {...pickerMotion.props} data-side="up" role="listbox"
               aria-label="选择要发送的 AI 站点"
               data-aihub-site-picker=""
               style={{

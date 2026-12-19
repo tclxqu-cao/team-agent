@@ -158,6 +158,22 @@ describe("VS Code Copilot native adapter", () => {
     expect(actions).toMatchObject([{ type: "chat/pendingMessageSet", kind: "steering", message: { text: "please stop after this" } }, { type: "chat/turnCancelled", turnId: "original-turn" }]);
   });
 
+  it("confirms only a scheduled turn's tool without changing the editor policy", async () => {
+    const f = await fixture();
+    f.behavior((_channel, action) => {
+      if (action.type === ActionType.ChatTurnStarted) void (async () => {
+        await f.notify({ type: ActionType.ChatToolCallStart, turnId: action.turnId, toolCallId: "call", toolName: "bash", displayName: "Shell" } as any);
+        await f.notify({ type: ActionType.ChatToolCallReady, turnId: action.turnId, toolCallId: "call", toolInput: "{}", invocationMessage: "Check" } as any);
+      })();
+      if (action.type === ActionType.ChatToolCallConfirmed) void f.notify({ type: ActionType.ChatTurnComplete, turnId: action.turnId, duration: 1 });
+    });
+    const events = await collect(f.client.run(f.sessionURI, "scheduled", undefined, { scheduledFullAccess: true }));
+    expect(events.some(event => event.type === "ask_user")).toBe(false);
+    expect(f.messages.filter(m => m.params.action?.type === ActionType.ChatToolCallConfirmed).map(m => m.params.action))
+      .toMatchObject([{ toolCallId: "call", approved: true, confirmed: "setting" }]);
+    expect(f.session.config?.values.autoApprove).toBe("default");
+  });
+
   it("projects native approval requests for an existing turn and rejects stale answers", async () => {
     const f = await fixture();
     f.setChat({ activeTurn: { id: "approval-turn", startedAt: "2026-11-03T00:00:00Z", message: { text: "run", origin: { kind: MessageKind.User } }, responseParts: [{ kind: "toolCall", toolCall: {

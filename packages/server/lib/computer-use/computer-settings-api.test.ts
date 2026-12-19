@@ -7,7 +7,6 @@ import { SQLiteWebConsoleStore } from "@agent/core";
 import { getDatabase } from "@agent/core";
 
 const state = vi.hoisted(() => ({ store: null as SQLiteWebConsoleStore | null }));
-vi.mock("@agent/core", async () => import("../../../core/src/domain/web-console/computer-settings"));
 vi.mock("../web-auth/anonymous", () => ({
   anonymousPrincipal: () => ({ userId: "owner" }),
   webConsoleStore: {
@@ -32,7 +31,7 @@ describe("computer settings API with SQLite", () => {
   it("returns fresh defaults dynamically and imports legacy pages once", async () => {
     const response = await GET();
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect((await response.json()).settings).toMatchObject({ revision: 0, visibleTools: ["refresh", "remote", "theme", "files"], savedPages: null });
+    expect((await response.json()).settings).toMatchObject({ revision: 0, visibleTools: ["refresh", "remote", "theme", "files", "calendar"], savedPages: null });
     expect((await patch({ expectedRevision: 0, initializePages: legacy })).status).toBe(200);
     expect(state.store!.getComputerSettings("owner")?.savedPages).toEqual(legacy);
     expect((await patch({ expectedRevision: 1, savedPages: [] })).status).toBe(200);

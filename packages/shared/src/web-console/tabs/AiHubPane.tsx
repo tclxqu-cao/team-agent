@@ -5,6 +5,7 @@
 //   - 桌面端离线：回退"新标签直达 + 剪贴板接力"（仅文本；图片只能经桌面端注入）。
 // 颜色全部引用页面根节点的 --ui-* 主题变量，分割线/输入台随皮肤联动。
 
+import { useMotionPresence } from "../../motion/presence";
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ImagePlus, LoaderCircle, Send, X } from "lucide-react";
 import {
@@ -99,6 +100,7 @@ export default function AiHubPane({ visible, rpc }: AiHubPaneProps) {
   const [relay, setRelay] = useState<RelayState>("probing");
   const [sending, setSending] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerMotion = useMotionPresence(pickerOpen);
   const [transcripts, setTranscripts] = useState<Record<string, TranscriptMessage[]>>({});
   const [captureMeta, setCaptureMeta] = useState<Record<string, CaptureMeta>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -471,15 +473,16 @@ export default function AiHubPane({ visible, rpc }: AiHubPaneProps) {
             padding: "6px 8px",
           }}
         >
-          {pickerOpen && (
+          {pickerMotion.mounted && (
             <>
               <div
                 aria-hidden="true"
+                hidden={!pickerOpen}
                 onClick={() => setPickerOpen(false)}
                 style={{ position: "fixed", inset: 0, zIndex: 30 }}
               />
               <div
-                role="listbox"
+                {...pickerMotion.props} data-side="up" role="listbox"
                 aria-label="选择要发送的 AI 站点"
                 style={{
                   position: "absolute",

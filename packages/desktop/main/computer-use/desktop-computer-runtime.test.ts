@@ -3,7 +3,7 @@ import { ComputerOperationError, type AccessibilityObservation, type Accessibili
 import type { DesktopInputCommand } from "./desktop-input-gateway";
 import { DesktopComputerRuntime } from "./desktop-computer-runtime";
 import { DesktopInputAdapter } from "./desktop-input-adapter";
-import { displayForComputerCapture, ElectronScreenCaptureAdapter } from "./electron-screen-capture-adapter";
+import { displayForComputerCapture, ElectronScreenCaptureAdapter, type ElectronScreenCaptureOptions } from "./electron-screen-capture-adapter";
 import { MacAccessibilityAdapter } from "./mac-accessibility-adapter";
 
 const observation = (revision: string, nodes: AccessibilityObservation["nodes"] = [{
@@ -48,8 +48,10 @@ class FakeGateway {
 
 function fixture(options: {
   gateway?: FakeGateway;
+  recognizeText?: ElectronScreenCaptureOptions["recognizeText"];
   ownership?: () => "agent-controlled" | "user-controlled" | "resyncing" | null;
-  locked?: () => boolean;
+  locked?: () => boolean | Promise<boolean>;
+  unlock?: (signal?: AbortSignal) => Promise<void>;
   screenPermission?: () => "granted" | "denied";
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   windowBounds?: () => { x: number; y: number; width: number; height: number } | null;
@@ -69,6 +71,7 @@ function fixture(options: {
       ? displayForComputerCapture(options.windowBounds(), [primaryDisplay, sideDisplay], primaryDisplay)
       : sideDisplay,
     captureSources,
+    recognizeText: options.recognizeText,
     screenPermission: options.screenPermission ?? (() => "granted"),
     requestScreenPermission: () => gateway.requestPermission("screen"),
   });
@@ -78,6 +81,7 @@ function fixture(options: {
     input: new DesktopInputAdapter(gateway),
     ownership: options.ownership ?? (() => "agent-controlled"),
     locked: options.locked,
+    unlock: options.unlock,
     settleMs: 0,
     sleep: options.sleep ?? (async () => undefined),
   });
@@ -109,6 +113,17 @@ describe("DesktopComputerRuntime", () => {
       image: { width: 200, height: 100, logicalWidth: 1000, originX: -1000 },
     });
     expect(result.source === "screenshot" && result.image.dataUrl).toMatch(/^data:image\/jpeg;base64,/);
+  });
+
+  it("uses only the captured frame for OCR and preserves the image if recognition fails", async () => {
+    const recognizeText = vi.fn(async () => { throw new Error("older helper"); });
+    const { runtime } = fixture({ recognizeText });
+    await runtime.execute({ action: "observe" });
+    expect(recognizeText).not.toHaveBeenCalled();
+    const result = await runtime.execute({ action: "screenshot" });
+    expect(result.source).toBe("screenshot");
+    expect(result).not.toHaveProperty("ocr");
+    expect(recognizeText).toHaveBeenCalledWith(Buffer.alloc(64, 0x7f).toString("base64"));
   });
 
   it("converts screenshot pixels to the selected display's global logical coordinates", async () => {
@@ -224,8 +239,21 @@ describe("DesktopComputerRuntime", () => {
     });
   });
 
+  it("does not unlock, capture or type if the session state cannot be checked", async () => {
+    const unlock = vi.fn(async () => {});
+    const { runtime, gateway, captureSources } = fixture({
+      locked: async () => { throw new Error("no session"); }, unlock,
+    });
+    expect((await runtime.status()).desktopLocked).toBeUndefined();
+    await expect(runtime.execute({ action: "screenshot" })).rejects.toMatchObject({ code: "desktop_offline" });
+    await expect(runtime.execute({ action: "keypress", keys: ["Enter"] })).rejects.toMatchObject({ code: "desktop_offline" });
+    expect(unlock).not.toHaveBeenCalled();
+    expect(captureSources).not.toHaveBeenCalled();
+    expect(gateway.commands).toEqual([]);
+  });
+
   it("fails closed before observing or mutating a locked desktop", async () => {
-    const { runtime, gateway, captureSources } = fixture({ locked: () => true, screenPermission: () => "denied" });
+    const { runtime, gateway, captureSources } = fixture({ locked: async () => true, screenPermission: () => "denied" });
     await expect(runtime.status()).resolves.toMatchObject({ available: true, desktopLocked: true });
     await expect(runtime.execute({ action: "observe" })).rejects.toMatchObject({
       code: "desktop_locked",
@@ -322,5 +350,28 @@ describe("DesktopComputerRuntime", () => {
     permission = "granted";
     await expect(runtime.execute(request)).resolves.toMatchObject({ source: "screenshot" });
     expect(gateway.requestPermission).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("saved Mac unlock", () => {
+  it("unlocks before observing and does not reuse an earlier observation", async () => {
+    let locked = true;
+    const unlock = vi.fn(async () => { locked = false; });
+    const { runtime } = fixture({ locked: () => locked, unlock });
+    await expect(runtime.execute({ action: "observe" })).resolves.toMatchObject({ source: "accessibility" });
+    expect(unlock).toHaveBeenCalledOnce();
+    locked = true;
+    await expect(runtime.execute({ action: "keypress", keys: ["Enter"] })).rejects.toMatchObject({ code: "stale_observation" });
+  });
+  it("does not unlock while the user controls the desktop", async () => {
+    const unlock = vi.fn(async () => {});
+    const { runtime } = fixture({ locked: () => true, ownership: () => "user-controlled", unlock });
+    await expect(runtime.execute({ action: "observe" })).rejects.toMatchObject({ code: "desktop_controlled_by_user" });
+    expect(unlock).not.toHaveBeenCalled();
+  });
+  it("does not observe when unlock did not actually unlock the session", async () => {
+    const { runtime, captureSources } = fixture({ locked: () => true, unlock: async () => {} });
+    await expect(runtime.execute({ action: "screenshot" })).rejects.toMatchObject({ code: "desktop_locked" });
+    expect(captureSources).not.toHaveBeenCalled();
   });
 });

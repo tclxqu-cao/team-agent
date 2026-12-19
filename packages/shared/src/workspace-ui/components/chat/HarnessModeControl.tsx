@@ -1,3 +1,4 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { useEffect, useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import type { UnifiedSessionSummary } from "../../../contracts/agent-api";
@@ -11,6 +12,7 @@ export default function HarnessModeControl({ sessionId, mode, prepareSession, on
   onSessionPrepared?: (session: UnifiedSessionSummary) => void | Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const popup = useMotionPresence(open);
   const [current, setCurrent] = useState(mode?.currentValue);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export default function HarnessModeControl({ sessionId, mode, prepareSession, on
     <button type="button" className="ui-icon-button" aria-label={`运行模式：${label}`} title={`运行模式：${label}`} aria-haspopup="menu" aria-expanded={open} disabled={pending} onClick={() => void toggle()}>
       <SlidersHorizontal size={17} aria-hidden="true" />
     </button>
-    {open && <div className="web-native-permission-menu" role="menu" aria-label="DeepSeek Harness 模式">
+    {popup.mounted && <div {...popup.props} data-side="up" className="web-native-permission-menu" role="menu" aria-label="DeepSeek Harness 模式">
       {(effectiveMode?.options ?? []).map(option => <button key={option.value} type="button" role="menuitemradio" aria-checked={current === option.value} className={current === option.value ? "is-active" : ""} disabled={pending || !effectiveMode?.canChange || !window.agentApi?.setSessionNativeMode} title={option.description} onClick={() => void select(option.value)}>
         <span className="web-native-permission-check" aria-hidden="true">{current === option.value ? "✓" : ""}</span><span>{option.label}</span>
       </button>)}

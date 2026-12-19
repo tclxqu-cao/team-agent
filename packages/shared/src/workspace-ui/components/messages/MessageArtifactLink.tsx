@@ -34,7 +34,7 @@ export default function MessageArtifactLink({ path, label, line, purpose, onOpen
         return Boolean(pending);
       })}
     >{children}{locationLabel && <small className="chat-artifact-line">{locationLabel}</small>}</button>
-    {actions.open && <MessageLinkActions title="文件链接" fieldLabel="文件路径"
+    {actions.open && <MessageLinkActions layerProps={actions.layerProps} title="文件链接" fieldLabel="文件路径"
       primary={{ label: "复制路径", value: location }}
       secondary={displayedText() === location ? undefined : { label: "复制链接文字", value: displayedText() }}
       onClose={actions.close} />}

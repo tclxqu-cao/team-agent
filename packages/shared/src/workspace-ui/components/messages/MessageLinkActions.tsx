@@ -1,3 +1,4 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, X } from "lucide-react";
@@ -9,6 +10,7 @@ export function useMessageLinkActions<T extends HTMLElement>() {
   const start = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
   const [open, setOpen] = useState(false);
+  const popup = useMotionPresence(open);
 
   const cancelHold = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -24,7 +26,7 @@ export function useMessageLinkActions<T extends HTMLElement>() {
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
   return {
-    trigger, open, close, show,
+    trigger, open: popup.mounted, layerProps: popup.layerProps, close, show,
     consumeClick(event: MouseEvent<T>) {
       if (!held.current) return false;
       held.current = false;
@@ -65,9 +67,10 @@ interface CopyAction {
   value: string;
 }
 
-export function MessageLinkActions({ title, fieldLabel, primary, secondary, onClose }: {
+export function MessageLinkActions({ title, fieldLabel, primary, secondary, onClose, layerProps }: {
   title: string;
   fieldLabel: string;
+  layerProps: ReturnType<typeof useMotionPresence>["layerProps"];
   primary: CopyAction;
   secondary?: CopyAction;
   onClose(): void;
@@ -79,6 +82,7 @@ export function MessageLinkActions({ title, fieldLabel, primary, secondary, onCl
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (layerProps.inert !== undefined) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -87,7 +91,7 @@ export function MessageLinkActions({ title, fieldLabel, primary, secondary, onCl
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, []);
+  }, [layerProps.inert]);
 
   useEffect(() => {
     if (result && !result.copied) {
@@ -106,10 +110,10 @@ export function MessageLinkActions({ title, fieldLabel, primary, secondary, onCl
   </button>;
 
   return createPortal(
-    <div className="message-link-actions-backdrop" data-tab-swipe-ignore
+    <div {...layerProps} className="message-link-actions-backdrop" data-tab-swipe-ignore
       onPointerDown={(event) => { backdropPressed.current = event.target === event.currentTarget; }}
       onClick={(event) => { if (backdropPressed.current && event.target === event.currentTarget) onClose(); }}>
-      <section className="message-link-actions" role="dialog" aria-modal="true" aria-label="链接操作">
+      <section data-motion="menu" className="message-link-actions" role="dialog" aria-modal="true" aria-label="链接操作">
         <div className="message-link-actions-heading">
           <strong>{title}</strong>
           <button type="button" className="ui-icon-button" aria-label="关闭链接操作" onClick={onClose}><X size={16} /></button>

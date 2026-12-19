@@ -1,6 +1,9 @@
+import type { RunStreamFrame } from "@agent/shared/contracts/agent-api";
+
 interface PoolOptions {
   createEventSource(url: string): EventSource;
   maxConnections?: number;
+  multiplex?: boolean;
   leaseMs?: number;
   yieldMs?: number;
   timers?: Pick<Window, "setTimeout" | "clearTimeout">;
@@ -38,6 +41,7 @@ export class BoundedEventSourcePool {
   private readonly leaseMs: number;
   private readonly yieldMs: number;
   private readonly timers: Pick<Window, "setTimeout" | "clearTimeout">;
+  private readonly shared?: SharedRunStream;
   private pumpTimer: number | undefined;
 
   constructor(private readonly options: PoolOptions) {
@@ -45,6 +49,9 @@ export class BoundedEventSourcePool {
     this.leaseMs = Math.max(1, options.leaseMs ?? 1_000);
     this.yieldMs = Math.max(1, options.yieldMs ?? 25);
     this.timers = options.timers ?? globalThis as unknown as Window;
+    if (options.multiplex) {
+      this.shared = new SharedRunStream(options.createEventSource, this.timers, source => this.enqueue(source));
+    }
   }
 
   open(url: string, prepareUrl?: () => Promise<string>): EventSource {
@@ -53,7 +60,7 @@ export class BoundedEventSourcePool {
       if (source.closed) return;
       try {
         source.resumeUrl = prepareUrl ? await prepareUrl() : url;
-        if (!source.closed) this.enqueue(source);
+        if (!source.closed && !this.shared?.add(source)) this.enqueue(source);
       } catch {
         source.fail();
       }
@@ -95,6 +102,7 @@ export class BoundedEventSourcePool {
   }
 
   release(source: BoundedEventSource): void {
+    this.shared?.remove(source);
     if (source.leaseTimer !== undefined) this.timers.clearTimeout(source.leaseTimer);
     source.leaseTimer = undefined;
     this.active.delete(source);
@@ -106,6 +114,118 @@ export class BoundedEventSourcePool {
       this.timers.clearTimeout(this.pumpTimer);
       this.pumpTimer = undefined;
     }
+  }
+}
+
+/** Each connection has an immutable index table. Rebuild it on membership
+ * changes using the latest cursor of each logical stream, including quiet ones. */
+class SharedRunStream {
+  private readonly members = new Set<BoundedEventSource>();
+  private readonly finished = new WeakSet<BoundedEventSource>();
+  private physical?: EventSource;
+  private pending?: number;
+  private handshake?: number;
+  private disabled = false;
+
+  constructor(
+    private readonly create: PoolOptions["createEventSource"],
+    private readonly timers: Pick<Window, "setTimeout" | "clearTimeout">,
+    private readonly fallback: (source: BoundedEventSource) => void,
+  ) {}
+
+  add(source: BoundedEventSource): boolean {
+    if (this.disabled || this.members.size >= 32) return false;
+    this.members.add(source);
+    this.schedule();
+    return true;
+  }
+
+  remove(source: BoundedEventSource): void {
+    if (!this.members.delete(source)) return;
+    if (!this.members.size) this.reset();
+    // The gateway has already detached a terminal channel. Its siblings
+    // can keep the same physical stream until another membership change.
+    else if (!this.finished.has(source)) this.schedule();
+  }
+
+  private reset(): void {
+    this.timers.clearTimeout(this.pending);
+    this.timers.clearTimeout(this.handshake);
+    this.pending = this.handshake = undefined;
+    this.physical?.close();
+    this.physical = undefined;
+  }
+
+  private schedule(delay = 25): void {
+    if (this.pending !== undefined) return;
+    this.pending = this.timers.setTimeout(() => this.connect(), delay);
+  }
+
+  private useSingleStreams(): void {
+    this.reset();
+    this.disabled = true;
+    for (const source of this.members) this.fallback(source);
+    this.members.clear();
+  }
+
+  private connect(): void {
+    this.reset();
+    const query: string[] = [];
+    let length = 0;
+    const channels: BoundedEventSource[] = [];
+    for (const source of this.members) {
+      const params = new URL(source.resumeUrl, "http://event-source.local").searchParams;
+      // Leave headroom below the proxy's request-line limit for long native IDs.
+      const channel = new URLSearchParams({ channel: params.toString() }).toString();
+      if (length + channel.length > 7_500) {
+        this.members.delete(source);
+        this.fallback(source);
+        continue;
+      }
+      query.push(channel);
+      length += channel.length + 1;
+      channels.push(source);
+    }
+    if (!channels.length) return;
+    let physical: EventSource;
+    try { physical = this.create(`/api/agent/stream?${query.join("&")}`); }
+    catch { this.useSingleStreams(); return; }
+    this.physical = physical;
+    this.handshake = this.timers.setTimeout(() => this.useSingleStreams(), 4_000);
+    physical.onopen = () => {
+      if (physical !== this.physical) return;
+      this.timers.clearTimeout(this.handshake);
+      this.handshake = undefined;
+    };
+    physical.onmessage = message => {
+      if (physical !== this.physical) return;
+      let frame: RunStreamFrame;
+      try { frame = JSON.parse(message.data); }
+      catch { return; }
+      if (!Number.isSafeInteger(frame?.index)) return;
+      const source = channels[frame.index];
+      if (!source || source.closed) return;
+      if (frame.type === "ready") source.opened(frame.id);
+      else if (frame.type === "event") {
+        if (["done", "error", "turn_aborted"].includes(frame.event.type)) this.finished.add(source);
+        source.receive(new MessageEvent("message", {
+          data: JSON.stringify(frame.event), lastEventId: frame.id, origin: message.origin,
+        }));
+      } else if (frame.type === "closed") {
+        this.finished.add(source);
+        source.fail();
+      }
+    };
+    physical.onerror = () => {
+      if (physical !== this.physical) return;
+      // Older gateways respond with 400 to a request without sessionId.
+      if (physical.readyState === 2) { this.useSingleStreams(); return; }
+      // Native EventSource retries retain only one Last-Event-ID. Always
+      // construct a new request with the independently advanced cursors.
+      this.reset();
+      for (const source of this.members) source.readyState = source.CONNECTING;
+      this.schedule(1_000);
+    };
   }
 }
 
@@ -143,17 +263,8 @@ class BoundedEventSource extends EventTarget {
     catch { this.fail(); return; }
     this.physical = physical;
     const current = () => !this.closed && generation === this.generation && this.physical === physical;
-    physical.onopen = () => {
-      if (!current()) return;
-      this.readyState = this.OPEN;
-      this.onopen?.call(this as unknown as EventSource, new Event("open"));
-      if (current()) this.dispatchEvent(new Event("open"));
-    };
-    physical.onmessage = event => {
-      if (!current() || !this.rememberCursor(event.lastEventId)) return;
-      this.onmessage?.call(this as unknown as EventSource, event);
-      if (current()) this.dispatchEvent(new MessageEvent("message", { data: event.data, lastEventId: event.lastEventId, origin: event.origin }));
-    };
+    physical.onopen = () => { if (current()) this.opened(); };
+    physical.onmessage = event => { if (current()) this.receive(event); };
     physical.onerror = event => {
       if (!current()) return;
       if (physical.readyState === this.CLOSED) {
@@ -164,6 +275,24 @@ class BoundedEventSource extends EventTarget {
       this.onerror?.call(this as unknown as EventSource, event);
       this.dispatchEvent(new Event("error"));
     };
+  }
+
+  opened(baseline?: string): void {
+    // A just-admitted run may still see the previous broker snapshot.
+    // Preserve its explicit run id until the first actual event arrives.
+    if (baseline && !this.resumable) this.rememberCursor(baseline);
+    if (this.readyState === this.OPEN) return;
+    this.readyState = this.OPEN;
+    this.onopen?.call(this as unknown as EventSource, new Event("open"));
+    if (!this.closed) this.dispatchEvent(new Event("open"));
+  }
+
+  receive(event: MessageEvent): void {
+    if (!this.rememberCursor(event.lastEventId)) return;
+    this.onmessage?.call(this as unknown as EventSource, event);
+    if (!this.closed) this.dispatchEvent(new MessageEvent("message", {
+      data: event.data, lastEventId: event.lastEventId, origin: event.origin,
+    }));
   }
 
   private rememberCursor(id: string): boolean {
@@ -219,7 +348,7 @@ class BoundedEventSource extends EventTarget {
   }
 }
 
-const SHARED_POOL_KEY = "__agentroamBoundedRunSourcesV1";
+const SHARED_POOL_KEY = "__agentroamBoundedRunSourcesV2";
 type PoolWindow = Window & typeof globalThis & { [SHARED_POOL_KEY]?: BoundedEventSourcePool };
 
 /** Trusted same-origin app frames share one budget; a frame navigation releases its own logical streams. */
@@ -231,5 +360,7 @@ export function browserRunStreamPool(context: Window = window): BoundedEventSour
   return owner[SHARED_POOL_KEY] ??= new BoundedEventSourcePool({
     createEventSource: url => new owner.EventSource(url),
     timers: owner,
+    multiplex: true,
+    maxConnections: 2, // Reserve the third connection for the shared stream.
   });
 }

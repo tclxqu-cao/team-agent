@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { DEFAULT_CALENDAR_TODO_ORDER, isCalendarTodoOrder, type CalendarTodoOrder } from "../lib/calendar/calendar-view";
 import { isBrowserRuntime } from "../web/webLayout";
 import { DEFAULT_NAVIGATION_LAYOUT, isNavigationLayout, type NavigationLayout } from "@agent/core/browser";
 
@@ -46,6 +47,9 @@ export interface UIState {
   runningFirst: boolean;
   /** 会话看板合并群聊与各 Agent 的运行会话 */
   dashboardSessionsMerged: boolean;
+  /** 日历中无日期待办的排序与分组 */
+  calendarTodoOrder: CalendarTodoOrder;
+  calendarUnfinishedFirst: boolean;
   /** 侧边栏置顶的根会话 ID */
   pinnedSessionIds: string[];
 
@@ -56,6 +60,8 @@ export interface UIState {
   setWakeWord: (w: string) => void;
   setRunningFirst: (v: boolean) => void;
   setDashboardSessionsMerged: (v: boolean) => void;
+  setCalendarTodoOrder: (order: CalendarTodoOrder) => void;
+  setCalendarUnfinishedFirst: (v: boolean) => void;
   togglePinnedSession: (id: string) => void;
   removePinnedSessions: (ids: readonly string[]) => void;
 }
@@ -77,6 +83,8 @@ export function migrateUIPreferences(persisted: unknown, version: number): Parti
     ...(preferences.wakeWord !== undefined ? { wakeWord: preferences.wakeWord } : {}),
     ...(preferences.runningFirst !== undefined ? { runningFirst: preferences.runningFirst } : {}),
     ...(typeof preferences.dashboardSessionsMerged === "boolean" ? { dashboardSessionsMerged: preferences.dashboardSessionsMerged } : {}),
+    ...(isCalendarTodoOrder(preferences.calendarTodoOrder) ? { calendarTodoOrder: preferences.calendarTodoOrder } : {}),
+    ...(typeof preferences.calendarUnfinishedFirst === "boolean" ? { calendarUnfinishedFirst: preferences.calendarUnfinishedFirst } : {}),
     pinnedSessionIds: normalizePinnedSessionIds(preferences.pinnedSessionIds),
     ...(version < 4 && isBrowserRuntime() ? { wakeEnabled: false } : {}),
   };
@@ -97,6 +105,8 @@ export const useUIStore = create<UIState>()(
       wakeWord: "小智",
       runningFirst: false,
       dashboardSessionsMerged: false,
+      calendarTodoOrder: DEFAULT_CALENDAR_TODO_ORDER,
+      calendarUnfinishedFirst: true,
       pinnedSessionIds: [],
 
       setSkin: (skin) => set({ skin }),
@@ -106,6 +116,8 @@ export const useUIStore = create<UIState>()(
       setWakeWord: (wakeWord) => set({ wakeWord }),
       setRunningFirst: (runningFirst) => set({ runningFirst }),
       setDashboardSessionsMerged: (dashboardSessionsMerged) => set({ dashboardSessionsMerged }),
+      setCalendarTodoOrder: (calendarTodoOrder) => set({ calendarTodoOrder }),
+      setCalendarUnfinishedFirst: (calendarUnfinishedFirst) => set({ calendarUnfinishedFirst }),
       togglePinnedSession: (id) => set((state) => ({
         pinnedSessionIds: state.pinnedSessionIds.includes(id)
           ? state.pinnedSessionIds.filter((sessionId) => sessionId !== id)

@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   getDatabase,
@@ -80,6 +80,7 @@ import { listPersonalAgentConversations, openPersonalAgentSession, readPersonalA
 import { collaborationSessionIds } from "../../lib/collaboration/visibility";
 import { sharedSettings } from "../../lib/settings/shared-settings";
 import { POST as answerAgent } from "./agent/answer/route";
+import { POST as uploadFile } from "./agent/attachments/route";
 import { POST as runAgent } from "./agent/run/route";
 import { POST as registerRemoteTools } from "./remote-tools/register/route";
 import { GET as listSessions, POST as createSession } from "./sessions/route";
@@ -1406,6 +1407,42 @@ describe("agentHost singleton", () => {
         attachments: [{ type: "image", name: "image-1.png", dataUrl: pngDataUrl }],
       },
     });
+  });
+
+  it.each(["direct", "queued"])("delivers uploaded attachment bytes to a %s CA turn and rejects another device", async mode => {
+    vi.stubEnv("HOME", isolatedAgentData.directory);
+    try {
+      const provider = new CapturingModelProvider();
+      provider.eventBatches = [[{ type: "text_chunk", text: "ok" }, { type: "text_done" }]];
+      setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false));
+      const session = await agentHost.createSession("CA upload " + mode);
+      const content = Uint8Array.of(0x41, 0x00, 0x42);
+      const uploaded = await uploadFile(new Request("http://test/api/agent/attachments?size=3&offset=0", {
+        method: "POST", headers: { "x-agentroam-device-id": "mobile", "content-type": "application/octet-stream" }, body: content,
+      }));
+      const { uploadId } = await uploaded.json();
+      const attachments = [{ uploadId, name: "demo.mov", size: 3, mimeType: "video/quicktime" }];
+      const send = (device: string) => {
+        const headers = { "x-agentroam-device-id": device };
+        return mode === "direct"
+          ? runAgent(new Request("http://test/api/agent/run", { method: "POST", headers,
+              body: JSON.stringify({ sessionId: session.id, input: "read", attachments }) }))
+          : enqueueAgentGoal(new Request(`http://test/api/sessions/${session.id}/goals`, {
+              method: "POST", headers, body: JSON.stringify({ kind: "message", objective: "read",
+                sourceMessageId: "queued-file", messagePayload: { runOptions: { attachments } } }),
+            }), { params: { id: session.id } });
+      };
+      expect((await send("other")).status).toBe(400);
+      expect((await send("mobile")).status).toBe(200);
+      await vi.waitFor(() => {
+        const prompt = provider.messages.map(item => item.content).join("\n");
+        const path = /"demo\.mov": (".*")/.exec(prompt)?.[1];
+        expect(path).toBeTruthy();
+        expect(readFileSync(JSON.parse(path!))).toEqual(Buffer.from(content));
+        expect(prompt).not.toContain(uploadId);
+        expect(agentHost.isSessionRunning(session.id)).toBe(false);
+      });
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("accepts prompt file attachments for legacy customer-agent sessions", async () => {

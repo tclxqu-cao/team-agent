@@ -25,7 +25,7 @@ beforeEach(() => {
   };
   vi.stubGlobal("localStorage", localStorageMock);
   useUIStore.persist.setOptions({ storage: createJSONStorage(() => localStorageMock) });
-  useUIStore.setState({ pinnedSessionIds: [], dashboardSessionsMerged: false });
+  useUIStore.setState(useUIStore.getInitialState());
 });
 
 describe("wake listening defaults", () => {
@@ -54,6 +54,40 @@ describe("dashboard session display preference", () => {
     expect(migrateUIPreferences({ dashboardSessionsMerged: false }, 3)).toMatchObject({ dashboardSessionsMerged: false });
     expect(migrateUIPreferences({ dashboardSessionsMerged: "true" }, 3)).not.toHaveProperty("dashboardSessionsMerged");
     expect(migrateUIPreferences({}, 3)).not.toHaveProperty("dashboardSessionsMerged");
+  });
+});
+
+describe("undated calendar todo preferences", () => {
+  it("defaults existing users to unfinished first and newest created first", async () => {
+    localStorage.setItem("agent-ui-prefs", JSON.stringify({ version: 5, state: { skin: "glass" } }));
+    await useUIStore.persist.rehydrate();
+    expect(useUIStore.getState()).toMatchObject({
+      skin: "glass", calendarTodoOrder: "created-desc", calendarUnfinishedFirst: true,
+    });
+  });
+
+  it.each(["created-desc", "created-asc", "completed-desc", "completed-asc"] as const)(
+    "restores %s independently of an explicit opt-out from unfinished first",
+    async order => {
+      useUIStore.getState().setCalendarTodoOrder(order);
+      useUIStore.getState().setCalendarUnfinishedFirst(false);
+      const saved = localStorage.getItem("agent-ui-prefs")!;
+      useUIStore.setState(useUIStore.getInitialState());
+      localStorage.setItem("agent-ui-prefs", saved);
+      await useUIStore.persist.rehydrate();
+      expect(useUIStore.getState()).toMatchObject({ calendarTodoOrder: order, calendarUnfinishedFirst: false });
+      useUIStore.getState().setCalendarUnfinishedFirst(true);
+      expect(JSON.parse(localStorage.getItem("agent-ui-prefs")!).state)
+        .toMatchObject({ calendarTodoOrder: order, calendarUnfinishedFirst: true });
+    },
+  );
+
+  it("only migrates recognized orders and boolean grouping preferences", () => {
+    const choice = { calendarTodoOrder: "completed-asc", calendarUnfinishedFirst: false };
+    expect(migrateUIPreferences(choice, 4)).toMatchObject(choice);
+    const invalid = migrateUIPreferences({ calendarTodoOrder: "invalid", calendarUnfinishedFirst: "false" }, 4);
+    expect(invalid).not.toHaveProperty("calendarTodoOrder");
+    expect(invalid).not.toHaveProperty("calendarUnfinishedFirst");
   });
 });
 

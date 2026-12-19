@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { WebAppHeaderActionsContext } from "../live-view/browser-live-header-context";
 import { Bot, Columns2, FolderOpen, Image as ImageIcon, LayoutGrid, Monitor, PieChart, UsersRound } from "lucide-react";
@@ -12,6 +12,7 @@ import HeaderActionMenu from "../workspaces/HeaderActionMenu";
 import { UpdateCheckButton, useUpdateCheck } from "../updates/UpdateNotice";
 import { toolbarAnchor } from "../../../console/toolbar-anchor";
 import RunningSessionsIcon from "../../../console/RunningSessionsIcon";
+import { computerManagementAction, DesktopServiceOrigin } from "../../../web-console/computers/ComputerManagementAction";
 import WelcomePortraitDialog from "../../../console/WelcomePortraitDialog";
 
 /**
@@ -58,7 +59,6 @@ export interface ChatHeaderActionsProps {
   onOpenModelQuotas?: () => void;
   appearanceOpen: boolean;
   settingsOpen: boolean;
-  showSettings?: boolean;
   hideToBackgroundTitle?: string;
   onHideToBackground?: () => void;
   mobileEngineSwitcher?: React.ReactNode;
@@ -74,6 +74,8 @@ export interface ChatHeaderActionsProps {
   onOpenSettings?: () => void;
 }
 
+const ComputerSwitcher = lazy(() => import("../../../web-console/computers/ComputerSwitcher"));
+
 export default function ChatHeaderActions({
   desktopTarget,
   sessionActions = [],
@@ -84,7 +86,6 @@ export default function ChatHeaderActions({
   onOpenModelQuotas,
   appearanceOpen,
   settingsOpen,
-  showSettings = true,
   hideToBackgroundTitle = "隐藏到后台",
   onHideToBackground,
   mobileEngineSwitcher,
@@ -99,6 +100,8 @@ export default function ChatHeaderActions({
   onToggleAppearance,
   onOpenSettings,
 }: ChatHeaderActionsProps) {
+  const desktopOrigin = useContext(DesktopServiceOrigin);
+  const [computersOpen, setComputersOpen] = useState(false);
   const [welcomePortraitOpen, setWelcomePortraitOpen] = useState(false);
   const desktopLivePending = useDesktopLiveSetupPending(Boolean(onOpenDesktopLive));
   const webAppActions = useContext(WebAppHeaderActionsContext);
@@ -209,7 +212,7 @@ export default function ChatHeaderActions({
       <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
     </svg>{label("皮肤与布局")}
   </button>;
-  const settings = showSettings && onOpenSettings && <button
+  const settings = onOpenSettings && <button
     type="button"
     onClick={onOpenSettings}
     title="设置"
@@ -220,14 +223,15 @@ export default function ChatHeaderActions({
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>{label("设置")}
+    </svg><span className="desktop-header-action-label">设置</span>
   </button>;
 
   const engine = mobileEngineSwitcher && <div className="chat-header-engine-switcher">{mobileEngineSwitcher}</div>;
   if (!desktopLayout) return <div className="chat-header-actions" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
     {bots}{webAppActions}{phone}{running}{split}{groups}{live}{hub}{files}{engine}
-    {background}{appearance}{settings}
+    {background}{appearance}
     {typeof window !== "undefined" && window.parent === window && <HeaderActionMenu>
+      <div className="desktop-header-menu__item" data-header-action="settings">{settings}</div>
       <div className="desktop-header-menu__item">{welcomePortrait}</div>
     </HeaderActionMenu>}
     {welcomePortraitDialog}
@@ -248,10 +252,11 @@ export default function ChatHeaderActions({
       </button> },
     { id: "phone", label: "手机连接", group: "apps", control: phone },
     { id: "desktop-live", label: "桌面直播", group: "apps", control: live },
+    ...(desktopOrigin ? [computerManagementAction(() => setComputersOpen(true))] : []),
     { id: "appearance", label: "皮肤与布局", group: "settings", control: appearance },
     { id: "welcome-portrait", label: "首页形象", group: "settings", control: welcomePortrait },
     { id: "update", label: "检查更新", group: "settings", control: update && <UpdateCheckButton className="ui-icon-button chat-header-action" labelled /> },
-    { id: "settings", label: "设置", group: "settings", control: settings },
+    { id: "settings", label: "设置", group: "settings", control: settings, pinned: false },
     { id: "background", label: "隐藏到后台", group: "settings", control: !browserActions && background },
   ];
   const combinedActions = new Map(actions.map(action => [action.id, action]));
@@ -266,6 +271,11 @@ export default function ChatHeaderActions({
   }
   const desktopActions = <><DesktopHeaderActions actions={[...combinedActions.values()]} engine={engine} inWorkspaceTabs={Boolean(desktopTarget)} />{headerAccessory}</>;
   return <>
+    {desktopOrigin && computersOpen && <Suspense fallback={null}>
+      <ComputerSwitcher key={desktopOrigin} desktopOrigin={desktopOrigin} connected toolbarPanel="manage"
+        request={window.sharedServiceApi.request} openExternal={window.agentApi.openExternal}
+        onCloseToolbarPanel={() => setComputersOpen(false)} />
+    </Suspense>}
     {desktopTarget === undefined ? desktopActions : desktopTarget && createPortal(desktopActions, desktopTarget)}
     {welcomePortraitDialog}
   </>;

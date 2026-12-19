@@ -84,7 +84,7 @@ async function serverFixture(sdkToken?: string, testNoPairing = false, runServic
     void auth.handle(req, res).then((handled) => {
       if (!handled) {
         if (req.url === "/api/agent/stream?live=1") { res.writeHead(200, { "content-type": "text/event-stream" }); res.write("data: ready\n\n"); return; }
-        res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ authorized: true, deviceId: req.headers["x-agentroam-device-id"], url: req.url }));
+        res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ authorized: true, deviceId: req.headers["x-agentroam-device-id"], url: req.url, unlockAllowed: (req as any).desktopUnlockAllowed === true }));
       }
     });
   });
@@ -489,4 +489,15 @@ describe("explicit test startup", () => {
     expect((await f.request("/api/settings")).status).toBe(423);
     expect(await (await f.request("/api/web-auth/status")).json()).toMatchObject({ authenticated: false, locked: true });
   });
+});
+
+it("allows password configuration in explicit unpaired mode and preserves paired-mode transport checks", async () => {
+  const f = await serverFixture();
+  const device = await f.pair("Mac password phone");
+  const remote = { host: "mac.example", cookie: device.cookie, "x-forwarded-host": "mac.example" };
+  expect((await (await f.request("/api/desktop-unlock", {headers: {...remote, "x-forwarded-proto": "https"}})).json()).unlockAllowed).toBe(true);
+  expect((await (await f.request("/api/desktop-unlock", {headers: remote})).json()).unlockAllowed).toBe(false);
+  const test = await serverFixture(undefined, true);
+  expect((await (await test.request("/api/desktop-unlock")).json()).unlockAllowed).toBe(true);
+  expect((await f.request("/api/desktop-unlock")).status).toBe(401);
 });

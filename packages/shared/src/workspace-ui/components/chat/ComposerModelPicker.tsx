@@ -1,3 +1,4 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { modelQuotaSummary } from "../settings/ModelQuota";
@@ -21,6 +22,7 @@ interface Props {
 /** Keep model choices anchored inside this document, including mobile iframes. */
 const ComposerModelPicker = forwardRef<ComposerModelPickerHandle, Props>(function ComposerModelPicker({ value, options, disabled, icon, triggerLabel, onChange }, ref) {
   const [open, setOpen] = useState(false);
+  const popup = useMotionPresence(open);
   const [position, setPosition] = useState({ top: -1000, left: 0, width: 280, maxHeight: 360 });
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -47,6 +49,7 @@ const ComposerModelPicker = forwardRef<ComposerModelPickerHandle, Props>(functio
       const above = rect.top - topEdge - 6;
       const below = bottomEdge - rect.bottom - 6;
       const upwards = above >= Math.min(320, below);
+      if (menu.current) menu.current.dataset.side = upwards ? "up" : "down";
       const maxHeight = Math.max(0, Math.min(360, upwards ? above : below));
       const height = Math.min(menu.current?.scrollHeight ?? 360, maxHeight);
       const width = Math.min(Math.max(rect.width, 280), rightEdge - leftEdge);
@@ -106,7 +109,7 @@ const ComposerModelPicker = forwardRef<ComposerModelPickerHandle, Props>(functio
       {icon && <span className="composer-model-trigger-icon" aria-hidden="true">{icon}</span>}
       <span className="composer-model-trigger-label">{label ?? "默认模型"}</span>
     </button>
-    {open && createPortal(<div ref={menu} className="composer-model-menu" style={position}>
+    {popup.mounted && createPortal(<div {...popup.props} ref={menu} className="composer-model-menu" style={position}>
       <div id={menuId} role="listbox" aria-label="选择模型" onKeyDown={event => {
         if (event.key === "Tab") { setOpen(false); return; }
         if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;

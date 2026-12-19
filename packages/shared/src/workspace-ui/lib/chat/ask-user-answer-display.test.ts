@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../stores/agentStore";
 import { hideAnsweredQuestionEchoes, presentQuestionAnswers } from "./ask-user-answer-display";
+import { executionInputBoundaries } from "../session-execution/session-execution-trace";
+import { codexExecutionTurnDurations } from "../session-execution/codex-execution-summary";
 import { mergeProgressiveSessionHistoryPage, restoreSessionHistoryPage } from "../session-history/session-history";
 import { rebuildMessagesFromEvents } from "../../../../../server/lib/sessions/session-history-source";
 import AskUserCard from "../../components/chat/AskUserCard";
@@ -109,6 +111,23 @@ describe("hideAnsweredQuestionEchoes", () => {
 });
 
 describe("presentQuestionAnswers", () => {
+  it("keeps the clock boundary when the assistant card replaces the native answer", () => {
+    const trace: ChatMessage = { id: "work", role: "assistant", content: "", timestamp: 1,
+      executionTrace: { turnId: "original", revision: "r" } };
+    const pending = card(undefined, false);
+    expect(executionInputBoundaries([trace, pending]).size).toBe(0);
+    expect(executionInputBoundaries([trace, card()]).get(trace.id)).toBe("steer");
+    for (const turnId of ["original", "new"]) {
+      const reply = { ...user(desktopReply()), presentation: {
+        executionTrace: { turnId, segmentIndex: turnId === "original" ? 1 : 0 }, completionDurationMs: 42_000,
+      } };
+      const visible = presentQuestionAnswers([trace, pending, reply], true);
+      expect(visible[1].role).toBe("assistant");
+      expect(executionInputBoundaries(visible).get(trace.id)).toBe(turnId === "original" ? "steer" : "next-turn");
+      expect([...codexExecutionTurnDurations(visible)]).toEqual([[turnId, 42_000]]);
+    }
+  });
+
   it("closes a phone card from a desktop answer while hiding the protocol echo", () => {
     const pending = card(undefined, false);
     const reply = user(desktopReply());

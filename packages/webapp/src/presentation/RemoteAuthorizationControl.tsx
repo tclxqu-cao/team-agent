@@ -1,3 +1,4 @@
+import { useMotionPresence } from "@agent/shared/motion/presence";
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 function MobileAuthorizationDialog({ message, showGuidance, windows, onClose }: { message: string; showGuidance: boolean; windows: boolean; onClose: () => void }) {
@@ -21,6 +22,7 @@ interface Status { platform?: string; local: boolean; supported: boolean; instal
 export default function RemoteAuthorizationControl() {
   const [status, setStatus] = useState<Status | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const popup = useMotionPresence(expanded);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const localHost = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
@@ -56,7 +58,7 @@ export default function RemoteAuthorizationControl() {
   }
   if (!localHost) return <div style={{ position: 'relative', marginLeft: 12 }}>
     <button type="button" className="ui-icon-button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-label="远程授权" title="远程授权"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></svg></button>
-    {expanded && <section aria-label="远程授权设置" style={{ position: 'absolute', top: 40, left: 0, width: 'min(370px, 70vw)', zIndex: 30, padding: 18, borderRadius: 12, background: 'var(--bg-surface, white)', border: '1px solid var(--border-default)', boxShadow: '0 10px 40px #0003', fontSize: 13 }}>
+    {popup.mounted && <section {...popup.props} aria-label="远程授权设置" style={{ position: 'absolute', top: 40, left: 0, width: 'min(370px, 70vw)', zIndex: 30, padding: 18, borderRadius: 12, background: 'var(--bg-surface, white)', border: '1px solid var(--border-default)', boxShadow: '0 10px 40px #0003', fontSize: 13 }}>
       <strong>远程授权</strong>
       <p style={{ lineHeight: 1.6 }}>请在运行 CLI 的电脑上打开终端显示的本机地址，完成配对并开启桌面共享。</p>
       <p>在电脑终端运行 <code>agentroam service status</code> 查看本机地址。</p>
@@ -74,7 +76,7 @@ export default function RemoteAuthorizationControl() {
   };
   return <div style={{ position: 'relative', marginLeft: 12 }}>
     <button type="button" className="ui-icon-button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-label="远程授权" title="远程授权"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></svg></button>
-    {expanded && <section aria-label="远程授权设置" style={{ position: 'absolute', top: 40, left: 0, width: 'min(370px, 70vw)', zIndex: 30, padding: 18, borderRadius: 12, background: 'var(--bg-surface, white)', color: 'var(--text-primary)', border: '1px solid var(--border-default)', boxShadow: '0 10px 40px #0003', fontSize: 13 }}>
+    {popup.mounted && <section {...popup.props} aria-label="远程授权设置" style={{ position: 'absolute', top: 40, left: 0, width: 'min(370px, 70vw)', zIndex: 30, padding: 18, borderRadius: 12, background: 'var(--bg-surface, white)', color: 'var(--text-primary)', border: '1px solid var(--border-default)', boxShadow: '0 10px 40px #0003', fontSize: 13 }}>
       <strong>远程授权</strong>
       <p style={{ lineHeight: 1.6, margin: '10px 0' }}>{windows ? '开启后，已配对设备可查看桌面；接管后可使用鼠标和键盘。' : '在系统设置中允许「AgentRoam Remote Desktop」。屏幕录制用于手机查看，辅助功能用于鼠标键盘控制。'}</p>
       {status.component && <div aria-label="远控组件信息" style={{ fontSize: 12, lineHeight: 1.6, overflowWrap: 'anywhere' }}>

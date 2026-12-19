@@ -1,3 +1,4 @@
+import { useDialogDismiss } from "../../../motion/presence";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Box, ChevronDown, Network, Sparkles, X } from "lucide-react";
 import type { ModelProfile } from "@agent/core/browser";
@@ -18,6 +19,7 @@ const capabilityRows = [
 
 export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dismissDialog = useDialogDismiss(dialog, onClose);
   const titleId = useId();
   const formId = useId();
   const [draft, setDraft] = useState<SharedDefaults>();
@@ -72,11 +74,11 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
   return <dialog ref={dialog} className="personal-agent-panel" data-page="settings" data-mobile-home={mobileHome || undefined}
     data-task-page-overlay="" aria-labelledby={titleId}
     open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
-    onCancel={event => { event.preventDefault(); if (!saving) onClose(); }}
+    onCancel={event => { event.preventDefault(); if (!saving) dismissDialog(); }}
     onClick={event => {
       if (saving || event.target !== event.currentTarget) return;
       const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dismissDialog();
     }}>
     <header className="personal-agent-header">
       <div className="personal-agent-settings-heading">
@@ -84,7 +86,7 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
         <p>应用于所有 Bot 的默认设置</p>
       </div>
       <button type="button" className="ui-icon-button ui-icon-button--close ui-icon-button--danger" autoFocus disabled={saving}
-        onClick={onClose} aria-label="关闭 Bot 全局配置"><X size={16} aria-hidden="true" /></button>
+        onClick={dismissDialog} aria-label="关闭 Bot 全局配置"><X size={16} aria-hidden="true" /></button>
     </header>
     <div className="personal-agent-body">
       {!draft && !error && <SessionLoading label="正在读取全局配置" />}

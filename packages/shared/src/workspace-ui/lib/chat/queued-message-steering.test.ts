@@ -31,6 +31,13 @@ describe("queued message steering", () => {
     expect(api.steer).not.toHaveBeenCalled();
   });
 
+  it("does not drop attachments by steering a legacy queue as text", async () => {
+    const api = { steer: vi.fn(), steerSessionMessage: vi.fn() };
+    await expect(steerQueuedMessage({ ...message, fileAttachmentNames: ["recording.mov"] }, "session", false, api))
+      .rejects.toThrow("不支持插入文件");
+    expect(api.steer).not.toHaveBeenCalled();
+  });
+
   it("keeps the queued input retryable when durable steering fails", async () => {
     const admitted = { ...message, queueItemId: "queue-1" };
     const api = {

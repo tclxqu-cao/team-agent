@@ -34,6 +34,7 @@ import { createCodexWorkspaceSessionPolicy } from "../codex/codex-workspace-sess
 import { CopilotRuntimeAdapter } from "../copilot/copilot-runtime-adapter";
 import { DeepSeekHarnessRuntimeAdapter } from "../deepseek-harness/deepseek-harness-runtime-adapter";
 import { OpenCodeRuntimeAdapter } from "../opencode/opencode-runtime-adapter";
+import { mergeProjectionMessages } from "./session-projection";
 import { ZCodeRuntimeAdapter } from "../zcode/zcode-runtime-adapter";
 import { TodoServiceClient } from "@agent/core";
 
@@ -280,6 +281,56 @@ describe("resolveNativeRuntimeSocketPath", () => {
 });
 
 describe("NativeRuntimeBrokerHost", () => {
+  it("does not replay an OpenCode run across a native steering boundary", () => {
+    const run = {
+      sessionId: "session", runId: "run", agentType: "opencode", nativeSessionId: "native", input: "start",
+      permissionMode: "auto-approval", controller: "web", status: "active", nextSequence: 2,
+      createdAt: 1, terminalAt: null, goalId: null,
+    } as const;
+    const after = [{ role: "user", content: "hint" }, {
+      role: "assistant", content: "saved", presentation: { forkPoint: { messageId: "reply" } },
+    }] as const;
+    const full = [{ role: "user" as const, content: "start" }, ...after];
+    const text = { runId: run.runId, sequence: 1, event: { type: "text_chunk" as const, text: "saved" } };
+    expect(mergeProjectionMessages(full, run, [text])).toEqual(full);
+    const done = { runId: run.runId, sequence: 2, event: {
+      type: "done" as const, finalText: "saved", forkPoint: { messageId: "reply" },
+    } };
+    const terminal = { ...run, status: "terminal" as const, terminalAt: 2 };
+    expect(mergeProjectionMessages([...after], terminal, [text, done])).toEqual(after);
+    expect(mergeProjectionMessages(full, terminal, [text, done])).toEqual(full);
+  });
+
+  it.each([
+    ["Codex", sessionId],
+    ["hosted CA", hostedCaBrokerId("8".repeat(32), "active-ca-session")],
+  ])("keeps a follow-up queued during an active %s turn when the gateway registers", async (_, id) => {
+    const path = await directory();
+    const runtime = new FakeNativeRuntime();
+    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    const client = new NativeRuntimeBrokerClient({ directory: path });
+    await host.start();
+    try {
+      await host.startRun(id, "current");
+      await waitFor(() => expect(host.snapshot(id).events).toHaveLength(1));
+      const { state } = await host.enqueueMessage(id, { sourceMessageId: "follow-up", content: "next" });
+      expect(state.queued).toHaveLength(1);
+      await client.connectHostedCa("8".repeat(32), async () => undefined);
+      expect(await host.getGoals(id, "web", false)).toEqual(state);
+      expect(runtime.runInputs.map(item => item.input)).toEqual(["current"]);
+
+      const question = host.snapshot(id).events[0].event;
+      if (question.type !== "ask_user") throw new Error("Expected an active question");
+      runtime.immediateTerminal = true;
+      await host.answerQuestion(question.questionId, { answer: "continue" });
+      await waitFor(() => expect(runtime.runInputs.map(item => item.input)).toEqual(["current", "next"]));
+      expect(host.messageSnapshot(id, "follow-up").item).toMatchObject({ id: state.queued[0].id, status: "completed" });
+    } finally {
+      await runtime.answerQuestion("cleanup", { answer: "continue" });
+      await host.stop();
+    }
+  });
+
   it.each(["Broker", "gateway"])("resumes a queued hosted CA turn after %s restart", async (restarted) => {
     const path = await directory();
     const scope = "8".repeat(32);
@@ -313,6 +364,8 @@ describe("NativeRuntimeBrokerHost", () => {
         await host.stop();
         host = newHost();
         await host.start();
+        await client.connectHostedCa("9".repeat(32), handle);
+        expect(await host.getGoals(id, "web", false)).toEqual(queued.state);
       } else {
         connection.close();
         await vi.waitFor(async () => expect((await client.snapshot(id)).controller).toBeNull());
@@ -482,6 +535,7 @@ describe("NativeRuntimeBrokerHost", () => {
       const scheduled = () => host.messageSnapshot(id, executionId);
       await waitFor(() => expect(scheduled().events.some(({ event }) => event.type === "done")).toBe(true));
       const scheduledRun = scheduled().runId;
+      expect(runtime.runOptions[0]?.scheduledFullAccess).toBe(true);
       expect(runtime.runOptions[0]?.todoMcp?.env.AGENTROAM_TODO_DESCRIPTOR).toBe(descriptorPath);
       await host.stop();
 
@@ -496,6 +550,7 @@ describe("NativeRuntimeBrokerHost", () => {
       await host.enqueueMessage(id, { sourceMessageId: executionId, content: "scheduler retry" });
 
       expect(resumedRuntime.runInputs.map(({ input }) => input)).toEqual(["ordinary follow-up", "queued follow-up"]);
+      expect(resumedRuntime.runOptions.every(option => !option.scheduledFullAccess)).toBe(true);
       expect(resumedRuntime.runOptions.map(({ todoMcp, model }) => ({ todoMcp, model })))
         .toEqual([{ todoMcp: null, model: undefined }, { todoMcp: null, model: undefined }]);
       expect(relay.mock.calls.filter(([operation]) => operation === "bind_execution"))
@@ -2076,6 +2131,28 @@ describe("NativeRuntimeBrokerHost", () => {
       });
       expect(runtime.runOptions[1].goal).toBeUndefined();
       expect((await host.getGoals(sessionId)).active).toMatchObject({ kind: "message" });
+    } finally {
+      await host.stop();
+    }
+  });
+
+  it("runs the second waiting message next after moving it above the first", async () => {
+    const runtime = new FakeNativeRuntime();
+    const host = new NativeRuntimeBrokerHost(await directory(), runtime as unknown as UnifiedSessionService);
+    try {
+      await host.startRun(sessionId, "current");
+      await waitFor(() => expect(host.snapshot(sessionId).events).toHaveLength(1));
+      await host.enqueueMessage(sessionId, { sourceMessageId: "a", content: "first" });
+      const { state } = await host.enqueueMessage(sessionId, { sourceMessageId: "b", content: "second" });
+      host.reorderMessages(sessionId, [state.queued[1].id, state.queued[0].id]);
+      expect((await host.getGoals(sessionId)).queued.map(item => item.sourceMessageId)).toEqual(["b", "a"]);
+      expect(runtime.runInputs.map(item => item.input)).toEqual(["current"]);
+
+      const question = host.snapshot(sessionId).events[0].event;
+      if (question.type !== "ask_user") throw new Error("Expected an active question");
+      await host.answerQuestion(question.questionId, { answer: "允许一次" });
+      await waitFor(() => expect(runtime.runInputs.map(item => item.input)).toEqual(["current", "second"]));
+      expect((await host.getGoals(sessionId)).queued.map(item => item.sourceMessageId)).toEqual(["a"]);
     } finally {
       await host.stop();
     }

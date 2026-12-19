@@ -13,6 +13,22 @@ describe("DesktopInputAdapter", () => {
     ]);
   });
 
+  it.each([["enter", "Enter"], ["space", "Space"], ["arrowdown", "ArrowDown"]])("dispatches %s with the helper's exact key code", async (key, code) => {
+    const dispatch = async (command: DesktopInputCommand) => { commands.push(command); };
+    const commands: DesktopInputCommand[] = [];
+    await new DesktopInputAdapter({ dispatch }).keypress([key]);
+    expect(commands).toEqual(["down", "up"].map(action => ({ op: "key", action, code, modifiers: [] })));
+  });
+
+  it("rejects unknown or multiple primary keys before dispatch", async () => {
+    const commands: DesktopInputCommand[] = [];
+    const adapter = new DesktopInputAdapter({ dispatch: async command => { commands.push(command); } });
+    for (const keys of [["UnknownKey"], ["enter", "space"]]) {
+      await expect(adapter.keypress(keys)).rejects.toMatchObject({ code: "action_not_supported" });
+    }
+    expect(commands).toEqual([]);
+  });
+
   it("always releases the pointer when a drag is aborted", async () => {
     const commands: DesktopInputCommand[] = [];
     const controller = new AbortController();

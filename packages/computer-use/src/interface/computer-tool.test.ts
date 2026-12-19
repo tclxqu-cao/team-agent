@@ -46,6 +46,7 @@ describe("ComputerTool", () => {
         revision: "screen_1",
         coverage: "complete",
         reason: "explicit",
+        ocr: [{ text: "商品 617.38", bounds: { x: 1, y: 3, width: 10, height: 6 } }],
         image: {
           mimeType: "image/jpeg",
           dataUrl: "data:image/jpeg;base64,YWJj",
@@ -60,6 +61,8 @@ describe("ComputerTool", () => {
     };
     const result = await new ComputerTool(runtime).execute({ action: "screenshot" }, { sessionId: "s", workingDirectory: "/tmp" });
     expect(result.content).not.toContain("YWJj");
+    expect(result.content).not.toContain("617.38");
+    expect(JSON.parse(result.modelContent!).ocr[0]).toMatchObject({ text: "商品 617.38", bounds: { y: 3 } });
     expect(result.modelContent).toContain('"logicalWidth":10');
     expect(result.modelAttachments).toEqual([expect.objectContaining({ mimeType: "image/jpeg", dataUrl: "data:image/jpeg;base64,YWJj" })]);
   });
@@ -70,6 +73,36 @@ describe("ComputerTool", () => {
     const result = await tool.execute({ action: "click", x: 1 }, { sessionId: "s", workingDirectory: "/tmp" });
     expect(result.isError).toBe(true);
     expect(JSON.parse(result.content).error).toBe("invalid_request");
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("handles numeric strings and a bare wait without relaxing the relay schema", async () => {
+    const execute = vi.fn().mockRejectedValue({ code: "desktop_offline" });
+    const tool = new ComputerTool({ status: async () => ({ available: true }), execute });
+    const ctx = { sessionId: "s", workingDirectory: "/tmp" };
+    for (const args of [{ action: "click", x: "672", y: "32" }, { action: "wait" }]) {
+      expect(tool.schema.safeParse(args).success).toBe(true);
+      await tool.execute(args, ctx);
+    }
+    expect(execute.mock.calls.map(([action]) => action)).toEqual([
+      { action: "click", x: 672, y: 32 }, { action: "wait", durationMs: 500 },
+    ]);
+  });
+
+  it.each([
+    [{ action: "keypress", keys: ["enter"], revision: "ax_50" }, "Omit revision"],
+    [{ action: "scroll", deltaY: 600, x: 600, y: 900, revision: "ax_56" }, "Never mix"],
+    [{ action: "keypress<arg_key>keys" }, "plain action"],
+    [{ action: "type", text: "PRIVATE" }, "nodeId"],
+    [{ action: "click", x: "", y: "32" }, "screenshot"],
+  ] as const)("corrects a malformed call without replaying or echoing input: %o", async (args, hint) => {
+    const execute = vi.fn();
+    const tool = new ComputerTool({ status: async () => ({ available: true }), execute });
+    expect(tool.schema.safeParse(args).success).toBe(false);
+    const result = await tool.execute(args, { sessionId: "s", workingDirectory: "/tmp" });
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain(hint);
+    expect(result.content).not.toContain("PRIVATE");
     expect(execute).not.toHaveBeenCalled();
   });
 

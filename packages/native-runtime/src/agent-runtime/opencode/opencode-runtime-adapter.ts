@@ -68,6 +68,7 @@ const execFileAsync = promisify(execFile);
 const OPENCODE_MINIMUM_VERSION = "1.18.27";
 
 interface ActiveRun {
+  inputMessageId: string;
   queue: AsyncEventQueue<AgentEvent>;
   cwd: string;
   permissionMode: ToolPermissionMode;
@@ -106,6 +107,7 @@ interface OpenCodePermissionRequest {
 interface OpenCodePagerState {
   fingerprint: string;
   messages: Message[];
+  inputs: Map<string, Message>;
 }
 
 export interface OpenCodeServerPort {
@@ -336,7 +338,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       this.sessionDirectories.set(session.id, session.directory);
       return {
         ...openCodeSessionToSummary(session, statuses[session.id], this.ownedSessions.has(session.id)),
-        messages: this.convertHistory(nativeSessionId, messages),
+        messages: this.convertHistory(nativeSessionId, messages).messages,
         events: [...openCodeHistoryErrors(messages, statuses[nativeSessionId]), ...questions],
       };
     } catch (error) {
@@ -371,11 +373,18 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     }
     this.sessionDirectories.set(session.id, session.directory);
     const summary = openCodeSessionToSummary(session, statuses[session.id], this.ownedSessions.has(session.id));
-    const messages = this.convertHistory(nativeSessionId, history);
+    const { messages, inputs } = this.convertHistory(nativeSessionId, history);
     const revision = computeSessionHistoryRevision(messages);
     const skeleton = nativeHistorySkeleton(messages);
     const skeletonMessages = skeleton.map((index) => messages[index]);
-    const { start, end, kind } = selectNativeHistoryRange(skeletonMessages, query, revision);
+    const range = selectNativeHistoryRange(skeletonMessages, query, revision);
+    const { end, kind } = range;
+    // A just-accepted steer can already be the last user row with no
+    // assistant events yet. Anchor the live page on our original prompt ID.
+    const run = this.activeRuns.get(nativeSessionId);
+    const input = run && !query.anchor && !query.before && !query.after && inputs.get(run.inputMessageId);
+    const inputIndex = input ? skeletonMessages.indexOf(input) : -1;
+    const start = inputIndex >= 0 ? Math.min(range.start, inputIndex) : range.start;
     const page = buildNativeHistoryPage(messages, skeleton, start, end, []);
     return {
       ...summary,
@@ -398,26 +407,27 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       .catch((error: unknown) => {
         throw normalizeOpenCodeError(error, nativeSessionId);
       });
-    const messages = this.convertHistory(nativeSessionId, history);
+    const { messages } = this.convertHistory(nativeSessionId, history);
     return buildSessionQueryIndex(encodeUnifiedSessionId(this.agentType, nativeSessionId), messages);
   }
 
   private convertHistory(
     nativeSessionId: string,
     history: Array<{ info: OpenCodeMessage; parts: Part[] }>,
-  ): Message[] {
+  ): OpenCodePagerState {
     // The last message mutates while tools wait for an answer or finish.
     const fingerprint = JSON.stringify(history);
     const cached = this.pagerStates.get(nativeSessionId);
-    if (cached && cached.fingerprint === fingerprint) return cached.messages;
-    const messages = openCodeHistoryToMessages(history);
-    this.pagerStates.set(nativeSessionId, { fingerprint, messages });
+    if (cached && cached.fingerprint === fingerprint) return cached;
+    const inputs = new Map<string, Message>();
+    const state = { fingerprint, messages: openCodeHistoryToMessages(history, inputs), inputs };
+    this.pagerStates.set(nativeSessionId, state);
     while (this.pagerStates.size > 32) {
       const oldest = this.pagerStates.keys().next().value as string | undefined;
       if (!oldest) break;
       this.pagerStates.delete(oldest);
     }
-    return messages;
+    return state;
   }
 
   async getSessionWatchPath(nativeSessionId: string): Promise<string | null> {
@@ -562,6 +572,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     const promptParts = stagedFiles ? filePromptParts(input, stagedFiles) : [{ type: "text" as const, text: input }];
     const queue = new AsyncEventQueue<AgentEvent>();
     const run: ActiveRun = {
+      inputMessageId: `msg_${randomUUID()}`,
       queue,
       cwd: detail.cwd,
       permissionMode: normalizeToolPermissionMode(options?.permissionMode),
@@ -574,7 +585,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     this.activeRuns.set(nativeSessionId, run);
     this.ownedSessions.add(nativeSessionId);
     try {
-      const messageID = `msg_${randomUUID()}`;
+      const messageID = run.inputMessageId;
       run.messageRoles.set(messageID, "user");
       const imageParts = parseImageDataUrls(images).map((image, index) => ({
         type: "file" as const,
@@ -1107,6 +1118,7 @@ function openCodeHistoryErrors(
 
 export function openCodeHistoryToMessages(
   history: Array<{ info: OpenCodeMessage; parts: Part[] }>,
+  inputs?: Map<string, Message>,
 ): Message[] {
   const messages: Message[] = [];
   for (const entry of history) {
@@ -1150,7 +1162,10 @@ export function openCodeHistoryToMessages(
         toolCalls: tools.map((part) => ({ id: part.callID, name: part.tool, arguments: part.state.input })),
       } : {}),
     };
-    if (message.content || message.images?.length || message.toolCalls?.length || reasoning.length) messages.push(message);
+    if (message.content || message.images?.length || message.toolCalls?.length || reasoning.length) {
+      if (message.role === "user") inputs?.set(entry.info.id, message);
+      messages.push(message);
+    }
     for (const part of tools) {
       if (part.state.status !== "completed" && part.state.status !== "error") continue;
       messages.push({

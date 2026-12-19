@@ -1,6 +1,10 @@
 let decoder;
 function loadDecoder() {
   if (window.jsQR) return Promise.resolve();
+  // Electron loads its renderer from disk and has no same-origin /pwa route.
+  if (window.location?.protocol === "file:") {
+    return import("jsqr").then(module => { window.jsQR = module.default; });
+  }
   return decoder ||= new Promise((resolve, reject) => {
     const script = document.createElement("script"); script.src = "/pwa/qr-decoder.js";
     const failed = () => { clearTimeout(timer); decoder = null; script.remove(); reject(new Error("二维码识别器加载失败，请重试。")); };

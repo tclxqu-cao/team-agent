@@ -139,10 +139,11 @@ function findActiveNativeInput(
   ));
   const turnId = history[latestNativeUserIndex]?.presentation?.executionTrace?.turnId;
   if (!turnId) return -1;
-  // A new optimistic input or a completed turn must not consume an older,
-  // equal input. Same-turn steering can only follow the active initial input.
+  // Accepted steers belong to this turn even before their native segments arrive.
+  // A later ordinary input or a completed turn still rules out an older match.
   if (history.slice(latestNativeUserIndex + 1).some((message) => (
-    message.role === "user" && message.id !== activeMessageId && message.queueItemId !== activeItem.id
+    message.role === "user" && !message.isSteered
+    && message.id !== activeMessageId && message.queueItemId !== activeItem.id
   ))) return -1;
   if (history.some((message) => (
     message.role === "assistant" && message.presentation?.forkPoint?.turnId === turnId

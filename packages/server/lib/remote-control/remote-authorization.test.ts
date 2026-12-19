@@ -912,3 +912,65 @@ it.each(['darwin', 'win32'])('dispatches committed mixed text literally on %s', 
     expect(f.helper.request).toHaveBeenLastCalledWith({ op: platform === 'darwin' ? 'unicode_text' : 'text', text: ' 中文 A B 123 ' });
   } finally { await f.close(); }
 });
+
+describe("Mac password settings endpoint", () => {
+  async function send(f: any, input?: any, allowed = true, local = false) {
+    const { Readable } = await import("node:stream");
+    const req: any = Readable.from(input === undefined ? [] : [JSON.stringify(input)]);
+    Object.assign(req, {url: "/api/desktop-unlock", method: input === undefined ? "GET" : "POST",
+      headers: {"x-agentroam-device-id": "paired-device", "content-type": "application/json"},
+      desktopUnlockAllowed: allowed, desktopUnlockLocal: local });
+    let status = 0; let body = "";
+    const res = { writeHead: (code: number) => { status = code; }, end: (text: string) => { body = text; } };
+    await f.service.handle(req, res);
+    return { status, body: JSON.parse(body) };
+  }
+  it("saves paired remote settings without exposing the password in responses", async () => {
+    const f = await fixture({platform: "darwin"});
+    try {
+      f.helper.request.mockResolvedValue({ok: true, configured: true});
+      const result = await send(f, {action: "save", password: " fixture-secret "});
+      expect(result.status).toBe(200); expect(JSON.stringify(result)).not.toContain("fixture-secret");
+      expect(f.helper.request).toHaveBeenLastCalledWith({op: "unlock_save", password: " fixture-secret "});
+      expect((await send(f)).body).toMatchObject({configured: true, ready: true});
+      await send(f, {action: "remove"});
+      expect(f.helper.request).toHaveBeenLastCalledWith({op: "unlock_remove"});
+    } finally { await f.close(); }
+  });
+  it("rejects untrusted writes, remote unlock calls and unsupported passwords", async () => {
+    const f = await fixture({platform: "darwin"});
+    try {
+      expect((await send(f, {action: "save", password: "secret"}, false)).status).toBe(403);
+      expect((await send(f, {action: "unlock"})).status).toBe(403);
+      expect((await send(f, {action: "save", password: ""})).status).toBe(400);
+      expect((await send(f, {action: "save", password: "中文"})).status).toBe(400);
+      expect(f.helper.request).not.toHaveBeenCalled();
+    } finally { await f.close(); }
+  });
+  it("redacts native errors that could contain sensitive text", async () => {
+    const f = await fixture({platform: "darwin"});
+    try {
+      f.helper.request.mockRejectedValue(new Error("fixture-secret"));
+      const result = await send(f, {action: "unlock"}, true, true);
+      expect(result.status).toBe(400); expect(JSON.stringify(result)).not.toContain("fixture-secret");
+    } finally { await f.close(); }
+  });
+});
+
+it('locks the Mac with the existing native helper and confirms state without observing or unlocking', async () => {
+  const f = await fixture({platform: 'darwin'});
+  let locked = false;
+  f.helper.request.mockImplementation(async (command:any) => {
+    if (command.op === 'key' && command.action === 'up') locked = true;
+    return command.op === 'status' ? {ok:true,locked,accessibility:true} : {ok:true};
+  });
+  try {
+    const { Readable } = await import('node:stream');
+    const req:any = Readable.from([JSON.stringify({action:'lock'})]);
+    Object.assign(req,{url:'/api/desktop-unlock',method:'POST',headers:{'x-agentroam-device-id':'desktop','content-type':'application/json'},desktopUnlockAllowed:true,desktopUnlockLocal:true});
+    let code = 0; let result:any;
+    await f.service.handle(req,{writeHead:(n:number)=>{code=n},end:(body:string)=>{result=JSON.parse(body)}});
+    expect(code).toBe(200); expect(result).toEqual({locked:true});
+    expect(f.helper.request.mock.calls.some(([cmd]:any[])=>cmd.op==='unlock_saved'||cmd.op==='capture')).toBe(false);
+  } finally {await f.close()}
+});

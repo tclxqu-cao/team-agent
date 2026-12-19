@@ -43,18 +43,17 @@ function ConnectedTerminal({ terminalId, title, active, focused, cwd, showKeybar
     return () => { unsubscribe(); };
   }, [onEvent, onExit, terminalId]);
 
+  const connectionFailed = !gateway.state.connected && Boolean(authError || gateway.state.error);
   return <div className="workspace-terminal">
-    <TerminalPane terminalId={terminalId} title={title} cwd={cwd} visible={active} autoFocus={focused}
+    <TerminalPane terminalId={terminalId} title={title} cwd={cwd} visible={active && !connectionFailed} autoFocus={focused}
       showKeybar={showKeybar} onCwdChange={onCwdChange}
       state={gateway.state} rpc={gateway.rpc} onEvent={gateway.onEvent}
       onTerminalData={gateway.onTerminalData} onTerminalReset={gateway.onTerminalReset} sendTerminalInput={gateway.sendTerminalInput}
       keyOrder={keyOrder} keybarHidden={keybarHidden} onKeyOrderChange={setKeyOrder} onKeybarHiddenChange={setKeybarHidden}
       terminalTheme={resolveWebTheme(skin)} />
-    {!gateway.state.connected && <div className="workspace-terminal-connection" role={authError || gateway.state.error ? "alert" : "status"}>
-      {authError || gateway.state.error ? <>
-        <span>无法连接本机终端</span>
-        <button type="button" onClick={() => { setAuthError(false); void gateway.reconnect(); }}>重试</button>
-      </> : "正在连接本机终端"}
+    {connectionFailed && <div className="workspace-terminal-connection" role="alert">
+      <span>无法连接本机终端</span>
+      <button type="button" onClick={() => { setAuthError(false); void gateway.reconnect(); }}>重试</button>
     </div>}
   </div>;
 }

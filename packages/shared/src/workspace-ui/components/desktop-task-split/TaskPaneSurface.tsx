@@ -5,7 +5,7 @@ import type {
   MonitoredSession,
 } from "@agent/core/browser";
 import type { CalendarLoader } from "../calendar/CalendarView";
-import SessionLoading from "../sessions/SessionLoading";
+import WorkspaceTabLoading from "../../../console/WorkspaceTabLoading";
 import type { TaskPaneSurfaceKind } from "./session-state";
 import { isWebShell } from "../../web/webLayout";
 import "./task-pane-surface.css";
@@ -40,6 +40,8 @@ const loadCalendar: CalendarLoader = async (from, to) => {
 export default function TaskPaneSurface({ kind, paneId, focused, cwd, onOpenSession, onNewSession, onChangeContent, onSelectSurface, onViewAgent, active = true }: Props) {
   const [group, setGroup] = useState<{ id: string; title: string; discussionId?: string } | null>(null);
   useEffect(() => { setGroup(null); }, [kind]);
+  const loadingTab = group ? "collaboration" : kind === "groups" ? "collaboration-dashboard"
+    : kind === "dashboard" ? "session-dashboard" : kind;
 
   return <div className="task-pane-surface" data-pane-surface={kind}>
     {group && <nav className="task-pane-group-navigation" aria-label="群聊导航">
@@ -47,7 +49,7 @@ export default function TaskPaneSurface({ kind, paneId, focused, cwd, onOpenSess
       <span title={group.title}>{group.title}</span>
     </nav>}
     <div className="task-pane-surface-body">
-      <Suspense fallback={<SessionLoading label="正在打开面板" />}>
+      <Suspense fallback={<WorkspaceTabLoading tab={loadingTab} />}>
         {group ? <CollaborationPage key={`${group.id}:${group.discussionId ?? ""}`} groupId={group.id} initialDiscussionId={group.discussionId} />
           : kind === "calendar" ? <CalendarView loadOverview={loadCalendar} />
           : kind === "terminal" ? <TaskPaneTerminal paneId={paneId} active={active} focused={focused} />

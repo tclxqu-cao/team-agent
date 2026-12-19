@@ -155,7 +155,8 @@ describe("shared Codex-style message history", () => {
     const text = "第一行\n第二行\n\n  \n- 项目一\n- 项目二";
     const html = renderToStaticMarkup(renderAssistantText(text));
     expect(html.match(/class="chat-text-blank-line"/g)).toHaveLength(2);
-    expect(html.replace(/<[^>]+>/g, "")).toBe(text);
+    expect(html).toContain("第一行\n第二行");
+    expect(html).toContain("<ul><li>项目一</li><li>项目二</li></ul>");
   });
 
   it("leaves blank lines inside a code fence in the source", () => {

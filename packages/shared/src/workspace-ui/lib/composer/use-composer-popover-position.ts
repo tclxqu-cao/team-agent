@@ -21,7 +21,7 @@ export function useComposerPopoverPosition(
     const reposition = () => {
       if (!anchor.current || !menu.current) return;
       const rect = anchor.current.getBoundingClientRect();
-      setPosition(composerPopoverPosition(rect, {
+      const next = composerPopoverPosition(rect, {
         left: viewport?.offsetLeft ?? 0,
         top: viewport?.offsetTop ?? 0,
         width: viewport?.width ?? window.innerWidth,
@@ -29,7 +29,9 @@ export function useComposerPopoverPosition(
       }, menu.current.scrollHeight + menu.current.offsetHeight - menu.current.clientHeight, {
         width: matchAnchorWidth ? rect.width : undefined,
         maxHeight,
-      }));
+      });
+      menu.current.dataset.side = next.top < rect.top ? "up" : "down";
+      setPosition(next);
     };
     reposition();
     const observer = new ResizeObserver(reposition);

@@ -4,6 +4,18 @@ import { postDashboardIntent, readSessionDashboardIntent } from "./session-dashb
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("preserves an exact Bot conversation across the trusted frame bridge", () => {
+  const source = {} as Window;
+  const intent = { kind: "bots", sessionId: "personal-agent:older-conversation" };
+  const event = { source, origin: "http://localhost", data: { type: SESSION_DASHBOARD_NAVIGATE, intent } };
+  expect(readSessionDashboardIntent(event, event.origin, source)).toEqual(intent);
+  expect(readSessionDashboardIntent({ ...event, source: {} as Window }, event.origin, source)).toBeNull();
+  for (const sessionId of ["runtime:codex:original", "", "personal-agent:" + "x".repeat(200)]) {
+    expect(readSessionDashboardIntent({ ...event, data: { ...event.data, intent: { ...intent, sessionId } } }, event.origin, source)).toBeNull();
+  }
+  expect(readSessionDashboardIntent({ ...event, data: { ...event.data, intent: { kind: "bots" } } }, event.origin, source)).toEqual({ kind: "bots" });
+});
+
 it("accepts bounded session/group navigation only from the current trusted frame and origin", () => {
   const source = {} as Window;
   const event = { source, origin: "http://localhost", data: { type: SESSION_DASHBOARD_NAVIGATE, intent: { kind: "session", session: { id: "codex:target", agentType: "codex", title: "接口任务", cwd: "/project" } } } };
@@ -39,4 +51,6 @@ it("falls back to the exact session URL when the dashboard is opened on its own"
 
   expect(assign).toHaveBeenCalledTimes(1);
   expect(assign).toHaveBeenCalledWith("?agent=agy&session=runtime%3Aagy%3Aa%26b");
+  postDashboardIntent({ kind: "bots", sessionId: "personal-agent:older-conversation" });
+  expect(assign).toHaveBeenLastCalledWith("/app/?view=bots&session=personal-agent%3Aolder-conversation");
 });

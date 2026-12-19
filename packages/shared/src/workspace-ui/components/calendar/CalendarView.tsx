@@ -1,3 +1,4 @@
+import WorkspaceTabLoading from "../../../console/WorkspaceTabLoading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle, CalendarClock, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
@@ -12,21 +13,18 @@ import type { TodoCommand, TodoDetail } from "@agent/core";
 import {
   buildCalendarMonth, CALENDAR_WEEKDAYS, calendarAgentOptions, calendarEntryIdentity, sortCalendarUndated,
   calendarEntryMatches, calendarUndatedIdentity, calendarUndatedMatches, calendarWeekdayIndex, hasCalendarExecution, isCalendarSchedule,
-  type CalendarAgentOption, type CalendarDay, type CalendarTodoOrder, type CalendarTypeFilter,
+  CALENDAR_TODO_ORDERS, DEFAULT_CALENDAR_TODO_ORDER, isCalendarTodoOrder,
+  type CalendarAgentOption, type CalendarDay, type CalendarTypeFilter,
 } from "../../lib/calendar/calendar-view";
+import { useUIStore } from "../../stores/uiStore";
 import LiveViewSelect from "../live-view/LiveViewSelect";
 import SessionLoading from "../sessions/SessionLoading";
 import TodoScheduleEditor from "./TodoScheduleEditor";
 
 export type CalendarLoader = (from: string, to: string) => Promise<CalendarOverview>;
 const TYPE_FILTERS = [["all", "全部"], ["scheduled", "定时任务"], ["todo", "待办"]] as const;
-const TODO_ORDERS: Record<CalendarTodoOrder, string> = {
-  "created-desc": "创建时间 · 从新到旧",
-  "created-asc": "创建时间 · 从旧到新",
-  "completed-desc": "完成时间 · 从新到旧",
-  "completed-asc": "完成时间 · 从旧到新",
-};
 const todoTimeFormatter = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const preciseTimeFormatter = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3 });
 const STATE_LABEL: Record<string, string> = {
   upcoming: "待执行", paused: "已暂停", completed: "已完成", failed: "失败",
   overdue: "已过期", pending: "待处理", "in-progress": "进行中", unscheduled: "未排期",
@@ -170,7 +168,10 @@ export default function CalendarView({ loadOverview, onClose, initialTaskId, foc
   const [agentFilter, setAgentFilter] = useState<CalendarAgentOption | null>(null);
   const [mobileView, setMobileView] = useState<"week" | "month">("week");
   const [showUnscheduled, setShowUnscheduled] = useState(spreadUndated);
-  const [todoOrder, setTodoOrder] = useState<CalendarTodoOrder>("created-desc");
+  const todoOrder = useUIStore(state => isCalendarTodoOrder(state.calendarTodoOrder) ? state.calendarTodoOrder : DEFAULT_CALENDAR_TODO_ORDER);
+  const unfinishedFirst = useUIStore(state => state.calendarUnfinishedFirst !== false);
+  const setTodoOrder = useUIStore(state => state.setCalendarTodoOrder);
+  const setUnfinishedFirst = useUIStore(state => state.setCalendarUnfinishedFirst);
   const rangeRef = useRef({ from: "", to: "" });
   const loadVersionRef = useRef(0);
   const focusVersionRef = useRef(0);
@@ -257,8 +258,8 @@ export default function CalendarView({ loadOverview, onClose, initialTaskId, foc
   const agents = useMemo(() => calendarAgentOptions(overview, undated, agentFilter), [overview, undated, agentFilter]);
   const matchingUndated = useMemo(() => {
     const filtered = undated.filter(detail => calendarUndatedMatches(detail, typeFilter, agentKey));
-    return spreadUndated ? sortCalendarUndated(filtered, todoOrder) : filtered;
-  }, [undated, typeFilter, agentKey, spreadUndated, todoOrder]);
+    return sortCalendarUndated(filtered, todoOrder, unfinishedFirst);
+  }, [undated, typeFilter, agentKey, todoOrder, unfinishedFirst]);
   const dayEntries = useMemo(() => {
     const map = new Map<string, CalendarEntry[]>();
     if (!overview) return map;
@@ -343,10 +344,14 @@ export default function CalendarView({ loadOverview, onClose, initialTaskId, foc
           <span className="cal-fold-count">{matchingUndated.length} 项</span>
           <ChevronDown size={14} className="cal-disclosure-chevron" aria-hidden="true" />
         </button>
-        {spreadUndated && <div className="cal-undated-sort">
+        {(spreadUndated || showUnscheduled) && <div className="cal-undated-sort">
+          <label className="cal-unfinished-first">
+            <input type="checkbox" checked={unfinishedFirst} onChange={event => setUnfinishedFirst(event.target.checked)} />
+            未完成优先
+          </label>
           <LiveViewSelect label="无日期待办排序" title="排序" value={todoOrder} busy={false} disabled={false}
-            onChange={value => setTodoOrder(value as CalendarTodoOrder)}>
-            {Object.entries(TODO_ORDERS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            onChange={value => { if (isCalendarTodoOrder(value)) setTodoOrder(value); }}>
+            {Object.entries(CALENDAR_TODO_ORDERS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </LiveViewSelect>
         </div>}
       </div>
@@ -358,7 +363,10 @@ export default function CalendarView({ loadOverview, onClose, initialTaskId, foc
             const completed = task.status === "completed";
             const identity = calendarUndatedIdentity(detail);
             const stateLabel = task.status === "in_progress" ? "进行中" : task.status === "failed" ? "执行失败" : "";
-            const sortTime = orderByCompletion ? detail.completedAt : task.createdAt;
+            const hasCompletion = orderByCompletion && detail.completedAt !== undefined;
+            const sortTime = hasCompletion ? detail.completedAt : task.createdAt;
+            const timeKind = hasCompletion ? "完成" : !orderByCompletion || stateLabel ? "创建"
+              : completed ? "完成时间未知 · 创建" : "未完成 · 创建";
             return (
               <div key={task.id} className={`cal-unsched-schedule${task.id === highlightTaskId ? " is-highlight" : ""}`} data-task-id={task.id}>
                 <div className="cal-unsched-row">
@@ -371,7 +379,11 @@ export default function CalendarView({ loadOverview, onClose, initialTaskId, foc
                 </div>
                 <p className="cal-undated-meta">
                   {identity.label}{stateLabel && ` · ${stateLabel}`}
-                  {spreadUndated && sortTime !== undefined && ` · ${orderByCompletion ? "完成" : "创建"} ${todoTimeFormatter.format(sortTime)}`}
+                  {sortTime !== undefined && <>{` · ${timeKind} `}
+                    <time dateTime={new Date(sortTime).toISOString()} title={preciseTimeFormatter.format(sortTime)}>
+                      {todoTimeFormatter.format(sortTime)}
+                    </time>
+                  </>}
                 </p>
                 {expanded && <div className="cal-unsched-expand">
                   {task.description && <p>{task.description}</p>}
@@ -391,8 +403,10 @@ export default function CalendarView({ loadOverview, onClose, initialTaskId, foc
       )}
     </section>
   );
-  return (
-    <div className={spreadUndated ? "cal-root cal-root--spread" : "cal-root"} data-mobile-view={mobileView}>
+  const initialLoading = loading && !overview;
+  return <>
+    {initialLoading && <WorkspaceTabLoading tab="calendar" />}
+    <div className={spreadUndated ? "cal-root cal-root--spread" : "cal-root"} data-mobile-view={mobileView} hidden={initialLoading}>
       <div className="cal-aurora" aria-hidden="true" />
       <header className="cal-header">
         <div className="cal-title">
@@ -486,5 +500,5 @@ export default function CalendarView({ loadOverview, onClose, initialTaskId, foc
         </div>
       </div>}
     </div>
-  );
+  </>;
 }

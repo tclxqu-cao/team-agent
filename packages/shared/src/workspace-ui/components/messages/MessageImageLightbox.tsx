@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { initialImageViewport, moveImage, zoomImage, type ImagePoint } from "../../lib/messages/image-viewport";
-import { createPortal } from "react-dom";
+import { MotionPortal } from "../../../motion/MotionPortal";
 import { LoaderCircle, X } from "lucide-react";
 
 export interface MessageImagePreview {
@@ -48,6 +48,7 @@ export default function MessageImageLightbox({ image, onClose }: MessageImageLig
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const anchor = point(event.clientX, event.clientY);
+      if (surface.current) delete surface.current.dataset.zooming;
       setView((current) => zoomImage(current, current.scale * Math.exp(-event.deltaY * 0.002), anchor));
     };
     const preventGesture = (event: Event) => event.preventDefault();
@@ -74,9 +75,7 @@ export default function MessageImageLightbox({ image, onClose }: MessageImageLig
     };
   }, [image, onClose]);
 
-  if (!image) return null;
-
-  return createPortal(
+  return <MotionPortal surface="preview">{image && (
     <div
       ref={surface}
       className="message-image-lightbox"
@@ -89,6 +88,7 @@ export default function MessageImageLightbox({ image, onClose }: MessageImageLig
       }}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest("button") || event.button !== 0) return;
+        delete event.currentTarget.dataset.zooming;
         if (!pointers.current.size) dragged.current = false;
         pointers.current.set(event.pointerId, point(event.clientX, event.clientY));
         (event.target as HTMLElement).setPointerCapture(event.pointerId);
@@ -115,7 +115,9 @@ export default function MessageImageLightbox({ image, onClose }: MessageImageLig
         {loading ? <><LoaderCircle className="message-image-spinner" size={22} aria-hidden="true" /><span>正在加载原图…</span></>
           : <><span>原图加载失败</span><button type="button" onClick={() => setAttempt(value => value + 1)}>重试</button></>}
       </div>}
-      <div className="message-image-lightbox__toolbar">
+      <div className="message-image-lightbox__toolbar" onClickCapture={() => {
+        if (surface.current) surface.current.dataset.zooming = "";
+      }}>
         <button type="button" aria-label="缩小图片" disabled={view.scale <= 1} onClick={() => setView((value) => zoomImage(value, value.scale / 1.5))}>−</button>
         <span aria-live="polite">{Math.round(view.scale * 100)}%</span>
         <button type="button" aria-label="放大图片" disabled={view.scale >= 6} onClick={() => setView((value) => zoomImage(value, value.scale * 1.5))}>+</button>
@@ -131,7 +133,6 @@ export default function MessageImageLightbox({ image, onClose }: MessageImageLig
       >
         <X size={22} aria-hidden="true" />
       </button>
-    </div>,
-    document.body,
-  );
+    </div>
+  )}</MotionPortal>;
 }

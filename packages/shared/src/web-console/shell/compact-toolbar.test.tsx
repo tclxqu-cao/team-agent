@@ -76,8 +76,8 @@ describe("shared glass toolbar", () => {
 
   it("keeps tool dialogs mounted when their menu is closed", () => {
     const toolbar = readFileSync(new URL("../../console/ResponsiveToolbar.tsx", import.meta.url), "utf8");
-    expect(toolbar).toContain('hidden={!overflowOpen} className="glass-desktop-menu"');
-    expect(toolbar).toContain('hidden={!overflowOpen} className="glass-tools-backdrop"');
+    expect(toolbar).toContain('hidden={!popup.mounted} className="glass-desktop-menu"');
+    expect(toolbar).toContain('hidden={!popup.mounted} className="glass-tools-backdrop"');
     expect(toolbar).not.toContain("overflowOpen && portalNode");
     expect(CONSOLE_CSS).toContain('.glass-desktop-menu[hidden], .glass-tools-backdrop[hidden] { display:none; }');
   });

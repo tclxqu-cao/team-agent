@@ -13,6 +13,7 @@ export {
   type ISessionStore,
 } from './entities.js';
 export { paginateSessionHistory } from './SessionHistory.js';
+export { reconcileOpenCodeProjection } from './OpenCodeProjection.js';
 export {
   StaleSessionAnchorError,
   buildSessionQueryIndex,

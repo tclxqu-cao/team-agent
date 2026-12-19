@@ -1,6 +1,7 @@
 import {
   cleanEngineHistory,
   mergeReasoningSummaryDelta,
+  reconcileOpenCodeProjection,
   sessionHistoryMessageId,
   type ContextHandoff,
   type Message,
@@ -176,6 +177,9 @@ export function mergeProjectionMessages(
   let nextUserIndex = projected.length;
   for (let index = runUserIndex + 1; hasPersistedRunInput && index < projected.length; index += 1) {
     if (!isRunUser(projected[index])) continue;
+    // OpenCode accepts additional prompts inside the running request. Text
+    // already persisted after such a prompt also consumes streamed deltas.
+    if (run.agentType === "opencode" && run.status === "active") break;
     nextUserIndex = index;
     break;
   }
@@ -339,7 +343,9 @@ export function mergeProjectionMessages(
       } else projected.push(missing.message);
     }
   }
-  return projected;
+  return run.agentType === "opencode"
+    ? reconcileOpenCodeProjection(projected, run.runId, events.map(({ event }) => event))
+    : projected;
 }
 
 interface NativeTurnCandidate {

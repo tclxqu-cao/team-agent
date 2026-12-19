@@ -1,5 +1,6 @@
 export * from "./shared-kernel/agent-type.js";
 export * from "./domain/session/SessionActivity.js";
+export { reconcileOpenCodeProjection } from "./domain/session/OpenCodeProjection.js";
 export * from "./domain/web-console/navigation-layout.js";
 export * from "./domain/file/artifact-preview-types.js";
 export * from "./application/notification/notification-presentation.js";
@@ -22,7 +23,9 @@ export { isDirectHoverInput } from "./domain/live-view/remote-direct-input.js";
 export { RemoteVideoPlayoutPolicy } from "./domain/live-view/remote-video-playout.js";
 export { RemoteVideoStallPolicy } from "./domain/live-view/remote-video-stall.js";
 export type { RemoteVideoReceiverStats } from "./domain/live-view/remote-video-types.js";
-export { MAX_PROMPT_ATTACHMENT_BYTES, MAX_PROMPT_ATTACHMENTS, PROMPT_FILES_HEADING, PROMPT_FILES_SAFETY, PROMPT_REQUEST_HEADING, type PromptAttachment, readPromptAttachmentNames, readPromptAttachments } from "./domain/session/PromptAttachment.js";
+export { MAX_PROMPT_ATTACHMENT_BYTES, MAX_PROMPT_ATTACHMENTS, MAX_PROMPT_FILE_BYTES, PROMPT_UPLOAD_CHUNK_BYTES,
+  PROMPT_FILES_HEADING, PROMPT_FILES_SAFETY, PROMPT_REQUEST_HEADING, type PromptAttachment, type UploadedPromptFile,
+  validPromptAttachmentName, validPromptUploadId, readPromptAttachmentNames, readPromptAttachments } from "./domain/session/PromptAttachment.js";
 export { parsePersistedQuestionReplies, questionReplyMatches } from "./domain/session/QuestionReply.js";
 export type { ModelProfile } from "./domain/settings/entities.js";
 export { parseSkillMarkdown } from "./domain/skill/index.js";

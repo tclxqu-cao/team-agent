@@ -20,6 +20,8 @@ export interface ITool {
   /** Generic execution policy. direct tools bypass the CA approval queue. */
   readonly authorization?: ToolAuthorizationPolicy;
   readonly networkAccess?: ToolNetworkAccess;
+  /** Safe correction for a rejected host call. Never echo input values. */
+  argumentHint?(params: Record<string, unknown>): string;
 
   execute(params: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
 }

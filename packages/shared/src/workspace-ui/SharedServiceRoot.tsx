@@ -1,3 +1,4 @@
+import { DesktopServiceOrigin } from "../web-console/computers/ComputerManagementAction";
 import DesktopPermissionDialog from "./components/live-view/DesktopPermissionDialog";
 import DesktopSessionPreviewBridge from "./components/workspaces/DesktopSessionPreviewBridge";
 import React, { useEffect, useRef, useState } from "react";
@@ -69,7 +70,9 @@ export function SharedServiceRoot() {
   };
   const connected = status?.connected && !failure;
   const previewTransport = sessionWindow ? undefined : window.sharedServiceApi.terminalSocket;
-  const app = App && <App />;
+  const app = App && <DesktopServiceOrigin.Provider value={connected && status?.selected ? new URL(status.selected.url).origin : null}>
+    <App />
+  </DesktopServiceOrigin.Provider>;
   return <>
     {showPermissions && <DesktopPermissionDialog onClose={() => { permissionsDismissedRef.current = true; setShowPermissions(false); }} />}
     {app && previewTransport ? <DesktopSessionPreviewBridge transport={previewTransport}>{app}</DesktopSessionPreviewBridge> : app}

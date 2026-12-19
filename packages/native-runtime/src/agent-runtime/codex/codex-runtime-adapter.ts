@@ -34,6 +34,7 @@ import {
   type ToolPermissionMode,
   type TokenUsage,
 } from "@agent/core";
+import { materializePromptFile } from "../attachments/prompt-uploads.js";
 import { AsyncEventQueue } from "../transport/async-event-queue.js";
 import {
   CodexAppServerClient,
@@ -2721,7 +2722,7 @@ async function persistCodexFiles(value: RuntimeRunOptions["attachments"], codexH
       // Keep the extension for file readers. Use a generated basename so an
       // uploaded name cannot address a special file or collide on disk.
       const path = join(directory, `file-${index + 1}${/^\.[a-z\d]{1,16}$/i.test(extension) ? extension : ""}`);
-      await writeFile(path, Buffer.from(file.data, "base64"), { flag: "wx", mode: 0o600 });
+      await materializePromptFile(file, path);
       references.push(`- ${JSON.stringify(file.name)}: ${JSON.stringify(path)}`);
     }
     return { directory, references };

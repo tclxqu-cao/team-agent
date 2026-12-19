@@ -149,4 +149,31 @@ describe("ChatView new-session composer wiring", () => {
     expect(css).toContain("z-index: 1300");
     expect(css).toContain("min(320px, calc(100vw - 32px))");
   });
+
+  it("shows press feedback without keeping an expanded menu trigger highlighted", () => {
+    for (const trigger of ["composer-agent-picker-button", "composer-workspace-picker-button",
+      "web-native-permission-button", "web-native-effort-button"]) {
+      expect(css).toContain(`.${trigger}:enabled:active`);
+    }
+    expect(css).not.toMatch(/(?:picker-button(?:--icon)?|permission-button|effort-button)\[aria-expanded="true"\][^{]*\{[^}]*background:/);
+    expect(css).toContain('.composer-agent-picker-button[aria-expanded="true"] .composer-picker-chevron');
+  });
+
+  it("gives the new-session controls equal space without clipping the Agent menu", () => {
+    const row = css.match(/\.composer-shell--new-session \.composer-context-row\s*\{([^}]+)\}/)?.[1];
+    expect(row).toContain("grid-auto-flow: column");
+    expect(row).toContain("grid-auto-columns: minmax(0, 1fr)");
+    expect(css).not.toMatch(/\.composer-context-row\s*\{[^}]*overflow:\s*(hidden|clip)/);
+    expect(css).not.toMatch(/\.composer-context-row \.composer-agent-picker-button\s*\{[^}]*border:\s*1px/);
+  });
+
+  it("tints monochrome trigger marks while preserving full-color Agent artwork", () => {
+    const trigger = (value: "codex" | "zcode") =>
+      renderToStaticMarkup(createElement(ComposerAgentPicker, { value, onChange: noop }));
+    expect(trigger("codex")).toMatch(/data-agent-icon="codex"[^>]*><path fill="currentColor"/);
+    expect(trigger("zcode")).toMatch(/data-agent-icon="zcode"[^>]*><image /);
+    const mark = css.match(/\.composer-agent-picker-button > svg\[data-agent-icon\]:has\(> path\)\s*\{([^}]+)\}/)?.[1];
+    expect(mark).toContain("background: var(--composer-mark-bg)");
+    expect(mark).toContain("color: var(--text-inverse)");
+  });
 });

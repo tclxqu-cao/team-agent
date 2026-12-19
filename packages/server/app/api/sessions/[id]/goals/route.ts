@@ -1,4 +1,6 @@
+import { nativeTurnInput } from "../../../../../lib/settings/native-turn";
 import { NextResponse } from "next/server";
+import { authorizePromptUploads } from "@agent/native-runtime";
 import type { SessionMessagePayload } from "@agent/core";
 import { InvalidPromptAttachmentError, normalizeSessionMessageRunOptions } from "@agent/core";
 import { sessionQueueBroker } from "../../../../../lib/native-runtime/hosted-ca-runtime";
@@ -38,7 +40,7 @@ export async function POST(
     if (typeof body.objective !== "string" || !body.objective.trim()) {
       return NextResponse.json({ error: "objective is required" }, { status: 400 });
     }
-    const messagePayload = body.kind === "message" ? normalizeMessagePayload(body.messagePayload) : undefined;
+    const messagePayload = body.kind === "message" ? await normalizeMessagePayload(request, body.messagePayload) : undefined;
     const broker = await sessionQueueBroker(params.id);
     if (broker) {
       if (broker.id !== params.id) assertCustomerEngineThreadRunnable(params.id);
@@ -49,7 +51,7 @@ export async function POST(
               sourceMessageId: typeof body.sourceMessageId === "string"
                 ? body.sourceMessageId
                 : crypto.randomUUID(),
-              content: body.objective,
+              content: broker.id === params.id ? await nativeTurnInput(body.objective, messagePayload?.agentIds) : body.objective,
               messagePayload,
             },
             "web",
@@ -109,12 +111,13 @@ export async function PATCH(
         return NextResponse.json({ error: "objective is required" }, { status: 400 });
       }
       const broker = await sessionQueueBroker(params.id);
-      if (!broker) return NextResponse.json(await getCustomerGoalCoordinator().updateMessage(params.id, body.messageId, body.objective, normalizeMessagePayload(body.messagePayload)));
+      if (!broker) return NextResponse.json(await getCustomerGoalCoordinator().updateMessage(params.id, body.messageId, body.objective, await normalizeMessagePayload(request, body.messagePayload)));
+      const payload = await normalizeMessagePayload(request, body.messagePayload);
       return NextResponse.json(broker.project(await getNativeRuntimeService().updateMessage(
         broker.id,
         body.messageId,
-        body.objective,
-        normalizeMessagePayload(body.messagePayload),
+        broker.id === params.id ? await nativeTurnInput(body.objective, payload?.agentIds) : body.objective,
+        payload,
       )));
     }
     if (!Array.isArray(body.orderedIds) || !body.orderedIds.every((id) => typeof id === "string")) {
@@ -152,10 +155,11 @@ export async function DELETE(
   }
 }
 
-function normalizeMessagePayload(value: unknown): SessionMessagePayload | undefined {
+async function normalizeMessagePayload(request: Request, value: unknown): Promise<SessionMessagePayload | undefined> {
   if (!value || typeof value !== "object") return undefined;
   const payload = value as Record<string, unknown>;
   const runOptions = normalizeSessionMessageRunOptions(payload.runOptions);
+  if (runOptions?.attachments?.length) await authorizePromptUploads(request.headers.get("x-agentroam-device-id"), runOptions.attachments);
   const images = Array.isArray(payload.images) && payload.images.every((entry) => typeof entry === "string")
     ? payload.images as string[]
     : undefined;

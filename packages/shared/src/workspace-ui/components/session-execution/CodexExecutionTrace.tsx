@@ -7,6 +7,7 @@ import type {
 } from "@agent/core";
 import { CircleAlert, LoaderCircle, Workflow } from "lucide-react";
 import type { ChatMessage } from "../../stores/agentStore";
+import type { ExecutionBoundary } from "../../lib/session-execution/session-execution-trace";
 import { executionActivityRows } from "../../lib/session-execution/execution-activity-blocks";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "../../lib/session-execution/native-runtime-progress";
 import {
@@ -31,6 +32,7 @@ interface CodexExecutionTraceProps {
   isRunning?: boolean;
   active?: boolean;
   durationMs?: number;
+  boundary?: ExecutionBoundary;
 }
 
 export default function CodexExecutionTrace({
@@ -48,6 +50,7 @@ export default function CodexExecutionTrace({
   isRunning = false,
   active = isRunning,
   durationMs,
+  boundary,
 }: CodexExecutionTraceProps) {
   const segmentIndex = trace.segmentIndex ?? 0;
   const scope = `${trace.turnId}:${segmentIndex}`;
@@ -177,6 +180,8 @@ export default function CodexExecutionTrace({
   return (
     <ExecutionTrace
       turnId={trace.turnId}
+      segmentIndex={segmentIndex}
+      boundary={boundary}
       isRunning={isRunning}
       durationMs={durationMs}
       expanded={expanded}

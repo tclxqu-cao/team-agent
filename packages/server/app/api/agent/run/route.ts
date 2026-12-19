@@ -1,6 +1,7 @@
+import { nativeTurnInput } from "../../../../lib/settings/native-turn";
 import { NextResponse } from "next/server";
 import { AgentRunError, readPromptAttachments, StartAgentRunUseCase, type AgentEvent, type AgentRunSource, type SkillDefinition } from "@agent/core";
-import { RuntimeSessionError } from "@agent/native-runtime";
+import { authorizePromptUploads, RuntimeSessionError } from "@agent/native-runtime";
 import { agentHost, CustomerAgentRunConflictError } from "../../agent-host";
 import {
   getNativeRuntimeService,
@@ -73,8 +74,10 @@ export async function POST(request: Request) {
     }
 
     let attachments: ReturnType<typeof readPromptAttachments> = undefined;
-    try { attachments = readPromptAttachments(body.attachments); }
-    catch (error) {
+    try {
+      attachments = readPromptAttachments(body.attachments);
+      if (attachments?.length) await authorizePromptUploads(request.headers.get("x-agentroam-device-id"), attachments);
+    } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid attachment" }, { status: 400 });
     }
 
@@ -83,7 +86,10 @@ export async function POST(request: Request) {
       const service = getNativeRuntimeService();
       // Reserve the broker run before replacing any replay state. A rejected
       // duplicate send must leave the live turn and the renderer draft intact.
-      const admission = await service.startRun(sessionId, body.input, body.images, "web", {
+      const roleIds = body.agentIds ?? (body.agentId ? [body.agentId] : []);
+      const input = await nativeTurnInput(body.input, roleIds);
+      const admission = await service.startRun(sessionId, input, body.images, "web", {
+        ...(roleIds.length ? { roleIds } : {}),
         ...(body.nativeModel?.id ? { model: body.nativeModel } : {}),
         ...(body.nativeReasoningEffort ? { reasoningEffort: body.nativeReasoningEffort } : {}),
         ...(body.codexMode === "plan" || body.codexMode === "default" ? { codexMode: body.codexMode } : {}),

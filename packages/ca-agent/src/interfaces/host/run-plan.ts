@@ -169,7 +169,9 @@ export class CaRunPlan {
             const tool = tools.get(call.input.name);
             if (!tool) throw new Error("CA requested an unregistered host tool");
             if (!tool.schema.safeParse(call.input.args).success) {
-              return { toolCallId: "", content: "Invalid arguments for " + tool.name, isError: true };
+              const hint = tool.argumentHint?.(call.input.args);
+              const content = "Invalid arguments for " + tool.name + (hint ? ". " + hint : "");
+              return { toolCallId: "", content, isError: true };
             }
             return tool.execute(call.input.args, context);
           }

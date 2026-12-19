@@ -1,3 +1,4 @@
+import { SyncButton, useSettingsFilter } from "../settings/NativeSettings";
 import { useState, useEffect } from "react";
 import type { MCPServer } from "../../../contracts/agent-api";
 
@@ -7,6 +8,7 @@ type ToolInfo = { name: string; description: string };
 const EMPTY_FORM = { id: "", name: "", command: "", args: "", url: "", headersRaw: "" };
 
 export default function MCPServerList() {
+  const matches = useSettingsFilter();
   const [servers, setServers] = useState<MCPServer[]>([]);
   const [transport, setTransport] = useState<Transport>("stdio");
   const [form, setForm] = useState(EMPTY_FORM);
@@ -198,7 +200,7 @@ export default function MCPServerList() {
         通过模型上下文协议连接外部工具。
       </p>
 
-      {/* Add form */}
+      <details className="settings-disclosure sync-add"><summary>添加服务器</summary>
       <div style={{
         padding: "var(--settings-section-padding, 20px)",
         background: "var(--bg-glass)",
@@ -296,14 +298,15 @@ export default function MCPServerList() {
         </button>
       </details>
 
+      </details>
       {/* Server cards */}
-      {servers.filter((s) => s.transport === transport).length === 0 ? (
+      {servers.filter(s => matches(s.name, s.id)).length === 0 ? (
         <div style={{ color: "var(--text-muted)", fontSize: 14, padding: "40px 0", textAlign: "center" }}>
-          暂无{transport === "stdio" ? "本地 stdio" : transport === "sse" ? "远程 SSE" : "HTTP"} 服务器，点击上方添加。
+          暂无匹配的 MCP 服务器
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {servers.filter((s) => s.transport === transport).map((s) => (
+          {servers.filter(s => matches(s.name, s.id)).map((s) => (
             <div key={s.id} style={{
               padding: "14px 16px",
               background: "var(--bg-glass)",
@@ -373,6 +376,7 @@ export default function MCPServerList() {
                   />
                   启用
                 </label>
+                <SyncButton id={s.id} name={s.name} />
               <button
                 onClick={() => removeServer(s.id)}
                 style={{

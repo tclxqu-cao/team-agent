@@ -1,5 +1,6 @@
+import { StringDecoder } from "node:string_decoder";
 import { spawn, type ChildProcess } from "node:child_process";
-import type { AccessibilityObservation, AccessibilitySnapshotResult, ComputerBounds } from "@agent/computer-use";
+import type { AccessibilityObservation, AccessibilitySnapshotResult, ComputerBounds, ScreenshotObservation } from "@agent/computer-use";
 
 export type DesktopInputCommand =
   | { op: "move" | "down" | "up" | "drag" | "hit-test"; x: number; y: number; button?: "left" | "right" | "middle"; click?: number }
@@ -75,7 +76,8 @@ export class DesktopInputGateway {
       // spawn() reports a missing/blocked binary through the async "error"
       // event; an unhandled one crashes the main process with a modal dialog.
       let spawnError: Error | null = null;
-      child.stdout.on("data", (chunk) => this.#handleChunk(typeof chunk === "string" ? chunk : chunk.toString("utf8")));
+      const decoder = new StringDecoder("utf8");
+      child.stdout.on("data", (chunk) => this.#handleChunk(typeof chunk === "string" ? chunk : decoder.write(chunk)));
       child.stderr.on("data", (chunk) => {
         const line = (typeof chunk === "string" ? chunk : chunk.toString("utf8")).trim();
         if (line) this.onStderr(line);
@@ -105,6 +107,14 @@ export class DesktopInputGateway {
     child?.kill();
   }
 
+  // Electron can miss the lock event when launched while the Mac is locked.
+  async checkDesktopLocked(): Promise<boolean> {
+    await this.start();
+    const { locked } = await this.request({ op: "check" });
+    if (typeof locked !== "boolean") throw new Error("Cannot determine macOS session lock state");
+    return locked;
+  }
+
   async checkAccessibility(): Promise<boolean> {
     const response = await this.request({ op: "check" });
     return response.trusted === true;
@@ -120,6 +130,12 @@ export class DesktopInputGateway {
       this.requestedPermissions.delete(permission);
       this.onStderr(`Could not request macOS ${permission} permission: ${String(error)}`);
     }
+  }
+
+  async recognizeText(jpeg: string): Promise<ScreenshotObservation["ocr"]> {
+    await this.start();
+    const response = await this.request({ op: "recognize_text", jpeg });
+    return Array.isArray(response.lines) ? response.lines : undefined;
   }
 
   async snapshotAccessibility(): Promise<AccessibilitySnapshotResult> {

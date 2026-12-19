@@ -582,6 +582,19 @@ describe("Qoder native ACP adapter", () => {
     expect(events.at(-1)).toEqual({ type: "done", finalText: "CheckingDone" });
   });
 
+  it("selects only allow_once for scheduled full access", async () => {
+    const rpc = new RpcFixture(); const client = rpc.client();
+    await client.create({ title: "Scheduled", cwd: "/native/workspace" });
+    rpc.prompt = async () => {
+      const result = await rpc.handler("session/request_permission", { sessionId: "native-1",
+        options: [{ optionId: "always", kind: "allow_always" }, { optionId: "once", kind: "allow_once" }] });
+      expect(result).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
+      return { stopReason: "end_turn" };
+    };
+    const events = await collect(client.run("native-1", "scheduled", undefined, { scheduledFullAccess: true }));
+    expect(events.at(-1)?.type).toBe("done");
+  });
+
   it("does not auto-approve reverse permissions and keeps invalid answers pending", async () => {
     const rpc = new RpcFixture(); const client = rpc.client();
     await client.create({ title: "Owned", cwd: "/native/workspace" });

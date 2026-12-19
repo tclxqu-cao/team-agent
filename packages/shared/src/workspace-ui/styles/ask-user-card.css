@@ -20,8 +20,27 @@
 }
 
 .ask-user-card__multi-select {
-  margin-left: auto;
   font-size: 11px;
+}
+
+.ask-user-card__skip {
+  display: inline-grid;
+  place-items: center;
+  margin: -5px -5px -5px auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ask-user-card__skip:hover:not(:disabled),
+.ask-user-card__skip:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .ask-user-card__question,
@@ -162,7 +181,8 @@
   cursor: pointer;
 }
 
-.ask-user-card__send:disabled {
+.ask-user-card__send:disabled,
+.ask-user-card__skip:disabled {
   opacity: 0.38;
   cursor: default;
 }
@@ -176,6 +196,24 @@
   margin-top: 6px;
   color: var(--danger);
   line-height: 1.6;
+}
+
+.ask-user-skip-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ask-user-skip-notice button {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
 }
 
 .ask-user-card__cancelled {
@@ -214,6 +252,11 @@
 }
 
 @media (max-width: 600px) {
+  .ask-user-card__skip {
+    width: 34px;
+    height: 34px;
+  }
+
   .ask-user-card {
     padding: 10px;
     border-radius: 12px;

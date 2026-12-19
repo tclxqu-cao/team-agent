@@ -104,26 +104,39 @@
 
 [data-desktop-workspace] .app-sidebar > .agent-workspace-switcher:not(.is-vertical) .agent-workspace-track button {
   block-size: 40px;
-  padding-bottom: 4px;
   border-radius: 8px;
   color: var(--text-secondary);
 }
 
-:root[data-skin] [data-desktop-workspace] .app-sidebar > .agent-workspace-switcher:not(.is-vertical) button[aria-selected="true"] {
+/* Keep one moving selection behind the icons, clipped by the scroll track
+   rather than by the selected button. */
+.agent-workspace-track { isolation: isolate; }
+:root[data-skin] .agent-workspace-switcher .agent-workspace-track > button[role="tab"][aria-selected="true"] {
+  overflow: visible;
   background: transparent !important;
+  border-color: transparent;
   box-shadow: none;
   color: var(--accent);
 }
 
-[data-desktop-workspace] .app-sidebar > .agent-workspace-switcher:not(.is-vertical) button[aria-selected="true"]::after {
+.agent-workspace-track > button[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  bottom: 3px;
-  left: calc(50% - 9px);
-  width: 18px;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
+  inset: -1px;
+  height: auto;
+  border-radius: inherit;
+  background: var(--surface-selected, var(--accent-dim));
+  pointer-events: none;
+  z-index: -1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-workspace-track > button[data-tab-slide]::after {
+    animation-name: agent-tab-slide;
+  }
+  @keyframes agent-tab-slide {
+    from { transform: translate(var(--tab-x), var(--tab-y)) scaleX(var(--tab-scale)); }
+  }
 }
 
 [data-desktop-workspace] .app-sidebar > .agent-workspace-switcher:not(.is-vertical)
@@ -151,10 +164,6 @@
   border-radius: 8px;
 }
 
-:root[data-skin] [data-desktop-workspace] .app-sidebar :is(.sidebar-session-row.sidebar-row-active, .agent-workspace-switcher.is-vertical button[aria-selected="true"]) {
-  background: var(--accent-dim) !important;
-}
-
 [data-desktop-workspace] .app-sidebar .sidebar-session-row.sidebar-row-active::before { display: block; }
 
 body.layout-compact [data-desktop-workspace] .app-sidebar :is(.sidebar-session-row, .sidebar-session-row > button.sidebar-session-button) {
@@ -172,7 +181,7 @@ body[data-web-shell-embedded="1"] .chat-header-action--navigation-layout { displ
   border-radius: 12px;
   -webkit-app-region: no-drag;
 }
-.header-action-menu-trigger[aria-expanded="true"] { background: var(--control-active); color: var(--accent); }
+.header-action-menu-trigger:enabled:active { background: var(--control-active); color: var(--accent); }
 .header-action-menu-panel {
   z-index: 140;
   box-sizing: border-box;
@@ -189,6 +198,28 @@ body[data-web-shell-embedded="1"] .chat-header-action--navigation-layout { displ
 }
 .header-action-menu-panel[hidden] { display: none; }
 .header-action-menu-panel[data-above-workspace] { z-index: 650; }
+
+/* Desktop portals sit outside the Web console's theme scope. */
+body:not([data-web-shell="1"]) > :is(.computer-menu-backdrop, .computer-dialog-backdrop) {
+  --ui-tree-bg: var(--bg-surface);
+  --ui-tabbar-border: var(--border-subtle);
+  --ui-text: var(--text-primary);
+  --ui-muted-text: var(--text-secondary);
+  --ui-connection-text: var(--text-muted);
+  --ui-tab-accent: var(--accent);
+  --ui-tab-bg: var(--bg-deep);
+  --ui-root-bg: var(--text-inverse);
+  --ui-panel-input-bg: var(--bg-deep);
+  --ui-panel-input-border: var(--border-default);
+  --ui-success: var(--success);
+  --ui-error: var(--danger);
+  --ui-danger: var(--danger);
+}
+body:not([data-web-shell="1"]) > :is(.computer-menu-backdrop, .computer-dialog-backdrop) > :is(.computer-menu, .computer-dialog) {
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-body);
+}
+
 @media (pointer: coarse) {
   .has-agent-navigation .agent-workspace-switcher.is-vertical button { min-height: 44px; }
   .sidebar-agent-header-close { min-width: 44px; min-height: 44px; }

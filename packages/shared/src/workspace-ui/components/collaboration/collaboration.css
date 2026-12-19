@@ -911,6 +911,7 @@
 }
 .collab-desktop-body {
   flex: 1;
+  height: 100%;
   min-height: 0;
 }
 .collab-page .collab-mobile-menu,

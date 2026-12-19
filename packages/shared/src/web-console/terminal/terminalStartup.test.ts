@@ -15,8 +15,7 @@ describe("web terminal startup feedback", () => {
   it("keeps xterm mounted behind a polite loading state", () => {
     expect(paneSource).toContain('className="terminal-surface"');
     expect(paneSource).toContain('className="terminal-screen"');
-    expect(paneSource).toContain('className="terminal-boot" role="status" aria-live="polite"');
-    expect(paneSource).toContain("正在启动终端");
+    expect(paneSource).toContain('!sessionReady && !startupTimedOut && !sessionError && visible && <WorkspaceTabLoading tab="terminal" overlay />');
     expect(pageSource).toMatch(/\.terminal-surface\s*\{[^}]*min-height:90px/);
   });
 

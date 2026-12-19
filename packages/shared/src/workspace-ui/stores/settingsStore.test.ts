@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { changedSettingsPatch } from "./settingsStore";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_TASK_NOTIFICATION_PREFERENCES } from "@agent/core/browser";
+import { changedSettingsPatch, hasTaskNotificationChanges, useSettingsStore } from "./settingsStore";
 
 const settings = (overrides: Record<string, unknown> = {}) => ({
   modelProvider: "openai",
@@ -13,10 +14,38 @@ const settings = (overrides: Record<string, unknown> = {}) => ({
   profiles: [],
   activeProfileId: "step",
   reasoningEffort: "off" as const,
+  taskNotifications: DEFAULT_TASK_NOTIFICATION_PREFERENCES,
   ...overrides,
 });
 
 describe("settings revision merge", () => {
+  it("keeps the reminder action highlighted after failure and resets it on revert or successful save", async () => {
+    const initial = useSettingsStore.getState();
+    let saved = settings();
+    const saveSettings = vi.fn(async patch => { saved = { ...saved, ...patch }; });
+    vi.stubGlobal("window", { agentApi: { getSettings: async () => saved, saveSettings } });
+    try {
+      await initial.loadFromSystem();
+      const changed = () => hasTaskNotificationChanges(useSettingsStore.getState().taskNotifications);
+      const edited = { ...saved.taskNotifications, soundEnabled: false };
+      expect(changed()).toBe(false);
+      initial.setField("taskNotifications", edited);
+      expect(changed()).toBe(true);
+      initial.setField("taskNotifications", { ...saved.taskNotifications });
+      expect(changed()).toBe(false);
+      initial.setField("taskNotifications", edited);
+      saveSettings.mockRejectedValueOnce(new Error("offline"));
+      await expect(initial.saveToSystem()).rejects.toThrow("offline");
+      expect(changed()).toBe(true);
+      await initial.saveToSystem();
+      expect(changed()).toBe(false);
+      expect(saveSettings).toHaveBeenLastCalledWith({ taskNotifications: edited, revision: undefined });
+    } finally {
+      useSettingsStore.setState(initial);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("replays only fields changed by the current editor", () => {
     const baseline = settings();
     const current = settings({ maxIterations: 20, contextWindow: 128 });

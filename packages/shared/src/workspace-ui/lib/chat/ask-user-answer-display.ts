@@ -39,12 +39,16 @@ export function presentQuestionAnswers(
         // Event-only questions may have been appended after the entire native
         // transcript. The durable user reply is the chronological anchor, so
         // replace that row instead of leaving the answered card at the tail.
-        restored.push(cardMessage.askUser?.answered && cardMessage.askUser.answer === reply.answer
+        const answered = cardMessage.askUser?.answered && cardMessage.askUser.answer === reply.answer
           ? cardMessage
-          : {
-            ...cardMessage,
-            askUser: { ...cardMessage.askUser!, answered: true, answer: reply.answer },
-          });
+          : { ...cardMessage, askUser: { ...cardMessage.askUser!, answered: true, answer: reply.answer } };
+        // The reply can start a different turn. Preserve its clock ownership
+        // and any native completion time when replacing the user row.
+        const { executionTrace, completionDurationMs, runResult } = message.presentation ?? {};
+        restored.push(executionTrace ? {
+          ...answered,
+          presentation: { ...answered.presentation, executionTrace, completionDurationMs, runResult },
+        } : answered);
         return;
       }
       restored.push({

@@ -1,3 +1,4 @@
+import { SyncButton, useSettingsFilter } from "../settings/NativeSettings";
 import { useState, useEffect } from "react";
 import type { LSPServerConfig } from "../../../contracts/agent-api";
 
@@ -14,6 +15,7 @@ const PRESETS: Array<{ label: string; language: string; fileTypes: string; comma
 const EMPTY_FORM = { id: "", name: "", language: "", fileTypes: "", command: "", args: "", envRaw: "" };
 
 export default function LSPServerList() {
+  const matches = useSettingsFilter();
   const [servers, setServers] = useState<LSPServerConfig[]>([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -149,7 +151,7 @@ export default function LSPServerList() {
       )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: isEditing ? 24 : 0 }}>
-        {servers.map((server) => (
+        {servers.filter(server => matches(server.name, server.language)).map((server) => (
           <div
             key={server.id}
             style={{
@@ -160,7 +162,7 @@ export default function LSPServerList() {
             }}
           >
             <div
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", cursor: "pointer" }}
+              style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, padding: "12px 16px", cursor: "pointer" }}
               onClick={() => setExpandedId(expandedId === server.id ? null : server.id)}
             >
               {/* Enable toggle */}
@@ -189,6 +191,7 @@ export default function LSPServerList() {
                 {server.command}{server.args.length ? " " + server.args.join(" ") : ""}
               </div>
 
+              <SyncButton id={server.id} name={server.name} />
               <button
                 onClick={(e) => { e.stopPropagation(); startEdit(server); }}
                 style={{

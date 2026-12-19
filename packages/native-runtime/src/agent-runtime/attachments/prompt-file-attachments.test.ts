@@ -2,7 +2,8 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PROMPT_FILES_HEADING, stagePromptFiles } from "./prompt-file-attachments.js";
+import { PROMPT_FILES_HEADING } from "@agent/core";
+import { stagePromptFiles } from "./prompt-file-attachments.js";
 
 const roots: string[] = [];
 

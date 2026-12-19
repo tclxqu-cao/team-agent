@@ -52,6 +52,27 @@ describe('cross-session quality evidence', () => {
     expect(analyze(a).some(f => f.kind === 'repeated-tool')).toBe(true);
     expect(analyze(b)).toEqual([]);
   });
+  it.each([
+    ['a running bash job', 'bash', 'Bash job fixture-job: running'],
+    ['an empty desktop observation', 'computer', '{"source":"accessibility","revision":"fixture","coverage":"complete","nodeCount":0}'],
+  ])('reports repeated checks of %s as a single-tool finding', (_label, tool, result) => {
+    const q = run('repeated-check');
+    for (let index = 0; index < 12; index++) call(q, index, result, tool);
+
+    expect(analyze(q)).toMatchObject([{ kind: 'repeated-tool', severe: false }]);
+  });
+  it.each([
+    { tools: ['read', 'search'], repeats: 6, key: 'step-cycle:72053de24fe37a0a0cd8' },
+    { tools: ['read', 'search', 'read'], repeats: 3, key: 'step-cycle:4e722ebd670a0802a2fe' },
+    { tools: ['read', 'search', 'list', 'fetch'], repeats: 3, key: 'step-cycle:05fb0c8cb5519bd2c5ea' },
+  ])('reports the shortest true cycle for $tools', ({ tools, repeats, key }) => {
+    const q = run('multi-step-cycle');
+    for (let index = 0; index < tools.length * repeats; index++) {
+      call(q, index, 'unchanged', tools[index % tools.length]);
+    }
+
+    expect(analyze(q).filter(finding => finding.kind === 'step-cycle')).toMatchObject([{ key, severe: true }]);
+  });
   it('ignores a bounded wait_agent timeout when a later poll completes', () => {
     const q = run('wait-timeout-then-complete');
     call(q, 1, 'Error: wait_agent timed out', 'wait_agent', true);
@@ -340,6 +361,32 @@ describe('cross-session quality evidence', () => {
       expect(store.serializeEvidence(evidence)).toBe(JSON.stringify(evidence));
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+  it('samples the latest matching turn per session unless an affected turn triggered the review', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'quality-evidence-representatives-'));
+    try {
+      const store = new QualityStore(dir);
+      const previous = run('previous', 'shared-session', 'v1');
+      const latest = run('latest', 'shared-session', 'v2');
+      const other = run('other', 'other-session', 'v1');
+      for (const affected of [previous, latest, other]) {
+        for (let index = 0; index < 3; index++) call(affected, index, 'unchanged');
+        affected.findings = analyze(affected);
+      }
+      const poll = run('poll', 'shared-session', 'v2');
+      call(poll, 1, 'Error: wait_agent timed out', 'wait_agent', true);
+      call(poll, 2, '{"status":"completed"}', 'wait_agent');
+      poll.findings = analyze(poll);
+      const key = latest.findings[0].key;
+      const records = [poll, latest, other, previous];
+
+      const ordinary = store.evidence(key, records);
+      expect(ordinary.representatives.map(sample => sample.id)).toEqual(['latest', 'other']);
+      expect(ordinary.counterexamples.map(sample => sample.id)).toEqual(['poll']);
+      expect(store.evidence(key, records, previous.id).representatives.map(sample => sample.id))
+        .toEqual(['previous', 'other']);
+      expect(store.evidence(key, records, poll.id).representatives).toEqual(ordinary.representatives);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
   it('persists across owners/restarts, counts sessions rather than turns, and separates runtime cohorts', () => {
     const dir = mkdtempSync(join(tmpdir(), 'quality-store-'));
     try {
@@ -391,18 +438,25 @@ it('dispatches across three distinct sessions, survives restart, and does not bl
     expect(state.issues[0].cohorts.find(cohort => cohort.runtimeVersion === 'v2')?.rate).toBe(0);
   } finally { await service.close(); rmSync(dir, { recursive: true, force: true }); }
 });
-it('sends an emitted error for immediate diagnosis without waiting for another session', async () => {
+it.each([
+  { name: 'a context limit error', error: { code: 'context_limit', message: 'exceeded' } },
+  { name: 'an unclassified Accio disconnect', error: { message: 'Accio（阿里）: connection lost mid-reply' } },
+])('sends $name for immediate diagnosis without waiting for another session', async ({ error }) => {
   const dir = mkdtempSync(join(tmpdir(), 'quality-error-'));
-  const repair = vi.fn(async () => ({ status: 'blocked' as const, runDirectory: dir, attempts: [], detail: 'review required' }));
+  const repair = vi.fn(async (_task: HarnessTask, _message: string) => ({
+    status: 'blocked' as const, runDirectory: dir, attempts: [], detail: 'review required',
+  }));
   const service = new HarnessCompanion({ sourceRoot: process.cwd(), idleTimeoutMs: 1000 } as HarnessConfig, () => {}, repair, new QualityStore(dir));
   try {
     service.receive({ type: 'begin', id: 'one', sessionId: 's', input: 'test', workingDirectory: '/tmp', runtimeVersion: 'v1' });
-    service.receive({ type: 'progress', id: 'one', eventType: 'error', data: { type: 'error', code: 'context_limit', message: 'exceeded' } });
+    service.receive({ type: 'progress', id: 'one', eventType: 'error', data: { type: 'error', ...error } });
     expect(repair).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(repair.mock.calls[0][1]).summary.sessions).toBe(1);
+    const evidence = JSON.parse(repair.mock.calls[0][1]);
+    expect(evidence.hypothesis).toMatch(/^agent-error:/);
+    expect(evidence.summary.sessions).toBe(1);
   } finally { await service.close(); rmSync(dir, { recursive: true, force: true }); }
 });
-it('sends a same-session tool failure burst for immediate diagnosis', async () => {
+it('sends the triggering tool failure burst when an older turn from the same session also matched', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'quality-tool-error-burst-'));
   const repair = vi.fn(async (_task: HarnessTask, _message: string, _signal: AbortSignal) => ({
     status: 'blocked' as const, runDirectory: dir, attempts: [], detail: 'review required',
@@ -418,7 +472,28 @@ it('sends a same-session tool failure burst for immediate diagnosis', async () =
     } });
   };
   try {
-    service.receive({ type: 'begin', id: 'burst', sessionId: 'burst-session', input: 'test', workingDirectory: '/tmp', runtimeVersion: 'v1' });
+    const previous = run('previous', 'burst-session', 'v1');
+    const independent = run('independent', 'independent-session', 'v1');
+    for (const affected of [previous, independent]) {
+      affected.startedAt = 1;
+      affected.model = 'openai/fixture';
+      call(affected, 1, 'Command failed: missing directory', 'bash', true);
+      call(affected, 2, 'Command failed: missing file', 'bash', true);
+      call(affected, 3, 'Command failed: malformed input', 'bash', true);
+      affected.findings = analyze(affected);
+      store.save(affected);
+    }
+    const polling = run('polling', 'polling-session', 'v2');
+    polling.model = 'magpie/fixture';
+    call(polling, 1, 'Error: wait_agent timed out', 'wait_agent', true);
+    call(polling, 2, '{"status":"completed"}', 'wait_agent');
+    polling.findings = analyze(polling);
+    store.save(polling);
+
+    service.receive({ type: 'begin', id: 'burst', sessionId: 'burst-session', input: 'test', workingDirectory: '/tmp', runtimeVersion: 'v2' });
+    service.receive({ type: 'observation', sessionId: 'burst-session', data: {
+      type: 'request_context', iteration: 1, providerId: 'magpie', modelId: 'fixture',
+    } });
     failure('read-1', 'read_file', 'ENOENT: missing source file');
     failure('bash-2', 'bash', 'Command failed: rg missing symbol');
     expect(repair).not.toHaveBeenCalled();
@@ -428,23 +503,54 @@ it('sends a same-session tool failure burst for immediate diagnosis', async () =
     expect(repair).toHaveBeenCalledTimes(1);
     const evidence = JSON.parse(repair.mock.calls[0][1]);
     expect(evidence.hypothesis).toMatch(/^tool-error-burst:/);
-    expect(evidence.representatives[0].sessionId).toBe('burst-session');
+    expect(evidence.representatives.map((sample: QualityRun) => sample.id)).toEqual(['burst', 'independent']);
+    expect(evidence.representatives[0]).toMatchObject({
+      runtimeVersion: 'v2',
+      model: 'magpie/fixture',
+      observations: expect.arrayContaining([
+        expect.objectContaining({ type: 'tool_result', callId: 'patch-3', isError: true }),
+      ]),
+    });
+    expect(evidence.counterexamples).toMatchObject([{ id: 'polling', observations: polling.observations }]);
+    expect(evidence.summary.issues).toContainEqual(expect.objectContaining({
+      key: evidence.hypothesis, sessions: 2, totalSessions: 3,
+    }));
   } finally { await service.close(); rmSync(dir, { recursive: true, force: true }); }
 });
-it('records invalid model credentials without dispatching a source repair', async () => {
+it.each([
+  {
+    name: 'OpenAI invalid API key', providerId: 'openai', modelId: 'test',
+    message: 'OpenAI API error 401: {"error":{"message":"Incorrect API key provided","type":"invalid_api_key"}}',
+  },
+  {
+    name: 'Accio wrapped 402 unauthorized', providerId: 'magpie', modelId: 'accio/minimax-m4',
+    message: 'Accio（阿里）: connection lost mid-reply (accio 额度或认证失败（error_code=402 unauthorized）)',
+  },
+  {
+    name: 'Accio direct 402 unauthorized', providerId: 'magpie', modelId: 'accio/minimax-m4',
+    message: 'Accio 额度或认证失败(error_code=402 Unauthorized)',
+  },
+])('records $name without dispatching a source repair', async ({ providerId, modelId, message }) => {
   const dir = mkdtempSync(join(tmpdir(), 'quality-model-auth-error-'));
   const repair = vi.fn(async () => ({ status: 'blocked' as const, runDirectory: dir, attempts: [], detail: 'review required' }));
   const store = new QualityStore(dir);
   const service = new HarnessCompanion({ sourceRoot: process.cwd(), idleTimeoutMs: 1000 } as HarnessConfig, () => {}, repair, store);
   try {
-    service.receive({ type: 'begin', id: 'auth', sessionId: 'auth-session', input: 'test', workingDirectory: '/tmp', runtimeVersion: 'v1' });
-    service.receive({ type: 'progress', id: 'auth', eventType: 'error', data: {
-      type: 'error',
-      message: 'OpenAI API error 401: {"error":{"message":"Incorrect API key provided","type":"invalid_api_key"}}',
-    } });
+    for (let index = 0; index < 3; index++) {
+      const id = `auth-${index}`;
+      service.receive({ type: 'begin', id, sessionId: id, input: 'test', workingDirectory: '/tmp', runtimeVersion: 'v1' });
+      service.receive({ type: 'observation', sessionId: id, data: { type: 'request_context', iteration: 1, providerId, modelId } });
+      service.receive({ type: 'progress', id, eventType: 'error', data: { type: 'error', message } });
+      service.receive({ type: 'end', id });
+    }
 
     expect(repair).not.toHaveBeenCalled();
-    expect(store.summarize().issues).toMatchObject([{ kind: 'environment-error', sessions: 1 }]);
+    const runs = store.runs();
+    expect(runs.map(run => run.outcome)).toEqual(['error', 'error', 'error']);
+    expect(store.summarize(runs).issues).toMatchObject([{
+      kind: 'environment-error', sessions: 3,
+      cohorts: [{ runtimeVersion: 'v1', model: `${providerId}/${modelId}`, sessions: 3 }],
+    }]);
   } finally { await service.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 it('records provider capacity exhaustion without dispatching a source repair', async () => {

@@ -3,10 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import CollaborationPane from "./CollaborationPane";
 
-vi.mock("./FlowStudioLoading", () => ({
-  default: ({ title, caption }: { title: string; caption: string }) => createElement("div", { role: "status" }, title, caption),
-}));
-
 // Next preserves JSX for its compiler; the root Vitest runner uses classic JSX.
 beforeAll(() => vi.stubGlobal("React", React));
 afterAll(() => vi.unstubAllGlobals());

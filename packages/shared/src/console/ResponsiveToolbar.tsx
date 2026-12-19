@@ -1,8 +1,11 @@
 "use client";
 
+import { useMotionPresence } from "../motion/presence";
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
+import { useListMotion } from "../motion/layout";
+import { SheetGrip } from "../motion/SheetGrip";
 import SortableToolbarAction from "./SortableToolbarAction";
 
 export interface ToolbarAction { id: string; content: ReactNode; label?: string }
@@ -44,9 +47,11 @@ export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActi
   const overflowButton = useRef<HTMLButtonElement>(null);
   const [portalNode, setPortalNode] = useState<HTMLElement | null>(null);
   const [overflowOpen, setOverflowOpen] = useState(false);
+  const popup = useMotionPresence(overflowOpen, mobile ? "sheet" : "menu");
   const [position, setPosition] = useState({ top: -1000, left: 0 });
   const [sortError, setSortError] = useState("");
   const [overflowOrder, setOverflowOrder] = useState<string[]>([]);
+  useListMotion(overflow, overflowOpen ? "open:" + overflowOrder.join(",") : "", "[data-toolbar-sort-id]");
   useEffect(() => {
     try {
       const saved: unknown = overflowOrderKey ? JSON.parse(localStorage.getItem(overflowOrderKey) ?? "null") : null;
@@ -74,7 +79,7 @@ export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActi
     const reposition = () => {
       const rect = overflowButton.current?.getBoundingClientRect();
       if (!rect) return;
-      const width = overflow.current?.getBoundingClientRect().width ?? Math.min(292, innerWidth - 16);
+      const width = overflow.current?.offsetWidth ?? Math.min(292, innerWidth - 16);
       const barBottom = root.current?.closest(".terminal-tabs")?.getBoundingClientRect().bottom ?? rect.bottom;
       setPosition({ top: Math.max(rect.bottom, barBottom) + 6, left: Math.max(8, Math.min(innerWidth - width - 8, rect.right - width)) });
     };
@@ -147,7 +152,7 @@ export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActi
         {(secondary.length > 0 || overflowActions.length > 0) && <button ref={overflowButton} type="button" className="file-drawer-toggle" aria-label="更多功能" title="更多功能" aria-haspopup="dialog" aria-expanded={overflowOpen} onClick={() => setOverflowOpen(value => !value)}><MoreHorizontal size={20} /></button>}
       </div>
       <div className="toolbar-avatar" hidden={hideAvatar} onPointerDown={() => setOverflowOpen(false)}>{avatar}</div>
-      {portalNode && createPortal(<div ref={overflow} hidden={!overflowOpen} className="glass-desktop-menu" role="dialog" aria-label="更多功能" data-toolbar-overlay style={{ position: "fixed", top: position.top, left: position.left, zIndex: 200 }}>
+      {portalNode && createPortal(<div {...popup.props} ref={overflow} hidden={!popup.mounted} className="glass-desktop-menu" role="dialog" aria-label="更多功能" data-toolbar-overlay style={{ position: "fixed", top: position.top, left: position.left, zIndex: 200 }}>
         {overflowOrderKey ? renderOrderedOverflow([...overflowActions, ...secondary], "toolbar-sort-cell")
           : <>{renderOverflowActions("toolbar-sort-cell")}{secondary.map(item => sortableItem(item, "toolbar-sort-cell"))}</>}
         {sortError && <p className="toolbar-sort-error" role="alert">{sortError}</p>}
@@ -166,8 +171,9 @@ export default function ResponsiveToolbar({ items, mobileMenuItems, overflowActi
     return <div ref={root} className="responsive-toolbar glass-mobile-toolbar">
       {controls}
       <div className="toolbar-avatar" hidden={hideAvatar}>{avatar}</div>
-      {portalNode && createPortal(<div hidden={!overflowOpen} className="glass-tools-backdrop" onClick={() => setOverflowOpen(false)}>
+      {portalNode && createPortal(<div {...popup.props} hidden={!popup.mounted} className="glass-tools-backdrop" onClick={() => setOverflowOpen(false)}>
         <section ref={overflow} className="glass-tools-sheet" role="dialog" aria-label="更多功能" data-toolbar-overlay onClick={event => event.stopPropagation()}>
+          <SheetGrip onDismiss={() => { setOverflowOpen(false); overflowButton.current?.focus(); }} />
           <header><div><strong>更多功能</strong><small>拖动排序，也可先长按</small></div><button type="button" aria-label="关闭更多功能" onClick={() => { setOverflowOpen(false); overflowButton.current?.focus(); }}>×</button></header>
           <div className="glass-tools-grid">
             {overflowOrderKey ? renderOrderedOverflow([...overflowActions, ...mobileActions], "glass-tool-cell")

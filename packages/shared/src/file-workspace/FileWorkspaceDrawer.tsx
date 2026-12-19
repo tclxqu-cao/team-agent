@@ -1,3 +1,4 @@
+import { useTabMotion } from "../motion/layout";
 import { X } from "lucide-react";
 import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import type { FileWorkspaceGateway } from "@agent/core/browser";
@@ -72,6 +73,8 @@ export default function FileWorkspaceDrawer({
     };
   }, [hasPreview, treeOpen]);
 
+  const tabList = useRef<HTMLDivElement>(null);
+  useTabMotion(tabList, showFiles ? "files" : "history");
   if (!treeOpen && !selectedPath) return null;
   return (
     <section
@@ -82,7 +85,7 @@ export default function FileWorkspaceDrawer({
       <FileWorkspaceResizeHandle key={hasPreview ? "preview" : "drawer"} preview={hasPreview} />
       {treeOpen && <aside className="desktop-file-drawer">
         <header className="desktop-file-drawer-header">
-          {tabs ? <div className="desktop-file-drawer-tabs" role="tablist" aria-label="文件工作区视图">
+          {tabs ? <div ref={tabList} className="desktop-file-drawer-tabs" role="tablist" aria-label="文件工作区视图">
             <button
               type="button"
               role="tab"

@@ -228,6 +228,8 @@ export interface RuntimeModelInfo {
  * already admitted turn.
  */
 export interface RuntimeRunOptions {
+  /** Broker-only, after matching this scheduled occurrence to the admitted queue item. */
+  scheduledFullAccess?: boolean;
   /** ZCode and OpenCode use null to clear a previous turn's scoped Todo MCP configuration. */
   todoMcp?: import("./execution/runtime-tool-injection").NativeTodoMcpConfiguration | null;
   permissionMode?: ToolPermissionMode;
@@ -247,7 +249,7 @@ export interface RuntimeRunOptions {
   };
 }
 
-export type NativeRunOverrides = Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode" | "hostedCaRunToken" | "profileId">;
+export type NativeRunOverrides = { roleIds?: string[] } & Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode" | "hostedCaRunToken" | "profileId">;
 
 export interface NativeComposerCatalog {
   skills: Array<{ name: string; description: string; displayName?: string }>;

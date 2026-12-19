@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { RefreshCw, UsersRound } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { readCollaborationContentReady } from "@agent/core/browser";
 import { SESSION_DASHBOARD_READY } from "../../contracts/session-dashboard-navigation";
-import FlowStudioLoading from "./FlowStudioLoading";
+import WorkspaceTabLoading from "../../console/WorkspaceTabLoading";
 import { consoleFrameUrl } from "../../console/console-environment";
 
 /** Shell presentation: keep the shared loader visible until collaboration content is ready. */
@@ -51,11 +51,8 @@ export default function CollaborationPane({ groupId, title, onFrame, onLoad, vie
       onLoad={onLoad}
       onError={() => setState("error")}
     />
-    {state === "loading" && <FlowStudioLoading
-      label="AGENT COLLABORATION"
-      title={view === "sessions" ? "正在打开会话 Dashboard" : dashboard ? "正在打开群聊列表" : "正在进入群聊"}
-      caption={view === "sessions" ? "正在核对运行会话与待决策事项" : dashboard ? "正在加载已保存的群聊" : "正在加载群成员与聊天记录"}
-      icon={<UsersRound size={36} strokeWidth={1.5} />}
+    {state === "loading" && <WorkspaceTabLoading
+      tab={view === "sessions" ? "session-dashboard" : dashboard ? "collaboration-dashboard" : "collaboration"} overlay
     />}
     {state === "error" && <div className="collaboration-load-error" role="alert">
       <strong>{view === "sessions" ? "暂时无法打开会话 Dashboard" : dashboard ? "暂时无法打开群聊列表" : "暂时无法打开群聊"}</strong>

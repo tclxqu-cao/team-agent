@@ -1,3 +1,4 @@
+import { SyncButton, useSettingsFilter } from "../settings/NativeSettings";
 import { useState, useEffect } from "react";
 import type { AgentDefinition, ContextPlaceholder, AgentCapabilities } from "../../../contracts/agent-api.d.ts";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -129,42 +130,25 @@ function AgentForm({
     if (!window.agentApi) return;
     window.agentApi.listSkills().then((list) => {
       setSkills((list as Array<{ name: string; description: string }>).filter((s) => s.name));
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window.agentApi as any).listMCPServers?.().then((list: any[]) => {
-      setMcpServers(list ?? []);
-    }).catch(() => { /* mcp list optional */ });
+    }).catch(() => setError("技能列表读取失败，请重新打开编辑器"));
+    window.agentApi.mcpList().then(list => setMcpServers(list.filter(m => m.enabled !== false)))
+      .catch(() => setError("MCP 列表读取失败，请重新打开编辑器"));
   }, []);
 
   const setCap = (update: Partial<AgentCapabilities>) =>
     setDraft((d) => ({ ...d, capabilities: { ...d.capabilities, ...update } }));
 
-  const toggleTool = (name: string) => {
-    const current = draft.capabilities.enabledTools;
-    if (current.length === 0) {
-      // "all enabled" → now restricting to all-except-this
-      const all = BUILTIN_TOOLS.map((t) => t.name).filter((n) => n !== name);
-      setCap({ enabledTools: all });
-    } else if (current.includes(name)) {
-      const next = current.filter((n) => n !== name);
-      setCap({ enabledTools: next });
-    } else {
-      const next = [...current, name];
-      // If all tools selected → collapse back to empty (= all)
-      if (next.length === BUILTIN_TOOLS.length) setCap({ enabledTools: [] });
-      else setCap({ enabledTools: next });
-    }
+  const toggleCapability = (kind: "Tools" | "Skills" | "MCPServers", value: string, available: string[]) => {
+    const key = `enabled${kind}` as const;
+    const disabled = `disable${kind}` as const;
+    const caps = draft.capabilities;
+    const current = caps[disabled] ? [] : caps[key].length ? caps[key] : available;
+    const next = current.includes(value) ? current.filter(n => n !== value) : [...current, value];
+    setCap({ [key]: available.every(n => next.includes(n)) ? [] : next, [disabled]: !next.length });
   };
-
-  const toggleSkill = (name: string) => {
-    const cur = draft.capabilities.enabledSkills;
-    setCap({ enabledSkills: cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name] });
-  };
-
-  const toggleMCP = (id: string) => {
-    const cur = draft.capabilities.enabledMCPServers;
-    setCap({ enabledMCPServers: cur.includes(id) ? cur.filter((n) => n !== id) : [...cur, id] });
-  };
+  const toggleTool = (name: string) => toggleCapability("Tools", name, BUILTIN_TOOLS.map(t => t.name));
+  const toggleSkill = (name: string) => toggleCapability("Skills", name, skills.map(s => s.name));
+  const toggleMCP = (id: string) => toggleCapability("MCPServers", id, mcpServers.map(m => m.id));
 
   const addPlaceholder = () =>
     setDraft((d) => ({
@@ -195,7 +179,7 @@ function AgentForm({
   };
 
   const isToolEnabled = (name: string) =>
-    draft.capabilities.enabledTools.length === 0 || draft.capabilities.enabledTools.includes(name);
+    !draft.capabilities.disableTools && (draft.capabilities.enabledTools.length === 0 || draft.capabilities.enabledTools.includes(name));
 
   const sectionHead: React.CSSProperties = {
     fontSize: 11,
@@ -285,7 +269,7 @@ function AgentForm({
           onChange={(e) => setCap({ profileId: e.target.value })}
           style={{ ...inputStyle, cursor: "pointer" }}
         >
-          <option value="">使用全局活跃模型</option>
+          <option value="">跟随会话模型</option>
           {profiles.map((p) => (
             <option key={p.id} value={p.id}>{p.name || p.modelId} ({p.provider})</option>
           ))}
@@ -294,7 +278,8 @@ function AgentForm({
 
       {/* Tools */}
       <div style={{ marginBottom: 14 }}>
-        <label style={labelStyle}>内置工具 {draft.capabilities.enabledTools.length === 0 ? "（全部启用）" : `（${draft.capabilities.enabledTools.length}/${BUILTIN_TOOLS.length}）`}</label>
+        <p style={{ fontSize: 12, color: "var(--text-secondary)" }}>原生引擎按模型 ID 匹配，使用引擎自己的账号。技能和 MCP 限制适用于 AgentRoam 提供的能力。原生内置工具和轮数限制以角色指令传达。</p>
+        <label style={labelStyle}>内置工具 {draft.capabilities.disableTools ? "（不启用）" : draft.capabilities.enabledTools.length === 0 ? "（全部启用）" : `（${draft.capabilities.enabledTools.length}/${BUILTIN_TOOLS.length}）`}</label>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {BUILTIN_TOOLS.map((t) => {
             const on = isToolEnabled(t.name);
@@ -326,10 +311,10 @@ function AgentForm({
       {/* Skills */}
       {skills.length > 0 && (
         <div style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>技能 {draft.capabilities.enabledSkills.length === 0 ? "（全部）" : `（${draft.capabilities.enabledSkills.length}/${skills.length}）`}</label>
+          <label style={labelStyle}>技能 {draft.capabilities.disableSkills ? "（不启用）" : draft.capabilities.enabledSkills.length === 0 ? "（全部）" : `（${draft.capabilities.enabledSkills.length}/${skills.length}）`}</label>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {skills.map((s) => {
-              const on = draft.capabilities.enabledSkills.length === 0 || draft.capabilities.enabledSkills.includes(s.name);
+              const on = !draft.capabilities.disableSkills && (draft.capabilities.enabledSkills.length === 0 || draft.capabilities.enabledSkills.includes(s.name));
               return (
                 <button
                   key={s.name}
@@ -357,10 +342,10 @@ function AgentForm({
       {/* MCP Servers */}
       {mcpServers.length > 0 && (
         <div style={{ marginBottom: 14 }}>
-          <label style={labelStyle}>MCP 服务器 {draft.capabilities.enabledMCPServers.length === 0 ? "（全部）" : `（${draft.capabilities.enabledMCPServers.length}/${mcpServers.length}）`}</label>
+          <label style={labelStyle}>MCP 服务器 {draft.capabilities.disableMCPServers ? "（不启用）" : draft.capabilities.enabledMCPServers.length === 0 ? "（全部）" : `（${draft.capabilities.enabledMCPServers.length}/${mcpServers.length}）`}</label>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             {mcpServers.map((m) => {
-              const on = draft.capabilities.enabledMCPServers.length === 0 || draft.capabilities.enabledMCPServers.includes(m.id);
+              const on = !draft.capabilities.disableMCPServers && (draft.capabilities.enabledMCPServers.length === 0 || draft.capabilities.enabledMCPServers.includes(m.id));
               return (
                 <button
                   key={m.id}
@@ -434,6 +419,7 @@ function AgentForm({
 
 // ── Main AgentManager component ──────────────────────────────────────────────
 export default function AgentManager() {
+  const matches = useSettingsFilter();
   const [agents, setAgents] = useState<AgentDefinition[]>([]);
   const [activeAgentIds, setActiveAgentIds] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -482,7 +468,7 @@ export default function AgentManager() {
     const result = await window.agentApi.setActiveAgentDef(id);
     const newIds = (result as Record<string, unknown>).activeAgentIds as string[] ?? [];
     setActiveAgentIds(newIds);
-    showNotice(newIds.includes(id) ? "已激活" : "已取消激活");
+    showNotice(newIds.includes(id) ? "输入框可选" : "已从输入框隐藏");
   };
 
   return (
@@ -498,7 +484,7 @@ export default function AgentManager() {
         智能体
       </h2>
       <p style={{ color: "var(--text-muted)", fontSize: "var(--settings-page-description-size, 14px)", marginBottom: "var(--settings-page-intro-gap, 28px)" }}>
-        配置具有自定义角色、工具和模型的智能体，在消息框中按需切换。
+        在任意 Agent 的输入框中用 @ 选择角色，仅对本次消息生效。
       </p>
 
       {notice && (
@@ -558,7 +544,7 @@ export default function AgentManager() {
           </div>
         )}
 
-        {agents.map((agent) => {
+        {agents.filter(agent => matches(agent.name, agent.description)).map((agent) => {
           const isActive = activeAgentIds.includes(agent.id);
           const isEditing = agent.id === editingId;
           return (
@@ -573,7 +559,7 @@ export default function AgentManager() {
               }}
             >
               {/* Card header */}
-              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px" }}>
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "12px 16px" }}>
                 {/* Icon */}
                 <div style={{
                   width: 34,
@@ -593,7 +579,7 @@ export default function AgentManager() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>{agent.name}</span>
-                    {isActive && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--accent)", background: "rgba(79,110,247,0.12)", padding: "1px 6px", borderRadius: 4, letterSpacing: "0.05em" }}>激活</span>}
+                    {isActive && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--accent)", background: "rgba(79,110,247,0.12)", padding: "1px 6px", borderRadius: 4, letterSpacing: "0.05em" }}>可选</span>}
                     {agent.isDefault && <span style={{ fontSize: 10, color: "var(--text-muted)", background: "var(--bg-deep)", padding: "1px 6px", borderRadius: 4 }}>默认</span>}
                   </div>
                   {agent.description && (
@@ -626,7 +612,8 @@ export default function AgentManager() {
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <SyncButton id={agent.id} name={agent.name} />
                   <button
                     onClick={() => handleSetActive(agent.id)}
                     style={{
@@ -636,7 +623,7 @@ export default function AgentManager() {
                       background: isActive ? "var(--accent-dim)" : "transparent",
                     }}
                   >
-                    {isActive ? "取消激活" : "激活"}
+                    {isActive ? "隐藏" : "在输入框显示"}
                   </button>
                   <button onClick={() => setEditingId(isEditing ? null : agent.id)} style={btnXs}>
                     {isEditing ? "收起" : "编辑"}

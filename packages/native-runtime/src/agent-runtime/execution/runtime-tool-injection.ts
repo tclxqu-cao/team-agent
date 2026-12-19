@@ -44,6 +44,7 @@ export function nativeTodoMcpConfiguration(
     args: ["--input-type=module", "-e", `import(${JSON.stringify(pathToFileURL(entry).href)}).then(m=>m.runTodoMcpStdio({serviceId:${JSON.stringify(context.serviceId)}${defer}})).catch(e=>{console.error(e.message);process.exitCode=1})`],
     env: {
       AGENTROAM_TODO_DESCRIPTOR: context.descriptorPath,
+      AGENTROAM_SESSION_TOOLS: context.executionId ? "0" : "1",
       ...(registry ? { AGENTROAM_DISCOVERY_DIR: registry } : {}),
       ...(command === process.execPath && process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     },
@@ -60,4 +61,11 @@ export async function prepareTodoInjection(context: RuntimeTodoContext, agentTyp
   await client.call("identity");
   const readiness = agentType === "opencode" && !context.executionId ? "optional" : "required";
   return { status: "configured" as const, configuration: nativeTodoMcpConfiguration(context, readiness) };
+}
+
+/** Resolve in the external Node package. Next bundles require.resolve as a numeric module ID. */
+export function languageMcpLaunch() {
+  const entry = createRequire(import.meta.url).resolve("@agent/native-runtime");
+  const script = "import(" + JSON.stringify(pathToFileURL(entry).href) + ").then(m=>m.runLanguageMcpStdio())";
+  return { command: process.env.AGENT_NATIVE_NODE_BIN || process.execPath, args: ["--input-type=module", "-e", script] };
 }

@@ -155,6 +155,30 @@ describe("CA App Server host request lifetime", () => {
     }
   });
 
+  it("returns the host tool correction and keeps private observations out of history and events", async () => {
+    const execute = vi.fn(async () => ({
+      toolCallId: "", content: "frame metadata", modelContent: "OCR_PRIVATE",
+      modelAttachments: [{ type: "image" as const, mimeType: "image/jpeg", dataUrl: "data:image/jpeg;base64,YWJj" }],
+    }));
+    const saved: unknown[] = [];
+    fetchModel.mockResolvedValueOnce(modelTool(0)).mockResolvedValueOnce(modelTool(1))
+      .mockResolvedValueOnce(modelTool(0)).mockResolvedValueOnce(modelReply({ content: "done" }));
+    const run = await plan().withSessionStore({
+      get: async () => null, addMessage: async (_, message) => { saved.push(message); },
+    }).withTool({
+      name: "fixture_lookup", description: "Test a host observation", parameters: { type: "object" },
+      schema: z.object({ value: z.number().positive() }), argumentHint: () => "Use a positive value", execute,
+    }).build();
+    const events = await collect(run.run("observe", "host-observation"));
+    const request = (index: number) => String(fetchModel.mock.calls[index][1]?.body);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(request(1)).toContain("Use a positive value");
+    expect(request(2)).toContain("OCR_PRIVATE");
+    expect(request(2)).toContain("data:image/jpeg;base64,YWJj");
+    expect(request(3)).not.toMatch(/OCR_PRIVATE|YWJj/);
+    expect(JSON.stringify({ events, saved })).not.toMatch(/OCR_PRIVATE|YWJj/);
+  });
+
   it("delivers a delayed gateway reply past the old HTTP deadline", async () => {
     fetchModel.mockResolvedValueOnce(modelTool(1)).mockResolvedValueOnce(modelReply({ content: "answer received" }));
     const lookup = vi.fn(async () => {
@@ -221,17 +245,24 @@ describe("CA App Server host request lifetime", () => {
     expect(fetchModel).toHaveBeenCalledTimes(4);
   });
 
-  it("runs an independent inserted request before delivering the background result in the same run", async () => {
+  it.each([
+    { status: "completed", exitCode: 0, output: "background fixture output" },
+    { status: "failed", exitCode: 1, output: "background fixture error" },
+  ])("runs an inserted request and delivers a $status background result once", async ({ status, exitCode, output }) => {
     const script = join(directory, "finish.cjs");
     const finish = join(directory, "finish.signal");
     await writeFile(script, [
       'const fs = require("node:fs");',
       `const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(finish)})) {`,
-      '  clearInterval(timer); console.log("background result ready");',
+      "  clearInterval(timer);",
+      `  console.${exitCode === 0 ? "log" : "error"}(${JSON.stringify(output)});`,
+      `  process.exitCode = ${exitCode};`,
       "} }, 25);",
     ].join("\n"));
     const messages: import("@agent/core").Message[] = [];
+    const observe = vi.fn();
     let waiting = 0;
+    let jobId = "";
     fetchModel
       .mockResolvedValueOnce(bashCall("background", { command: `"${process.execPath}" "${script}"`, background: true }))
       .mockResolvedValueOnce(modelReply({ content: "Waiting for the result" }))
@@ -248,19 +279,19 @@ describe("CA App Server host request lifetime", () => {
         await expect(readFile(finish)).rejects.toMatchObject({ code: "ENOENT" });
         return modelReply({ content: "Independent command finished" });
       })
-      .mockImplementationOnce(async (_url, options) => {
-        expect(JSON.parse(String(options?.body)).messages).toContainEqual(expect.objectContaining({
-          content: expect.stringContaining("background result ready"),
-        }));
-        return modelReply({ content: "Background result received" });
-      });
-    const run = await plan().withSessionStore({
+      .mockResolvedValueOnce(bashCall("follow-up", { command: "echo follow-up result" }))
+      .mockImplementationOnce(async () => bashCall("status", { action: "status", job_id: jobId }))
+      .mockResolvedValueOnce(modelReply({ content: "Background result received" }));
+    const run = await plan().withDiagnosticObserver(observe).withSessionStore({
       get: async () => ({ messages }),
       addMessage: async (_sessionId, message) => { messages.push(message); },
     }).build();
     const events: AgentEvent[] = [];
     for await (const event of run.run("Start a background command", "background-completion")) {
       events.push(event);
+      if (event.type === "tool_result" && event.result.metadata?.status === "running") {
+        jobId = String(event.result.metadata.jobId);
+      }
       if (event.type === "runtime_progress" && event.progressId === "ca-bash-wait") {
         if (++waiting === 1) {
           messages.push({ role: "user", name: "__steer__", content: "Run a quick command while the first one waits" });
@@ -269,9 +300,22 @@ describe("CA App Server host request lifetime", () => {
         }
       }
     }
-    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Independent command finished\n\nBackground result received" });
-    expect(events.filter(event => event.type === "tool_call")).toHaveLength(2);
-    expect(fetchModel).toHaveBeenCalledTimes(5);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Background result received" });
+    expect(fetchModel).toHaveBeenCalledTimes(7);
+    const requests = fetchModel.mock.calls.map(([, options]) => JSON.parse(String(options?.body)).messages);
+    expect(requests[4]).toContainEqual(expect.objectContaining({
+      role: "user", content: expect.stringContaining(`Bash job ${jobId}: ${status}`),
+    }));
+    expect(JSON.stringify(requests[4])).toContain(output);
+    expect(requests[5]).toContainEqual(expect.objectContaining({ role: "tool", content: expect.stringContaining("follow-up result") }));
+    expect(JSON.stringify(requests[5])).not.toContain(output);
+    const automaticDeliveryDiagnostics = observe.mock.calls.map(([, event]) => event)
+      .filter(event => event.type === "request_context").slice(4, 6);
+    expect(automaticDeliveryDiagnostics).toHaveLength(2);
+    expect(JSON.stringify(automaticDeliveryDiagnostics)).not.toContain(output);
+    expect(requests[6]).toContainEqual(expect.objectContaining({
+      role: "tool", tool_call_id: "status", content: expect.stringContaining(output),
+    }));
   });
 
   it("completes distinct tool steps whose combined duration crosses the old HTTP deadline", async () => {

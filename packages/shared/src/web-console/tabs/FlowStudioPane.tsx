@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import FlowStudioLoading from "./FlowStudioLoading";
+import WorkspaceTabLoading from "../../console/WorkspaceTabLoading";
 import { RotateCw } from "lucide-react";
 import { consoleOrigin } from "../../console/console-environment";
 
@@ -74,7 +74,7 @@ export default function FlowStudioPane({ visible }: { visible: boolean }) {
           style={{ display: "block", width: "100%", height: "100%", border: 0, background: "var(--ui-term-col-bg, #101014)" }}
         />
       )}
-      {state === "loading" && <FlowStudioLoading />}
+      {state === "loading" && <WorkspaceTabLoading tab="flowstudio" overlay />}
       {state === "error" && (
         <div
           role={state === "error" ? "alert" : "status"}

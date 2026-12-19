@@ -3,6 +3,7 @@
   "compilerOptions": {
     "outDir": "./dist",
     "noEmit": true,
+    "allowJs": true,
     "jsx": "react-jsx",
     "module": "ESNext",
     "moduleResolution": "bundler",

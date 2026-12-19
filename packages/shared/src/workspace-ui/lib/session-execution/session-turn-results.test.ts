@@ -8,6 +8,11 @@ const answer = (id: string, content = "已完成"): ChatMessage => ({ id, role: 
 const tools = (id: string, toolCalls: ChatMessage["toolCalls"]): ChatMessage => ({ ...answer(id, ""), toolCalls });
 
 describe("turn results", () => {
+  it("keeps relative file references in the reply without duplicating them as deliverables", () => {
+    const reply = answer("reply", "- [ChatView.tsx](src/ChatView.tsx)\n- [报告](/repo/report.md)");
+    expect(collectTurnArtifacts([reply], [], "/repo")).toEqual([{ path: "/repo/report.md", label: "报告" }]);
+  });
+
   it("attaches to the completed reply and keeps queued and steered input out of turn boundaries", () => {
     const messages = [
       user("first"), tools("edit", [{ id: "1", name: "Edit", arguments: { file_path: "first.ts" }, result: "" }]),

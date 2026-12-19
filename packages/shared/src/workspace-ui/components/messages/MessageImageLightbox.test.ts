@@ -6,8 +6,10 @@ const css = readFileSync(new URL("../../styles/global.css", import.meta.url), "u
 
 describe("MessageImageLightbox", () => {
   it("renders an accessible body-level image dialog", () => {
-    expect(lightbox).toContain("return createPortal(");
-    expect(lightbox).toContain("document.body");
+    expect(lightbox).toContain('<MotionPortal surface="preview">');
+    const portal = readFileSync(new URL("../../../motion/MotionPortal.tsx", import.meta.url), "utf8");
+    expect(portal).toContain("createPortal(");
+    expect(portal).toContain("container ?? document.body");
     expect(lightbox).toContain('role="dialog"');
     expect(lightbox).toContain('aria-modal="true"');
     expect(lightbox).toContain('className="message-image-lightbox__image"');

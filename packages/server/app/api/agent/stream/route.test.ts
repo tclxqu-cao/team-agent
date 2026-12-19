@@ -155,3 +155,54 @@ describe("GET /api/agent/stream", () => {
     await reader?.cancel();
   });
 });
+
+describe("shared browser run stream", () => {
+  function request(channels: string[], signal?: AbortSignal) {
+    const query = new URLSearchParams();
+    for (const channel of channels) query.append("channel", channel);
+    return new Request(`http://test/api/agent/stream?${query}`, { signal });
+  }
+
+  it("authorizes the entire set before subscribing and bounds fan-out", async () => {
+    const subscribe = vi.spyOn(agentHost, "subscribe");
+    try {
+      expect((await GET(request(["sessionId=a", "sessionId=personal-agent"]))).status).toBe(403);
+      expect((await GET(request(Array(33).fill("sessionId=a")))).status).toBe(400);
+      expect((await GET(request(["sessionId=a", "channel=nested"]))).status).toBe(400);
+      expect(subscribe).not.toHaveBeenCalled();
+    } finally { subscribe.mockRestore(); }
+  });
+
+  it("replays independent cursors and keeps quiet siblings subscribed after another finishes", async () => {
+    const a = "mux-a", b = "mux-b";
+    for (const id of [a, b]) {
+      agentHost.resetExternalStream(id);
+      agentHost.publishExternal(id, { type: "text_chunk", text: "old" });
+    }
+    agentHost.publishExternal(a, { type: "done", finalText: "A" });
+    const response = await GET(request(["sessionId=mux-a&afterEventId=1", "sessionId=mux-b"]));
+    agentHost.publishExternal(b, { type: "done", finalText: "B" });
+    const frames = (await response.text()).split("\n").filter(line => line.startsWith("data: ")).map(line => JSON.parse(line.slice(6)));
+    expect(frames).toEqual([
+      { index: 0, type: "ready", id: "1" },
+      { index: 0, type: "event", id: "2", event: { type: "done", finalText: "A" } },
+      { index: 1, type: "ready", id: "1" },
+      { index: 1, type: "event", id: "2", event: { type: "done", finalText: "B" } },
+    ]);
+  });
+
+  it("releases all subscriptions on abort including a synchronous terminal replay", async () => {
+    const controller = new AbortController();
+    const stop = vi.fn();
+    const subscribe = vi.spyOn(agentHost, "subscribe").mockImplementation((id, fn) => {
+      if (id === "first") fn({ type: "done", finalText: "fast" }, 1);
+      return stop;
+    });
+    try {
+      const response = await GET(request(["sessionId=first", "sessionId=second"], controller.signal));
+      controller.abort();
+      await response.text();
+      expect(stop).toHaveBeenCalledTimes(2);
+    } finally { subscribe.mockRestore(); }
+  });
+});

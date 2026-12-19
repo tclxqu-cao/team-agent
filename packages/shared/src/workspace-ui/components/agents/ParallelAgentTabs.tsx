@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { useTabMotion } from "../../../motion/layout";
 import type { AgentType } from "../../../contracts/agent-api";
 import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
 import AgentBrandIcon from "./AgentBrandIcon";
@@ -14,7 +16,9 @@ export default function ParallelAgentTabs({ members, selectedId, onSelect }: {
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  return <div className="parallel-agent-tabs" role="tablist" aria-label="Agent 会话" onKeyDown={event => {
+  const track = useRef<HTMLDivElement>(null);
+  useTabMotion(track, selectedId);
+  return <div ref={track} className="parallel-agent-tabs" role="tablist" aria-label="Agent 会话" onKeyDown={event => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]'));
     const current = tabs.indexOf(event.target as HTMLButtonElement);

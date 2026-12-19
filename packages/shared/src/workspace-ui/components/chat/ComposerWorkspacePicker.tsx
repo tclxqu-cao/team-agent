@@ -1,3 +1,4 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Folder, FolderOpen, Search } from "lucide-react";
@@ -33,6 +34,7 @@ export function workspacePickerLabel(value: string | null, workspaces: readonly 
 
 export default function ComposerWorkspacePicker({ value, workspaces, onChange, onPickFolder, defaultOpen = false }: ComposerWorkspacePickerProps) {
   const [open, setOpen] = useState(defaultOpen);
+  const popup = useMotionPresence(open);
   const [filter, setFilter] = useState("");
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -81,8 +83,8 @@ export default function ComposerWorkspacePicker({ value, workspaces, onChange, o
   const hasWorkspaces = workspaces.length > 0;
   const query = filter.trim().toLowerCase();
   const filteredWorkspaces = workspaces.filter((workspace) => workspace.name.toLowerCase().includes(query) || workspace.path.toLowerCase().includes(query));
-  const menu = open ? (
-    <div ref={menuRef} id={menuId} className="composer-workspace-picker-menu composer-workspace-picker-menu--portal" role="menu" aria-label="选择目录" style={position} onKeyDown={handleMenuKeyDown}>
+  const menu = popup.mounted ? (
+    <div {...popup.props} ref={menuRef} id={menuId} className="composer-workspace-picker-menu composer-workspace-picker-menu--portal" role="menu" aria-label="选择目录" style={position} onKeyDown={handleMenuKeyDown}>
       <div className="composer-workspace-picker-filter" role="none">
         <label className="composer-workspace-picker-search">
           <Search size={15} strokeWidth={1.8} aria-hidden="true" />

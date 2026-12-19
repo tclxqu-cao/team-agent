@@ -29,6 +29,20 @@ async function fixture(request?: typeof fetch) {
   return { root, client, start };
 }
 describe("desktop shared service", () => {
+  it("forwards binary slices only to the attachment route", async () => {
+    const { client, start } = await fixture();
+    await start("files", async (request, response) => {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      response.end(JSON.stringify([request.headers["content-type"], ...Buffer.concat(chunks)]));
+    });
+    await client.status();
+    const payload = Uint8Array.of(0, 255).buffer;
+    const result = await client.json("/api/agent/attachments?size=2&offset=0", "POST", payload);
+    expect(JSON.parse(result.body)).toEqual(["application/octet-stream", 0, 255]);
+    await expect(client.json("/api/agent/run", "POST", payload)).rejects.toThrow("Invalid service request");
+  });
+
   it("holds requests during a CLI upgrade and prefers the verified replacement", async () => {
     const { client, start, root } = await fixture();
     await start("old");

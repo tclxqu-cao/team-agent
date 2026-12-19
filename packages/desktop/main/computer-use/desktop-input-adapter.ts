@@ -17,17 +17,23 @@ const MODIFIER_ALIASES: Record<string, "Meta" | "Control" | "Alt" | "Shift"> = {
   shift: "Shift",
 };
 
+const KEY_CODES = new Map([
+  "Space", "Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+  "Home", "End", "PageUp", "PageDown", "Minus", "Equal", "BracketLeft", "BracketRight", "Semicolon", "Quote",
+  "Backslash", "Comma", "Slash", "Period", "Backquote",
+].map(code => [code.toLowerCase(), code]));
+KEY_CODES.set("return", "Enter");
+KEY_CODES.set("esc", "Escape");
+KEY_CODES.set("spacebar", "Space");
+KEY_CODES.set("deleteforward", "Delete");
+
 function keyCode(value: string): string {
-  if (/^Key[A-Z]$/.test(value) || /^Digit\d$/.test(value)) return value;
-  if (/^[a-z]$/i.test(value)) return `Key${value.toUpperCase()}`;
-  if (/^\d$/.test(value)) return `Digit${value}`;
-  const aliases: Record<string, string> = {
-    return: "Enter",
-    esc: "Escape",
-    spacebar: "Space",
-    deleteforward: "Delete",
-  };
-  return aliases[value.toLowerCase()] ?? value;
+  if (/^(?:Key)?[a-z]$/i.test(value)) return `Key${value.slice(-1).toUpperCase()}`;
+  if (/^(?:Digit)?[0-9]$/i.test(value)) return `Digit${value.slice(-1)}`;
+  if (/^F(?:[1-9]|1[0-2])$/i.test(value)) return value.toUpperCase();
+  const code = KEY_CODES.get(value.toLowerCase());
+  if (!code) throw new ComputerOperationError("action_not_supported", "Unsupported key. Use a key name such as Enter, Space or ArrowDown.");
+  return code;
 }
 
 export function screenshotPoint(frame: DesktopCapturedFrame, x: number, y: number): { x: number; y: number } {
@@ -69,8 +75,9 @@ export class DesktopInputAdapter {
     const modifiers: Array<"Meta" | "Control" | "Alt" | "Shift"> = [];
     let primary = "";
     for (const key of keys) {
-      const modifier = MODIFIER_ALIASES[key.toLowerCase()];
+      const modifier = Object.hasOwn(MODIFIER_ALIASES, key.toLowerCase()) ? MODIFIER_ALIASES[key.toLowerCase()] : undefined;
       if (modifier) modifiers.push(modifier);
+      else if (primary) throw new ComputerOperationError("action_not_supported", "Send one key combination per action");
       else primary = keyCode(key);
     }
     if (!primary) {

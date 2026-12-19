@@ -3,9 +3,13 @@
 // Requires Accessibility (AX) trust for event injection; `check` reports AXIsProcessTrusted.
 
 import AppKit
+import Vision
 import ApplicationServices
 import CoreGraphics
 import Foundation
+import Security
+import Carbon
+import IOKit.pwr_mgt
 
 let keycodes: [String: Int64] = [
     "KeyA": 0x00, "KeyS": 0x01, "KeyD": 0x02, "KeyF": 0x03, "KeyH": 0x04, "KeyG": 0x05,
@@ -578,6 +582,179 @@ struct HelperError: Error, CustomStringConvertible {
 
 let permissionQueue = DispatchQueue(label: "desktop-input.permissions")
 
+
+// Credentials stay in the native remote component. Responses never include a password.
+let unlockService = "com.agentroam.desktop-unlock"
+let unlockPreferences = UserDefaults(suiteName: "com.agentroam.desktop-unlock")!
+func unlockLocked() -> Bool? {
+    guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return nil }
+    return (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue ?? false
+}
+func unlockQuery() -> [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: unlockService,
+     kSecAttrAccount as String: String(getuid())]
+}
+func unlockConfigured() -> Bool {
+    var query = unlockQuery()
+    query[kSecReturnAttributes as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var item: CFTypeRef?
+    return SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess
+}
+func unlockAttribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+    return value
+}
+func unlockIsSecure(_ element: AXUIElement) -> Bool {
+    let role = unlockAttribute(element, kAXRoleAttribute) as? String ?? ""
+    let subrole = unlockAttribute(element, kAXSubroleAttribute) as? String ?? ""
+    return role == "AXSecureText" || role == "AXPasswordField" || subrole == "AXSecureTextField"
+}
+func unlockFocusedField(pid: pid_t) -> AXUIElement? {
+    guard let value = unlockAttribute(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute),
+          CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    let field = unsafeBitCast(value, to: AXUIElement.self)
+    var owner: pid_t = 0
+    guard AXUIElementGetPid(field, &owner) == .success, owner == pid, unlockIsSecure(field) else { return nil }
+    return field
+}
+func unlockSameField(_ field: AXUIElement, pid: pid_t) -> Bool {
+    guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+          (session["kCGSSessionUserIDKey"] as? NSNumber)?.uint32Value == getuid(),
+          (session["kCGSSessionOnConsoleKey"] as? NSNumber)?.boolValue == true,
+          let focused = unlockFocusedField(pid: pid) else { return false }
+    return CFEqual(focused, field)
+}
+func unlockFindField(pid: pid_t) -> AXUIElement? {
+    let root = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(root, 0.2)
+    var queue = [root]
+    var count = 0
+    let deadline = Date().addingTimeInterval(2)
+    while !queue.isEmpty && count < 300 && Date() < deadline {
+        let element = queue.removeFirst(); count += 1
+        if unlockIsSecure(element) { return element }
+        if let children = unlockAttribute(element, kAXChildrenAttribute) as? [AXUIElement] { queue.append(contentsOf: children.prefix(100)) }
+    }
+    return nil
+}
+func handleUnlock(_ command: [String: Any]) throws -> [String: Any] {
+    let op = command["op"] as? String ?? ""
+    if unlockLocked() == false { unlockPreferences.set(false, forKey: "submitted") }
+    if op == "unlock_status" { return ["configured": unlockConfigured()] }
+    if op == "unlock_remove" {
+        let status = SecItemDelete(unlockQuery() as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw HelperError("无法删除钥匙串密码") }
+        unlockPreferences.set(false, forKey: "submitted")
+        return ["configured": false]
+    }
+    if op == "unlock_save" {
+        guard let password = command["password"] as? String, (1...128).contains(password.utf8.count),
+              password.unicodeScalars.allSatisfy({ (32...126).contains($0.value) }),
+              password.allSatisfy({ textKeycode($0) != nil }) else { throw HelperError("密码包含不支持的字符") }
+        let data = Data(password.utf8)
+        let query = unlockQuery()
+        var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var item = query
+            item[kSecValueData as String] = data
+            var trusted: SecTrustedApplication?
+            let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path
+            guard SecTrustedApplicationCreateFromPath(executable, &trusted) == errSecSuccess, let trusted else { throw HelperError("无法登记原生组件") }
+            var access: SecAccess?
+            guard SecAccessCreate("AgentRoam Mac 自动解锁" as CFString, [trusted] as CFArray, &access) == errSecSuccess else { throw HelperError("无法设置钥匙串访问权限") }
+            item[kSecAttrAccess as String] = access
+            status = SecItemAdd(item as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw HelperError("钥匙串拒绝保存密码") }
+        unlockPreferences.set(false, forKey: "submitted")
+        return ["configured": true]
+    }
+    guard op == "unlock_saved" else { throw HelperError("不支持的自动解锁操作") }
+    if unlockLocked() == false { return ["unlocked": true] }
+    guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+          (session["kCGSSessionUserIDKey"] as? NSNumber)?.uint32Value == getuid(),
+          (session["kCGSSessionOnConsoleKey"] as? NSNumber)?.boolValue == true else { throw HelperError("当前会话不属于已配置的用户") }
+    guard unlockLocked() == true, unlockConfigured() else { throw HelperError("未配置 Mac 自动解锁") }
+    guard !unlockPreferences.bool(forKey: "submitted") else { throw HelperError("本次锁屏已尝试解锁，请手动检查密码") }
+    guard AXIsProcessTrusted() else { throw HelperError("请授予辅助功能权限") }
+    var activity = IOPMAssertionID(0)
+    _ = IOPMAssertionDeclareUserActivity("AgentRoam automatic desktop unlock" as CFString, kIOPMUserActiveLocal, &activity)
+    defer { if activity != 0 { IOPMAssertionRelease(activity) } }
+    for down in [true, false] {
+        guard let wake = CGEvent(keyboardEventSource: nil, virtualKey: 0x38, keyDown: down) else { throw HelperError("无法唤醒锁屏界面") }
+        wake.post(tap: .cghidEventTap)
+    }
+    Thread.sleep(forTimeInterval: 0.2)
+    // Real keycodes must use the US/ABC layout. Never reinterpret a password via an IME.
+    guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+          let rawID = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { throw HelperError("无法确认键盘布局") }
+    let sourceID = Unmanaged<CFString>.fromOpaque(rawID).takeUnretainedValue() as String
+    guard ["com.apple.keylayout.ABC", "com.apple.keylayout.US"].contains(sourceID) else { throw HelperError("请将锁屏输入法设为 ABC 或美式英文") }
+    guard let login = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.loginwindow" }) else { throw HelperError("无法确认系统锁屏会话") }
+    let pid = login.processIdentifier
+    guard let field = unlockFocusedField(pid: pid) ?? unlockFindField(pid: pid) else { throw HelperError("无法定位系统密码框") }
+    _ = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    guard unlockSameField(field, pid: pid), unlockLocked() == true else { throw HelperError("系统密码框未获得焦点") }
+    var allowed = DarwinBoolean(true)
+    _ = SecKeychainGetUserInteractionAllowed(&allowed)
+    SecKeychainSetUserInteractionAllowed(false)
+    defer { SecKeychainSetUserInteractionAllowed(allowed.boolValue) }
+    var query = unlockQuery(); query[kSecReturnData as String] = true
+    var item: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+          let data = item as? Data, let password = String(data: data, encoding: .utf8),
+          password.allSatisfy({ textKeycode($0) != nil }) else { throw HelperError("锁屏时无法读取密码，请检查钥匙串授权") }
+    // Persist before any credential keystroke. A timeout or restart cannot replay this attempt.
+    unlockPreferences.set(true, forKey: "submitted"); unlockPreferences.synchronize()
+    try postKey(["code": "KeyA", "modifiers": ["Meta"], "action": "down"])
+    try postKey(["code": "KeyA", "modifiers": ["Meta"], "action": "up"])
+    try postKey(["code": "Backspace", "action": "down"])
+    try postKey(["code": "Backspace", "action": "up"])
+    for character in password {
+        guard unlockLocked() == true, unlockSameField(field, pid: pid) else { throw HelperError("锁屏状态或焦点已变化，停止输入") }
+        try postText(["text": String(character)])
+    }
+    guard unlockLocked() == true, unlockSameField(field, pid: pid) else { throw HelperError("系统密码框已变化") }
+    try postKey(["code": "Enter", "action": "down"])
+    try postKey(["code": "Enter", "action": "up"])
+    let deadline = Date().addingTimeInterval(8)
+    while Date() < deadline {
+        if unlockLocked() == false { unlockPreferences.set(false, forKey: "submitted"); return ["unlocked": true] }
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+    throw HelperError("未确认解锁成功，未自动重试")
+}
+
+// OCR runs off the input queue on the exact frame already authorized for capture.
+let recognitionQueue = DispatchQueue(label: "agentroam.desktop.ocr", qos: .userInitiated)
+var recognitionInProgress = false  // Only accessed on the main queue.
+
+func recognizeScreenText(_ jpeg: Data) throws -> [[String: Any]] {
+    guard let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return [] }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.recognitionLanguages = ["zh-Hans", "en-US"]
+    request.usesLanguageCorrection = false
+    try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+    var lines: [[String: Any]] = []
+    var remaining = 12000
+    for item in request.results ?? [] {
+        if remaining <= 0 || lines.count >= 200 { break }
+        guard let candidate = item.topCandidates(1).first else { continue }
+        let text = String(candidate.string.prefix(min(remaining, 512)))
+        remaining -= text.count
+        let rect = VNImageRectForNormalizedRect(item.boundingBox, image.width, image.height)
+        lines.append(["text": text, "bounds": [
+            "x": Int(rect.minX), "y": Int(CGFloat(image.height) - rect.maxY),
+            "width": Int(rect.width.rounded()), "height": Int(rect.height.rounded())
+        ]])
+    }
+    return lines
+}
+
 func handle(_ line: String) -> String? {
     guard let data = line.data(using: .utf8) else { return replyError(nil, "invalid utf8") }
     guard let command = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -587,9 +764,12 @@ func handle(_ line: String) -> String? {
     let op = command["op"] as? String ?? ""
     do {
         switch op {
+        case "unlock_status", "unlock_save", "unlock_remove", "unlock_saved":
+            var payload = try handleUnlock(command); payload["ok"] = true
+            return reply(id, payload)
         case "check":
             let trusted = AXIsProcessTrusted()
-            return reply(id, ["ok": true, "trusted": trusted])
+            return reply(id, ["ok": true, "trusted": trusted, "locked": unlockLocked() as Any? ?? NSNull()])
         case "request_permission":
             // Acknowledge scheduling without waiting for the macOS dialog.
             switch command["permission"] as? String {
@@ -604,6 +784,21 @@ func handle(_ line: String) -> String? {
                 return replyError(id, "unsupported permission")
             }
             return reply(id, ["ok": true])
+        case "recognize_text":
+            // The caller can time out during Vision's first load. Don't queue stale frames.
+            guard !recognitionInProgress else { return reply(id, ["ok": true, "lines": []]) }
+            guard let encoded = command["jpeg"] as? String, encoded.utf8.count <= 5600000,
+                  let jpeg = Data(base64Encoded: encoded) else { return replyError(id, "Invalid OCR frame") }
+            recognitionInProgress = true
+            recognitionQueue.async {
+                let lines = (try? recognizeScreenText(jpeg)) ?? []
+                let result = reply(id, ["ok": true, "lines": lines])
+                DispatchQueue.main.async {
+                    recognitionInProgress = false
+                    FileHandle.standardOutput.write(Data((result + "\n").utf8))
+                }
+            }
+            return nil
         case "ax_snapshot":
             return reply(id, accessibilitySnapshot())
         case "frontmost_window_bounds":
@@ -696,7 +891,8 @@ stdinSource.setEventHandler { [weak stdinSource] in
         return
     }
     inputBuffer.append(chunk)
-    processInputData()
+    // Don't scan the entire accumulated JPEG for each partial pipe read.
+    if chunk.contains(UInt8(ascii: "\n")) { processInputData() }
 }
 stdinSource.setCancelHandler {
     // dispatchMain() never returns; exit explicitly once stdin closes.

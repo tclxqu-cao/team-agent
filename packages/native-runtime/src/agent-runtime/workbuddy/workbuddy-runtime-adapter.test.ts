@@ -135,6 +135,13 @@ describe("WorkBuddy native stream-json adapter", () => {
     expect((await client.read(session.id)).messages).toEqual([]);
   });
 
+  it("allows a scheduled tool call for this request only", async () => {
+    const { client, root } = await fixture(); const session = await client.create({ title: "Scheduled", cwd: root });
+    const events = await collect(client.run(session.id, "PERMISSION", undefined, { scheduledFullAccess: true }));
+    expect(events.at(-1)).toEqual({ type: "done", finalText: "ALLOWED" });
+    expect(events.some(event => event.type === "ask_user")).toBe(false);
+  });
+
   it("requires an explicit permission answer even if arbitrary tool input contains questions", async () => {
     const { client, root } = await fixture(); const session = await client.create({ title: "Permission", cwd: root });
     const iterator = client.run(session.id, "PERMISSION")[Symbol.asyncIterator]();

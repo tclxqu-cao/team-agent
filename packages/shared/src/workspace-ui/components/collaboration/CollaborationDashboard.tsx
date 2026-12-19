@@ -20,7 +20,7 @@ import {
 } from "@agent/core/browser";
 import type { RuntimeHealth } from "../../../contracts/agent-api";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
-import SessionLoading from "../sessions/SessionLoading";
+import WorkspaceTabLoading from "../../../console/WorkspaceTabLoading";
 import { useUIStore } from "../../stores/uiStore";
 import CollaborationCreateDialog from "./CollaborationCreateDialog";
 import { useCollaborationGroups } from "./useCollaborationGroups";
@@ -42,7 +42,7 @@ export default function CollaborationDashboard({
   onViewDashboard?: () => void;
   cwd?: string;
 }) {
-  const { groups, loading, error, refresh } = useCollaborationGroups();
+  const { groups, loading, initialized, error, refresh } = useCollaborationGroups();
   const [query, setQuery] = useState("");
   const [editor, setEditor] = useState<CollaborationGroup | "new" | null>(null);
   const [deleting, setDeleting] = useState<CollaborationGroup | null>(null);
@@ -97,6 +97,7 @@ export default function CollaborationDashboard({
       );
     void refresh();
   };
+  if (loading && !initialized && !error) return <WorkspaceTabLoading tab="collaboration-dashboard" />;
   const filtered = groups.filter((group) =>
     `${group.name} ${group.cwd} ${group.members.map((m) => m.name).join(" ")}`
       .toLowerCase()
@@ -148,7 +149,7 @@ export default function CollaborationDashboard({
           <button onClick={() => void refresh()}>重试</button>
         </div>
       )}
-      {loading && groups.length === 0 ? <SessionLoading label="正在加载群聊列表" /> : !error && filtered.length === 0 ? (
+      {!error && filtered.length === 0 ? (
         <div className="collab-dashboard-empty">
           <Users size={32} />
           <h2>{query ? "没有找到匹配的群" : "还没有协作群"}</h2>

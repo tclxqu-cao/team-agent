@@ -1,3 +1,4 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, PanelsTopLeft } from "lucide-react";
@@ -37,6 +38,7 @@ export default function SidebarLayoutSwitcher() {
   const value = useUIStore(state => state.navigationLayout);
   const onChange = useUIStore(state => state.setNavigationLayout);
   const [open, setOpen] = useState(false);
+  const popup = useMotionPresence(open);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -99,7 +101,7 @@ export default function SidebarLayoutSwitcher() {
       }}>
       <PanelsTopLeft size={18} aria-hidden="true" />
     </button>
-    {open && createPortal(<div ref={panel} id={menuId} role="menu" aria-label="侧栏布局"
+    {popup.mounted && createPortal(<div {...popup.props} ref={panel} id={menuId} role="menu" aria-label="侧栏布局"
       className="sidebar-layout-menu" style={{ position: "fixed", ...position }} onKeyDown={handleKeyDown}
       onBlur={event => {
         // A pointer press may blur the selected option before its click runs.

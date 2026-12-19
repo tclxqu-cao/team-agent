@@ -14,6 +14,8 @@ import {
   type ComputerRuntimeStatus,
 } from "@agent/computer-use";
 
+import { DesktopSessionTool, requestDesktopSessionAction, type DesktopSessionCommand } from "./desktop-session-tools";
+
 export interface CustomerComputerRegistration {
   registered: boolean;
   status: ComputerRuntimeStatus;
@@ -33,7 +35,7 @@ export function registerCustomerComputerSkill(builder: { getSkillRegistry(): { r
 /** Adds the extension to a built Customer Agent loop only when Electron owns a compatible relay. */
 export async function registerCustomerComputerTool(
   builder: { withTool(tool: ITool): void },
-  options: { probe?: ComputerRuntimePort; runtime?: ComputerRuntimePort; run?: DesktopRun } = {},
+  options: { probe?: ComputerRuntimePort; runtime?: ComputerRuntimePort; run?: DesktopRun; desktopSession?: DesktopSessionCommand } = {},
 ): Promise<CustomerComputerRegistration> {
   const probe = options.probe ?? new ComputerRelayClient({ timeoutMs: 1_000 });
   let status: ComputerRuntimeStatus;
@@ -45,6 +47,18 @@ export async function registerCustomerComputerTool(
   if (!isCompatibleComputerRuntime(status)) return { registered: false, status };
   const run = options.run;
   const runtime = options.runtime ?? new ComputerRelayClient({ timeoutMs: run ? null : undefined });
+  const desktopSession = options.desktopSession ?? requestDesktopSessionAction;
+  const systemCommand: DesktopSessionCommand = async (action, signal) => {
+    const execute = async () => {
+      accessibilityRevision = null; hasScreenshot = false; observationLease = 0;
+      return desktopSession(action, signal);
+    };
+    if (!run) return execute();
+    try { return await sharedDesktopControl().execute(run, false, execute, signal); }
+    finally { sharedDesktopControl().endRun(run.runId); }
+  };
+  builder.withTool(new DesktopSessionTool("lock", systemCommand));
+  builder.withTool(new DesktopSessionTool("unlock", systemCommand));
   let observationLease = 0;
   let accessibilityRevision: string | null = null;
   let hasScreenshot = false;

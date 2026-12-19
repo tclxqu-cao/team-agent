@@ -40,6 +40,9 @@ describe("CalendarView", () => {
     const html = renderToStaticMarkup(createElement(CalendarView, { spreadUndated: true, loadOverview: async () => empty }));
     expect(html).toMatch(/<\/aside><\/div><section class="cal-unscheduled cal-unscheduled--spread"/);
     expect(html).toContain('aria-label="无日期待办排序"');
+    expect(html).toContain("未完成优先");
+    expect(html).toContain('<input type="checkbox" checked=""/>');
+    expect(html).toContain('<option value="created-desc" selected="">');
     for (const order of ["created-desc", "created-asc", "completed-desc", "completed-asc"]) {
       expect(html).toContain(`value="${order}"`);
     }
@@ -57,8 +60,11 @@ describe("CalendarView", () => {
     expect(html).not.toContain("管理待办");
     expect(html).not.toContain("我的待办");
   });
-  it("renders the shared type filter, a single Agent dropdown and the loading calendar", () => {
+  it("shows only the full tab loader while the initial calendar and todos are pending", () => {
     const html = renderToStaticMarkup(createElement(CalendarView, { loadOverview: async () => empty }));
+    expect(html).toContain('class="workspace-tab-loading" role="status"');
+    expect(html).toContain("正在读取日程与待办");
+    expect(html).toMatch(/class="cal-root"[^>]* hidden=""/);
     expect(html).toContain("智能体日历");
     expect(html).toContain("所有 Agent");
     expect(html.match(/aria-label="按 Agent 筛选"/g)).toHaveLength(1);
@@ -153,6 +159,37 @@ describe("personal todo calendar time", () => {
     expect(ids("completed-desc")).toEqual(["older", "newer", "pending"]);
     expect(ids("completed-asc")).toEqual(["newer", "older", "pending"]);
     expect(rows.map(row => row.task.id)).toEqual(["older", "pending", "newer"]);
+  });
+
+  it("reverses same-minute completions, exact ties and the trailing pending group independently", () => {
+    const make = (id: string, createdAt: number, completedAt?: number): TodoDetail => ({
+      ...undated, completedAt,
+      task: { ...undated.task, id, createdAt, status: completedAt === undefined ? "pending" : "completed" },
+    });
+    const rows = [
+      make("p2", 20), make("b", 10, 2001), make("a", 10, 2001),
+      make("p1", 10), make("d", 5, 2002), make("c", 20, 2001),
+    ];
+    expect(sortCalendarUndated(rows, "completed-asc").map(row => row.task.id))
+      .toEqual(["a", "b", "c", "d", "p1", "p2"]);
+    expect(sortCalendarUndated(rows, "completed-desc").map(row => row.task.id))
+      .toEqual(["d", "c", "b", "a", "p2", "p1"]);
+  });
+
+  it("can put all unfinished statuses before completed tasks without dropping or reversing either group", () => {
+    const make = (id: string, status: TodoDetail["task"]["status"], createdAt: number, completedAt?: number): TodoDetail => ({
+      ...undated, completedAt, task: { ...undated.task, id, status, createdAt },
+    });
+    const rows = [
+      make("a", "completed", 1, 60), make("b", "in_progress", 2), make("c", "failed", 3),
+      make("d", "completed", 4, 50), make("e", "pending", 5), make("f", "completed", 6),
+    ];
+    const ids = (order: Parameters<typeof sortCalendarUndated>[1]) =>
+      sortCalendarUndated(rows, order, true).map(row => row.task.id).join("");
+    expect(ids("created-asc")).toBe("bceadf");
+    expect(ids("created-desc")).toBe("ecbfda");
+    expect(ids("completed-asc")).toBe("bcedaf");
+    expect(ids("completed-desc")).toBe("ecbadf");
   });
 
   it("places an executable todo on the scheduled date even without a due date", () => {

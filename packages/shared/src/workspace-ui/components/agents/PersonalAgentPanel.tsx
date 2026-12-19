@@ -1,3 +1,4 @@
+import { useDialogDismiss } from "../../../motion/presence";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Database, Layers, MessagesSquare, Monitor, Plus, UserRound, X } from "lucide-react";
 import {
@@ -32,6 +33,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
+  const dismissDialog = useDialogDismiss(dialog, onClose);
   const alive = useRef(false);
   const pendingAction = useRef(false);
   const titleId = useId();
@@ -129,17 +131,17 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
 
   return <dialog ref={dialog} className="personal-agent-panel" data-mobile-home={mobileHome || undefined} data-page={view.kind} data-task-page-overlay="" aria-labelledby={titleId}
     open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
-    onCancel={event => { event.preventDefault(); onClose(); }}
+    onCancel={event => { event.preventDefault(); dismissDialog(); }}
     onClick={event => {
       if (event.target !== event.currentTarget) return;
       const rect = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismissDialog();
     }}>
     <header className="personal-agent-header">
       <h2 id={titleId}>{title}</h2>
       {view.kind === "conversations" && overview && <button type="button" className="ui-quiet-button" disabled={busy}
         onClick={() => void newChat(overview.bot.id)}><Plus size={15} aria-hidden="true" />新建会话</button>}
-      <button type="button" className="ui-icon-button ui-icon-button--close ui-icon-button--danger" autoFocus onClick={onClose} title="关闭" aria-label="关闭 Bot 面板">
+      <button type="button" className="ui-icon-button ui-icon-button--close ui-icon-button--danger" autoFocus onClick={dismissDialog} title="关闭" aria-label="关闭 Bot 面板">
         <X size={16} aria-hidden="true" />
       </button>
     </header>

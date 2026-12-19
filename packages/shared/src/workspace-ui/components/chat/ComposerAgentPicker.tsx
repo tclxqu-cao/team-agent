@@ -1,3 +1,4 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRightLeft, ChevronDown, LoaderCircle } from "lucide-react";
 import type { AgentType, RuntimeHealth } from "../../../contracts/agent-api";
@@ -40,6 +41,7 @@ interface ComposerAgentPickerProps {
 
 export default function ComposerAgentPicker({ value, health = [], onChange, onSwitchEngine, switching = false, values, onValuesChange, allowedAgentTypes, purpose = "participants", placement = "composer", defaultOpen = false }: ComposerAgentPickerProps) {
   const [open, setOpen] = useState(defaultOpen);
+  const popup = useMotionPresence(open);
   const multiple = values !== undefined && onValuesChange !== undefined;
   const wrapRef = useRef<HTMLDivElement>(null);
   const inHeader = placement === "header";
@@ -96,8 +98,8 @@ export default function ComposerAgentPicker({ value, health = [], onChange, onSw
             <span className="composer-picker-label">{label}</span>
             <ChevronDown className="composer-picker-chevron" size={14} strokeWidth={2} aria-hidden="true" /></>}
       </button>
-      {open && (
-        <div className="composer-agent-picker-menu" role="menu" aria-label={menuLabel} style={{ maxHeight }} onKeyDown={handleMenuKeyDown}>
+      {popup.mounted && (
+        <div {...popup.props} data-side={inHeader ? "down" : "up"} className="composer-agent-picker-menu" role="menu" aria-label={menuLabel} style={{ maxHeight }} onKeyDown={handleMenuKeyDown}>
           {multiple && <div className="composer-agent-picker-heading">
             <span>{menuLabel}</span><small>点名称单选，勾选框多选 · 立即生效</small>
           </div>}

@@ -136,13 +136,20 @@ export class QualityStore {
     }
     return text;
   }
-  evidence(key: string, records = this.runs()) {
+  evidence(key: string, records = this.runs(), triggeringRunId?: string) {
     const matching = records.filter(run => run.findings.some(finding => finding.key === key));
-    const representatives = [...new Map(matching.map(run => [run.sessionId, run])).values()].slice(0, 3);
+    const representatives = new Map<string, QualityRun>();
+    const triggeringRun = matching.find(run => run.id === triggeringRunId);
+    if (triggeringRun) representatives.set(triggeringRun.sessionId, triggeringRun);
+    // runs() supplies the most recent runs first. Keep the first match per session.
+    for (const run of matching) {
+      if (!representatives.has(run.sessionId)) representatives.set(run.sessionId, run);
+      if (representatives.size === 3) break;
+    }
     const counterexamples = records.filter(run => run.outcome === 'completed' && !run.findings.some(finding => finding.key === key)).slice(0, 2);
     const sample = (run: QualityRun) => ({ ...run, observations: run.observations.slice(-30), findings: run.findings,
       evidenceTruncated: run.dropped > 0 || run.observations.length > 30 });
-    return { hypothesis: key, summary: this.summarize(records), representatives: representatives.map(sample),
+    return { hypothesis: key, summary: this.summarize(records), representatives: [...representatives.values()].map(sample),
       counterexamples: counterexamples.map(sample), limitations: 'Bounded redacted observations; cohorts are observational, task mixes can differ. No automatic causality or resolved verdict.' };
   }
 }

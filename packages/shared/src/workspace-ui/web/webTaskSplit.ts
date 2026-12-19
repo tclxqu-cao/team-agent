@@ -14,27 +14,34 @@ export function supportsWebTaskSplit(device: WebTaskSplitDevice): boolean {
     && !/Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Mobile/i.test(device.userAgent);
 }
 
-function currentWebTaskSplitEnabled(): boolean {
-  return typeof window !== "undefined" && isWebShell() && supportsWebTaskSplit({
-    width: window.innerWidth,
-    userAgent: navigator.userAgent,
-    coarsePointer: window.matchMedia("(pointer: coarse)").matches,
-    nativeApp: document.body.dataset.nativeApp === "1",
+function currentWebTaskSplitEnabled(host: Window): boolean {
+  return supportsWebTaskSplit({
+    width: host.innerWidth,
+    userAgent: host.navigator.userAgent,
+    coarsePointer: host.matchMedia("(pointer: coarse)").matches,
+    nativeApp: host.document.body.dataset.nativeApp === "1",
   });
 }
 
+// The /web shell and the session must agree after resizing or restoring a window.
+export function observeWebTaskSplit(host: Window, onChange: (wide: boolean) => void): () => void {
+  const update = () => onChange(currentWebTaskSplitEnabled(host));
+  const pointer = host.matchMedia("(pointer: coarse)");
+  update();
+  host.addEventListener("resize", update);
+  host.addEventListener("pageshow", update);
+  pointer.addEventListener("change", update);
+  return () => {
+    host.removeEventListener("resize", update);
+    host.removeEventListener("pageshow", update);
+    pointer.removeEventListener("change", update);
+  };
+}
+
 export function useWebTaskSplitEnabled(): boolean {
-  const [enabled, setEnabled] = useState(currentWebTaskSplitEnabled);
+  const [enabled, setEnabled] = useState(() => typeof window !== "undefined" && isWebShell() && currentWebTaskSplitEnabled(window));
   useEffect(() => {
-    const update = () => setEnabled(currentWebTaskSplitEnabled());
-    const pointer = window.matchMedia("(pointer: coarse)");
-    update();
-    window.addEventListener("resize", update);
-    pointer.addEventListener("change", update);
-    return () => {
-      window.removeEventListener("resize", update);
-      pointer.removeEventListener("change", update);
-    };
+    if (isWebShell()) return observeWebTaskSplit(window, setEnabled);
   }, []);
   return enabled;
 }

@@ -22,7 +22,13 @@ const GROK_SESSION_MODES = [
   { value: "plan", label: "计划", description: "使用 Grok 的原生计划模式" },
 ];
 
+function mcpServers(config: RuntimeRunOptions["todoMcp"]) {
+  return config ? [{ name: "agentroam", command: config.command, args: config.args,
+    env: Object.entries(config.env).map(([name, value]) => ({ name, value })) }] : [];
+}
+
 interface ResidentSession {
+  mcpKey?: string;
   projection: AcpSessionProjection;
   config: NativeJsonPacket;
 }
@@ -86,6 +92,7 @@ export class AcpCliClient implements NativeSessionProtocol {
   private imageSupported = false;
   private embeddedContextSupported = false;
   private disposed = false;
+  private readonly uploads = new AcpAttachmentStore();
   private readonly localFiles?: AcpAttachmentStore;
   private readonly rpc: NativeRpcConnection;
 
@@ -93,7 +100,7 @@ export class AcpCliClient implements NativeSessionProtocol {
     readonly agentType: AcpCliAgentType,
     connection?: NativeRpcConnection,
   ) {
-    this.localFiles = agentType === "agy" ? new AcpAttachmentStore() : undefined;
+    this.localFiles = agentType === "agy" ? this.uploads : undefined;
     const rpc = this.rpc = connection ?? new NativeRpcClient(async () => {
       const cli = await resolveNativeCliCommand(agentType);
       const args = this.localFiles ? [...(cli.args ?? []), "--add-dir", await this.localFiles.root()] : cli.args;
@@ -202,7 +209,7 @@ export class AcpCliClient implements NativeSessionProtocol {
     finally { this.loading.delete(id); }
   }
 
-  private async load(id: string): Promise<ResidentSession> {
+  private async load(id: string, tools?: RuntimeRunOptions["todoMcp"]): Promise<ResidentSession> {
     await this.connect();
     if (!this.sessions.has(id)) await this.list();
     const session = this.sessions.get(id);
@@ -218,12 +225,12 @@ export class AcpCliClient implements NativeSessionProtocol {
       projection.update(update);
     });
     try {
-      const config = await this.rpc.request("session/load", { sessionId: id, cwd: session.cwd, mcpServers: [] }, SESSION_TIMEOUT_MS);
+      const config = await this.rpc.request("session/load", { sessionId: id, cwd: session.cwd, mcpServers: mcpServers(tools) }, SESSION_TIMEOUT_MS);
       if (reportedMode !== undefined) {
         config.modes = { ...nativeRecord(config.modes), currentModeId: reportedMode };
       }
       projection.finishTurn();
-      const result = { projection, config };
+      const result = { projection, config, mcpKey: JSON.stringify(tools ?? null) };
       this.residents.set(id, result);
       this.captureConfig(id, result, config);
       return result;
@@ -238,10 +245,10 @@ export class AcpCliClient implements NativeSessionProtocol {
   async create(options: CreateRuntimeSessionOptions): Promise<NativeProtocolSession> {
     await this.connect();
     const cwd = resolve(options.cwd || homedir());
-    const config = await this.rpc.request("session/new", { cwd, mcpServers: [] }, SESSION_TIMEOUT_MS);
+    const config = await this.rpc.request("session/new", { cwd, mcpServers: mcpServers(options.todoMcp) }, SESSION_TIMEOUT_MS);
     const now = new Date().toISOString();
     const session = this.captureSession({ sessionId: config.sessionId, title: options.title, cwd, updatedAt: now });
-    const resident = { projection: new AcpSessionProjection(), config };
+    const resident = { projection: new AcpSessionProjection(), config, mcpKey: JSON.stringify(options.todoMcp ?? null) };
     this.residents.set(session.id, resident);
     this.captureConfig(session.id, resident, config);
     return session;
@@ -313,7 +320,10 @@ export class AcpCliClient implements NativeSessionProtocol {
     };
     this.turns.set(id, turn);
     try {
-      const resident = await this.open(id);
+      let resident = await this.open(id);
+      if (resident.mcpKey !== JSON.stringify(options?.todoMcp ?? null)) {
+        resident = await this.load(id, options?.todoMcp);
+      }
       if (turn.aborted) { yield { type: "turn_aborted" }; return; }
       if (images?.length && !this.imageSupported) throw new RuntimeSessionError(`${this.label} does not accept images`, "OPERATION_NOT_SUPPORTED");
       const attachments = readPromptAttachments(options?.attachments) ?? [];
@@ -322,7 +332,7 @@ export class AcpCliClient implements NativeSessionProtocol {
       }
       const prompt: NativeJsonPacket[] = [{ type: "text", text: input }, ...parseImageDataUrls(images).map(image => ({
         type: "image", mimeType: image.mimeType, data: image.base64,
-      })), ...await acpAttachmentBlocks(attachments, this.localFiles)];
+      })), ...await acpAttachmentBlocks(attachments, this.localFiles, this.uploads)];
       if (options?.model && !await this.setConfig(id, resident, "model", options.model.id)) {
         await this.rpc.request("session/set_model", { sessionId: id, modelId: options.model.id });
       }
@@ -507,7 +517,7 @@ export class AcpCliClient implements NativeSessionProtocol {
     finally {
       for (const unsubscribe of this.unsubscribe) unsubscribe();
       this.residents.clear();
-      await this.localFiles?.dispose();
+      await this.uploads.dispose();
     }
   }
 }

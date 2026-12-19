@@ -1,3 +1,6 @@
+import { useConversationMotion } from "../../../motion/selection";
+import { MotionPortal } from "../../../motion/MotionPortal";
+import { reducedMotion, useMotionPresence } from "../../../motion/presence";
 import { usePageActive, isPageActive } from "../../lib/connection/page-activity";
 import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
 import { completedTurnForkPoint } from "../../lib/sessions/completed-turn-fork";
@@ -17,7 +20,8 @@ import {
   createTaskCompletionNotification,
   WEB_SHELL_OPEN_BROWSER_LIVE_TYPE,
 } from "@agent/core/browser";
-import { ArrowDownToLine, AlarmClock, Box, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, GripVertical, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
+import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Send, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
+import { SkillText, UserMessageText } from "./SkillText";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
 import SessionLoading from "../sessions/SessionLoading";
 import SessionTaskPanel, { SessionTaskPanelToggle } from "../workspaces/SessionTaskPanel";
@@ -30,6 +34,7 @@ import { hasSessionPlanAdditions, latestSessionPlan, normalizeSessionPlan, sessi
 import { useTaskPanelPreferences } from "../../lib/workspaces/session-task-panel-state";
 import ComposerAgentPicker from "./ComposerAgentPicker";
 import QueuedMessageImages from "./QueuedMessageImages";
+import QueuedMessageList from "./QueuedMessageList";
 import ParallelAgentTabs from "../agents/ParallelAgentTabs";
 import ParallelAgentSettings from "../agents/ParallelAgentSettings";
 import { useParallelSessions } from "../../lib/agents/use-parallel-sessions";
@@ -44,8 +49,12 @@ import { authoritativeRunResultEvent, eventRunId, firstRunTerminalEvent, isRunTe
 import { latestSessionRunError, openRunErrorModelPicker } from "../../lib/session-execution/session-run-error";
 import MessageLink from "../messages/MessageLink";
 import MessageArtifactLink from "../messages/MessageArtifactLink";
+import { resolveWebArtifactPath } from "../../../browser/artifact-links";
 import MessageMedia, { MessageMediaWorkspace } from "../messages/MessageMedia";
 import { messageMediaKind } from "../../lib/messages/message-media";
+import { renderAssistantMarkdown } from "../messages/AssistantMarkdown";
+import CodexAnnotationBadge from "../messages/CodexAnnotationBadge";
+import { codexAnnotationScopes, type AnnotationScope } from "../../lib/messages/codex-annotations";
 import MermaidBlock from "../messages/MermaidBlock";
 import StructuredAgentMessage from "../messages/StructuredAgentMessage";
 import { presentPersonalAgentDispatches } from "../../lib/agents/personal-agent-dispatch";
@@ -96,6 +105,7 @@ import { SinglePageHistoryPrefetch } from "../../lib/session-history/session-his
 import { refreshSessionHistoryWhenReady, startSessionHistoryPolling } from "../../lib/session-history/session-history-polling";
 import { SessionHistoryRequests } from "../../lib/session-history/session-history-requests";
 import { presentQuestionAnswers } from "../../lib/chat/ask-user-answer-display";
+import { setQuestionClosure, useBotQuestionSync, useQuestionClosures } from "../../lib/chat/question-closures";
 import { QueryNavigationRail } from "../sessions/QueryNavigationRail";
 import type { SessionQueryIndex, SessionQueryIndexEntry } from "../../../contracts/agent-api";
 import {
@@ -133,19 +143,19 @@ import {
   reconcileDurableQueuedMessages,
 } from "../../lib/chat/queued-message-order";
 import { canSteerQueuedMessage, steerQueuedMessage } from "../../lib/chat/queued-message-steering";
-import { composerKeyAction } from "../../lib/composer/composer-keyboard";
+import { canAcceptPagePrediction, composerKeyAction } from "../../lib/composer/composer-keyboard";
 import { completeComposerSlashToken, readComposerSlashToken, type ComposerSlashToken } from "../../lib/composer/composer-slash-token";
 import {
   composerDisplayOffset,
   composerSkillName,
   composerSourceOffset,
-  preferComposerSkillName,
   projectComposerSkills,
   updateComposerSkillText,
   type ComposerSkillLabel,
   type ComposerSkillOption,
   type ComposerSkillProjection,
 } from "../../lib/composer/composer-skill-labels";
+import { hasMessageSkillCommand, indexComposerSkills } from "../../lib/composer/message-skills";
 import { useCodexComposerCatalog } from "../../lib/composer/use-codex-composer-catalog";
 import { latestPredictionTurn } from "../../lib/composer/composer-prediction";
 import { useComposerPrediction } from "../../lib/composer/use-composer-prediction";
@@ -207,25 +217,6 @@ function describeCron(cron: string): string {
   return `cron: ${cron}`;
 }
 
-/** Render inline backtick code spans within a single line of text. */
-function renderInlineCode(text: string): React.ReactNode {
-  const parts = text.split(/(`[^`\n]+`)/g);
-  if (parts.length <= 1) return text;
-  return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <code key={i} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.84em', background: 'var(--chat-inline-code-bg, rgba(17,24,39,0.06))', padding: '1px 5px', borderRadius: 4, color: 'var(--accent)', border: '1px solid var(--border-subtle)' }}>
-            {part.slice(1, -1)}
-          </code>
-        ) : (
-          <span key={i}>{part}</span>
-        )
-      )}
-    </>
-  );
-}
-
 function renderEmphasis(text: string, keyPrefix: string): React.ReactNode[] {
   const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
   return tokens.map((token, index) => {
@@ -255,7 +246,9 @@ function renderInlineLabel(text: string, keyPrefix: string): React.ReactNode {
 }
 
 /** Render inline markdown: links, `code`, **bold**, *italic* within a single line. */
-function renderRichInline(text: string, onOpenArtifact?: (path: string, line?: number) => void): React.ReactNode {
+function renderRichInline(
+  text: string, onOpenArtifact?: (path: string, line?: number) => void, workspacePath?: string | null,
+): React.ReactNode {
   return parseRichInlineTokens(text).map((token, index) => {
     if (token.type === "code") {
       const code = (
@@ -284,11 +277,13 @@ function renderRichInline(text: string, onOpenArtifact?: (path: string, line?: n
       const mediaKind = !token.line && messageMediaKind(token.path);
       if (mediaKind) return <MessageMedia key={index} path={token.path} label={token.label} kind={mediaKind} onOpenArtifact={onOpenArtifact} />;
       if (!onOpenArtifact) return <span key={index}>{token.purpose === "source" ? token.label : token.raw}</span>;
+      const path = resolveWebArtifactPath(token.path, workspacePath);
+      if (!path) return <span key={index}>{token.raw}</span>;
       const accessibleLabel = token.label.replace(/^`([^`\n]+)`$/, "$1");
       return (
         <MessageArtifactLink
           key={index}
-          path={token.path}
+          path={path}
           line={token.line}
           purpose={token.purpose}
           label={accessibleLabel}
@@ -299,7 +294,7 @@ function renderRichInline(text: string, onOpenArtifact?: (path: string, line?: n
         </MessageArtifactLink>
       );
     }
-    return renderEmphasis(token.value, `${index}`);
+    return token.value;
   });
 }
 
@@ -312,63 +307,9 @@ function withoutStandaloneDeliverableLinks(text: string): string {
     }
     if (fenced) return true;
     const [token, ...rest] = parseRichInlineTokens(normalizeMessageLinks(line.trim().replace(/^[-*]\s+/, "")));
-    return token?.type !== "artifact" || Boolean(rest.length) || token.line !== undefined || token.label === token.path || !token.raw.startsWith("[");
+    return token?.type !== "artifact" || Boolean(rest.length) || token.purpose === "source"
+      || token.line !== undefined || token.label === token.path || !token.raw.startsWith("[");
   }).join("\n").trimEnd();
-}
-
-/** Parse a Markdown table block into header + rows. Returns null if not a valid table. */
-function parseMarkdownTable(lines: string[]): { headers: string[]; rows: string[][] } | null {
-  if (lines.length < 2) return null;
-  const parseRow = (line: string) =>
-    line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-  const headers = parseRow(lines[0]);
-  // Second line must be a separator like |---|---|
-  const sep = lines[1].replace(/^\|/, '').replace(/\|$/, '');
-  if (!/^[\s\-:|]+$/.test(sep)) return null;
-  const rows = lines.slice(2).map(parseRow);
-  return { headers, rows };
-}
-
-/** Render a parsed Markdown table as a styled HTML table. */
-function renderMarkdownTable(headers: string[], rows: string[][], onOpenArtifact?: (path: string, line?: number) => void): React.ReactNode {
-  const cellStyle = (isHeader: boolean): React.CSSProperties => ({
-    padding: '6px 14px',
-    textAlign: 'left',
-    fontSize: 13,
-    fontWeight: isHeader ? 600 : 400,
-    color: isHeader ? 'var(--text-primary)' : 'var(--text-secondary)',
-    borderBottom: '1px solid var(--border-subtle)',
-    whiteSpace: 'pre-wrap',
-    wordBreak: 'break-word',
-  });
-  return (
-    <div style={{
-      margin: '8px 0',
-      borderRadius: 'var(--radius-sm)',
-      border: '1px solid var(--border-subtle)',
-      overflow: 'auto',
-      background: 'var(--bg-surface)',
-    }}>
-      <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
-        <thead>
-          <tr style={{ background: 'var(--bg-deep)' }}>
-            {headers.map((h, i) => (
-              <th key={i} style={cellStyle(true)}>{renderRichInline(h, onOpenArtifact)}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, ri) => (
-            <tr key={ri} style={{ background: ri % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.015)' }}>
-              {row.map((cell, ci) => (
-                <td key={ci} style={cellStyle(false)}>{renderRichInline(cell, onOpenArtifact)}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 /** Render a fenced code block (```lang ... ```) as a labeled code panel. */
@@ -419,74 +360,21 @@ function CodeFenceCopyButton({ code }: { code: string }) {
   );
 }
 
-/** Render assistant message text: supports Markdown tables, links, fenced code blocks, `code`, **bold**, *italic*, and newlines. */
-export function renderAssistantText(text: string, onOpenArtifact?: (path: string, line?: number) => void): React.ReactNode {
+export function renderAssistantText(
+  text: string, onOpenArtifact?: (path: string, line?: number) => void, annotations?: AnnotationScope,
+  workspacePath?: string | null,
+): React.ReactNode {
   const memory = extractMemoryCitations(text);
   const visibleText = memory.text.replace(
     /(^|\n)(?:[a-z][\w+#.-]{0,20}\n)?(?:复制|copy)\n(?:下载|download)(?:\n|$)/gi,
     "$1",
   );
-  const lines = normalizeMessageLinks(visibleText).split('\n');
-  const segments: React.ReactNode[] = [];
-  let i = 0;
-  let segKey = 0;
-
-  const isFenceStart = (line: string) => line.trimStart().startsWith('```');
-  const isTableStart = (idx: number) =>
-    lines[idx].trimStart().startsWith('|') && idx + 1 < lines.length && /^\|[\s\-:|]+\|$/.test(lines[idx + 1].trim());
-
-  while (i < lines.length) {
-    if (isFenceStart(lines[i])) {
-      const lang = lines[i].trim().slice(3).trim();
-      i++;
-      const codeLines: string[] = [];
-      while (i < lines.length && !isFenceStart(lines[i])) {
-        codeLines.push(lines[i]);
-        i++;
-      }
-      const complete = i < lines.length;
-      i++;
-      segments.push(<div key={`code-${segKey++}`}><CodeFence lang={lang} code={codeLines.join('\n')} complete={complete} /></div>);
-      continue;
-    }
-    // Detect table block: line starts with '|' and next line is separator
-    if (isTableStart(i)) {
-      const tableLines: string[] = [];
-      while (i < lines.length && lines[i].trimStart().startsWith('|')) {
-        tableLines.push(lines[i].trim());
-        i++;
-      }
-      const parsed = parseMarkdownTable(tableLines);
-      if (parsed) {
-        segments.push(<div key={`tbl-${segKey++}`}>{renderMarkdownTable(parsed.headers, parsed.rows, onOpenArtifact)}</div>);
-      } else {
-        // Fallback: render as plain text
-        segments.push(<span key={`tbl-fb-${segKey++}`}>{tableLines.map((l, li) => (
-          <span key={li}>{renderInlineCode(l)}{li < tableLines.length - 1 ? '\n' : null}</span>
-        ))}</span>);
-      }
-    } else {
-      // Collect non-table lines into a plain text block
-      const plainLines: string[] = [];
-      while (i < lines.length && !isTableStart(i) && !isFenceStart(lines[i])) {
-        plainLines.push(lines[i]);
-        i++;
-      }
-      if (plainLines.length > 0) {
-        segments.push(
-          <span key={`txt-${segKey++}`}>
-            {plainLines.map((line, li) => (
-              <span key={li} className={line.trim() ? undefined : 'chat-text-blank-line'}>
-                {renderRichInline(line, onOpenArtifact)}{li < plainLines.length - 1 ? '\n' : null}
-              </span>
-            ))}
-          </span>
-        );
-      }
-    }
-  }
-
-  return <>{segments}{memory.citations.length > 0 && (
+  const markdown = renderAssistantMarkdown(normalizeMessageLinks(visibleText), {
+    inline: value => renderRichInline(value, onOpenArtifact, workspacePath),
+    code: (lang, code, complete) => <CodeFence lang={lang} code={code} complete={complete} />,
+    annotations,
+  });
+  return <>{markdown}{memory.citations.length > 0 && (
     <details className="memory-citations">
       <summary>历史记忆引用 · {memory.citations.length}</summary>
       <ul>{memory.citations.map((citation, index) => (
@@ -510,7 +398,7 @@ import { resolveChatSessionId } from "../../lib/session-history/session-search";
 import CodexExecutionTrace from "../session-execution/CodexExecutionTrace";
 import CompactionBanner from "./CompactionBanner";
 import SessionExecutionTrace from "../session-execution/SessionExecutionTrace";
-import { groupSessionExecutionMessages, sessionExecutionActivity, sessionExecutionTraceProps, type SessionExecutionMessage } from "../../lib/session-execution/session-execution-trace";
+import { executionInputBoundaries, groupSessionExecutionMessages, sessionExecutionActivity, sessionExecutionTraceProps, startsExecutionTurn, type SessionExecutionMessage } from "../../lib/session-execution/session-execution-trace";
 import { codexExecutionTurnDurations } from "../../lib/session-execution/codex-execution-summary";
 import RuntimeProgressRow from "../session-execution/RuntimeProgressRow";
 import SessionBackgroundJobs from "../session-execution/SessionBackgroundJobs";
@@ -532,7 +420,7 @@ import {
   validCompletionDurationMs,
 } from "../../lib/messages/message-actions";
 import { prepareComposerFiles } from "../../lib/composer/composer-file-routing";
-import { encodePromptAttachments, promptAttachmentFiles } from "../../lib/composer/prompt-attachments";
+import { type ComposerFile, encodePromptAttachments, promptAttachmentFiles } from "../../lib/composer/prompt-attachments";
 import type { NativeRunOptions } from "../../../contracts/agent-api";
 import {
   clearOccupiedRecovery,
@@ -766,9 +654,10 @@ export default function ChatView({
       onSessionHistorySettledRef.current?.(settledSessionHistory.sessionId, settledSessionHistory.seed);
     }
   }, [initialSessionHistory, selectedSessionId, settledSessionHistory]);
-  const renderMessageContent = useCallback(
-    (text: string) => renderAssistantText(text, onOpenArtifact),
-    [onOpenArtifact],
+  const turnWorkspace = sessionSummary?.cwd || workspacePath;
+  const renderPlainMessage = useCallback(
+    (text: string) => renderAssistantText(text, onOpenArtifact, undefined, turnWorkspace),
+    [onOpenArtifact, turnWorkspace],
   );
   const {
     messages,
@@ -828,14 +717,18 @@ export default function ChatView({
   );
   const presentsBotDispatch = Boolean(renderBotDispatch);
   const presentsCustomerAgentDispatch = !presentsBotDispatch && (sessionSummary?.agentType ?? activeAgentType) === "customer-agent";
+  const closedQuestions = useQuestionClosures();
   const ungroupedMessages = useMemo(() => {
-    const messages = visibleMessages.filter((message) => !message.isQueued);
+    const messages = visibleMessages.filter((message) => !message.isQueued && (
+      !message.askUser || message.askUser.answered || message.askUser.cancelled
+      || closedQuestions.get(message.askUser.questionId) !== "resolved"
+    ));
     const presented = coalesceAdjacentToolCallMessages(presentQuestionAnswers(hideQueuedGoalMessages(
       presentsCustomerAgentDispatch ? presentCustomerAgentDispatches(messages) : messages,
       goalState.queued,
-    ), (sessionSummary?.agentType ?? activeAgentType) === "codex"), { preserveReasoning: true });
+    ), (personalAgentModel?.conversationEngine ?? sessionSummary?.agentType ?? activeAgentType) === "codex"), { preserveReasoning: true });
     return presentsBotDispatch ? presentPersonalAgentDispatches(presented) : presented;
-  }, [activeAgentType, sessionSummary?.agentType, goalState.queued, visibleMessages, presentsBotDispatch, presentsCustomerAgentDispatch]);
+  }, [activeAgentType, sessionSummary?.agentType, personalAgentModel?.conversationEngine, goalState.queued, visibleMessages, presentsBotDispatch, presentsCustomerAgentDispatch, closedQuestions]);
   const renderDispatch = renderBotDispatch ?? (presentsCustomerAgentDispatch
     ? (tool: NonNullable<ChatMessage["toolCalls"]>[number]) => {
       const dispatch = customerAgentDispatchNotice(tool);
@@ -844,9 +737,11 @@ export default function ChatView({
       return <AgentDispatchNotice key={tool.id} agentName={agentName} status={status}
         onOpen={subSessionId && onSelectSession ? () => onSelectSession(subSessionId) : undefined} />;
     } : undefined);
-  const pendingQuestionMessages = ungroupedMessages.filter((message) => (
+  const unansweredQuestions = ungroupedMessages.filter((message) => (
     message.askUser && !message.askUser.answered && !message.askUser.cancelled
   ));
+  const pendingQuestionMessages = unansweredQuestions.filter(message => !closedQuestions.has(message.askUser!.questionId));
+  const failedSkips = unansweredQuestions.filter(message => closedQuestions.get(message.askUser!.questionId) === "failed");
   const pendingQuestionsRef = useRef<HTMLDivElement>(null);
   const latestCodexExecutionTurnId = useMemo(
     () => ungroupedMessages.findLast((message) => message.executionTrace && !message.executionTrace.turnId.startsWith("engine-frozen:"))?.executionTrace?.turnId,
@@ -859,6 +754,8 @@ export default function ChatView({
   const { isConfigured: sharedConfigured, profiles, activeProfileId: sharedProfileId, switchActiveProfile: switchSharedProfile, loadFromSystem, contextWindow, reasoningEffort, taskNotifications, setField, saveToSystem } = useSettingsStore();
   const isWorkspaceWelcome = selectedProjectId !== null && selectedSessionId === null;
   const viewSessionId = resolveChatSessionId(selectedSessionId, sessionId, activeAgentType, isWorkspaceWelcome);
+  useBotQuestionSync(personalAgentModel && pageActive && sessionDesktopEnabled && !sessionNavigationPending ? viewSessionId : null,
+    pendingQuestionMessages.map(message => message.askUser!.questionId));
   const [terminalSessionId, setTerminalSessionId] = useState<string | null>(null);
   const terminalDockId = useId();
   const [desktopToolRuns, setDesktopToolRuns] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -1122,7 +1019,11 @@ export default function ChatView({
   const composerRunOptions = (attachments?: NativeRunOptions["attachments"]): NativeRunOptions | undefined => {
     if (!isNativeRuntime) {
       if (hasBotModelPicker) return botProfileOverride ? { profileId: botProfileOverride } : {};
-      return !personalAgentModel && activeProfileId ? { profileId: activeProfileId } : undefined;
+      const profileId = !personalAgentModel && activeProfileId;
+      return profileId || attachments?.length ? {
+        ...(profileId ? { profileId } : {}),
+        ...(attachments?.length ? { attachments } : {}),
+      } : undefined;
     }
     return {
       ...(supportsNativeModelSelection && nativeModelCatalogReady && effectiveNativePref.model?.id ? { model: effectiveNativePref.model } : {}),
@@ -1210,16 +1111,17 @@ export default function ChatView({
   const turnResults = useMemo(() => new Map(sessionTurnResults(renderedMessages, isRunning)
     .map(turn => [turn.footerId, turn])), [renderedMessages, isRunning]);
   const lastBotUserIndex = desktopBot
-    ? renderedMessages.reduce((last, message, index) => message.role === "user" ? index : last, -1)
+    ? renderedMessages.reduce((last, message, index) => startsExecutionTurn(message) ? index : last, -1)
     : -1;
   const currentBotResultMessage = desktopBot?.files && renderedMessages.slice(lastBotUserIndex + 1)
     .reverse().find(message => turnResults.has(message.id));
   const currentBotResult = currentBotResultMessage ? turnResults.get(currentBotResultMessage.id) : undefined;
-  const turnWorkspace = sessionSummary?.cwd || workspacePath;
   const visibleTurnChanges = useMemo(() => collectTurnChanges(visibleMessages.flatMap(message => (
     message.executionTrace?.liveMessages ?? [message]
   )), turnWorkspace), [visibleMessages, turnWorkspace]);
+  const annotationScopes = useMemo(() => codexAnnotationScopes(renderedMessages), [renderedMessages]);
   const codexTurnDurations = useMemo(() => codexExecutionTurnDurations(renderedMessages), [renderedMessages]);
+  const executionBoundaries = useMemo(() => executionInputBoundaries(renderedMessages), [renderedMessages]);
   const runtimeProgress = viewSessionId ? runtimeProgressBySession[viewSessionId] ?? [] : [];
   const nativeSubagents = viewSessionId ? nativeSubagentsBySession[viewSessionId] ?? {} : {};
   const jobRuntimeProgress = runtimeProgress.filter(progress => progress.kind === "background-job");
@@ -1242,10 +1144,11 @@ export default function ChatView({
   const [copiedQueuedId, setCopiedQueuedId] = useState<string | null>(null);
   const [steeringQueuedMessageIds, setSteeringQueuedMessageIds] = useState<Set<string>>(() => new Set());
   const steeringQueuedMessageIdsRef = useRef<Set<string>>(new Set());
-  const [draggedQueuedMessageId, setDraggedQueuedMessageId] = useState<string | null>(null);
-  const queuedPointerDragRef = useRef<{ id: string; pointerId: number } | null>(null);
   const [effortMenuOpen, setEffortMenuOpen] = useState(false);
   const [permissionMenuOpen, setPermissionMenuOpen] = useState(false);
+  const permissionPopup = useMotionPresence(permissionMenuOpen);
+  const nativeEffortPopup = useMotionPresence(nativeEffortMenuOpen);
+  const effortPopup = useMotionPresence(effortMenuOpen);
   const [permissionMode, setPermissionMode] = useState<ToolPermissionMode>("full-access");
   const [nativePermissions, setNativePermissions] = useState<UnifiedSessionSummary["nativePermissions"]>(sessionSummary?.nativePermissions);
   const usesNativePermissions = !!nativePermissions || usesNativeSessionPermissions(composerAgentType, runtimeHealth);
@@ -1325,8 +1228,9 @@ export default function ChatView({
   const historicalRunError = restoredRunError?.sessionId === viewSessionId ? restoredRunError.message : null;
   const displayedError = sessionLoadError || error || historicalRunError;
   const [sessionReloadGeneration, setSessionReloadGeneration] = useState(0);
-  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
-  const sendingAttachmentsRef = useRef(false);
+  const [attachedFiles, setAttachedFiles] = useState<ComposerFile[]>([]);
+  const sendingAttachmentsRef = useRef<AbortController | null>(null);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   /** Base64 data URLs of images to send with the next message */
   const [pendingImages, setPendingImages] = useState<string[]>([]);
   const [pendingImageReads, setPendingImageReads] = useState(0);
@@ -1401,6 +1305,9 @@ export default function ChatView({
   const [isInitialHistoryLoading, setIsInitialHistoryLoading] = useState(false);
   const initialHistoryLoadingSessionRef = useRef<string | null>(null);
   const [showInitialHistoryLoading, setShowInitialHistoryLoading] = useState(false);
+  useConversationMotion(messagesScrollRef, viewSessionId ?? "new-session",
+    !sessionNavigationPending && !isInitialHistoryLoading &&
+    (isWorkspaceWelcome || visibleMessages.length > 0 || !viewSessionId));
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const skillMirrorRef = useRef<HTMLDivElement>(null);
@@ -1432,23 +1339,46 @@ export default function ChatView({
   const slashMenuRef = useRef<HTMLDivElement>(null);
   const mentionMenuRef = useRef<HTMLDivElement>(null);
   const [agents, setAgents] = useState<Array<{id: string; name: string; description: string; isActive?: boolean}>>([]);
-  const [skills, setSkills] = useState<ComposerSkillOption[]>([]);
+  const [skills, setSkills] = useState<ComposerSkillOption[]>();
   /** List of agents selected via @mention — sent in order */
   const [pendingAgents, setPendingAgents] = useState<Array<{id: string; name: string}>>([]);
+  const uploadTarget = JSON.stringify([composerScope, goalMode, parallel.recipients, newSessionAgents]);
+  useLayoutEffect(() => () => {
+    sendingAttachmentsRef.current?.abort();
+  }, [uploadTarget, attachedFiles, pendingImages, pendingAgents]);
   const [atQuery, setAtQuery] = useState<string | null>(null);
   const [slashToken, setSlashToken] = useState<ComposerSlashToken | null>(null);
   const [composerMenuIndex, setComposerMenuIndex] = useState(0);
   const predictionReady = composerAgentType === "codex" && canSubmitComposer && !isParallelComposer
-    && !isRunning && !goalMode && codexMode !== "plan" && !pendingQuestionMessages.length && historyWindowMode === "latest"
+    && !sessionNavigationPending && !creatingSession && !isRunning && !goalMode && codexMode !== "plan" && !pendingQuestionMessages.length && historyWindowMode === "latest"
     && !input && !attachedFiles.length && !pendingImages.length && !pendingImageReads && !pendingAgents.length;
   const latestTurnId = useMemo(() => latestPredictionTurn(visibleMessages), [visibleMessages]);
   const prediction = useComposerPrediction(viewSessionId, predictionReady && pageActive,
     settledSessionHistory?.sessionId === viewSessionId && !isInitialHistoryLoading ? latestTurnId : undefined);
+  const slashCommand = slashToken !== null && input[slashToken.start] === "/";
+  const hasSkillMessages = useMemo(() => visibleMessages.some(message =>
+    message.role === "user" && hasMessageSkillCommand(message.content),
+  ), [visibleMessages]);
+  const loadLocalSkills = slashCommand || (hasSkillMessages && !skills);
+  useEffect(() => {
+    if (!loadLocalSkills || !window.agentApi?.listSkills) return;
+    let cancelled = false;
+    void window.agentApi.listSkills().then(list => {
+      if (!cancelled) setSkills((list as Array<ComposerSkillOption & { enabled?: boolean }>)
+        .filter(skill => skill.name && skill.enabled !== false));
+    }).catch((error: unknown) => console.error("[listSkills]", error));
+    return () => { cancelled = true; };
+  }, [loadLocalSkills]);
   const codexComposer = useCodexComposerCatalog(
     sessionSummary?.cwd || workspacePath || "",
     composerAgentType === "codex" && slashToken !== null,
     composerAgentType === "codex" ? atQuery : null,
+    composerAgentType === "codex" && hasSkillMessages,
   );
+  const messageSkills = useMemo(() => ({
+    slash: indexComposerSkills([...codexComposer.skills, ...(skills ?? [])]),
+    dollar: indexComposerSkills(codexComposer.skills),
+  }), [codexComposer.skills, skills]);
   useEffect(() => {
     setAtQuery(null);
     setSlashToken(null);
@@ -1825,10 +1755,9 @@ export default function ChatView({
   }, []);
 
   const filteredAgents = atQuery === null ? [] : agents.filter(a =>
-    atQuery === "" || a.name.toLowerCase().includes(atQuery.toLowerCase())
+    a.isActive && (atQuery === "" || a.name.toLowerCase().includes(atQuery.toLowerCase()))
   );
 
-  const slashCommand = slashToken !== null && input[slashToken.start] === "/";
   const standaloneCommand = slashCommand && !input.slice(0, slashToken.start).trim() && !input.slice(slashToken.end).trim();
   const commands: ComposerChoice[] = [
     { name: "goal", description: "目标模式：持续推进当前目标，后续目标自动排队" },
@@ -1863,10 +1792,8 @@ export default function ChatView({
   const slashChoices = new Map<string, ComposerChoice>();
   if (slashQuery !== undefined) {
     if (slashCommand) for (const command of commands) slashChoices.set(command.name, command);
-    for (const skill of slashCommand ? [...codexComposer.skills, ...skills] : codexComposer.skills) {
-      const existing = slashChoices.get(skill.name);
-      if (!existing) slashChoices.set(skill.name, { ...skill, isSkill: true });
-      else if (existing.isSkill) existing.displayName = preferComposerSkillName(existing.displayName, skill.displayName);
+    for (const skill of (slashCommand ? messageSkills.slash : messageSkills.dollar).values()) {
+      if (!slashChoices.has(skill.name)) slashChoices.set(skill.name, { ...skill, isSkill: true });
     }
   }
   const filteredSkills = slashQuery === undefined ? [] : [...slashChoices.values()].filter(choice =>
@@ -1977,14 +1904,7 @@ export default function ChatView({
     setComposerMenuIndex(0);
     setInput(value);
     const token = updateSlashToken(value, caret, selectionEnd, labels);
-    if (token) {
-      if (value[token.start] === "/" && slashToken === null && window.agentApi) {
-        void window.agentApi.listSkills().then((list) =>
-          setSkills((list as Array<ComposerSkillOption & { enabled?: boolean }>).filter(skill => skill.name && skill.enabled !== false)),
-        ).catch((error: unknown) => console.error("[listSkills] slash error:", error));
-      }
-      return;
-    }
+    if (token) return;
     updateAtQuery(value, caret, selectionEnd);
   };
 
@@ -2022,12 +1942,33 @@ export default function ChatView({
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
-  const acceptPrediction = () => {
-    if (!prediction.text || !inputRef.current || composerDraftRef.current.text !== "") return;
-    setInput(prediction.text);
+  const takePrediction = useCallback(() => {
+    const textarea = inputRef.current;
+    if (!prediction.text || !textarea || textarea.value || composerDraftRef.current.text) return null;
     prediction.dismiss();
-    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
-  };
+    return prediction.text;
+  }, [prediction.text, prediction.dismiss]);
+
+  const acceptPrediction = useCallback(() => {
+    const text = takePrediction();
+    if (!text) return false;
+    setInput(text);
+    inputRef.current?.focus({ preventScroll: true });
+    return true;
+  }, [takePrediction]);
+
+  useEffect(() => {
+    if (!prediction.text || !desktopWorkspaceActive || sessionNavigationPending || pickerOptionCount) return;
+    const handlePageTab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !inputRef.current || event.target === inputRef.current) return;
+      const action = composerKeyAction(event, { pickerOpen: false, predictionVisible: true, running: false });
+      if (action === "accept-prediction" && canAcceptPagePrediction(inputRef.current) && acceptPrediction()) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", handlePageTab);
+    return () => window.removeEventListener("keydown", handlePageTab);
+  }, [prediction.text, desktopWorkspaceActive, sessionNavigationPending, pickerOptionCount, acceptPrediction]);
 
   const handleComposerKeyDown = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const action = composerKeyAction(event, {
@@ -2472,12 +2413,16 @@ export default function ChatView({
       do {
         historyRefreshPendingRef.current = false;
         const isCurrentSnapshot = historyRequestsRef.current.capture(targetSid);
+        // The queue may finish before the stream reconnects. A latest-turn
+        // page alone would skip the reply just before the queued input.
+        const catchUpQueue = historyAgentType(targetSid) === "customer-agent"
+          && getMessagesForSession(targetSid).some(message => message.isQueued);
         await loadProgressiveSessionHistoryPage(
           window.agentApi,
           targetSid,
           historyAgentType(targetSid),
           {
-            limit: LATEST_SESSION_HISTORY_PAGE_SIZE,
+            limit: catchUpQueue ? SESSION_HISTORY_PAGE_SIZE : LATEST_SESSION_HISTORY_PAGE_SIZE,
           },
           (detail, phase) => {
             if (!isCurrentSnapshot()) return;
@@ -2946,7 +2891,7 @@ export default function ChatView({
             if (useAgentStore.getState().runningSessionId === targetSessionId) setRunningSession(null);
             return;
           }
-          updateMessage(nextQueued.id, (message) => ({ ...message, isQueued: false }), targetSessionId);
+          updateMessage(nextQueued.id, (message) => ({ ...message, isQueued: false, runOptions: undefined }), targetSessionId);
           void startRun(nextQueued, targetSessionId);
         } catch (queueError) {
           setError(queueError instanceof Error ? queueError.message : "排队消息自动发送失败");
@@ -2990,6 +2935,8 @@ export default function ChatView({
     // Route by _sid using always-current refs, not stale closure values.
     const viewedSid = selectedSessionIdRef.current || sessionIdRef.current;
     const eventSid = resolveSessionEventTarget(event._sid) ?? undefined;
+    // A backing session and its Bot may have different _sid values for the same request.
+    if (event.type === "approval_resolved" && event.questionId) setQuestionClosure(event.questionId, "resolved");
     if (desktopTaskPane && eventSid && desktopTaskOwnsSession && !desktopTaskOwnsSession(eventSid)) return;
     if (desktopTaskPane && !ownsTaskPaneEvent(eventSid, viewedSid, managedRunSessionsRef.current)) return;
     if (!eventSid && event.type !== "cron_update") return;
@@ -3118,7 +3065,7 @@ export default function ChatView({
           else if (
             eventSid
             && event.turnId
-            && event.messagePhase === "commentary"
+            && (event.messagePhase === "commentary" || (event.messagePhase === "final_answer" && event.itemId))
             && historyAgentType(eventSid) === "codex"
           ) {
             applyCodexExecutionEvent(event.turnId, {
@@ -3126,7 +3073,7 @@ export default function ChatView({
               text: event.text,
               turnId: event.turnId,
               itemId: event.itemId,
-              messagePhase: "commentary",
+              messagePhase: event.messagePhase,
             }, eventSid);
           } else {
             if (eventSid && event.turnId && event.itemId && historyAgentType(eventSid) === "codex") {
@@ -4002,33 +3949,24 @@ export default function ChatView({
   };
 
   const reorderQueuedMessage = async (sourceId: string, targetId: string) => {
-    const currentMessages = useAgentStore.getState().messages;
-    const reordered = moveQueuedMessage(currentMessages, sourceId, targetId);
-    if (reordered !== currentMessages) {
+    const current = viewSessionId ? getMessagesForSession(viewSessionId) : useAgentStore.getState().messages;
+    const reordered = moveQueuedMessage(current, sourceId, targetId);
+    if (reordered === current) return;
+    const queued = reordered.filter(message => message.isQueued && !message.isGoal);
+    if (!viewSessionId || !queued.some(message => message.queueItemId)) {
       setMessages(reordered, viewSessionId || undefined);
-      const durable = reordered.filter((message) => message.isQueued && message.queueItemId);
-      if (viewSessionId && durable.length > 0) {
-        try {
-          applySessionQueueState(
-            await window.agentApi.reorderSessionMessages(
-              viewSessionId,
-              durable.map((message) => message.queueItemId!),
-            ),
-            viewSessionId,
-          );
-        } catch (queueError) {
-          setMessages(currentMessages, viewSessionId);
-          setError(queueError instanceof Error ? queueError.message : "排队消息排序保存失败");
-        }
+      return;
+    }
+    // Only apply the acknowledged order. Restoring a pre-drag snapshot on
+    // failure would also discard output streamed while this request was in flight.
+    try {
+      const orderedIds = queued.flatMap(message => message.queueItemId ? [message.queueItemId] : []);
+      applySessionQueueState(await window.agentApi.reorderSessionMessages(viewSessionId, orderedIds), viewSessionId);
+    } catch (queueError) {
+      if (viewSessionIdRef.current === viewSessionId) {
+        setError(queueError instanceof Error ? queueError.message : "排队消息排序保存失败");
       }
     }
-  };
-
-  const moveQueuedMessageByKeyboard = (msgId: string, direction: -1 | 1) => {
-    const queued = useAgentStore.getState().messages.filter((message) => message.isQueued && !message.isGoal);
-    const currentIndex = queued.findIndex((message) => message.id === msgId);
-    const target = queued[currentIndex + direction];
-    if (target) void reorderQueuedMessage(msgId, target.id);
   };
 
   const reorderQueuedGoal = async (sourceGoalId: string, targetGoalId: string) => {
@@ -4241,7 +4179,7 @@ export default function ChatView({
           )
         : undefined;
       if (nextQueued) {
-        updateMessage(nextQueued.id, (m) => ({ ...m, isQueued: false }), targetSessionId);
+        updateMessage(nextQueued.id, (m) => ({ ...m, isQueued: false, runOptions: undefined }), targetSessionId);
         if (onRunComplete) void onRunComplete(selectedProjectId, targetSessionId);
         void startRun(nextQueued, targetSessionId);
       } else {
@@ -4296,20 +4234,6 @@ export default function ChatView({
 
     const specialCommand = (submission.applyGoalMode && goalMode) || /^\/(?:loop|goal)(?:\s|$)/i.test(submission.text);
     const targetsViewedSession = parallel.group && parallel.recipients.length === 1 && parallel.recipients[0] === viewSessionId;
-    if (submission.attachments?.length) {
-      const targets = parallel.group
-        ? parallel.group.members.filter(member => parallel.recipients.includes(member.id)).map(member => member.agentType)
-        : isParallelComposer ? newSessionAgents : [composerAgentType];
-      const capable = (health: readonly RuntimeHealth[]) => targets.every(type =>
-        health.some(runtime => runtime.agentType === type && runtime.available && runtime.capabilities?.promptFileAttachments));
-      const health = runtimeHealth ?? [];
-      const supportsFiles = !specialCommand && (capable(health)
-        || await window.agentApi.getRuntimeHealth().then(capable).catch(() => false));
-      if (!supportsFiles) {
-        setError("所选 Agent 或当前发送方式不支持普通文件附件");
-        return;
-      }
-    }
     const runOptions = composerRunOptions(submission.attachments);
     if (isParallelComposer && !(specialCommand && targetsViewedSession)) {
       if (specialCommand) {
@@ -4716,7 +4640,7 @@ export default function ChatView({
           setError(queueError instanceof Error ? queueError.message : "排队消息保存失败");
         }
       } else {
-        addMessage(queuedMessage, queuedSessionId ?? undefined);
+        addMessage({ ...queuedMessage, runOptions }, queuedSessionId ?? undefined);
       }
       return;
     }
@@ -4800,21 +4724,51 @@ export default function ChatView({
     }
   };
 
+  // A running turn can finish while a recording is uploading. Use the current
+  // queue state when dispatching the completed upload.
+  const submitAfterUpload = useRef(submitChatMessage);
+  useLayoutEffect(() => { submitAfterUpload.current = submitChatMessage; });
+
   const handleSend = async () => {
     prediction.dismiss();
     if (sendingAttachmentsRef.current) return;
     const scope = composerScopeRef.current;
     let attachments: NativeRunOptions["attachments"];
     if (attachedFiles.length) {
-      sendingAttachmentsRef.current = true;
-      try { attachments = await encodePromptAttachments(attachedFiles, blobToDataUrl); }
-      catch (error) {
-        setError(error instanceof Error ? error.message : "读取文件附件失败");
+      const controller = new AbortController();
+      sendingAttachmentsRef.current = controller;
+      setError(null);
+      const api = window.agentApi;
+      try {
+        const targets = parallel.group
+          ? parallel.group.members.filter(member => parallel.recipients.includes(member.id)).map(member => member.agentType)
+          : isParallelComposer ? newSessionAgents : [composerAgentType];
+        const capable = (health: readonly RuntimeHealth[]) => targets.length > 0 && targets.every(type =>
+          health.some(runtime => runtime.agentType === type && runtime.available && runtime.capabilities?.promptFileAttachments));
+        if (personalAgentModel || goalMode || /^\/(?:loop|goal)(?:\s|$)/i.test(input.trim())
+          || !(capable(runtimeHealth ?? []) || await api.getRuntimeHealth().then(capable).catch(() => false))) {
+          throw new Error("所选 Agent 或当前发送方式不支持普通文件附件");
+        }
+        controller.signal.throwIfAborted();
+        attachments = await encodePromptAttachments(attachedFiles, blobToDataUrl, api?.uploadPromptFile ? {
+          signal: controller.signal,
+          upload: api.uploadPromptFile.bind(api),
+          progress: (sent, total) => setUploadPercent(Math.floor(100 * sent / total)),
+        } : undefined);
+      } catch (error) {
+        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "读取文件附件失败");
         return;
-      } finally { sendingAttachmentsRef.current = false; }
-      if (composerScopeRef.current !== scope || composerDraftRef.current.text !== input) return;
+      } finally {
+        sendingAttachmentsRef.current = null;
+        setUploadPercent(null);
+      }
+      if (controller.signal.aborted || composerScopeRef.current !== scope) return;
+      if (composerDraftRef.current.text !== input) {
+        setError("消息内容已更改，请确认后重新发送");
+        return;
+      }
     }
-    return submitChatMessage(createComposerSubmission({
+    return submitAfterUpload.current(createComposerSubmission({
       text: input,
       agentIds: pendingAgents.map((agent) => agent.id),
       agentName: pendingAgents.length > 0
@@ -4823,6 +4777,12 @@ export default function ChatView({
       images: pendingImages,
       attachments,
     }));
+  };
+
+  const sendPrediction = () => {
+    if (creatingSessionRef.current || sendingAttachmentsRef.current || nativeGoal.pending) return;
+    const text = takePrediction();
+    if (text) void submitChatMessage(createComposerSubmission({ text }));
   };
 
   const handleSuggestionSend = (command: string) => {
@@ -4894,6 +4854,7 @@ export default function ChatView({
   const renderQuestionCard = (message: ChatMessage) => (
     <AskUserCard
       key={`${viewSessionId}:${message.askUser!.questionId}`}
+      engine={nativeBotEngine ?? sessionSummary?.agentType ?? activeAgentType}
       {...message.askUser!}
       onAnswer={async (answer, selectedIndices) => {
         const targetSid = viewSessionId ?? undefined;
@@ -4925,7 +4886,6 @@ export default function ChatView({
     className={`ui-icon-button session-desktop-header-button${sessionDesktop.runId ? " is-active" : ""}`}
     aria-label="查看会话桌面" aria-expanded={sessionDesktop.showPreview} title={sessionDesktop.status} onClick={sessionDesktop.open}>
     <Monitor size={16} aria-hidden="true" />
-    {!desktopHeader && "桌面"}
   </button>;
   const changesAction = hasTaskPanel && <SessionTaskPanelToggle labelled={desktopHeader}
     visible={taskPanel.preferences.visible} panelId={taskPanelId}
@@ -5025,7 +4985,6 @@ export default function ChatView({
             onOpenModelQuotas={onOpenModelQuotas}
             appearanceOpen={appearanceOpen}
             settingsOpen={settingsOpen}
-            showSettings={composerAgentType === "customer-agent"}
             onOpenDesktopLive={onOpenDesktopLive}
             desktopLiveOpen={desktopLiveOpen}
             filesOpen={fileDrawerOpen}
@@ -5173,6 +5132,10 @@ export default function ChatView({
           const chatMsg = msg as import("../../stores/agentStore").ChatMessage;
           // Skip queued messages — they are rendered in the queue bar above the input
           if (chatMsg.isQueued) return null;
+          const annotations = annotationScopes.get(msg.id);
+          const renderMessageContent = annotations
+            ? (text: string) => renderAssistantText(text, onOpenArtifact, annotations, turnWorkspace)
+            : renderPlainMessage;
           const turnResult = turnResults.get(msg.id);
           const displayContent = mobileBot && turnResult && onOpenArtifact
             ? withoutStandaloneDeliverableLinks(msg.content) : msg.content;
@@ -5185,7 +5148,9 @@ export default function ChatView({
             onOpenArtifact={onOpenArtifact}
             deliverablesOnly={Boolean(mobileBot)}
           />;
-          const botExecution = desktopBot?.execution && i > lastBotUserIndex ? desktopBot.execution : null;
+          const inBotTurn = desktopBot && i > lastBotUserIndex;
+          const renderTrace = (trace: React.ReactNode) => !inBotTurn ? trace
+            : desktopBot.execution && trace ? createPortal(trace, desktopBot.execution, msg.id) : null;
           if (chatMsg.askUser) {
             return chatMsg.askUser.answered || chatMsg.askUser.cancelled
               ? <div key={msg.id} data-message-id={msg.id}>{renderQuestionCard(chatMsg)}</div>
@@ -5202,11 +5167,14 @@ export default function ChatView({
               });
               return toolCalls?.length || message.content || message.presentation?.reasoning?.length ? [{ ...message, toolCalls }] : [];
             }) : group.messages;
+            const boundary = executionBoundaries.get(msg.id);
             const trace = executionMessages.length > 0 && sessionExecutionTraceProps({
-              ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning,
+              ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning && !boundary,
             }, timedExecutionTurns);
             const traceView = trace && <SessionExecutionTrace
                 {...trace}
+                sessionId={viewSessionId}
+                boundary={boundary}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
                 renderContent={renderMessageContent}
                 runtimeProgress={runtimeProgress}
@@ -5218,15 +5186,17 @@ export default function ChatView({
               />;
             return (
               <Fragment key={msg.id}>
-              {botExecution && traceView ? createPortal(traceView, botExecution, msg.id) : traceView}
+              {renderTrace(traceView)}
               {dispatchNotices}
               {turnFooter}
               </Fragment>
             );
           }
           if (chatMsg.executionTrace) {
+            const boundary = executionBoundaries.get(msg.id);
             const traceView = <CodexExecutionTrace
                 trace={chatMsg.executionTrace}
+                boundary={boundary}
                 loadTrace={loadCodexExecutionTrace}
                 loadToolResult={fetchToolResult}
                 renderContent={renderMessageContent}
@@ -5239,14 +5209,14 @@ export default function ChatView({
                   ? codexTraceRefreshSignal
                   : 0}
                 autoLoad={historyWindowMode === "latest" && !chatMsg.executionTrace.turnId.startsWith("engine-frozen:") && chatMsg.executionTrace.turnId === latestCodexExecutionTurnId}
-                isRunning={isRunning && historyWindowMode === "latest" && chatMsg.id === latestCodexExecutionMessageId
+                isRunning={isRunning && !boundary && historyWindowMode === "latest" && chatMsg.id === latestCodexExecutionMessageId
                   && !codexTurnDurations.has(chatMsg.executionTrace.turnId)}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
                 durationMs={codexTurnDurations.get(chatMsg.executionTrace.turnId)}
               />;
             return (
               <Fragment key={msg.id}>
-              {botExecution ? createPortal(traceView, botExecution, msg.id) : traceView}
+              {renderTrace(traceView)}
               {turnFooter}
               </Fragment>
             );
@@ -5454,7 +5424,7 @@ export default function ChatView({
                       {chatMsg.agentName}
                     </span>
                     <span style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", verticalAlign: "middle" }}>
-                      {msg.content}
+                      <UserMessageText text={msg.content} skills={messageSkills} />
                     </span>
                   </div>
                 ) : msg.role === "assistant" && displayContent ? (
@@ -5471,7 +5441,12 @@ export default function ChatView({
                 ) : (
                   displayContent && (
                     <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                      {isUser ? scheduledContent ?? displayContent : renderMessageContent(displayContent)}
+                      {isUser ? <>
+                        {annotations?.items.map((item, index) =>
+                          <CodexAnnotationBadge key={item.id ?? index} index={index + 1} item={item} />)}
+                        <UserMessageText text={scheduledContent ?? annotations?.request ?? displayContent} skills={messageSkills} />
+                      </>
+                        : renderMessageContent(displayContent)}
                     </div>
                   )
                 )}
@@ -6023,6 +5998,13 @@ export default function ChatView({
                   当前模型（{selectedProfile?.modelId ?? "未配置"}）不支持图片，发送前请切换到支持视觉的模型（如 claude-3、gpt-4o）
                 </div>
               )}
+              {uploadPercent !== null && (
+                <div className="composer-upload-progress" role="status">
+                  <span>正在上传 {uploadPercent}%</span>
+                  <progress aria-label="文件上传进度" max={100} value={uploadPercent} />
+                  <button type="button" onClick={() => sendingAttachmentsRef.current?.abort()}>取消上传</button>
+                </div>
+              )}
               <div className="composer-attachment-grid">
                 {attachedFiles.map((file, i) => (
                   <div key={`file-${i}`} className="composer-attachment-tile">
@@ -6074,80 +6056,20 @@ export default function ChatView({
           const queuedMsgs = visibleMessages.filter(m => m.isQueued && !m.isGoal);
           if (queuedMsgs.length === 0) return null;
           return (
-            <div className="queued-message-list">
-              {queuedMsgs.map((msg) => {
-                const chatMsg = msg as import("../../stores/agentStore").ChatMessage;
+            <QueuedMessageList key={viewSessionId} messages={queuedMsgs}
+              disabled={queuedMsgs.some(msg => msg.id === editingQueuedId || steeringQueuedMessageIds.has(msg.id)
+                || !canSteerQueuedMessage(msg, hasDurableMessageQueue))}
+              onReorder={reorderQueuedMessage}>
+              {msg => {
                 const isEditing = editingQueuedId === msg.id;
-                const isSaving = !canSteerQueuedMessage(chatMsg, hasDurableMessageQueue);
+                const isSaving = !canSteerQueuedMessage(msg, hasDurableMessageQueue);
                 const isSteering = steeringQueuedMessageIds.has(msg.id);
-                const preview = chatMsg.content.length > 80
-                  ? chatMsg.content.slice(0, 80) + "…"
-                  : chatMsg.content;
                 return (
-                  <div
-                    key={msg.id}
-                    className={`queued-message-row${draggedQueuedMessageId === msg.id ? " is-dragging" : ""}`}
-                    data-queued-message-id={msg.id}
-                    onDragOver={(event) => {
-                      if (!draggedQueuedMessageId || draggedQueuedMessageId === msg.id) return;
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = "move";
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      if (draggedQueuedMessageId) reorderQueuedMessage(draggedQueuedMessageId, msg.id);
-                      setDraggedQueuedMessageId(null);
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="queued-message-grip"
-                      draggable={!isEditing}
-                      aria-label="拖动调整排队顺序"
-                      title="拖动调整顺序"
-                      onDragStart={(event) => {
-                        setDraggedQueuedMessageId(msg.id);
-                        event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/plain", msg.id);
-                      }}
-                      onDragEnd={() => setDraggedQueuedMessageId(null)}
-                      onKeyDown={(event) => {
-                        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                          event.preventDefault();
-                          moveQueuedMessageByKeyboard(msg.id, event.key === "ArrowUp" ? -1 : 1);
-                        }
-                      }}
-                      onPointerDown={(event) => {
-                        if (event.pointerType === "mouse" || isEditing) return;
-                        queuedPointerDragRef.current = { id: msg.id, pointerId: event.pointerId };
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                        setDraggedQueuedMessageId(msg.id);
-                      }}
-                      onPointerMove={(event) => {
-                        const drag = queuedPointerDragRef.current;
-                        if (!drag || drag.pointerId !== event.pointerId) return;
-                        event.preventDefault();
-                        const target = document.elementFromPoint(event.clientX, event.clientY)
-                          ?.closest<HTMLElement>("[data-queued-message-id]");
-                        const targetId = target?.dataset.queuedMessageId;
-                        if (targetId && targetId !== drag.id) reorderQueuedMessage(drag.id, targetId);
-                      }}
-                      onPointerUp={(event) => {
-                        if (queuedPointerDragRef.current?.pointerId !== event.pointerId) return;
-                        queuedPointerDragRef.current = null;
-                        setDraggedQueuedMessageId(null);
-                      }}
-                      onPointerCancel={() => {
-                        queuedPointerDragRef.current = null;
-                        setDraggedQueuedMessageId(null);
-                      }}
-                    >
-                      <GripVertical size={15} strokeWidth={1.8} aria-hidden="true" />
-                    </button>
+                  <>
                     <div className="queued-message-content">
-                      <QueuedMessageImages images={chatMsg.images} onPreview={setPreviewedMessageImage} />
-                      {chatMsg.agentName && (
-                        <span className="queued-message-agent">@{chatMsg.agentName}</span>
+                      <QueuedMessageImages images={msg.images} onPreview={setPreviewedMessageImage} />
+                      {msg.agentName && (
+                        <span className="queued-message-agent">@{msg.agentName}</span>
                       )}
                       {isEditing ? (
                         <input
@@ -6167,7 +6089,9 @@ export default function ChatView({
                           aria-label="编辑排队消息内容"
                         />
                       ) : (
-                        <span className="queued-message-text" title={chatMsg.content}>{preview}</span>
+                        <span className="queued-message-text" title={msg.content}>
+                          <UserMessageText text={msg.content} skills={messageSkills} limit={80} />
+                        </span>
                       )}
                     </div>
                     <div className="queued-message-actions">
@@ -6218,14 +6142,20 @@ export default function ChatView({
                         <Trash2 size={15} strokeWidth={1.8} aria-hidden="true" />
                       </button>
                     </div>
-                  </div>
+                  </>
                 );
-              })}
-            </div>
+              }}
+            </QueuedMessageList>
           );
         })()}
 
         {/* Input box */}
+        {failedSkips.map(({ askUser }) => (
+          <div key={askUser!.questionId} className="ask-user-skip-notice" role="status">
+            <span>已关闭，跳过未送达</span>
+            <button type="button" title={askUser!.question} onClick={() => setQuestionClosure(askUser!.questionId, null)}>重新打开</button>
+          </div>
+        ))}
         {pendingQuestionMessages.length > 0 && (
           <div ref={pendingQuestionsRef} className="chat-pending-questions" role="region" aria-label="待回答的问题"
             tabIndex={desktopBot ? -1 : undefined} style={{ maxHeight: "min(50vh, 480px)", overflowY: "auto", flexShrink: 0 }}>
@@ -6349,17 +6279,7 @@ export default function ChatView({
           <div className="composer-edit-area">
           {hasStyledSkills && <div className="composer-skill-overlay" aria-hidden="true">
             <div ref={skillMirrorRef} className="composer-text-input web-native-composer-textarea composer-skill-mirror">
-              {skillProjection.tokens.map((token, index, tokens) => (
-                <Fragment key={token.start}>
-                  {skillProjection.value.slice(tokens[index - 1]?.displayEnd ?? 0, token.displayStart)}
-                  <span className="composer-skill-name">
-                    <Box size={16} strokeWidth={1.8} />
-                    {skillProjection.value.slice(token.displayStart, token.displayEnd)}
-                  </span>
-                </Fragment>
-              ))}
-              {skillProjection.value.slice(skillProjection.tokens.at(-1)?.displayEnd ?? 0)}
-              {skillProjection.value.endsWith("\n") ? "\u200b" : ""}
+              <SkillText projection={skillProjection} mirror />
             </div>
           </div>}
           <textarea
@@ -6389,15 +6309,20 @@ export default function ChatView({
             onKeyDown={handleComposerKeyDown}
             aria-label="消息"
             aria-keyshortcuts={prediction.text ? "Tab" : undefined}
-            placeholder={prediction.text ? "" : isParallelComposer ? "输入消息，选择接收的 Agent" : codexReleaseState === "released" ? "已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用" : isCompatibilityReadOnly ? (compatibilityStatus === "incompatible" ? "Codex 版本不兼容" : "正在验证会话兼容性") : isReadOnly ? "原客户端使用中，当前只读" : canGuideExternalSession(sessionSummary) ? "补充要求会交给桌面端原会话" : runtimeReady ? (goalMode ? "输入要持续推进的目标" : shouldQueueMessage ? "输入下一条排队消息" : isNewSessionComposer ? "描述你想做的事，第一条消息会创建会话" : "提出后续修改要求") : personalAgentModel?.profileId ? "请在 Bot 设置中重新选择模型" : "请先在设置中配置 API Key"}
+            placeholder={prediction.text || (isParallelComposer ? "输入消息，选择接收的 Agent" : codexReleaseState === "released" ? "已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用" : isCompatibilityReadOnly ? (compatibilityStatus === "incompatible" ? "Codex 版本不兼容" : "正在验证会话兼容性") : isReadOnly ? "原客户端使用中，当前只读" : canGuideExternalSession(sessionSummary) ? "补充要求会交给桌面端原会话" : runtimeReady ? (goalMode ? "输入要持续推进的目标" : shouldQueueMessage ? "输入下一条排队消息" : isNewSessionComposer ? "描述你想做的事，第一条消息会创建会话" : "提出后续修改要求") : personalAgentModel?.profileId ? "请在 Bot 设置中重新选择模型" : "请先在设置中配置 API Key")}
             disabled={!canSubmitComposer}
           />
           {prediction.text && (
-            <button type="button" className="composer-prediction" aria-label={`填入建议：${prediction.text}`}
-              onMouseDown={event => event.preventDefault()} onClick={acceptPrediction}>
-              <span className="composer-prediction-text">{prediction.text}</span>
-              <span className="composer-prediction-hint" aria-hidden="true"><kbd>Tab</kbd> 填入</span>
-            </button>
+            <div className="composer-prediction-actions" onMouseDown={event => event.preventDefault()}>
+              <button type="button" title="编辑建议（Tab）" aria-label={`编辑建议：${prediction.text}`}
+                onClick={acceptPrediction}>
+                <Pencil size={16} aria-hidden="true" />
+              </button>
+              <button type="button" title="发送建议" aria-label={`发送建议：${prediction.text}`}
+                onClick={sendPrediction}>
+                <Send size={16} aria-hidden="true" />
+              </button>
+            </div>
           )}
           </div>
 
@@ -6449,8 +6374,8 @@ export default function ChatView({
                       <path d="M12 8v4" /><path d="M12 16h.01" />
                     </svg>
                   </button>
-                  {permissionMenuOpen && usesNativePermissions && (
-                    <div className="web-native-permission-menu" role="menu" aria-label={`${AGENT_LABELS[composerAgentType]} 原生权限`}>
+                  {permissionPopup.mounted && usesNativePermissions && (
+                    <div {...permissionPopup.props} data-side="up" className="web-native-permission-menu" role="menu" aria-label={`${AGENT_LABELS[composerAgentType]} 原生权限`}>
                       {nativePermissions?.options.map(option => (
                         <button key={option.value} type="button" role="menuitemradio"
                           aria-checked={nativePermissions.currentValue === option.value}
@@ -6465,8 +6390,8 @@ export default function ChatView({
                       ))}
                     </div>
                   )}
-                  {permissionMenuOpen && !usesNativePermissions && (
-                    <div className="web-native-permission-menu" role="menu" aria-label="会话权限模式">
+                  {permissionPopup.mounted && !usesNativePermissions && (
+                    <div {...permissionPopup.props} data-side="up" className="web-native-permission-menu" role="menu" aria-label="会话权限模式">
                       {PERMISSION_OPTIONS.map((option) => (
                         <button
                           key={option.value}
@@ -6600,8 +6525,8 @@ export default function ChatView({
                       <path d="M14.5 4.5A3.5 3.5 0 0 1 18 8v1a3 3 0 0 1 2 2.83V14a3 3 0 0 1-3 3h-.25A3.75 3.75 0 0 1 13 20.75V3.25a3.75 3.75 0 0 1 1.5 1.25Z" />
                     </svg>
                   </button>
-                  {nativeEffortMenuOpen && (
-                    <div className="web-native-effort-menu" role="menu" aria-label="推理强度">
+                  {nativeEffortPopup.mounted && (
+                    <div {...nativeEffortPopup.props} data-side="up" className="web-native-effort-menu" role="menu" aria-label="推理强度">
                       <button
                         type="button"
                         role="menuitemradio"
@@ -6661,8 +6586,8 @@ export default function ChatView({
                       <path d="M14.5 4.5A3.5 3.5 0 0 1 18 8v1a3 3 0 0 1 2 2.83V14a3 3 0 0 1-3 3h-.25A3.75 3.75 0 0 1 13 20.75V3.25a3.75 3.75 0 0 1 1.5 1.25Z" />
                     </svg>
                   </button>
-                  {effortMenuOpen && (
-                    <div className="web-native-effort-menu" role="menu" aria-label="推理强度">
+                  {effortPopup.mounted && (
+                    <div {...effortPopup.props} data-side="up" className="web-native-effort-menu" role="menu" aria-label="推理强度">
                       {EFFORT_OPTIONS.map((option) => (
                         <button
                           key={option.value}
@@ -6690,9 +6615,9 @@ export default function ChatView({
               <button
                 type="button"
                 onClick={handleSend}
-                disabled={creatingSession || (!viewSessionId && sessionCreationPending) || !canSubmitComposer || nativeGoal.pending || pendingImageReads > 0 || (!input.trim() && !pendingImages.length && !attachedFiles.length)}
+                disabled={uploadPercent !== null || creatingSession || (!viewSessionId && sessionCreationPending) || !canSubmitComposer || nativeGoal.pending || pendingImageReads > 0 || (!input.trim() && !pendingImages.length && !attachedFiles.length)}
                 className="web-native-send-button"
-                aria-busy={creatingSession}
+                aria-busy={creatingSession || uploadPercent !== null}
                 aria-label={creatingSession ? "正在创建会话" : !isParallelComposer && shouldQueueMessage ? "排队发送" : "发送"}
                 title={!isParallelComposer && shouldQueueMessage ? "排队发送" : "发送"}
               >
@@ -6717,7 +6642,7 @@ export default function ChatView({
       />
 
       {/* ── Picker overlays rendered via portal to escape overflow:hidden ancestors ── */}
-      {atQuery !== null && pickerOptionCount > 0 && createPortal(
+      <MotionPortal surface="menu">{atQuery !== null && pickerOptionCount > 0 && (
         <div ref={mentionMenuRef} className="composer-picker" aria-label="引用" style={{
           position: "fixed",
           ...mentionMenuPosition,
@@ -6746,11 +6671,10 @@ export default function ChatView({
               <strong title={path}>{path}</strong>
             </button>
           ))}
-        </div>,
-        document.body
-      )}
+        </div>
+      )}</MotionPortal>
 
-      {filteredSkills.length > 0 && createPortal(
+      <MotionPortal surface="menu">{filteredSkills.length > 0 && (
         <div ref={slashMenuRef} className="composer-picker" role="region" aria-label={slashCommand ? "指令和技能" : "Codex 技能"} style={{
           position: "fixed",
           ...slashMenuPosition,
@@ -6775,9 +6699,8 @@ export default function ChatView({
               {skill.description && <small>{skill.description}</small>}
             </button>
           ))}
-        </div>,
-        document.body
-      )}
+        </div>
+      )}</MotionPortal>
     </div>
     </MessageMediaWorkspace.Provider>
     </AgentStoreProvider>
@@ -6795,5 +6718,12 @@ function scrollMessageToCenter(
     + targetRect.top
     - containerRect.top
     - Math.max(0, (container.clientHeight - targetRect.height) / 2);
-  container.scrollTo({ top: Math.max(0, top), behavior });
+  const reduced = reducedMotion();
+  container.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : behavior });
+  if (!reduced) {
+    target.animate?.([
+      { backgroundColor: "color-mix(in srgb, var(--accent) 14%, transparent)" },
+      { backgroundColor: "transparent" },
+    ], { duration: 650, easing: "ease-out" });
+  }
 }

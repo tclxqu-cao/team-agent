@@ -74,7 +74,7 @@ describe("AiHubPane", () => {
     expect(source).toContain('bottom: "calc(100% + 8px)"');
     // 下拉项仍是多选（aria-selected + toggleSite）
     expect(source).toContain('aria-selected={active}');
-    const pickerBody = source.slice(source.indexOf("pickerOpen && ("), source.indexOf("</button>\n\n          <div style={{ flex: 1"));
+    const pickerBody = source.slice(source.indexOf("pickerMotion.mounted && ("), source.indexOf("</button>\n\n          <div style={{ flex: 1"));
     expect(pickerBody).toContain("toggleSite(site.id)");
   });
 

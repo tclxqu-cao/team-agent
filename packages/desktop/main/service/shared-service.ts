@@ -2,6 +2,7 @@ import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ServiceSocketMode, TerminalSocketFrame } from "@agent/shared/contracts/desktop-connection";
+import { PROMPT_UPLOAD_CHUNK_BYTES } from "@agent/core/browser";
 import { WebSocket } from "ws";
 import { createMobilePairingInvitation, pairingOrigin } from "../pairing/mobile-pairing.js";
 import type { RuntimeBootstrapStatus } from "../runtime/runtime-bootstrap.js";
@@ -134,11 +135,14 @@ export class SharedServiceConnection {
     return publicChoice(found);
   }
 
-  async json(path: string, method: string, body?: string, descriptor?: ServiceDescriptor): Promise<{ status: number; body: string }> {
-    if (!["GET", "POST", "PATCH", "DELETE"].includes(method) || (body?.length ?? 0) > 20_000_000) throw new Error("Invalid service request");
+  async json(path: string, method: string, body?: string | ArrayBuffer, descriptor?: ServiceDescriptor): Promise<{ status: number; body: string }> {
+    const binary = body instanceof ArrayBuffer;
+    if (!["GET", "POST", "PATCH", "DELETE"].includes(method)
+      || (binary ? method !== "POST" || !path.startsWith("/api/agent/attachments?") || body.byteLength > PROMPT_UPLOAD_CHUNK_BYTES
+        : body !== undefined && (typeof body !== "string" || body.length > 20_000_000))) throw new Error("Invalid service request");
     const d = descriptor ?? await this.connection();
     const timeout = path === "/api/agent/codex-sharing" ? 180_000 : path.startsWith(`${pairingRoutesPath}?`) ? 40_000 : 30_000;
-    const res = await this.request(serviceApiUrl(d.url, path), { method, ...(body === undefined ? {} : { body }), headers: { "content-type": "application/json", "x-agentroam-desktop-token": d.token }, signal: AbortSignal.timeout(timeout), redirect: "error" });
+    const res = await this.request(serviceApiUrl(d.url, path), { method, ...(body === undefined ? {} : { body }), headers: { "content-type": binary ? "application/octet-stream" : "application/json", "x-agentroam-desktop-token": d.token }, signal: AbortSignal.timeout(timeout), redirect: "error" });
     return { status: res.status, body: await res.text() };
   }
 

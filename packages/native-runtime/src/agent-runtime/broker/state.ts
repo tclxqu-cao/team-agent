@@ -71,7 +71,7 @@ export interface BrokerState {
   promoteNextItem(sessionId: string): SessionGoalState;
   deferMessageAdmission(sessionId: string, messageId: string): SessionGoalState;
   queuedMessages(sessionId: string): SessionGoal[];
-  listResumableQueueItems(): SessionGoal[];
+  listPendingQueueSessionIds(): string[];
   admit(input: {
     sessionId: string;
     agentType: AgentType;

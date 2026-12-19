@@ -103,7 +103,7 @@ describe("AgentRoam reference sidebar", () => {
     expect(app).not.toContain("const isSelected = selectedProjectId === project.id;");
   });
 
-  it("uses fill-only selected rows across every skin", () => {
+  it("uses the base fill for project rows", () => {
     const activeRowsStart = css.indexOf(".sidebar-session-row.sidebar-row-active,");
     const activeRowsEnd = css.indexOf(
       ".sidebar-session-row.sidebar-row-active .sidebar-session-button,",
@@ -114,6 +114,15 @@ describe("AgentRoam reference sidebar", () => {
     expect(activeRowsStart).toBeGreaterThan(-1);
     expect(activeRowsCss).toContain("background: var(--control-active)");
     expect(activeRowsCss).not.toContain("border-color");
+  });
+
+  it("distinguishes the active session by weight without a second navigation fill", () => {
+    const shared = readFileSync(new URL("../../styles/controls.css", import.meta.url), "utf8");
+    const navigation = readFileSync(new URL("../../styles/sidebar-navigation.css", import.meta.url), "utf8");
+    expect(shared).toMatch(/\.sidebar-session-row \.sidebar-session-button\s*\{[^}]*font-size: 14px[^}]*font-weight: 400;/);
+    expect(shared).toMatch(/\.sidebar-session-row\.sidebar-row-active \.sidebar-session-button\s*\{[^}]*font-weight: 600;/);
+    expect(shared).toMatch(/\.sidebar-session-row\.sidebar-row-active\s*\{[^}]*background: transparent !important;/);
+    expect(navigation).not.toMatch(/\.sidebar-session-row\.sidebar-row-active[^{}]*\{[^}]*background:/);
   });
 
   it("uses a flat search affordance and avoids sticky touch hover states", () => {

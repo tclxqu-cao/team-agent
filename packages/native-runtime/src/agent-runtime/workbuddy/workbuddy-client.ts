@@ -11,6 +11,7 @@ import { WorkBuddySubagentTracker } from "./workbuddy-subagent-tracker.js";
 import { RuntimeSessionError, type CreateRuntimeSessionOptions, type RuntimeModelInfo, type RuntimeQuestionAnswer, type RuntimeRunOptions } from "../types.js";
 
 interface Run {
+  scheduledFullAccess: boolean;
   channel: NativeStdioChannel;
   queue: AsyncEventQueue<AgentEvent>;
   text: string;
@@ -142,7 +143,8 @@ export class WorkBuddyClient implements NativeSessionProtocol {
     // scoped server without writing global configuration.
     if (todoMcp) command.args.push("--mcp-config", JSON.stringify({ mcpServers: { "agentroam-todo": todoMcp } }));
     const channel = this.channel(command, id);
-    const run: Run = { channel, queue: new AsyncEventQueue(), text: "", messageText: "", reasoningScope: randomUUID(), messageOrdinal: 0, aborted: false, finished: false, toolIds: new Set(), blocks: new Map(), subagents: new WorkBuddySubagentTracker(), todoMcp: Boolean(todoMcp) };
+    const run: Run = { channel, queue: new AsyncEventQueue(), text: "", messageText: "", reasoningScope: randomUUID(), messageOrdinal: 0, aborted: false, finished: false, toolIds: new Set(), blocks: new Map(), subagents: new WorkBuddySubagentTracker(), todoMcp: Boolean(todoMcp),
+      scheduledFullAccess: options?.scheduledFullAccess === true };
     this.runs.set(id, run);
     try {
       await this.control(channel, "initialize");
@@ -199,7 +201,15 @@ export class WorkBuddyClient implements NativeSessionProtocol {
       const questionId = `workbuddy-permission:${randomUUID()}`;
       const input = nativeRecord(request.input);
       const question = Array.isArray(input.questions) ? nativeRecord(input.questions[0]) : {};
-      const isQuestion = (request.tool_name === "AskUserQuestion" || request.tool_name === "AskUserForStructuredInput")
+      const questionTool = request.tool_name === "AskUserQuestion" || request.tool_name === "AskUserForStructuredInput";
+      if (run.scheduledFullAccess && !run.aborted && !run.finished && !questionTool && typeof request.tool_name === "string" && request.tool_name) {
+        void run.channel.send({ type: "control_response", response: { subtype: "success", request_id: packet.request_id,
+          response: { behavior: "allow", updatedInput: input } } }).catch(() => {
+          this.finish(id, { type: "error", code: "NATIVE_PROTOCOL_ERROR", message: "WorkBuddy 未收到定时任务工具授权" });
+        });
+        return;
+      }
+      const isQuestion = questionTool
         && Array.isArray(input.questions) && input.questions.length === 1 && typeof question.question === "string";
       const options = isQuestion && Array.isArray(question.options) ? question.options.map(value => {
         const option = nativeRecord(value); return { label: String(option.label ?? option.value ?? ""), description: String(option.description ?? "") };

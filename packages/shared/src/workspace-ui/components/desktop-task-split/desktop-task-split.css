@@ -52,7 +52,7 @@
 .task-pane .composer-shell { border-radius: 14px !important; }
 .task-pane .web-native-composer-textarea { min-height: 42px; max-height: 96px; padding: 7px 9px 3px; font-size: 14px; }
 .task-pane .web-native-composer-toolbar { min-height: 34px; gap: 3px; }
-.task-pane .composer-context-row { padding: 6px 9px; min-height: 42px; align-items: center; }
+.task-pane .composer-context-row button[aria-haspopup="menu"] { height: 42px; }
 .task-pane .composer-context-row--engine-switch { display: flex !important; }
 .task-pane .composer-input-row { padding: 4px 6px 5px !important; }
 .task-pane .composer-picker-label { max-width: 110px; }
@@ -70,8 +70,7 @@
   .task-pane .web-native-composer-toolbar, .task-pane .web-native-add-button, .task-pane .web-native-send-button, .task-pane .web-native-stop-button { --web-composer-control-size: 28px; --web-composer-icon-size: 16px; }
   .task-pane .web-native-composer-toolbar { gap: 2px; min-height: 30px; }
   .task-pane .web-native-context-control .context-usage-ribbon__button { padding: 6px !important; }
-  .task-pane .composer-context-row { padding: 5px 6px; gap: 4px; min-height: 36px; }
-  .task-pane .composer-agent-picker-button, .task-pane .composer-workspace-picker-button { height: 30px; padding-inline: 6px; gap: 4px; font-size: 12px; }
+  .task-pane .composer-context-row button[aria-haspopup="menu"] { height: 36px; padding-inline: 6px; gap: 4px; font-size: 12px; }
   .task-pane .composer-shell .composer-input-row { padding: 3px 4px 4px !important; }
   .task-pane .web-native-model-agent-name { display: none; }
   .task-pane .web-native-model-agent { padding-left: 0; }

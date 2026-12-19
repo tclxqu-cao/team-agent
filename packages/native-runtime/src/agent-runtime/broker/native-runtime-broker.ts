@@ -1,3 +1,5 @@
+import { resolveNativeRuntimeDirectory } from "./runtime-directory.js";
+export { resolveNativeRuntimeDirectory } from "./runtime-directory.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -725,12 +727,6 @@ export function createNativeRuntimeBrokerHostRuntime(
     }),
   ], () => Promise.resolve([]), callbacks?.importedWorkspaceRepository);
   return service;
-}
-
-export function resolveNativeRuntimeDirectory(explicit?: string): string {
-  return explicit
-    || process.env.AGENT_NATIVE_RUNTIME_DIR?.trim()
-    || join(homedir(), ".agentroam", "native-runtime");
 }
 
 function brokerHosts(): Map<string, NativeRuntimeBrokerHost> {

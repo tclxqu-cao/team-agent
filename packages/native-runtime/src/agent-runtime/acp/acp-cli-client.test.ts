@@ -283,3 +283,14 @@ it("places answers on the correct turn when consecutive prompts have identical t
   ]);
   expect(restoreAcpQuestionHistory(restored, questions)).toEqual(restored);
 });
+
+it.each(["grok", "agy"] as const)("mounts per-turn MCP for %s and clears it on the next plain turn", async type => {
+  const { rpc, request } = fixture();
+  const client = new AcpCliClient(type, rpc);
+  const todoMcp = { command: "node", args: ["server.js"], env: { AGENTROAM_ROLE_IDS: '["r"]' } };
+  for await (const event of client.run(sessionId, "one", undefined, { todoMcp })) expect(event.type).not.toBe("error");
+  for await (const event of client.run(sessionId, "two")) expect(event.type).not.toBe("error");
+  const calls = request.mock.calls.filter(([method]) => method === "session/load");
+  expect(calls.at(-2)?.[1].mcpServers).toEqual([{ name: "agentroam", command: "node", args: ["server.js"], env: [{ name: "AGENTROAM_ROLE_IDS", value: '["r"]' }] }]);
+  expect(calls.at(-1)?.[1].mcpServers).toEqual([]);
+});

@@ -61,7 +61,8 @@ export interface DesktopComputerRuntimeOptions {
   screenCapture: ElectronScreenCaptureAdapter;
   input: DesktopInputAdapter;
   ownership: () => LiveViewOwnershipState | null;
-  locked?: () => boolean;
+  locked?: () => boolean | Promise<boolean>;
+  unlock?: (signal?: AbortSignal) => Promise<void>;
   platform?: NodeJS.Platform;
   settleMs?: number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -92,7 +93,7 @@ export class DesktopComputerRuntime implements ComputerRuntimePort {
       available: true,
       platform: "darwin",
       protocolVersion: COMPUTER_RELAY_PROTOCOL_VERSION,
-      desktopLocked: this.isLocked(),
+      desktopLocked: await this.isLocked().catch(() => undefined),
       accessibility,
       screenRecording,
       vision: screenRecording,
@@ -111,13 +112,26 @@ export class DesktopComputerRuntime implements ComputerRuntimePort {
   }
 
   private async executeSerialized(action: ComputerAction, signal?: AbortSignal): Promise<ComputerObservation> {
+    if (this.options.unlock && await this.isLocked()) {
+      const ownership = this.options.ownership();
+      if (ownership && USER_OWNED_STATES.has(ownership)) {
+        throw new ComputerOperationError("desktop_controlled_by_user", "Desktop is controlled by the user");
+      }
+      await this.options.unlock(signal);
+      signal?.throwIfAborted();
+      await this.assertUnlocked();
+      this.latestAccessibility = null;
+      if (!["observe", "screenshot", "wait"].includes(action.action)) {
+        throw new ComputerOperationError("stale_observation", "Desktop was unlocked; observe it again before input");
+      }
+    }
     if (action.action === "wait") {
       await this.sleep(action.durationMs, signal);
-      this.assertUnlocked();
       return this.observe();
     }
-    this.assertUnlocked();
     if (action.action === "observe") return this.observe();
+    await this.assertUnlocked();
+    signal?.throwIfAborted();
     if (action.action === "screenshot") return this.options.screenCapture.capture("explicit");
 
     this.assertAgentOwnsDesktop(action);
@@ -168,7 +182,7 @@ export class DesktopComputerRuntime implements ComputerRuntimePort {
   }
 
   private async observe(): Promise<ComputerObservation> {
-    this.assertUnlocked();
+    await this.assertUnlocked();
     const selection = this.policy.select(await this.options.accessibility.snapshot());
     if (selection.kind === "accessibility") {
       this.latestAccessibility = selection.observation;
@@ -188,16 +202,18 @@ export class DesktopComputerRuntime implements ComputerRuntimePort {
     );
   }
 
-  private isLocked(): boolean {
+  private async isLocked(): Promise<boolean> {
+    if (!this.options.locked) return false;
     try {
-      return this.options.locked?.() === true;
+      return await this.options.locked();
     } catch {
-      return true;
+      // An unknown state must never trigger automatic unlock or allow input.
+      throw new ComputerOperationError("desktop_offline", "Cannot determine macOS session lock state");
     }
   }
 
-  private assertUnlocked(): void {
-    if (!this.isLocked()) return;
+  private async assertUnlocked(): Promise<void> {
+    if (!await this.isLocked()) return;
     throw new ComputerOperationError(
       "desktop_locked",
       "The macOS desktop is locked",

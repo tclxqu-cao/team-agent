@@ -67,6 +67,13 @@ export class HttpClient {
     }, options?.timeoutMs);
   }
 
+  async postBinary<T>(path: string, body: Blob, options?: HttpOptions): Promise<T> {
+    return this.request<T>(path, {
+      method: "POST", body, signal: options?.signal,
+      headers: { "content-type": "application/octet-stream", ...options?.headers },
+    }, options?.timeoutMs);
+  }
+
   async patch<T = unknown>(path: string, body?: unknown, options?: HttpOptions): Promise<T> {
     return this.request<T>(path, {
       method: "PATCH",

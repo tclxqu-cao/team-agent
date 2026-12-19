@@ -20,7 +20,7 @@ import {
 } from "../session-execution/codex-execution-trace";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "../session-execution/native-runtime-progress";
 import { restoreCustomerAgentDispatches } from "../agents/customer-agent-dispatch";
-import { readPromptAttachmentNames } from "@agent/core/browser";
+import { readPromptAttachmentNames, reconcileOpenCodeProjection } from "@agent/core/browser";
 
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
@@ -35,6 +35,7 @@ export interface PersistedHistoryEvent {
   code?: string;
   text?: string;
   finalText?: string;
+  forkPoint?: MessagePresentation["forkPoint"];
   toolCall?: { id: string; name: string; arguments: Record<string, unknown> };
   result?: { toolCallId?: string; content?: string; isError?: boolean } | RunResult;
   runId?: string;
@@ -50,6 +51,7 @@ export interface PersistedHistoryEvent {
   delta?: string;
   usage?: ContextUsageSnapshot | TokenUsage;
   questionId?: string;
+  resolvedQuestion?: MessagePresentation["question"];
   question?: string;
   options?: Array<{ label: string; description: string }>;
   fields?: Array<{ name: string; label: string; description?: string; type?: "text" | "secret" }>;
@@ -157,9 +159,30 @@ export async function loadProgressiveSessionHistoryPage(
   retainedMessages: ChatMessage[] = [],
 ): Promise<void> {
   if (agentType !== "codex") {
-    const detail = coreLoader
+    let detail = coreLoader
       ? await coreLoader()
       : await api.getSession(sessionId, query) as SessionHistoryDetail | null;
+    // Older brokers may cut the live run just before a steer. Until the
+    // first native reply arrives there are no item IDs on the new page to
+    // reconcile. Read across that boundary once, preserving native cursors.
+    if (agentType === "opencode" && detail?.snapshotRunId && detail.history?.olderCursor
+      && !query.before && !query.after && !query.anchor && isCurrent()) {
+      const runName = `__native_run:${detail.snapshotRunId}`;
+      const projected = detail.messages?.find(row => row.role === "user" && row.name === runName);
+      const size = detail.history.pageSize ?? query.limit ?? 1;
+      if (projected && size < 100 && (detail.snapshotRunStatus === "active"
+        || retainedMessages.some(row => row.role === "user" && !row.isQueued
+          && row.content === projected.content && !row.id.startsWith("history-message.v1.")))) {
+        try {
+          const wider = await api.getSession(sessionId, {
+            ...query, limit: Math.max(size + 1, SESSION_HISTORY_PAGE_SIZE),
+          }) as SessionHistoryDetail | null;
+          if (wider) detail = wider;
+        } catch {
+          // The last successful snapshot is still usable if catch-up failed.
+        }
+      }
+    }
     if (isCurrent()) onPage(detail, detail?.history?.delivery === "core" ? "core" : "full");
     return;
   }
@@ -592,13 +615,14 @@ function restoreSessionMessages(
   detail: SessionHistoryDetail | null,
   recoverEventTools = true,
 ): ChatMessage[] {
-  const persisted = detail?.messages ?? [];
   const events = detail?.events ?? [];
-  const resolvedQuestionIds = new Set(
-    events
-      .filter((event) => event.type === "approval_resolved" && event.questionId)
-      .map((event) => event.questionId!),
-  );
+  // A long-lived broker can predate the renderer. Reconcile its legacy
+  // snapshots before assigning client ids to any synthetic messages.
+  const persisted = detail?.agentType === "opencode" && detail.snapshotRunId
+    ? reconcileOpenCodeProjection(detail.messages ?? [], detail.snapshotRunId, events)
+    : detail?.messages ?? [];
+  const receipts = new Map(events.flatMap(event => event.type === "approval_resolved" && event.questionId
+    ? [[event.questionId, event.resolvedQuestion] as const] : []));
   const eventToolResults = new Map<string, { content: string; isError?: boolean }>();
   for (const event of events) {
     if (event.type === "tool_result" && event.result && "toolCallId" in event.result && event.result.toolCallId) {
@@ -626,6 +650,15 @@ function restoreSessionMessages(
   let restored = rawMessages
     .filter((message) => message.role !== "tool")
     .map((message) => {
+      // A Bot snapshot can still contain the pending row after the backing
+      // session's receipt has already arrived in the event stream.
+      const card = message.askUser;
+      if (card && !card.answered && !card.cancelled && receipts.has(card.questionId)) {
+        const receipt = receipts.get(card.questionId);
+        const cancelled = receipt?.status === "cancelled";
+        const answer = cancelled ? undefined : receipt?.answer ?? "已处理";
+        return { ...message, askUser: { ...card, answered: !cancelled, cancelled, answer } };
+      }
       if (message.isCompactionSummary) return message;
       if (message.role === "assistant" && message.toolCalls?.length) {
         const visibleToolCalls = message.toolCalls.filter((toolCall) => toolCall.name !== "ask_user");
@@ -664,7 +697,8 @@ function restoreSessionMessages(
     .filter((message): message is ChatMessage => message !== null);
 
   const recoveryEvents = detail?.history?.delivery === "core"
-    ? events.filter((event) => event.type === "text_chunk" && event.messagePhase === "final_answer")
+    ? events.filter((event) => event.type === "text_chunk" && event.messagePhase === "final_answer"
+      && !(detail.history?.revision && event.turnId && event.itemId))
     : events;
   const recovered = recoverEventOnlyAssistant(recoveryEvents, recoverEventTools);
   if (!restored.some((message) => message.role === "assistant" && !message.isCompactionSummary) && recovered) {
@@ -682,7 +716,7 @@ function restoreSessionMessages(
     if (
       event.type !== "ask_user"
       || !event.questionId
-      || resolvedQuestionIds.has(event.questionId)
+      || receipts.has(event.questionId)
       || visibleQuestionIds.has(event.questionId)
     ) continue;
     visibleQuestionIds.add(event.questionId);
@@ -1086,6 +1120,10 @@ function restoreCodexLiveExecutionEvents(
   messages: ChatMessage[],
   events: readonly PersistedHistoryEvent[],
 ): ChatMessage[] {
+  const completedTurns = new Set(messages.flatMap(message => (
+    message.presentation?.agentMessagePhase === "final_answer" && message.presentation.forkPoint?.turnId
+      ? [message.presentation.forkPoint.turnId] : []
+  )));
   return events.reduce((current, event) => {
     if (!event.turnId) return current;
     let liveEvent: CodexLiveExecutionEvent | null = null;
@@ -1099,7 +1137,8 @@ function restoreCodexLiveExecutionEvents(
     }
     if (
       event.type === "text_chunk"
-      && event.messagePhase === "commentary"
+      && (event.messagePhase === "commentary" || (event.messagePhase === "final_answer" && event.itemId
+        && !completedTurns.has(event.turnId)))
       && typeof event.text === "string"
       && event.text
     ) {
@@ -1108,7 +1147,7 @@ function restoreCodexLiveExecutionEvents(
         text: event.text,
         turnId: event.turnId,
         itemId: event.itemId,
-        messagePhase: "commentary",
+        messagePhase: event.messagePhase,
       };
     } else if (
       event.type === "reasoning_summary_delta"

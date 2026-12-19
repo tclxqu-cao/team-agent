@@ -6,7 +6,9 @@ export function codexExecutionTurnDurations(messages: readonly ChatMessage[]): M
   const durations = new Map<string, number>();
   let turnId: string | undefined;
   for (const message of messages) {
-    if (message.role === "user") turnId = message.presentation?.executionTrace?.turnId;
+    if (message.role === "user" && !message.isQueued && !message.isCompactionSummary) {
+      turnId = message.presentation?.executionTrace?.turnId ?? (message.isSteered ? turnId : undefined);
+    }
     if (message.executionTrace) turnId = message.executionTrace.turnId;
     if ((message.role !== "assistant" && message.role !== "user") || message.executionTrace) continue;
     const duration = validCompletionDurationMs(message.presentation?.completionDurationMs)

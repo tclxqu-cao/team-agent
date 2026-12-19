@@ -38,6 +38,7 @@ export interface ElectronScreenCaptureOptions {
   captureSources: CaptureDesktopSources;
   screenPermission: () => ScreenPermission;
   requestScreenPermission: () => Promise<void>;
+  recognizeText?: (jpeg: string) => Promise<ScreenshotObservation["ocr"]>;
   quality?: number;
   maxWidth?: number;
   maxHeight?: number;
@@ -88,15 +89,19 @@ export class ElectronScreenCaptureAdapter {
         "Keep the target window on a connected display and capture a new screenshot.",
       );
     }
+    const jpeg = frame.data.toString("base64");
+    // An older helper, timeout or unreadable text must not discard the image.
+    const ocr = await this.options.recognizeText?.(jpeg).catch(() => undefined);
     this.latest = frame;
     return {
       source: "screenshot",
       revision: `screen_${++this.sequence}`,
       coverage: "complete",
       reason,
+      ...(ocr?.length ? { ocr } : {}),
       image: {
         mimeType: "image/jpeg",
-        dataUrl: `data:image/jpeg;base64,${frame.data.toString("base64")}`,
+        dataUrl: `data:image/jpeg;base64,${jpeg}`,
         width: frame.width,
         height: frame.height,
         logicalWidth: frame.logicalWidth,

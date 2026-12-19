@@ -1,7 +1,10 @@
+import { SyncButton, useSettingsFilter, useModelDraft } from "../settings/NativeSettings";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSettingsStore } from "../../stores/settingsStore";
+import { hasTaskNotificationChanges, useSettingsStore } from "../../stores/settingsStore";
 import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../contracts/agent-api.d.ts";
 import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
+
+import MacDesktopUnlockSettings from "./MacDesktopUnlockSettings";
 
 const PROVIDERS = [
   { value: "magpie", label: "Magpie" },
@@ -32,7 +35,11 @@ function isStoredKey(apiKey: string) {
   return ["managed", "__agentroam_stored_secret__"].includes(apiKey);
 }
 
-export default function SettingsPanel() {
+export function ModelSettings() { return <SettingsPanel modelsOnly />; }
+
+export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boolean }) {
+  const matches = useSettingsFilter();
+  const initialModel = useModelDraft();
   const {
     revision,
     profiles, activeProfileId,
@@ -48,8 +55,8 @@ export default function SettingsPanel() {
   // Profile editor state
   const [savingReminders, setSavingReminders] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [isNew, setIsNew] = useState(false);
-  const [draft, setDraft] = useState<Omit<ModelProfile, "id">>(emptyProfile());
+  const [isNew, setIsNew] = useState(!!initialModel);
+  const [draft, setDraft] = useState<Omit<ModelProfile, "id">>({ ...emptyProfile(), ...initialModel });
 
   useEffect(() => { loadFromSystem(); }, []);
 
@@ -152,6 +159,8 @@ export default function SettingsPanel() {
 
   return (
     <div ref={panelRef} className="settings-page settings-general">
+      {!modelsOnly && <MacDesktopUnlockSettings />}
+      {modelsOnly ? (
       <section className="settings-card" aria-label="模型提供商">
         <div className="settings-card__heading settings-head-row">
           <h2>模型提供商</h2>
@@ -165,7 +174,7 @@ export default function SettingsPanel() {
               <div className="settings-provider__form settings-fields">
                 <ProviderSelect value={draft.provider} onChange={provider => {
                   setNotice(null);
-                  setDraft({ ...emptyProfile(), provider, modelId: PROVIDER_DEFAULT_MODELS[provider] ?? "" });
+                  setDraft({ ...emptyProfile(), ...initialModel, provider, modelId: initialModel?.modelId ?? PROVIDER_DEFAULT_MODELS[provider] ?? "" });
                 }} />
                 {draft.provider === "magpie" ? (
                   <MagpieForm revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit} />
@@ -181,7 +190,7 @@ export default function SettingsPanel() {
             const group = p.magpieConnectionId
               ? profiles.filter(profile => profile.magpieConnectionId === p.magpieConnectionId)
               : [p];
-            if (p !== group[0]) return null;
+            if (p !== group[0] || !group.some(item => matches(item.name, item.modelId))) return null;
             const isMagpie = p.provider === "magpie";
             const isActive = group.some(profile => profile.id === activeProfileId);
             const isEditing = p.id === editingId;
@@ -196,6 +205,7 @@ export default function SettingsPanel() {
                     <p className="settings-provider__model">{isMagpie ? `${group.length} 个模型` : p.modelId}</p>
                   </div>
                   <div className="settings-actions profile-row-actions">
+                    <SyncButton id={p.id} name={p.name} choices={group.map(item => ({ id: item.id, name: item.name + " · " + item.modelId }))} />
                     {!isActive && !isMagpie && <button type="button" className="settings-button" onClick={() => void handleSwitch(p.id)}>切换</button>}
                     <button type="button" className="settings-button" aria-expanded={isEditing} onClick={() => isEditing ? cancelEdit() : startEdit(p)}>
                       {isEditing ? "收起" : "编辑"}
@@ -224,8 +234,7 @@ export default function SettingsPanel() {
           })}
         </div>
         {!isNew && !editingId && feedback}
-      </section>
-
+      </section>) : (
       <section className="settings-card settings-reminders" aria-label="桌面提醒">
         <div className="settings-card__heading"><h2>桌面提醒</h2></div>
         {([
@@ -242,11 +251,12 @@ export default function SettingsPanel() {
           </label>
         ))}
         <div className="settings-actions">
-          <button type="button" className="settings-button settings-button--primary" disabled={savingReminders} onClick={handleSaveGeneral}>
+          <button type="button" className="settings-button settings-button--primary"
+            data-changed={hasTaskNotificationChanges(taskNotifications)} disabled={savingReminders} onClick={handleSaveGeneral}>
             {savingReminders ? "保存中…" : "保存提醒"}
           </button>
         </div>
-      </section>
+      </section>)}
       <AppActionNotice notice={actionNotice} onDismiss={setActionNotice}
         portalTarget={panelRef.current?.closest("dialog")} />
     </div>

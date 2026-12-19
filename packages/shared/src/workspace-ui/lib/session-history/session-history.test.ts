@@ -18,6 +18,121 @@ import {
 } from "./session-history";
 
 describe("native live/history ownership", () => {
+  it("honors the source receipt when the Bot still has a pending snapshot of the same question", () => {
+    const rows = restoreSessionHistoryPage({
+      agentType: "customer-agent",
+      messages: ["first", "second", "third"].map(questionId => ({
+        role: "assistant", content: "",
+        presentation: { question: { questionId, question: "相同问题", status: "pending", multiSelect: false, options: [] } },
+      })),
+      events: [{ type: "approval_resolved", questionId: "first" },
+        { type: "approval_resolved", questionId: "third", resolvedQuestion: {
+          questionId: "third", question: "相同问题", status: "cancelled", multiSelect: false, options: [],
+        } }],
+    });
+    expect(rows.map(row => row.askUser)).toMatchObject([
+      { questionId: "first", answered: true }, { questionId: "second", answered: false, cancelled: false },
+      { questionId: "third", cancelled: true },
+    ]);
+  });
+
+  it("keeps one OpenCode turn when the latest page begins at a steered input", () => {
+    const early = { id: "early", name: "shell", arguments: {} };
+    const late = { ...early, id: "late" };
+    const before = [
+      { historyId: "history-message.v1.0.a", role: "user", content: "start" },
+      { historyId: "history-message.v1.1.b", role: "assistant", toolCalls: [early] },
+    ];
+    const after = [
+      { historyId: "history-message.v1.2.c", role: "user", content: "hint" },
+      { historyId: "history-message.v1.3.d", role: "assistant", toolCalls: [late] },
+      { historyId: "history-message.v1.4.e", role: "assistant", content: "answer", presentation: { forkPoint: { messageId: "end" } } },
+    ];
+    const replay = [
+      { name: "__native_run:run", role: "user", content: "start" },
+      { name: "__native_reasoning:run:r", role: "assistant", presentation: { reasoning: [{ itemId: "r", sectionIndex: 0, text: "checking" }] } },
+      { name: "__native_run:run", role: "assistant", toolCalls: [early] },
+    ];
+    const detail: SessionHistoryDetail = {
+      agentType: "opencode", snapshotRunId: "run", snapshotRunStatus: "terminal",
+      history: { delivery: "legacy-full", olderCursor: "older" },
+      events: [
+        { type: "reasoning_summary_delta", itemId: "r", sectionIndex: 0, delta: "checking" },
+        { type: "tool_call", toolCall: early },
+        { type: "tool_call", toolCall: late },
+        { type: "done", forkPoint: { messageId: "end" } },
+      ],
+      messages: [...after, ...replay],
+    };
+    const latest = restoreSessionHistoryPage(detail);
+    const prior = restoreSessionHistoryPage({ agentType: "opencode", messages: before });
+    let rows = mergePaginatedSessionHistory(latest, prior, "older");
+    for (let i = 0; i < 3; i++) rows = restoreLatestSessionHistoryWindow(rows, latest, "full", detail.history).messages;
+    expect(rows.map(row => row.id)).toEqual([...before, ...after].map(row => row.historyId));
+    const full = restoreSessionHistoryPage({ ...detail, messages: [...before, ...after,
+      { name: "__native_run:run", role: "assistant", content: "answer" }] });
+    expect(full.map(row => row.id)).toEqual(rows.map(row => row.id));
+
+    const active = restoreSessionHistoryPage({ ...detail, snapshotRunStatus: "active", events: detail.events?.slice(0, -1),
+      messages: [...after.slice(0, 2), ...replay, { name: "__native_run:run", role: "assistant", content: "still streaming" }] });
+    expect(active.map(row => row.content)).toEqual(["hint", "", "still streaming"]);
+    expect(active.flatMap(row => row.toolCalls?.map(tool => tool.id) ?? [])).toEqual(["late"]);
+  });
+
+  it("preserves genuine repeated OpenCode prompts and a new run without shared native items", () => {
+    const rows = restoreSessionHistoryPage({
+      agentType: "opencode", snapshotRunId: "new", history: { olderCursor: "older" },
+      messages: [
+        { historyId: "a", role: "user", content: "again" },
+        { historyId: "b", role: "user", content: "again" },
+        { role: "user", content: "again", name: "__native_run:new" },
+      ],
+      events: [{ type: "tool_call", toolCall: { id: "new", name: "exec", arguments: {} } }],
+    });
+    expect(rows.filter(row => row.role === "user").map(row => row.content)).toEqual(["again", "again", "again"]);
+    expect(rows.at(-1)?.toolCalls?.[0].id).toBe("new");
+  });
+
+  it("recovers the original native input when an older broker pages at a steer before any new output", async () => {
+    const hint = { role: "user", content: "hint", historyId: "history-message.v1.2.c" };
+    const input = { role: "user", content: "start", historyId: "history-message.v1.0.a" };
+    const page: SessionHistoryDetail = {
+      agentType: "opencode", snapshotRunId: "run", snapshotRunStatus: "active",
+      history: { delivery: "legacy-full", olderCursor: "before", pageSize: 1 },
+      messages: [hint, { role: "user", content: "start", name: "__native_run:run" }],
+    };
+    const getSession = vi.fn().mockResolvedValueOnce(page).mockResolvedValueOnce({
+      ...page, history: { delivery: "legacy-full", olderCursor: null }, messages: [input, hint],
+    });
+    const received = vi.fn();
+    await loadProgressiveSessionHistoryPage({ getSession }, "session", "opencode", { limit: 1 }, received, () => true);
+    expect(getSession).toHaveBeenCalledTimes(2);
+    expect(received).toHaveBeenCalledTimes(1);
+    expect(received.mock.calls[0][0].messages).toEqual([input, hint]);
+    expect(received.mock.calls[0][0].history.olderCursor).toBeNull();
+  });
+
+  it("does not concatenate a superseded Codex draft into a later answer during core replay", () => {
+    const events = [
+      { type: "text_chunk", itemId: "a", turnId: "t", messagePhase: "final_answer", text: "discard" },
+      { type: "text_chunk", itemId: "b", turnId: "t", messagePhase: "commentary", text: "working" },
+      { type: "text_chunk", itemId: "c", turnId: "t", messagePhase: "final_answer", text: "new" },
+    ] as const;
+    for (const count of [2, 3]) {
+      const rows = restoreSessionHistoryPage({ agentType: "codex", history: { delivery: "core", revision: "r" },
+        messages: [{ role: "user", content: "hint", presentation: { executionTrace: { turnId: "t" } } }],
+        events: events.slice(0, count) });
+      expect(rows.filter(row => row.role === "assistant" && !row.executionTrace).map(row => row.content))
+        .toEqual(count === 2 ? [] : ["new"]);
+    }
+    const saved = restoreSessionHistoryPage({ agentType: "codex", history: { delivery: "core", revision: "r" },
+      messages: [{ role: "user", content: "hint", presentation: { executionTrace: { turnId: "t" } } },
+        { role: "assistant", content: "saved", presentation: { nativeMessageId: "codex-trace:t:agent:c",
+          agentMessagePhase: "final_answer", forkPoint: { turnId: "t" } } }],
+      events: events.slice(0, 1) });
+    expect(saved.filter(row => row.role === "assistant" && !row.executionTrace).map(row => row.content)).toEqual(["saved"]);
+  });
+
   it("restores sent document names from the saved Codex user prompt", () => {
     const content = "请看旧接口文档";
     const rawContent = [

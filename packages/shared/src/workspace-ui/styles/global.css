@@ -657,7 +657,12 @@ select:focus {
   font-weight: 500;
 }
 
-.ui-icon-button:hover:not(:disabled),
+@media (hover: hover) {
+  .ui-icon-button:enabled:hover:where(:not([aria-haspopup][aria-expanded="true"])) {
+    background: var(--control-hover);
+    color: var(--text-primary);
+  }
+}
 .ui-quiet-button:hover:not(:disabled),
 .appearance-choice:hover:not(:disabled),
 .appearance-segment:hover:not(:disabled) {
@@ -1792,6 +1797,18 @@ body[data-web-shell="1"] .sidebar-status-dot.is-error {
   opacity: .52;
   background: var(--accent-dim);
 }
+
+.queued-message-list[data-sortable="true"] .queued-message-row {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.queued-message-list[data-sortable="true"] .queued-message-row:active { cursor: grabbing; }
+.queued-message-row[data-drop-edge="top"] { box-shadow: inset 0 2px var(--accent); }
+.queued-message-row[data-drop-edge="bottom"] { box-shadow: inset 0 -2px var(--accent); }
+.queued-message-grip[aria-disabled="true"] { cursor: default; }
 
 .queued-message-grip {
   width: 26px;
@@ -4531,15 +4548,6 @@ body:not([data-web-shell="1"]) .query-navigation-rail__marker {
     box-shadow: none;
   }
 }
-
-.desktop-permission-settings { margin-bottom: 16px; }
-.desktop-permission-row > span:first-child { flex: 1; }
-.desktop-permission-row > span:nth-child(2) { min-width: 54px; text-align: right; }
-.desktop-permission-row > button { margin-left: 12px; }
-.desktop-permission-footer { display: flex; justify-content: flex-end; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
-.desktop-permission-more { margin-top: 12px; font-size: 12px; color: var(--text-muted); }
-.desktop-permission-more > summary { cursor: pointer; width: fit-content; padding: 6px 0; }
-.desktop-permission-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Native pickers keep platform accessibility, with a consistent live-view shell. */
 .live-view-select { position: relative; display: inline-flex; flex: 0 0 auto; width: 160px; height: 36px; }

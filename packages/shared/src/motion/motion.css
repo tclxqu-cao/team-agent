@@ -1,0 +1,200 @@
+/* Overlays own scale/translate, not transform: transforms used by positioning,
+   drag, and zoom must survive both entry and exit. */
+[data-leaving] { pointer-events: none !important; }
+.motion-sheet-grip {
+  display: block;
+  width: 72px;
+  padding: 8px 16px;
+  margin: -12px auto 2px;
+  touch-action: none;
+  cursor: grab;
+}
+.motion-sheet-grip::before {
+  content: "";
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: .32;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --motion-out: cubic-bezier(.215,.61,.355,1);
+    --motion-in: cubic-bezier(.4,0,.8,.5);
+  }
+
+  /* Both mounted-but-hidden and portalled menus use the same lifecycle. */
+  :is([data-motion="menu"], .composer-picker, .appearance-panel, .computer-menu:not([aria-modal=true])) {
+    --menu-offset: -6px;
+    transform-origin: var(--menu-origin, right top);
+    transition: opacity 220ms var(--motion-out), scale 220ms var(--motion-out), translate 220ms var(--motion-out);
+  }
+  [data-motion="menu"][data-side="up"], .composer-picker[data-side="up"] {
+    --menu-offset: 6px;
+    --menu-origin: left bottom;
+  }
+  :is(.theme-popover, .web-native-effort-menu, .header-action-menu-panel)[data-side="up"] { --menu-origin: right bottom; }
+  :is(.composer-model-menu, .composer-agent-picker-menu, .composer-workspace-picker-menu, .composer-picker)[data-side="down"] { --menu-origin: left top; }
+  [data-aihub-site-picker] { position: relative; }
+  .message-link-actions { position: relative; --menu-origin: center; }
+  [data-leaving] > .message-link-actions, [data-motion="menu"][data-leaving], .composer-picker[data-leaving], [data-leaving] > .appearance-panel,
+  [data-leaving] > .computer-menu:not([aria-modal=true]) {
+    scale: .9;
+    translate: 0 var(--menu-offset);
+    opacity: 0;
+    transition-duration: 130ms;
+    transition-timing-function: var(--motion-in);
+  }
+  @starting-style {
+    :is([data-motion="menu"], .composer-picker, .appearance-panel, .computer-menu:not([aria-modal=true])) {
+      scale: .9;
+      translate: 0 var(--menu-offset);
+      opacity: 0;
+    }
+  }
+
+  /* A single highlight travels across rows, even during keyboard navigation.
+     No extra DOM child to interfere with roving focus or sortable lists. */
+  [data-glide] { isolation: isolate; }
+  [data-glide]::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto auto 0;
+    pointer-events: none;
+    z-index: -1;
+    width: var(--glide-width);
+    height: var(--glide-height);
+    translate: var(--glide-x) var(--glide-y);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--ui-tab-accent, var(--accent, #357b88)) 13%, transparent);
+    box-shadow: inset 0 1px 0 #fff2;
+    transition: translate 150ms var(--motion-out), width 150ms var(--motion-out), height 150ms var(--motion-out);
+  }
+  [data-glide] :is(.theme-popover-item, .appearance-choice, [role="menuitemradio"], [role="option"], .composer-picker-option, .sidebar-layout-option):is(:hover, :focus-visible, [aria-selected=true], [aria-pressed=true], [aria-checked=true]) {
+    background-color: transparent;
+  }
+
+  :is(dialog[open], :is([role="dialog"], [role="alertdialog"])[aria-modal=true]):not([data-motion="menu"], .glass-tools-sheet, .is-bottom-sheet, .computer-menu, .message-image-lightbox) {
+    animation: ar-dialog 200ms var(--motion-out);
+  }
+  dialog[open]::backdrop { animation: ar-fade 200ms ease-out; }
+  :root dialog[open][data-leaving] { animation: ar-dialog-out 140ms var(--motion-in) both; }
+  dialog[open][data-leaving]::backdrop { animation: ar-fade-out 140ms var(--motion-in) both; }
+
+  [data-tab-slide] { position: relative; }
+  [data-tab-slide]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--ui-tab-accent, var(--accent, #357b88));
+    pointer-events: none;
+    transform-origin: left;
+    animation: ar-tab 200ms var(--motion-out) both;
+  }
+
+  .computer-menu-backdrop--bot .computer-menu,
+  .computer-menu-backdrop--agents .computer-menu {
+    transition: opacity 220ms var(--motion-out), scale 220ms var(--motion-out);
+  }
+  :is(.computer-menu-backdrop--bot, .computer-menu-backdrop--agents)[data-leaving] .computer-menu {
+    opacity: 0;
+    scale: .96;
+    transition-duration: 130ms;
+  }
+  @starting-style {
+    :is(.computer-menu-backdrop--bot, .computer-menu-backdrop--agents) .computer-menu { opacity: 0; scale: .96; }
+  }
+  .glass-tools-backdrop, .computer-menu-backdrop { transition: background-color 180ms ease-out; }
+  .computer-menu-backdrop[data-leaving], [data-web-theme] .glass-tools-backdrop[data-leaving] { background-color: transparent; }
+  .glass-tools-sheet, .computer-menu:has(> .motion-sheet-grip) { transition: translate 260ms var(--motion-out), opacity 260ms var(--motion-out); }
+  .glass-tools-sheet[data-dragging], .computer-menu[data-dragging]:has(> .motion-sheet-grip) { transition: none; }
+  [data-leaving] .glass-tools-sheet, [data-leaving] .computer-menu:has(> .motion-sheet-grip) { scale: 1; translate: 0 100%; opacity: 0; transition-duration: 180ms; }
+  @starting-style {
+    [data-web-theme] .glass-tools-backdrop { background-color: transparent; }
+    .glass-tools-sheet, .computer-menu:has(> .motion-sheet-grip) { scale: 1; translate: 0 100%; opacity: 0; }
+  }
+  .message-link-actions-backdrop { animation: ar-fade 220ms var(--motion-out); }
+  .message-link-actions-backdrop[data-leaving] { animation: ar-fade-out 130ms var(--motion-in) both; }
+  .app-action-notice[data-leaving] { animation: ar-fade-out 120ms var(--motion-in) both; }
+  .message-image-lightbox[data-leaving] { animation: ar-dialog-out 180ms var(--motion-in) both; }
+  .message-image-lightbox[data-zooming] .message-image-lightbox__image {
+    transition: transform 180ms var(--motion-out);
+  }
+  .keybar [data-key]:not([data-dragging]) { transition: translate 90ms var(--motion-out); }
+  .keybar [data-key]:not([data-dragging]):active { translate: 0 2px; }
+  .task-split-layout:not(:has(> .task-split-separator:active)) > :is(.task-split-pane, .task-split-separator) {
+    transition: left 240ms var(--motion-out), top 240ms var(--motion-out),
+                width 240ms var(--motion-out), height 240ms var(--motion-out);
+  }
+  .task-split-pane, .sidebar-project-sessions, .sidebar-session-children, .all-sessions-children { animation: ar-fade 190ms var(--motion-out); }
+  dialog.is-bottom-sheet[open] { animation: ar-sheet 260ms var(--motion-out); }
+  :is(.desktop-file-drawer, .personal-agent-inspector, .agent-session-flyout) { animation: ar-drawer 240ms var(--motion-out); }
+  .new-session-window { animation: ar-window 300ms var(--motion-out); }
+  [role="tooltip"] { animation: ar-rise 120ms var(--motion-out); }
+  :is(.terminal-clipboard-notice, .terminal-boot-warning, .chat-history-loading-pill, .chat-history-return-latest, .chat-jump-to-bottom, .composer-attachment-tile,
+      .queued-message-row, .composer-upload-progress, .app-action-notice, .notification-toast,
+      .chat-pending-questions, .ask-user-skip-notice) { animation: ar-rise 180ms var(--motion-out); }
+  :is(.web-native-stop-button, .queued-message-edit-input, .composer-prediction-actions,
+      .sidebar-search-field, .app-settings__content, .task-pane-surface,
+      .tool-call-activity__details, .tool-call-group__items, .runtime-progress-output[open] > :not(summary)) {
+    animation: ar-fade 180ms var(--motion-out);
+  }
+  :is(.message-image-lightbox, .mermaid-dialog) { animation: ar-dialog 260ms var(--motion-out); }
+  :is(button, [role=button]) :is(.lucide-check, .lucide-check-check, .appearance-choice-check,
+      .composer-picker-check:not(:empty), .composer-model-check:not(:empty),
+      .web-native-permission-check:not(:empty), .web-native-effort-check:not(:empty)),
+  .theme-popover-item[aria-pressed=true] > svg { animation: ar-check 180ms var(--motion-out); }
+  .desktop-permission-switch[role=switch]::before, input.appearance-switch::after,
+  .personal-agent-switch::after, .skill-settings__switch > span::after {
+    transition: transform 200ms var(--motion-out), background-color 200ms var(--motion-out);
+  }
+  input.personal-agent-switch:checked::after { inset-inline: 3px auto; transform: translateX(17px); }
+  button.skill-settings__switch[aria-checked=true] > span { justify-content: flex-start; }
+  button.skill-settings__switch[aria-checked=true] > span::after { transform: translateX(13px); }
+  :is(.desktop-permission-switch, .personal-agent-switch, .appearance-switch, .skill-settings__switch > span) {
+    transition: background-color 200ms var(--motion-out);
+  }
+  .composer-upload-progress progress::-webkit-progress-value { transition: width 160ms linear; }
+  :is(input[type=checkbox], input[type=radio]):not(.personal-agent-switch, .appearance-switch):enabled:checked:focus-visible { animation: ar-check 160ms var(--motion-out); }
+  :is(.chat-history-retry, .sidebar-load-error, .personal-agent-notice[data-error], .parallel-settings-error) {
+    animation: ar-rise 160ms var(--motion-out);
+  }
+  :is(.composer-upload-progress, .runtime-progress) :is(progress, [role=progressbar]) {
+    transition: width 160ms linear;
+  }
+  :is(.composer-picker-chevron, .tool-call-group__chevron, .execution-summary-chevron) {
+    transition: transform 190ms var(--motion-out);
+  }
+  :is(button, [role=button]) .lucide-check path {
+    stroke-dasharray: 26;
+    animation: ar-draw 160ms var(--motion-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.app-main, .app-sidebar, .tool-call-shell__body, .tool-call-shell__chevron, .sidebar-agent-rail) {
+    transition: none !important;
+  }
+}
+:is(button, [role="button"]):focus-visible:not(:disabled) {
+  outline: 2px solid var(--ui-tab-accent, var(--accent, #357b88));
+  outline-offset: -2px;
+}
+@keyframes ar-draw { from { stroke-dashoffset: 26; } }
+@keyframes ar-fade { from { opacity: 0; } }
+@keyframes ar-rise { from { opacity: 0; translate: 0 7px; } }
+@keyframes ar-dialog { from { opacity: 0; translate: 0 10px; scale: .965; } }
+@keyframes ar-window { from { opacity: 0; scale: .955; } }
+@keyframes ar-sheet { from { opacity: 0; translate: 0 100%; } }
+@keyframes ar-drawer { from { opacity: 0; translate: 22px 0; } }
+@keyframes ar-check { from { opacity: 0; scale: .5; } 70% { scale: 1.08; } }
+@keyframes ar-dialog-out { to { opacity: 0; translate: 0 10px; scale: .965; } }
+@keyframes ar-fade-out { to { opacity: 0; } }
+@keyframes ar-tab {
+  from { transform: translate(var(--tab-x), var(--tab-y)) scaleX(var(--tab-scale)); }
+  80% { opacity: 1; }
+  to { transform: none; opacity: 0; }
+}

@@ -17,6 +17,40 @@ function message(value: Partial<ChatMessage> & Pick<ChatMessage, "id" | "role">)
 }
 
 describe("Codex execution trace projection", () => {
+  it("retires only the unfinished final item when the same turn resumes after steering", () => {
+    const input = message({ id: "input", role: "user", isSteered: true });
+    const persisted = message({ id: "codex-trace:t:agent:saved", role: "assistant", content: "saved",
+      presentation: { nativeMessageId: "codex-trace:t:agent:saved", agentMessagePhase: "final_answer" } });
+    const other = message({ id: "codex-trace:other:agent:a", role: "assistant", content: "other",
+      presentation: { agentMessagePhase: "final_answer" } });
+    const draft = message({ id: "codex-trace:t:agent:a", role: "assistant", content: "unfinished",
+      presentation: { agentMessagePhase: "final_answer" } });
+    const current = [other, persisted, input, draft];
+    const progress = { type: "text_chunk", itemId: "b", messagePhase: "commentary", text: "working" } as const;
+    const history = applyCodexLiveExecutionEvent(current, "t", progress, 2, { segmentIndex: 0, userId: input.id });
+    expect(history).toContain(draft);
+    const next = applyCodexLiveExecutionEvent(current, "t", progress);
+    expect(next.map(row => row.id)).toEqual([other.id, persisted.id, input.id, "codex-execution-trace:t"]);
+    expect(next.at(-1)?.executionTrace?.liveMessages?.[0].content).toBe("working");
+    const tool = applyCodexLiveExecutionEvent(current, "t", {
+      type: "tool_call", toolCall: { id: "exec", name: "exec", arguments: {} },
+    });
+    expect(tool).not.toContain(draft);
+    expect(tool).toContain(persisted);
+  });
+
+  it("streams the replacement final by item id and leaves a restored final intact on replay", () => {
+    let rows = [message({ id: "user", role: "user" })];
+    for (const [itemId, text] of [["first", "discard"], ["second", "new"], ["second", " answer"]]) {
+      rows = applyCodexLiveExecutionEvent(rows, "t", { type: "text_chunk", itemId, text, messagePhase: "final_answer" });
+    }
+    expect(rows.map(row => row.content)).toEqual(["", "new answer"]);
+    const saved = { ...rows[1], presentation: { ...rows[1].presentation, nativeMessageId: rows[1].id } };
+    expect(applyCodexLiveExecutionEvent([rows[0], saved], "t", {
+      type: "text_chunk", itemId: "second", text: "new", messagePhase: "final_answer",
+    })).toEqual([rows[0], saved]);
+  });
+
   it("redistributes a resumed stream across native input segments and routes later replay by item identity", () => {
     const user = (id: string, segmentIndex: number) => message({
       id, role: "user", presentation: { executionTrace: { turnId: "turn-1", segmentIndex } },

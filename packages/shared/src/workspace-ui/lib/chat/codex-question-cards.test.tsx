@@ -27,6 +27,7 @@ describe("Codex Desktop questions in the mobile chat history", () => {
     const html = renderToStaticMarkup(createElement(AskUserCard, { ...cards[0].askUser!, onAnswer: vi.fn() }));
     expect(html).toContain(status === "pending" ? "向你提问" : status === "answered" ? "已回答" : "已中断");
     expect(html.includes("<button")).toBe(status === "pending");
+    expect(html.includes('aria-label="跳过此问题"')).toBe(status === "pending");
     expect(html).toContain("选择范围？");
     expect(visible.some(message => message.content.includes("send_user_message_question_reply"))).toBe(false);
   });

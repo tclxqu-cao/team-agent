@@ -11,13 +11,13 @@ import MonitoredSessionPicker, { mergeCatalogPage } from "./MonitoredSessionPick
 
 beforeEach(() => { fixture.snapshot = null; fixture.loading = false; fixture.ui.dashboardSessionsMerged = false; });
 
-it("uses one breathing skeleton group without a separate loader section", () => {
+it("shows the shared tab animation before the first dashboard snapshot", () => {
   fixture.loading = true;
   const html = renderToStaticMarkup(createElement(SessionDashboard));
-  expect(html).toContain('class="session-dashboard-loading" role="status"');
-  expect(html.match(/class="session-dashboard-loading-card"/g)).toHaveLength(3);
-  expect(html).not.toContain("session-loading");
-  expect(html).not.toContain("正在加载会话总览…");
+  expect(html).toContain('class="workspace-tab-loading" role="status"');
+  expect(html).toContain("正在打开会话 Dashboard");
+  expect(html).not.toContain("session-dashboard-heading");
+  expect(html).not.toContain("session-dashboard-stats");
 });
 
 it("keeps Dashboard, group management, Agent navigation and source-linked group decisions separate", () => {

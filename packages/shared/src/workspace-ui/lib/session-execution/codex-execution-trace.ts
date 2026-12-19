@@ -306,6 +306,27 @@ export function applyCodexLiveExecutionEvent(
   target?: { segmentIndex?: number; userId?: string },
 ): ChatMessage[] {
   const targetSegmentIndex = target?.segmentIndex;
+  // A steer can interrupt a final item before Codex commits it. SSE then
+  // continues with a different item in the same turn, even on reconnect.
+  // Targeted history reconciliation is not evidence of newer live activity.
+  if (!target && (event.type === "tool_call" || (event.type === "text_chunk" && event.text && event.messagePhase))) {
+    const prefix = `codex-trace:${turnId}:agent:`;
+    const finalId = event.type === "text_chunk" && event.messagePhase === "final_answer" && event.itemId
+      ? prefix + event.itemId : undefined;
+    const draft = messages.findIndex(row => row.role === "assistant" && row.id.startsWith(prefix)
+      && row.presentation?.agentMessagePhase === "final_answer" && !row.presentation.nativeMessageId
+      && !row.presentation.forkPoint && !row.presentation.runResult && row.presentation.completionDurationMs === undefined);
+    if (draft >= 0 && messages[draft].id !== finalId) messages = messages.filter((_, index) => index !== draft);
+    if (event.type === "text_chunk" && finalId) {
+      const index = messages.findIndex(row => row.id === finalId);
+      if (index < 0) return [...messages, {
+        id: finalId, role: "assistant", content: event.text, timestamp,
+        presentation: { agentMessagePhase: "final_answer" },
+      }];
+      if (persistedCodexReplyId(messages[index])) return [...messages];
+      return messages.map((row, i) => i === index ? { ...row, content: row.content + event.text } : row);
+    }
+  }
   if (event.type === "tool_call") {
     const pending = messages.filter((message) => (
       message.role === "assistant"

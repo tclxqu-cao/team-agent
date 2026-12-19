@@ -3,7 +3,7 @@ import { prepareChromeExtension, showChromeExtensionSetup } from "./ai-hub/chrom
 // on electron 32 / Node 20.18 (cjsPreparseModuleExports: "exports" undefined).
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, ipcMain, dialog, Menu, nativeImage, net, session, shell, desktopCapturer, systemPreferences, screen, globalShortcut, clipboard, powerMonitor, protocol, Notification } = require("electron") as typeof import("electron");
+const { app, BrowserWindow, ipcMain, dialog, Menu, nativeImage, net, session, shell, desktopCapturer, systemPreferences, screen, globalShortcut, clipboard, protocol, Notification } = require("electron") as typeof import("electron");
 import { spawn, type ChildProcess } from "node:child_process";
 import { basename, join, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -242,7 +242,7 @@ ipcMain.handle("service:select", async (event, id: string) => {
   await desktopLiveProxy.refresh().catch(() => undefined);
   return selected;
 });
-ipcMain.handle("service:request", (event, path: string, method: string, body?: string) => { trustedServiceSender(event); return sharedService.json(path, method, body); });
+ipcMain.handle("service:request", (event, path: string, method: string, body?: string | ArrayBuffer) => { trustedServiceSender(event); return sharedService.json(path, method, body); });
 ipcMain.handle("notification:visible", (event, target: { sessionId?: string; taskId?: string }) => { trustedServiceSender(event); taskCompletionNotifier.setVisible({ sessionId: typeof target?.sessionId === "string" ? target.sessionId.slice(0, 400) : undefined, taskId: typeof target?.taskId === "string" ? target.taskId.slice(0, 200) : undefined }); });
 ipcMain.handle("notification:read", (event, id: string, scope: import("./service/shared-service.js").NotificationReadScope) => { trustedServiceSender(event); return sharedService.readNotification(id, scope); });
 ipcMain.handle("service:stream", (event, id: string, path: string, lastEventId: string) => {
@@ -1222,10 +1222,32 @@ async function captureDesktopSources(thumbnailSize: { width: number; height: num
   });
 }
 
+async function desktopUnlockRequest(action?: string, password?: string) {
+  const response = await sharedService.json("/api/desktop-unlock", action ? "POST" : "GET",
+    action ? JSON.stringify({ action, ...(password === undefined ? {} : { password }) }) : undefined);
+  const result = JSON.parse(response.body);
+  if (response.status !== 200) throw new Error(result.error || "Mac 自动解锁请求失败");
+  return result;
+}
+ipcMain.handle("desktop-unlock:status", async (event) => {
+  trustedServiceSender(event);
+  return desktopUnlockRequest();
+});
+ipcMain.handle("desktop-unlock:save", async (event, password: unknown) => {
+  trustedServiceSender(event);
+  if (typeof password !== "string") throw new Error("请输入 Mac 登录密码");
+  await desktopUnlockRequest("save", password);
+});
+ipcMain.handle("desktop-unlock:remove", async (event) => {
+  trustedServiceSender(event);
+  await desktopUnlockRequest("remove");
+});
+
 async function startComputerRelay(): Promise<ComputerRelayServer | null> {
   if (process.platform !== "darwin") return null;
   const gateway = getDesktopInputGateway();
   const capture = new ElectronScreenCaptureAdapter({
+    recognizeText: jpeg => gateway.recognizeText(jpeg),
     displayInfo: async () => {
       const window = await gateway.frontmostWindowBounds().catch(() => null);
       return displayForComputerCapture(
@@ -1243,7 +1265,15 @@ async function startComputerRelay(): Promise<ComputerRelayServer | null> {
     screenCapture: capture,
     input: new DesktopInputAdapter(gateway),
     ownership: () => desktopLiveProxy.getCachedStatus().controlState,
-    locked: () => powerMonitor.getSystemIdleState(1) === "locked",
+    locked: () => gateway.checkDesktopLocked(),
+    unlock: async (signal) => {
+      signal?.throwIfAborted();
+      const status = await desktopUnlockRequest();
+      if (!status.configured || !status.ready) return;
+      signal?.throwIfAborted();
+      await desktopUnlockRequest("unlock");
+      signal?.throwIfAborted();
+    },
   });
   const relay = new ComputerRelayServer({ runtime });
   await relay.start();

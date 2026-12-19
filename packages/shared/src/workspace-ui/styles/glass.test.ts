@@ -9,9 +9,17 @@ describe("shared glass stylesheet", () => {
     const surface = css.slice(css.indexOf(`${selector} {`)).split("}")[0];
     expect(surface).toContain("background: var(--glass-surface)");
     expect(surface).toContain("backdrop-filter: var(--glass-blur)");
-    expect(css).toContain(`${selector} button.is-active`);
-    expect(css).toContain(`${selector} button:hover:not(.is-unavailable)`);
     expect(surface).not.toMatch(/(?:padding|margin|height|width|gap)\s*:/);
+  });
+
+  it("keeps the horizontal Agent buttons borderless during hover and selection", () => {
+    const buttons = css.match(/\.agent-workspace-switcher:not\(\.is-vertical\) button[^{]*\{[^}]+\}/g) ?? [];
+    expect(buttons.join("\n")).toContain("border-color: transparent;");
+    expect(buttons.join("\n")).toContain("box-shadow: none;");
+    for (const rule of buttons) {
+      expect(rule).not.toMatch(/border(?:-color)?: (?!transparent;)|box-shadow: (?!none;)/);
+    }
+    expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{\s*[^{}]*\.agent-workspace-switcher[^{}]*button:hover:not\(\.is-unavailable, \.is-active\)/);
   });
 
   it("does not change layout metrics or history message visibility", () => {

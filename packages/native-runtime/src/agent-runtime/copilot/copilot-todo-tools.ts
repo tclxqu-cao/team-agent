@@ -1,11 +1,14 @@
 import { ActionType, ToolResultContentType, type ActiveTurn, type SessionActiveClient, type ToolDefinition } from "@microsoft/agent-host-protocol";
-import { provisionedTodoTools } from "@agent/core";
+import { readFile } from "node:fs/promises";
+import { sessionScope, sessionTools, sessionToolSchemas } from "../../todo-mcp/session-tools.js";
+import { provisionedTodoTools, TodoServiceClient } from "@agent/core";
 import { TODO_TOOLS } from "@agent/core";
 import type { CopilotAhpConnection } from "./copilot-ahp-connection.js";
 import type { NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 import { RuntimeSessionError } from "../types.js";
 
-type TodoTools = Awaited<ReturnType<typeof provisionedTodoTools>>;
+type TodoTools = Array<{ name: string; description: string; parameters: unknown;
+  execute(input: Record<string, unknown>): Promise<{ content: string; isError?: boolean }> }>;
 interface Registration { tools: TodoTools }
 interface SessionRegistration {
   previous?: SessionActiveClient;
@@ -23,7 +26,19 @@ export class CopilotTodoTools {
   async attach(host: CopilotAhpConnection, session: string, chat: string, turnId: string, config: NativeTodoMcpConfiguration, onFailure?: (error: Error) => void): Promise<() => Promise<void>> {
     const descriptor = config.env.AGENTROAM_TODO_DESCRIPTOR;
     if (!descriptor) throw new RuntimeSessionError("Copilot Todo 工具缺少会话凭据", "OPERATION_NOT_SUPPORTED");
-    const tools = await this.provision(descriptor, config.env.AGENTROAM_DISCOVERY_DIR);
+    const tools: TodoTools = [...await this.provision(descriptor, config.env.AGENTROAM_DISCOVERY_DIR)];
+    if (config.env.AGENTROAM_SESSION_TOOLS === "1" && tools.some(t => t.name === "todo_list")) {
+      const { serviceId } = JSON.parse(await readFile(descriptor, "utf8"));
+      const client = new TodoServiceClient({ serviceId, descriptorPath: descriptor, registry: config.env.AGENTROAM_DISCOVERY_DIR });
+      const call = sessionTools(descriptor, async () => {
+        const identity = await client.call("identity");
+        return identity.scope === "manage" && identity.serviceId === serviceId;
+      }, sessionScope(config.env));
+      if (call) for (const tool of sessionToolSchemas) tools.push({
+        name: tool.name, description: tool.description, parameters: tool.inputSchema,
+        async execute(input) { return { content: JSON.stringify(await call(tool.name, input) ?? null) }; },
+      });
+    }
     const bySession = this.sessions.get(host) ?? new Map<string, SessionRegistration>();
     this.sessions.set(host, bySession);
     let entry = bySession.get(session);
@@ -61,7 +76,7 @@ export class CopilotTodoTools {
         if (closed || part.kind !== "toolCall") continue;
         const call = part.toolCall;
         if (call.status !== "running" || call.contributor?.kind !== "client" || call.contributor.clientId !== host.clientId
-          || !TODO_TOOLS.some(tool => tool.name === call.toolName) || seen.has(call.toolCallId)) continue;
+          || ![...TODO_TOOLS, ...sessionToolSchemas].some(tool => tool.name === call.toolName) || seen.has(call.toolCallId)) continue;
         seen.add(call.toolCallId);
         const allowed = tools.find(tool => tool.name === call.toolName);
         let content: string;
@@ -77,7 +92,7 @@ export class CopilotTodoTools {
         } catch (error) { content = error instanceof Error ? error.message : "Todo operation failed"; }
         if (!closed && host.chatState(chat).activeTurn?.id === turnId) await host.dispatch(chat, {
           type: ActionType.ChatToolCallComplete, turnId, toolCallId: call.toolCallId,
-          result: { success, pastTenseMessage: success ? "AgentRoam 待办操作完成" : "AgentRoam 待办操作失败", content: [{ type: ToolResultContentType.Text, text: content }] },
+          result: { success, pastTenseMessage: success ? "AgentRoam 工具调用完成" : "AgentRoam 工具调用失败", content: [{ type: ToolResultContentType.Text, text: content }] },
         });
       }
     };

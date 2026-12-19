@@ -44,7 +44,7 @@ describe("webapp shell loading state", () => {
   });
 
   it("uses one skin-aware boot surface from server render through workspace readiness", () => {
-    expect(routeLayoutSource).toContain('import "../../../shared/src/console/neural-boot.css"');
+    expect(routeLayoutSource).toContain('import "@agent/shared/console/neural-boot.css"');
     expect(routeLayoutSource).toContain("webConsoleStore.getPreferences(userId)?.theme");
     expect(routeLayoutSource).toContain('id="web-theme-root"');
     expect(pageSource).toContain('document.getElementById("web-theme-root")?.dataset.webTheme');

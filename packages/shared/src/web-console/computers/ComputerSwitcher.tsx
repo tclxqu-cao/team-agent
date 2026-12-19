@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MotionPortal } from "../../motion/MotionPortal";
+import { SheetGrip } from "../../motion/SheetGrip";
 import { createPortal } from "react-dom";
-import { Camera, Check, Globe, Layers, Monitor, Pencil, Plus, X, Trash2, ExternalLink, ChevronLeft, ChevronDown, ChevronRight, SlidersHorizontal, MessagesSquare, RefreshCw, MonitorUp, Palette, PanelRight, Smartphone, UsersRound, CalendarDays } from "lucide-react";
+import { Camera, Check, Globe, Layers, Monitor, Pencil, Plus, X, Trash2, ExternalLink, ChevronRight, SlidersHorizontal, RefreshCw, MonitorUp, Palette, PanelRight, Smartphone, UsersRound, CalendarDays } from "lucide-react";
 import RunningSessionsIcon from "../../console/RunningSessionsIcon";
 import CodexSharingStatus from "./CodexSharingStatus";
 import ComputerPageDialog, { type ComputerPage } from "./ComputerPageDialog";
@@ -10,13 +12,13 @@ import type { ComputerSettingsController } from "./useComputerSettings";
 import type { ComputerToolId } from "@agent/core/browser";
 import { probeComputerAvailability, type ComputerAvailability } from "./computer-availability";
 import { computerNavigation, readComputers, mergeComputers, pairingNavigation, parsePairingTarget } from "@agent/shared/browser/computer-directory";
-import { useComputerDirectory } from "./useComputerDirectory";
+import { useComputerDirectory, type DirectoryRequest } from "./useComputerDirectory";
 import { createPairingScanner, decodePairingImage, supportsLiveCamera } from "@agent/shared/browser/pairing-scan";
 import { consoleOrigin, nativeConsole } from "../../console/console-environment";
 import { navigateWebConsole } from "../../browser/workspace-window";
 
 type Computer = { origin: string; name: string };
-export type ComputerToolbarPanel = "tools" | "shortcuts" | "codex";
+export type ComputerToolbarPanel = "manage" | "tools" | "shortcuts" | "codex";
 interface BotHomeMenu {
   anchor: { left: number; centerY: number } | null;
   onOpenBotSettings(): void;
@@ -33,8 +35,7 @@ const TOOL_OPTIONS = [
   { id: "install", name: "添加到主屏幕", Icon: Smartphone },
 ] satisfies { id: ComputerToolId; name: string; Icon: typeof RefreshCw }[];
 
-/** The outer /web shell owns this selector, so every workspace switches together. */
-export default function ComputerSwitcher({ username, connected, accent, accentText, selectedPageId, onSelectPage, onUpdatePage, configuration, csrfToken, agentsEntryRequest, onOpenAgents, mobileMenu, hideTrigger = false, toolbarPanel, onCloseToolbarPanel }: {
+interface WebSwitcherProps {
   username: string;
   connected: boolean;
   accent: string;
@@ -50,16 +51,32 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
   hideTrigger?: boolean;
   toolbarPanel?: ComputerToolbarPanel | null;
   onCloseToolbarPanel?: () => void;
-}) {
+}
+
+interface DesktopSwitcherProps {
+  desktopOrigin: string;
+  request: DirectoryRequest;
+  openExternal(url: string): Promise<{ ok: boolean }>;
+  connected: boolean;
+  toolbarPanel: "manage";
+  onCloseToolbarPanel(): void;
+}
+
+export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitcherProps) {
+  const { connected, toolbarPanel, onCloseToolbarPanel } = props;
+  const desktop = "desktopOrigin" in props ? props : undefined;
+  const desktopOrigin = desktop?.desktopOrigin;
+  const openExternal = desktop?.openExternal;
+  const web = "configuration" in props ? props : undefined;
+  const { configuration, selectedPageId, onUpdatePage, mobileMenu, agentsEntryRequest, csrfToken = "" } = web ?? {};
   const root = useRef<HTMLStyleElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const directory = useComputerDirectory(csrfToken);
+  const directory = useComputerDirectory(csrfToken, desktopOrigin, desktop?.request);
   const computers = directory.computers;
   const [origin, setOrigin] = useState("");
   const [portalNode, setPortalNode] = useState<HTMLElement | null>(null);
   const [toolbarOpen, setOpen] = useState(false);
-  const [menuView, setView] = useState<"home" | "computers" | "tools">("home");
   const [mobile, setMobile] = useState(false);
   const [position, setPosition] = useState({ top: 48, right: 12 });
   const [dialog, setDialog] = useState<"add" | "rename" | null>(null);
@@ -69,14 +86,14 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
   const handledAgentsEntry = useRef(0);
   const [availability, setAvailability] = useState<Record<string, ComputerAvailability>>({});
   const current = computers.find(computer => computer.origin === origin);
-  const pages = configuration.settings.savedPages ?? [];
+  const pages = configuration?.settings.savedPages ?? [];
   const connectedComputer = current ?? (origin ? { origin, name: "当前电脑" } : null);
   const selectableComputers = connectedComputer && !computers.some(computer => computer.origin === origin)
     ? [connectedComputer, ...computers] : computers;
   const readingAgentsComputers = !directory.loaded && !directory.error;
   const mobileAnchor = agentsChooserOpen ? null : mobileMenu?.anchor;
   const openedFromToolbar = Boolean(toolbarPanel);
-  const open = !pageDialog && (agentsChooserOpen || openedFromToolbar || (mobileMenu ? Boolean(mobileAnchor) : !hideTrigger && toolbarOpen));
+  const open = !dialog && !pageDialog && (agentsChooserOpen || openedFromToolbar || (mobileMenu ? Boolean(mobileAnchor) : web && !web.hideTrigger && toolbarOpen));
   const closeExternal = mobileMenu?.close;
   const closeMenu = useCallback(() => {
     setOpen(false);
@@ -84,7 +101,15 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
     closeExternal?.();
     if (openedFromToolbar) onCloseToolbarPanel?.();
   }, [closeExternal, openedFromToolbar, onCloseToolbarPanel]);
-  const view = agentsChooserOpen ? "computers" : toolbarPanel ?? (mobileAnchor ? "bot" : menuView);
+  const view = agentsChooserOpen || toolbarPanel === "manage" ? "computers" : toolbarPanel ?? (mobileAnchor ? "bot" : "computers");
+  const managing = view === "computers" && !agentsChooserOpen;
+  const title = view === "bot" ? "Bot 菜单" : view === "codex" ? "检测 Codex" : view === "shortcuts" ? "快捷链接"
+    : view === "tools" ? "配置顶部工具" : managing ? "电脑管理" : "选择电脑";
+  useEffect(() => {
+    if (!open || !managing) return;
+    setError("");
+    if (!desktopOrigin) void directory.reload();
+  }, [open, managing, desktopOrigin, directory.reload]);
   useEffect(() => {
     if (!mobileAnchor) return;
     setOpen(false);
@@ -92,17 +117,17 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
   }, [mobileAnchor]);
 
   useEffect(() => {
-    if (configuration.loaded && selectedPageId) onUpdatePage(configuration.settings.savedPages?.find(page => page.id === selectedPageId) ?? null);
-  }, [configuration.loaded, configuration.settings.savedPages, selectedPageId, onUpdatePage]);
+    if (configuration?.loaded && selectedPageId) onUpdatePage?.(configuration.settings.savedPages?.find(page => page.id === selectedPageId) ?? null);
+  }, [configuration?.loaded, configuration?.settings.savedPages, selectedPageId, onUpdatePage]);
 
   useEffect(() => {
-    setOrigin(consoleOrigin());
+    setOrigin(desktopOrigin ?? consoleOrigin());
     setPortalNode(root.current?.closest<HTMLElement>(".web-root") ?? document.body);
     const media = window.matchMedia("(max-width: 600px)");
     const resizeMenu = () => setMobile(media.matches);
     resizeMenu(); media.addEventListener("change", resizeMenu);
     return () => { media.removeEventListener("change", resizeMenu); };
-  }, []);
+  }, [desktopOrigin]);
 
   useEffect(() => {
     if (!open) return;
@@ -166,28 +191,33 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
     if (nativeConsole()) { await nativeConsole()!.pair(raw); return; }
     const target = parsePairingTarget(raw);
     const connection = { origin: target.origin, name: name.trim() || computers.find(computer => computer.origin === target.origin)?.name || target.hostname };
-    const navigation = pairingNavigation(raw, mergeComputers(readComputers(), computers, [connection]), name);
+    const navigation = pairingNavigation(raw, mergeComputers(desktopOrigin ? [] : readComputers(), computers, [connection]), name);
     await directory.add(connection.origin, connection.name);
-    navigateWebConsole(navigation);
-  }, [computers, directory.add]);
+    if (openExternal) {
+      if (!(await openExternal(navigation)).ok) throw new Error("无法在浏览器打开这台电脑。");
+      setDialog(null);
+      closeMenu();
+    } else navigateWebConsole(navigation);
+  }, [computers, directory.add, desktopOrigin, openExternal, closeMenu]);
   const rename = useCallback(async (name: string) => {
-    await directory.rename(consoleOrigin(), name);
+    await directory.rename(origin, name);
     closeDialog();
-  }, [closeDialog, directory.rename]);
+  }, [closeDialog, directory.rename, origin]);
 
   async function openLocalComputer(computer: Computer, agentsOnly = false) {
     if (computer.origin === origin) {
-      if (agentsOnly) {
-        closeMenu();
-        await onOpenAgents();
-      } else setView("home");
+      closeMenu();
+      if (agentsOnly) await web?.onOpenAgents();
       return;
     }
     try {
       const native = nativeConsole();
       const view = agentsOnly ? "agents" : undefined;
       if (native) await native.switchComputer(computer.origin, view);
-      else navigateWebConsole(computerNavigation(computer.origin, mergeComputers(readComputers(), computers), view));
+      else if (openExternal) {
+        if (!(await openExternal(new URL("/web", computer.origin).href)).ok) throw new Error("无法在浏览器打开这台电脑。");
+        closeMenu();
+      } else navigateWebConsole(computerNavigation(computer.origin, mergeComputers(readComputers(), computers), view));
     } catch (cause) {
       if (agentsOnly) setAgentsChooserOpen(true);
       setError(cause instanceof Error ? cause.message : "无法打开该电脑");
@@ -232,10 +262,11 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
 
   function openPage(page: ComputerPage) {
     closeMenu();
-    onSelectPage(page);
+    web?.onSelectPage(page);
   }
 
   function pageLink(page: ComputerPage) {
+    if (!configuration) return null;
     return <div className="computer-menu-row">
       <button type="button" className="computer-menu-item" aria-label={`打开 ${page.name}`}
         aria-current={selectedPageId === page.id ? "true" : undefined} onClick={() => openPage(page)}>
@@ -252,32 +283,33 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
 
   return <>
     <style ref={root}>{STYLES}</style>
-    {!hideTrigger && <div className="theme-avatar-with-status">
-      <button ref={trigger} type="button" className="theme-avatar" aria-label={`电脑与连接状态（${username}）`} title={username} style={{ border: `1px solid ${accent}`, background: accent, color: accentText }} aria-expanded={open} aria-haspopup="true" onClick={() => {
+    {web && !web.hideTrigger && <div className="theme-avatar-with-status">
+      <button ref={trigger} type="button" className="theme-avatar" aria-label={`电脑与连接状态（${web.username}）`} title={web.username} style={{ border: `1px solid ${web.accent}`, background: web.accent, color: web.accentText }} aria-expanded={open} aria-haspopup="true" onClick={() => {
         const rect = trigger.current!.getBoundingClientRect();
         const menuWidth = Math.min(292, innerWidth - 24);
         setPosition({ top: rect.bottom + 8, right: Math.max(12, Math.min(innerWidth - menuWidth - 12, innerWidth - rect.right)) });
-        if (!open) { setView("home"); setError(""); void configuration.reload(); void directory.reload(); }
         setOpen(value => !value);
       }}>
-        {(username.trim()[0] ?? "?").toUpperCase()}
+        {(web.username.trim()[0] ?? "?").toUpperCase()}
       </button>
       <span className="theme-avatar-status" data-connected={connected} aria-label={connected ? "已连接" : "未连接"} />
     </div>}
-    {open && portalNode && createPortal(<div className={`computer-menu-backdrop${agentsChooserOpen || openedFromToolbar ? " computer-menu-backdrop--agents" : mobileAnchor ? " computer-menu-backdrop--bot" : ""}`} data-toolbar-overlay>
+    <MotionPortal surface={mobile && !mobileAnchor ? "sheet" : "menu"} container={portalNode}>
+    {open && portalNode && <div className={`computer-menu-backdrop${agentsChooserOpen || openedFromToolbar ? " computer-menu-backdrop--agents" : mobileAnchor ? " computer-menu-backdrop--bot" : ""}`} data-toolbar-overlay>
       <div ref={menu} className="computer-menu" tabIndex={mobileAnchor ? -1 : undefined} style={mobileAnchor ? {
         left: Math.max(10, Math.min(mobileAnchor.left, window.innerWidth - 242)),
         top: `clamp(min(220px, 50dvh), ${mobileAnchor.centerY}px, max(100dvh - 220px, 50dvh))`,
       } : agentsChooserOpen || openedFromToolbar || mobile ? undefined : position} role="dialog" aria-modal={agentsChooserOpen || openedFromToolbar || mobile || Boolean(mobileAnchor)}
-        aria-label={view === "bot" ? "Bot 菜单" : view === "codex" ? "检测 Codex" : view === "tools" ? "配置顶部工具" : view === "shortcuts" ? "快捷链接" : view === "computers" ? "选择电脑" : "电脑与保存页面"}>
-      <div className="computer-menu-grip" aria-hidden="true" />
+        aria-label={title}>
+      {mobile && !mobileAnchor && <SheetGrip onDismiss={closeMenu} />}
       {view !== "bot" && <div className="computer-menu-heading">
-        {!openedFromToolbar && !mobileMenu && view !== "home" && <button type="button" className="computer-close" aria-label="返回电脑菜单" onClick={() => setView("home")}><ChevronLeft size={20} /></button>}
-        {view === "home" ? <button type="button" className="computer-menu-item computer-current" aria-label="选择电脑" onClick={() => setView("computers")}><Monitor size={17} /><span><strong>{current?.name || "当前电脑"}</strong><small>{connected ? "当前 · 在线" : "当前 · 未连接"}</small></span><ChevronDown size={16} /></button> : <strong>{
-          view === "codex" ? "检测 Codex" : view === "shortcuts" ? "快捷链接" : view === "tools"
-            ? mobileMenu ? "配置顶部工具" : `${current?.name || "当前电脑"} · 顶部工具` : "选择电脑"
-        }</strong>}
-        {(!mobileMenu || agentsChooserOpen) && <button type="button" className="computer-close" aria-label="关闭电脑菜单" onClick={() => { closeMenu(); trigger.current?.focus(); }}><X size={20} /></button>}
+        <strong>{title}</strong>
+        {managing && <button type="button" className="computer-page-control" aria-label="扫码添加电脑" title="扫码添加电脑" disabled={!directory.loaded || directory.saving} onClick={() => {
+          const native = nativeConsole();
+          if (native) void native.scan().catch(cause => setError((cause as Error).message));
+          else setDialog("add");
+        }}><Plus size={18} /></button>}
+        <button type="button" className="computer-close" aria-label="关闭电脑菜单" onClick={() => { closeMenu(); trigger.current?.focus(); }}><X size={20} /></button>
       </div>}
       {view === "bot" && mobileMenu && <>
         <button type="button" className="computer-menu-item" aria-label="Agents 会话" disabled={readingAgentsComputers} onClick={() => void openAgents()}>
@@ -297,60 +329,43 @@ export default function ComputerSwitcher({ username, connected, accent, accentTe
           aria-label={`${computer.name}，${label}${computer.origin === origin ? "，当前电脑" : ""}`}
           aria-current={computer.origin === origin ? "true" : undefined}
           onClick={() => { setError(""); void openLocalComputer(computer, agentsChooserOpen); }}>
-          <Monitor size={17} aria-hidden="true" /><span><strong>{computer.name}</strong><small>{computer.origin}</small></span><span className="computer-status-dot" data-status={status} role="img" aria-label={label} title={label} />{computer.origin === origin && <Check size={16} aria-hidden="true" />}
+          <Monitor size={17} aria-hidden="true" /><span><strong>{computer.name}</strong><small>{computer.origin}</small></span>
+          <span className="computer-status-dot" data-status={status} role="img" aria-label={label} title={label} />
+          {managing && <span className="computer-status-label">{label}</span>}
+          {computer.origin === origin && <Check size={16} aria-hidden="true" />}
         </button>
+        {managing && computer.origin === origin && <button type="button" className="computer-page-control" aria-label="修改当前电脑名称" title="修改当前电脑名称"
+          disabled={!directory.loaded || directory.saving || !current} onClick={() => setDialog("rename")}><Pencil size={15} /></button>}
         {computer.origin !== origin && (!agentsChooserOpen || selectableComputers.length > 1) && <button type="button" className="computer-page-control computer-delete-control" aria-label={`删除电脑：${computer.name}`} title={`删除电脑：${computer.name}`} disabled={directory.saving} onClick={() => void removeLocalComputer(computer)}><Trash2 size={15} /></button>}
         </div>;
       })}
-      {agentsChooserOpen && directory.error && <>
+      {directory.error && <>
         <p className="computer-error" role="alert">{directory.error}</p>
         <button type="button" className="computer-menu-item" onClick={() => void directory.reload()}><RefreshCw size={16} /><span>重新加载电脑列表</span></button>
       </>}
-      {!mobileMenu && !agentsChooserOpen && <>
-      <div className="computer-menu-divider" />
-      <button type="button" className="computer-menu-item" disabled={!directory.loaded || directory.saving} onClick={() => {
-        const native = nativeConsole();
-        if (native) void native.scan().catch(cause => setError((cause as Error).message));
-        else { closeMenu(); setDialog("add"); }
-      }}><Plus size={17} aria-hidden="true" /><span>扫码添加电脑</span></button>
-      <button type="button" className="computer-menu-item" disabled={!directory.loaded || directory.saving || !current} onClick={() => { closeMenu(); setDialog("rename"); }}><Pencil size={16} aria-hidden="true" /><span>修改当前电脑名称</span></button>
-      {directory.error && <><p className="computer-error" role="alert">{directory.error}</p><button type="button" className="computer-menu-item" onClick={() => { void directory.reload(); }}><RefreshCw size={16} /><span>重新加载电脑列表</span></button></>}
       </>}
-      </>}
-      {view === "home" && <>
-        <CodexSharingStatus csrfToken={csrfToken} />
-      </>}
-      {(view === "shortcuts" || (view === "home")) && <>
-        <div className="computer-menu-label computer-pages-heading"><span>{view === "shortcuts" ? "已保存" : "保存的页面"}</span>
-          <button type="button" className="computer-page-control" aria-label={view === "shortcuts" ? "添加快捷链接" : "添加页面"} disabled={!configuration.loaded || configuration.saving}
+      {view === "shortcuts" && configuration && <>
+        <div className="computer-menu-label computer-pages-heading"><span>已保存</span>
+          <button type="button" className="computer-page-control" aria-label="添加快捷链接" disabled={!configuration.loaded || configuration.saving}
             onClick={() => editPage()}><Plus size={17} /></button>
         </div>
-        {view === "home" && <button type="button" className="computer-menu-item" aria-current={!selectedPageId ? "true" : undefined}
-          onClick={() => { closeMenu(); onSelectPage(null); }}>
-          <MessagesSquare size={17} /><span>电脑会话</span>{!selectedPageId && <Check size={16} />}
-        </button>}
         {pages.map(page => <div key={page.id}>{pageLink(page)}</div>)}
-        {view === "shortcuts" && configuration.loaded && pages.length === 0 && <p className="computer-save-status">暂无快捷链接</p>}
-        {view === "home" && <>
-          <div className="computer-menu-divider" />
-          <button type="button" className="computer-menu-item" onClick={() => setView("tools")}>
-            <SlidersHorizontal size={17} /><span>配置顶部工具</span><ChevronRight size={16} />
-          </button>
-        </>}
+        {configuration.loaded && pages.length === 0 && <p className="computer-save-status">暂无快捷链接</p>}
       </>}
       {view === "codex" && <CodexSharingStatus csrfToken={csrfToken} checkOnly computerName={connectedComputer?.name} />}
-      {view === "tools" && <div className="computer-tools-list">
+      {view === "tools" && configuration && <div className="computer-tools-list">
         {TOOL_OPTIONS.map(({ id, name, Icon }) => <label key={id} className="computer-tool-option"><Icon size={17} aria-hidden="true" /><span>{name}</span><input type="checkbox" aria-label={`显示${name}`} checked={configuration.settings.visibleTools.includes(id)} disabled={!configuration.loaded || configuration.saving} onChange={event => {
           const tools = configuration.settings.visibleTools;
           void configuration.setVisibleTools(event.target.checked ? [...tools, id] : tools.filter(tool => tool !== id)).catch(() => {});
         }} /></label>)}
       </div>}
-      {(view === "home" || view === "tools" || view === "shortcuts") && <p className="computer-save-status" role="status">{!configuration.loaded ? configuration.error ? "配置尚未加载" : "正在读取电脑配置…" : configuration.saving ? "正在保存…" : configuration.notice}</p>}
-      {configuration.error && (view === "home" || view === "tools" || view === "shortcuts") && <><p className="computer-error" role="alert">{configuration.error}</p><button type="button" className="computer-menu-item" onClick={() => { void configuration.reload(); }}><RefreshCw size={16} /><span>重新加载配置</span></button></>}
+      {configuration && (view === "tools" || view === "shortcuts") && <p className="computer-save-status" role="status">{!configuration.loaded ? configuration.error ? "配置尚未加载" : "正在读取电脑配置…" : configuration.saving ? "正在保存…" : configuration.notice}</p>}
+      {configuration?.error && (view === "tools" || view === "shortcuts") && <><p className="computer-error" role="alert">{configuration.error}</p><button type="button" className="computer-menu-item" onClick={() => { void configuration.reload(); }}><RefreshCw size={16} /><span>重新加载配置</span></button></>}
       {error && <p className="computer-error" role="alert">{error}</p>}
-    </div></div>, portalNode)}
+    </div></div>}
+    </MotionPortal>
     {dialog && portalNode && createPortal(<ComputerDialog mode={dialog} currentName={current?.name || ""} onClose={closeDialog} onNavigate={navigate} onRename={rename} />, portalNode)}
-    {pageDialog && portalNode && createPortal(<ComputerPageDialog computerName={pageDialog.computer.name} page={pageDialog.page} onClose={closePageDialog} onSave={async page => {
+    {pageDialog && configuration && portalNode && createPortal(<ComputerPageDialog computerName={pageDialog.computer.name} page={pageDialog.page} onClose={closePageDialog} onSave={async page => {
       if (pageDialog.page && !pages.some(item => item.id === page.id)) throw new Error("这个页面已在其他设备删除，请重新添加。");
       await configuration.setSavedPages(pageDialog.page ? pages.map(item => item.id === page.id ? page : item) : [...pages, page]);
       closePageDialog();
@@ -458,16 +473,16 @@ const STYLES = `
 .computer-menu-backdrop--agents{background:color-mix(in srgb,var(--ui-text) 20%,transparent)}
 @media(min-width:601px){.computer-menu-backdrop--agents .computer-menu{left:50%;top:50%;transform:translate(-50%,-50%);width:min(390px,calc(100vw - 24px));padding:12px}}
 .computer-menu-backdrop{position:fixed;inset:0;z-index:10000}
-.computer-menu-heading{display:flex;align-items:center;gap:4px;padding:2px 4px}.computer-menu-heading>strong{flex:1;min-width:0;font-size:14px;font-weight:500;overflow-wrap:anywhere}.computer-menu-heading>.computer-current{flex:1;min-width:0}.computer-menu-heading>.computer-close{flex-shrink:0}
-.computer-menu-grip{display:none}.computer-pages-heading{display:flex;align-items:center;justify-content:space-between}.computer-tool-option{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;cursor:pointer}.computer-tool-option span{flex:1;font-size:14px}.computer-tool-option input{width:18px;height:18px;accent-color:var(--ui-tab-accent,#7aa2f7)}.computer-tool-option svg{flex-shrink:0}.computer-save-status{margin:6px 10px 2px;line-height:18px;color:var(--ui-muted-text,#999dab);font-size:12px}.computer-save-status:empty{display:none}.computer-menu button:disabled,.computer-tool-option:has(input:disabled){opacity:.55;cursor:default}
-@media(max-width:600px){.computer-menu-backdrop{background:#0006}.computer-menu-backdrop .computer-menu{top:auto;bottom:0;left:0;right:0;width:100%;max-height:calc(100dvh - 64px);border-radius:18px 18px 0 0;padding:9px 10px calc(14px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}.computer-menu-grip{display:block;width:32px;height:4px;border-radius:4px;background:var(--ui-tabbar-border,#303442);margin:0 auto 10px}.computer-menu .computer-page-control,.computer-menu .computer-close{width:44px;height:44px;flex-basis:44px}.computer-menu .computer-menu-item{min-height:44px}}
+.computer-menu-heading{display:flex;align-items:center;gap:4px;padding:2px 4px}.computer-menu-heading>strong{flex:1;min-width:0;font-size:14px;font-weight:500;overflow-wrap:anywhere}.computer-menu-item .computer-status-label{flex:none;font-size:12px;font-weight:400;margin-left:-4px}.computer-menu-heading>.computer-close{flex-shrink:0}
+.computer-pages-heading{display:flex;align-items:center;justify-content:space-between}.computer-tool-option{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;cursor:pointer}.computer-tool-option span{flex:1;font-size:14px}.computer-tool-option input{width:18px;height:18px;accent-color:var(--ui-tab-accent,#7aa2f7)}.computer-tool-option svg{flex-shrink:0}.computer-save-status{margin:6px 10px 2px;line-height:18px;color:var(--ui-muted-text,#999dab);font-size:12px}.computer-save-status:empty{display:none}.computer-menu button:disabled,.computer-tool-option:has(input:disabled){opacity:.55;cursor:default}
+@media(max-width:600px){.computer-menu-backdrop{background:#0006}.computer-menu-backdrop .computer-menu{top:auto;bottom:0;left:0;right:0;width:100%;max-height:calc(100dvh - 64px);border-radius:18px 18px 0 0;padding:9px 10px calc(14px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}.computer-menu .computer-page-control,.computer-menu .computer-close{width:44px;height:44px;flex-basis:44px}.computer-menu .computer-menu-item{min-height:44px}}
 .computer-menu,.computer-dialog{background:var(--ui-tree-bg,#121218);color:var(--ui-text,#e8e8ee);border:1px solid var(--ui-tabbar-border,#303442);border-radius:12px;box-shadow:0 12px 40px #0006;font-family:system-ui,sans-serif}
 .computer-menu{position:fixed;z-index:10000;width:min(292px,calc(100vw - 24px));padding:7px;box-sizing:border-box;max-height:calc(100dvh - 76px);overflow-y:auto}
 .computer-menu-backdrop--bot{background:color-mix(in srgb, var(--ui-text) 14%, transparent)}
 .computer-menu-backdrop--bot .computer-menu{right:10px;bottom:auto;width:auto;max-width:330px;max-height:min(420px, calc(100dvh - 24px));transform:translateY(-50%);border-radius:18px;padding:8px;background:color-mix(in srgb,var(--ui-tree-bg) 92%,transparent);backdrop-filter:blur(20px);box-shadow:0 12px 32px #0003;overscroll-behavior:contain}
 .computer-menu-backdrop--bot .computer-menu:focus{outline:none}
 .computer-menu-backdrop--bot .computer-menu-heading{position:sticky;top:-8px;z-index:1;background:var(--ui-tree-bg,#121218)}
-.computer-menu-backdrop--bot .computer-menu-grip{display:none}
+
 .computer-menu-backdrop--bot .computer-menu-heading>strong{font-size:16px;font-weight:650;padding-inline:5px}
 .computer-menu-backdrop--bot .computer-menu-item{min-height:44px;padding:7px 8px}
 .computer-menu-backdrop--bot .computer-menu-item span{overflow-wrap:anywhere}

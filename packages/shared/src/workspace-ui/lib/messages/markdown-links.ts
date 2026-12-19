@@ -1,5 +1,5 @@
 import { isArtifactLine, isWebMediaUrl } from "@agent/core/browser";
-import { isInlineImageDataUrl } from "./message-media";
+import { isInlineImageDataUrl, messageMediaKind } from "./message-media";
 
 export type MarkdownLinkToken =
   | { type: "text"; value: string }
@@ -10,7 +10,7 @@ export type RichInlineToken = MarkdownLinkToken
   | { type: "code"; value: string }
   | { type: "inline-image"; label: string; src: string; raw: string };
 
-const MARKDOWN_LINK_PATTERN = /!?\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|[ \t]*(?:file:\/\/|~\/|\/|[A-Za-z]:[\\/])[^)\n]+|[^():\n]+\.(?:png|jpe?g|gif|webp|bmp|ico|svg|mp4|webm|mov|m4v))\)/gi;
+const MARKDOWN_LINK_PATTERN = /!?\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|[ \t]*(?:file:\/\/|~\/|\/|[A-Za-z]:[\\/])[^)\n]+|[^():\n]+\.[a-z0-9]{1,10}(?:(?:#L|:)[\dL:-]+)?)\)/gi;
 const INLINE_IMAGE_PATTERN = /!\[([^\]\r\n]*)\][ \t]*\([ \t]*(data:[^\s)]+)[ \t]*\)/gi;
 const WRAPPED_INLINE_IMAGE_PATTERN = /(!\[[^\]\r\n]*\])[ \t]*\r?\n[ \t]*\([ \t]*(data:[^\s)]+)[ \t]*\)/gi;
 const INLINE_CODE_PATTERN = /`([^`\n]+)`/g;
@@ -35,20 +35,26 @@ type InlineLinkMatch = {
   match: RegExpMatchArray;
 };
 
-function parseArtifactTarget(target: string, allowRelative = false): { path: string; line?: number } | null {
+type ArtifactTarget = { path: string; line?: number; purpose?: "source" };
+type InlineMode = "markdown" | "rich";
+
+function parseArtifactTarget(target: string, mode: "absolute" | InlineMode = "absolute"): ArtifactTarget | null {
   const lineMatch = target.match(/^(.*?)(?::([1-9]\d*)(?:[:\-][1-9]\d*)?|#L([1-9]\d*)(?:-L?[1-9]\d*)?)$/i);
   const path = lineMatch?.[1] ?? target;
-  const relativeFile = allowRelative && !/^[A-Za-z][\w+.-]*:/.test(path) && /\.(png|jpe?g|gif|webp|bmp|ico|svg|mp4|webm|mov|m4v)$/i.test(path);
-  if (!(path.startsWith("/") || path.startsWith("~/") || /^[A-Za-z]:[\\/]/.test(path) || relativeFile) || path.includes("?") || path.includes("#") || /[\0\r\n]/.test(path)) {
-    return null;
+  if (/[?#\0\r\n]/.test(path)) return null;
+  if (!/^(?:\/|~\/|[A-Za-z]:[\\/])/.test(path)) {
+    if (mode === "absolute" || path.includes(":") || path.startsWith("\\")
+      || path.split(/[\\/]/).includes("..") || !/\.[a-z0-9]{1,10}$/i.test(path)) return null;
+    // Only rich chat can resolve workspace references. Keep them out of the deliverables list.
+    if (!lineMatch && !messageMediaKind(path)) return mode === "rich" ? { path, purpose: "source" } : null;
   }
   if (!lineMatch) return { path };
   const line = Number(lineMatch[2] ?? lineMatch[3]);
   return isArtifactLine(line) ? { path, line } : null;
 }
 
-function parseMarkdownArtifactTarget(target: string): { path: string; line?: number } | null {
-  if (!/^file:\/\//i.test(target)) return parseArtifactTarget(target, true);
+function parseMarkdownArtifactTarget(target: string, mode: InlineMode): ArtifactTarget | null {
+  if (!/^file:\/\//i.test(target)) return parseArtifactTarget(target, mode);
 
   // Convert local file URLs to paths before handing them to the file workspace.
   // An authority other than localhost could refer to a remote share.
@@ -101,22 +107,22 @@ function parseCodexVisualize(payloadSource: string): { path: string; label: stri
   }
 }
 
-function parseInlineTokens(text: string, includeCode: false): MarkdownLinkToken[];
-function parseInlineTokens(text: string, includeCode: true): RichInlineToken[];
-function parseInlineTokens(text: string, includeCode: boolean): RichInlineToken[] {
+function parseInlineTokens(text: string, mode: "markdown"): MarkdownLinkToken[];
+function parseInlineTokens(text: string, mode: "rich"): RichInlineToken[];
+function parseInlineTokens(text: string, mode: InlineMode): RichInlineToken[] {
   const tokens: RichInlineToken[] = [];
   let cursor = 0;
   const matches: InlineLinkMatch[] = [
     ...[...text.matchAll(MARKDOWN_LINK_PATTERN)].map((match) => ({ kind: "markdown" as const, match })),
     ...[...text.matchAll(CODEX_FILE_CITATION_PATTERN)].map((match) => ({ kind: "citation" as const, match })),
     ...[...text.matchAll(CODEX_VISUALIZE_PATTERN)].map((match) => ({ kind: "visualize" as const, match })),
-    ...(includeCode
+    ...(mode === "rich"
       ? [
         ...[...text.matchAll(INLINE_CODE_PATTERN)].map((match) => ({ kind: "code" as const, match })),
         ...[...text.matchAll(INLINE_IMAGE_PATTERN)].map((match) => ({ kind: "inline-image" as const, match })),
       ]
       : []),
-    ...(includeCode
+    ...(mode === "rich"
       ? [...text.matchAll(BARE_ARTIFACT_PATTERN)]
         .filter((match) => /^https?:\/\//i.test(match[0]) || !/[\w:/\\]/.test(text[(match.index ?? 0) - 1] ?? ""))
         .map((match) => ({ kind: "bare" as const, match }))
@@ -184,13 +190,12 @@ function parseInlineTokens(text: string, includeCode: boolean): RichInlineToken[
     } else if (/^https?:\/\//i.test(target)) {
       tokens.push({ type: "link", label: match[1], href: target });
     } else {
-      const artifact = parseMarkdownArtifactTarget(target.trim());
+      const artifact = parseMarkdownArtifactTarget(target.trim(), mode);
       if (artifact) {
         tokens.push({
           type: "artifact",
           label: match[1],
-          path: artifact.path,
-          ...(artifact.line ? { line: artifact.line } : {}),
+          ...artifact,
           raw: match[0],
         });
       } else {
@@ -208,9 +213,9 @@ function parseInlineTokens(text: string, includeCode: boolean): RichInlineToken[
 }
 
 export function parseMarkdownLinks(text: string): MarkdownLinkToken[] {
-  return parseInlineTokens(text, false);
+  return parseInlineTokens(text, "markdown");
 }
 
 export function parseRichInlineTokens(text: string): RichInlineToken[] {
-  return parseInlineTokens(text, true);
+  return parseInlineTokens(text, "rich");
 }

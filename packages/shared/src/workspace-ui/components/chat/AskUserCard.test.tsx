@@ -35,6 +35,26 @@ describe("settled question cards", () => {
 
 
 describe("pending question cards", () => {
+  it("offers skip on an asynchronous question without requiring an answer", () => {
+    const html = renderToStaticMarkup(createElement(AskUserCard, {
+      questionId: "codex:thread:async:item:0", question: "选择范围？", onAnswer: vi.fn(),
+    }));
+    expect(html).toMatch(/class="ask-user-card__header".*aria-label="跳过此问题"[^>]*>.*ask-user-card__question/);
+    expect(html).not.toMatch(/class="ask-user-card__skip"[^>]*disabled/);
+  });
+
+  it.each([
+    { questionId: "native:run:permission" },
+    { questionId: "codex:thread:async:item:0", allowFreeText: false },
+    { questionId: "codex:thread:async:item:0", answered: true, answer: "跳过此问题" },
+    { questionId: "codex:thread:async:item:0", cancelled: true },
+  ])("keeps skip off approvals, restricted and settled prompts (%j)", props => {
+    const html = renderToStaticMarkup(createElement(AskUserCard, {
+      ...props, question: "确认操作？", onAnswer: vi.fn(),
+    }));
+    expect(html).not.toContain("ask-user-card__skip");
+  });
+
   it("shows numbered choices and one send action alongside a custom answer", () => {
     const html = renderToStaticMarkup(createElement(AskUserCard, {
       questionId: "pending-question", question: "这张测试问答卡片显示正常吗？",
@@ -61,6 +81,7 @@ describe("pending question cards", () => {
     expect(pending).toContain('type="password"');
     expect(pending).toContain('autoComplete="off"');
     expect(pending).toContain("确认配置");
+    expect(pending).not.toContain("ask-user-card__skip");
     expect(pending).not.toContain('aria-label="自定义回答"');
     const answered = renderToStaticMarkup(createElement(AskUserCard, {
       questionId: "configuration", question: "请补全配置", fields: [field],

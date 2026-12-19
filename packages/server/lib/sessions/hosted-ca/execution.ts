@@ -7,7 +7,7 @@ import {
   type HarnessServiceClient, type IAgentLoop, type ITool, type RunResult, type RunTerminalEvent,
   type SQLiteRemoteToolStore, type SQLiteSessionRunStore, type SQLiteSessionStore,
 } from "@agent/core";
-import { SubAgentDispatcher } from "@agent/native-runtime";
+import { stageCaFiles, SubAgentDispatcher } from "@agent/native-runtime";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
 import { AskUserTool, CaRunPlan, type AskUserRequest, type ToolPermissionGate } from "ca-agent/host";
 import { registerCustomerComputerSkill, registerCustomerComputerTool } from "../../computer-use/computer-use";
@@ -143,7 +143,7 @@ export async function executeHostedCaRun(
   }) : [];
   const computerEnabled = !personal || personalAgentComputerEnabled(personal);
   const allowedPersonalTools = personal ? [
-    "ask_user", "skill_load", "skill_discover", ...personalTools.map(tool => tool.name), ...(computerEnabled ? ["computer"] : []),
+    "ask_user", "skill_load", "skill_discover", ...personalTools.map(tool => tool.name), ...(computerEnabled ? ["computer", "desktop_lock", "desktop_unlock"] : []),
   ] : [];
   if (personal) options = {
     profileId: options.profileId,
@@ -169,9 +169,7 @@ export async function executeHostedCaRun(
     void sessionStore.addEvent(id, event).catch((error) => console.error("Child event persistence failed", error));
     eventStream.emit(id, event);
   };
-  const parentDefinitionId = options.agentIds === undefined
-    ? settings.activeAgentIds[0]
-    : options.agentIds[0];
+  const parentDefinitionId = options.agentIds?.[0];
   const parentDefinition = parentDefinitionId
     ? await catalog.agents.get(parentDefinitionId)
     : null;
@@ -181,15 +179,15 @@ export async function executeHostedCaRun(
     workerTimeoutMs: options.dynamicTeam.workerTimeoutSeconds * 1_000,
     runId,
     profileId: options.profileId || parentDefinition?.capabilities.profileId || undefined,
-    enabledTools: effectiveCapabilityPolicy(
+    enabledTools: parentDefinition?.capabilities.disableTools ? [] : effectiveCapabilityPolicy(
       parentDefinition?.capabilities.enabledTools,
       options.enabledTools,
     )?.filter((name) => !["spawn_agent", "dispatch_agent", "wait_agent"].includes(name)),
-    enabledSkills: effectiveCapabilityPolicy(
+    enabledSkills: parentDefinition?.capabilities.disableSkills ? [] : effectiveCapabilityPolicy(
       parentDefinition?.capabilities.enabledSkills,
       options.enabledSkills,
     ),
-    enabledMCPServers: effectiveCapabilityPolicy(
+    enabledMCPServers: parentDefinition?.capabilities.disableMCPServers ? [] : effectiveCapabilityPolicy(
       parentDefinition?.capabilities.enabledMCPServers,
       options.enabledMCPServers,
     ),
@@ -228,9 +226,10 @@ export async function executeHostedCaRun(
   );
   const owner = control.currentRun();
   if (owner) owner.abortChildren = () => dispatcher.abortAll();
-  const selectedIds = personal ? [] : options.agentIds?.length ? options.agentIds : settings.activeAgentIds.slice(0, 1);
+  const selectedIds = personal ? [] : options.agentIds ?? [];
   const agentIds: Array<string | undefined> = selectedIds.length ? selectedIds : [undefined];
   let firstResult: RunResult | undefined;
+  let turnFiles = options.attachments;
   let delegatedUsage = !!options.dynamicTeam || agentIds.length > 1;
   const terminalEvent = (event: RunTerminalEvent): RunTerminalEvent => {
     const decorated = decorateTerminal(event, marker, {
@@ -246,6 +245,7 @@ export async function executeHostedCaRun(
     let agent: IAgentLoop;
     let resources: Awaited<ReturnType<typeof configureSharedRun>> | undefined;
     try {
+      if (turnFiles?.some(file => file.uploadId !== undefined)) turnFiles = await stageCaFiles(turnFiles);
       if (personal && nativeBotEngine) {
         agent = new BotConversationEngine(nativeBotEngine, personal, runWorkingDirectory, sessionStore, getNativeRuntimeService());
       } else {
@@ -310,7 +310,7 @@ export async function executeHostedCaRun(
       eventStream.emit(sessionId, event);
       return;
     }
-    const turn = nativeBotEngine ? undefined : { turnId: agentIds.length === 1 ? runId : `${runId}:${index + 1}`, ...(options.attachments?.length ? { attachments: options.attachments } : {}) };
+    const turn = nativeBotEngine ? undefined : { turnId: agentIds.length === 1 ? runId : `${runId}:${index + 1}`, ...(turnFiles?.length ? { attachments: turnFiles } : {}) };
     const events = agent.run(engineDelivery?.input ?? input, sessionId, engineDelivery?.images ?? images, turn);
     const activeRun = nativeBotEngine ? events : harness.monitor(events, {
       input, sessionId, workingDirectory: runWorkingDirectory,

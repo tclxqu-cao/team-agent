@@ -3,6 +3,17 @@ import type { AgentApi } from "../../../contracts/agent-api";
 import { createSharedAgentApi, ServiceEventSource, type SharedServiceApi } from "./shared-service";
 afterEach(() => vi.useRealTimers());
 describe("desktop SSE transport", () => {
+  it("passes file slices as binary bytes through the authenticated IPC bridge", async () => {
+    const uploadId = "a".repeat(32);
+    const request = vi.fn(async () => ({ status: 200, body: JSON.stringify({ uploadId, offset: 3 }) }));
+    const api = createSharedAgentApi({ request } as unknown as SharedServiceApi, {} as AgentApi);
+    const file = new File([Uint8Array.of(0, 255, 128)], "report.bin");
+    const result = await api.uploadPromptFile!(file, new AbortController().signal, () => {});
+    expect(request).toHaveBeenCalledWith("/api/agent/attachments?size=3&offset=0", "POST", Uint8Array.of(0, 255, 128).buffer);
+    expect(result).toEqual({ uploadId, size: 3, name: "report.bin", mimeType: "application/octet-stream" });
+  });
+
+
   it("loads calendar data through the authenticated shared-service transport", async () => {
     const overview = { days: {}, sources: {}, unscheduled: [], unscheduledSchedules: [] };
     const request = vi.fn(async () => ({ status: 200, body: JSON.stringify(overview) }));

@@ -93,6 +93,10 @@ export interface AgentCapabilities {
   enabledTools: string[];
   enabledSkills: string[];
   enabledMCPServers: string[];
+  /** Explicit none is distinct from legacy empty lists (all). */
+  disableTools?: boolean;
+  disableSkills?: boolean;
+  disableMCPServers?: boolean;
 }
 
 export interface AgentDefinition {
@@ -314,6 +318,7 @@ export interface AgentApi {
   dictationStop(): Promise<{ ok: boolean }>;
   onDictation(callback: (payload: { text: string; isFinal: boolean }) => void): () => void;
   onDictationError(callback: (message: string) => void): () => void;
+  uploadPromptFile?(file: File, signal: AbortSignal, progress: (sent: number) => void): Promise<import("@agent/core").UploadedPromptFile>;
   run(input: string, sessionId: string, agentIds?: string[], agentName?: string, images?: string[], nativeOptions?: NativeRunOptions): Promise<unknown[]>;
   listAgentModels(agentType: AgentType): Promise<{ agentType: AgentType; models: RuntimeModelInfo[]; supported?: boolean }>;
   syncSessionViews?(request: import("@agent/core").SessionViewSyncRequest): Promise<import("@agent/core").SessionViewPage>;
@@ -465,6 +470,7 @@ export interface AgentApi {
   setMemory(entry: Record<string, unknown>): Promise<void>;
   deleteMemory(name: string, scope?: MemoryScopeRef): Promise<void>;
   searchMemories(query: string): Promise<unknown[]>;
+  nativeSettings(request: import("./native-settings").SyncRequest): Promise<import("./native-settings").SyncResponse>;
   mcpList(): Promise<MCPServer[]>;
   mcpSave(server: Omit<MCPServer, 'transport'> & { transport?: string }): Promise<void>;
   mcpDelete(id: string): Promise<void>;
@@ -531,6 +537,9 @@ export interface AgentApi {
   onHubChromeEvent(callback: (event: import("./chrome-bridge-types").ChromeBridgeEvent) => void): () => void;
 
   // Desktop live view (screen capture + remote control)
+  desktopUnlockStatus?(): Promise<{ supported: boolean; configured: boolean; ready: boolean; unpaired?: boolean }>;
+  desktopUnlockSave?(password: string): Promise<void>;
+  desktopUnlockRemove?(): Promise<void>;
   desktopLiveSetup(): Promise<{ supported: boolean; needsSetup: boolean; status: DesktopLiveStatus }>;
   desktopLiveRecheck(): Promise<DesktopLiveStatus>;
   desktopLiveOpenPermission(permission: "screen" | "accessibility"): Promise<void>;
@@ -713,3 +722,9 @@ export interface OpenVideoWindowOptions {
   currentTime: number;
   playing: boolean;
 }
+
+/** A channel index belongs to the ordered subscriptions of one browser SSE request. */
+export type RunStreamFrame =
+  | { index: number; type: "ready"; id: string }
+  | { index: number; type: "event"; id: string; event: { type: string } }
+  | { index: number; type: "closed" };

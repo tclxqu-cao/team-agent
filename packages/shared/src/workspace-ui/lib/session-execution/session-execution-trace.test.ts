@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../stores/agentStore";
-import { groupSessionExecutionMessages, sessionExecutionActivity } from "./session-execution-trace";
+import { executionInputBoundaries, groupSessionExecutionMessages, sessionExecutionActivity, startsExecutionTurn } from "./session-execution-trace";
 import { messageActionPolicy } from "../messages/message-actions";
 import { applyCodexLiveExecutionEvent } from "./codex-execution-trace";
 
@@ -16,6 +16,37 @@ const tool = message("tool", {
 const final = message("final", { content: "流程如下：\n```mermaid\ngraph TD; A-->B\n```", presentation: { reasoning } });
 
 describe("session execution activity ownership", () => {
+  it("stops an earlier clock at acceptance and honors the next native turn identity", () => {
+    const trace = (turnId: string, segmentIndex: number) => message(turnId + segmentIndex, {
+      executionTrace: { turnId, segmentIndex, revision: "r" },
+    });
+    const first = trace("a", 0);
+    const steer = { ...user("steer"), isSteered: true };
+    expect(executionInputBoundaries([first, steer]).get(first.id)).toBe("steer");
+    expect(executionInputBoundaries([first, steer, trace("b", 0)]).get(first.id)).toBe("next-turn");
+    expect([...executionInputBoundaries([
+      first, user("joined"), trace("a", 1), steer, trace("a", 2), user("new"), trace("b", 0),
+    ])]).toEqual([["a2", "next-turn"], ["a1", "steer"], ["a0", "steer"]]);
+    expect(executionInputBoundaries([
+      first, { ...steer, isQueued: true }, { ...user(), isCompactionSummary: true }, { ...user(), sendState: "failed" },
+    ]).size).toBe(0);
+  });
+
+  it("shares the turn start across steers but gives each accepted input its own reading", () => {
+    const messages = groupSessionExecutionMessages([
+      user(), tool, { ...user("summary"), isCompactionSummary: true }, tool,
+      { ...user("one"), isSteered: true }, tool, { ...user("two"), isSteered: true }, tool,
+      user("fresh"), tool,
+    ], true);
+    const boundaries = executionInputBoundaries(messages);
+    expect(messages.flatMap(({ executionGroup: group }) => group
+      ? [[group.turnId, group.segmentIndex, boundaries.get(group.id)]] : [])).toEqual([
+      ["session-execution:user", 0, "steer"], ["session-execution:user", 0, "steer"],
+      ["session-execution:user", 1, "steer"], ["session-execution:user", 2, "next-turn"],
+      ["session-execution:fresh", 0, undefined],
+    ]);
+  });
+
   it("moves activity to the last visible native segment without highlighting old progress", () => {
     const earlier = message("earlier", { executionTrace: { turnId: "turn", segmentIndex: 0, revision: "r" } });
     const latest = message("latest", { executionTrace: { turnId: "turn", segmentIndex: 1, revision: "r" } });
@@ -183,6 +214,7 @@ describe("Session execution display projection", () => {
     const groups = projected.flatMap(entry => entry.executionGroup ? [entry.executionGroup] : []);
     expect(groups).toHaveLength(2);
     expect(groups.every(group => group.isRunning)).toBe(true);
+    expect(projected.filter(startsExecutionTurn).map(row => row.id)).toEqual(["user"]);
     expect(projected.find(entry => entry.id === steer.id)).toBe(steer);
   });
 

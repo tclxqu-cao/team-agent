@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { followUpFromReply } from "./composer-prediction";
 
 interface PredictionTurn {
@@ -37,7 +37,7 @@ export function useComposerPrediction(sessionId: string | null, eligible: boolea
     offer: (next: PredictionTurn) => {
       setLive(previous => previous?.sessionId === next.sessionId && previous.turnId === next.turnId ? previous : next);
     },
-    dismiss: () => {
+    dismiss: useCallback(() => {
       if (!turn) return;
       const recent = dismissed.current;
       recent.delete(turn.sessionId);
@@ -45,6 +45,6 @@ export function useComposerPrediction(sessionId: string | null, eligible: boolea
       recent.set(turn.sessionId, turn.turnId);
       setLive(null);
       setResult(null);
-    },
+    }, [turn]),
   };
 }

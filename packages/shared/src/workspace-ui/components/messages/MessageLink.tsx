@@ -19,7 +19,7 @@ export default function MessageLink({ href, children, code = false }: { href: st
         if (isPlainWebLinkClick(event) && requestTaskPaneWebLink(href)) event.preventDefault();
       }}
     >{children}</a>
-    {actions.open && <MessageLinkActions title="链接地址" fieldLabel="原始链接地址"
+    {actions.open && <MessageLinkActions layerProps={actions.layerProps} title="链接地址" fieldLabel="原始链接地址"
       primary={{ label: "复制地址", value: href }} onClose={actions.close} />}
   </>;
 }

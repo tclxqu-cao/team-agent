@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useListMotion } from "../../../motion/layout";
 import { Search, SlidersHorizontal } from "lucide-react";
 import {
   projectSessionActivity,
@@ -180,6 +181,9 @@ export default function AllSessionsSidebar(props: Props) {
   const filterActive = props.desktop && activeOnly;
   const activeMatches = filterActive ? visible.filter(session => session.status === "running" || activeIds.includes(session.id)) : [];
   const tree = buildSessionTree(filterActive ? includeSessionAncestors(activeMatches, visible) : visible);
+  // Bound measurements even when the user has paged through thousands of sessions.
+  useListMotion(scroll, tree.slice(0, 40).map(row => row.session.id).join(","),
+    ":scope > .sidebar-session-tree:nth-child(-n+40)");
   const count = filterActive ? activeMatches.length : search ? total : Math.max(total, merged.length);
   const pinned = useMemo(() => new Set(props.pinnedIds), [props.pinnedIds]);
 

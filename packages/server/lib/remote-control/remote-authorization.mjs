@@ -636,9 +636,52 @@ export class RemoteAuthorization {
   }
   async handle(req, res) {
     const pathname = new URL(req.url, 'http://local').pathname;
-    if (!['/api/remote-authorization', '/api/remote-authorization/status'].includes(pathname)) return false;
+    if (!['/api/remote-authorization', '/api/remote-authorization/status', '/api/desktop-unlock'].includes(pathname)) return false;
     const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
     if (!req.headers['x-agentroam-device-id']) { send(401, { error: '请先完成设备配对' }); return true; }
+    if (pathname === '/api/desktop-unlock') {
+      if (this.platform !== 'darwin') { send(200, { supported: false, configured: false, ready: false }); return true; }
+      const allowed = req.desktopUnlockAllowed === true;
+      try {
+        if (req.method === 'GET') {
+          await this.helper.start();
+          const status = await this.helper.request({ op: 'unlock_status' });
+          send(200, { supported: true, configured: status.configured === true, ready: allowed, unpaired: req.desktopUnlockUnpaired === true });
+        } else if (req.method === 'POST') {
+          if (!allowed) { send(403, { error: '当前连接无法修改 Mac 密码，请使用已配对的 HTTPS 连接或本机已开启的免配对模式' }); return true; }
+          if (!req.headers['content-type']?.startsWith('application/json')) throw new Error('需要 JSON 请求');
+          let body = ''; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 2048) throw new Error('请求过大'); }
+          const input = JSON.parse(body);
+          const op = { save: 'unlock_save', remove: 'unlock_remove', unlock: 'unlock_saved', lock: 'lock' }[input.action];
+          if (!op) throw new Error('未知操作');
+          if (['unlock', 'lock'].includes(input.action) && !req.desktopUnlockLocal) { send(403, { error: '自动解锁仅由本机桌面任务调用' }); return true; }
+          if (input.action === 'save' && (typeof input.password !== 'string' || !/^[ -~]{1,128}$/.test(input.password))) {
+            send(400, { error: '请输入 1 至 128 位英文字符、数字或符号，支持首尾空格' }); return true;
+          }
+          await this.helper.start();
+          if (input.action === 'lock') {
+            let state = await this.helper.request({ op: 'status' });
+            if (state.locked !== true) {
+              if (!state.accessibility) throw new Error('需要辅助功能权限');
+              await this.helper.request({ op: 'key', code: 'KeyQ', action: 'down', modifiers: ['Control', 'Meta'] });
+              await this.helper.request({ op: 'key', code: 'KeyQ', action: 'up', modifiers: ['Control', 'Meta'] });
+              const deadline = Date.now() + 5000;
+              while (Date.now() < deadline) {
+                state = await this.helper.request({ op: 'status' });
+                if (state.locked === true) break;
+                await new Promise(resolve => setTimeout(resolve, 100));
+              }
+            }
+            if (state.locked !== true) throw new Error('未确认锁屏成功');
+            this.lastPermissionCheck = 0;
+            send(200, { locked: true }); return true;
+          }
+          const result = await this.helper.request({ op, ...(input.action === 'save' ? { password: input.password } : {}) });
+          send(200, { configured: result.configured === true, unlocked: result.unlocked === true });
+        } else send(405, { error: 'Method not allowed' });
+      } catch { send(400, { error: 'Mac 自动解锁未完成，请检查钥匙串授权、锁屏密码框及已保存的密码；未自动重试' }); }
+      return true;
+    }
     if (pathname === '/api/remote-authorization/status') {
       if (req.method !== 'GET') { send(405, { error: 'Method not allowed' }); return true; }
       try {

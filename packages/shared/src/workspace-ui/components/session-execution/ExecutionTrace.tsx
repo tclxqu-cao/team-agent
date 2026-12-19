@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { NativeSubagentActivity, RuntimeProgress, SessionToolResultRef } from "@agent/core";
 import { ChevronRight, MonitorCheck } from "lucide-react";
+import type { ExecutionBoundary } from "../../lib/session-execution/session-execution-trace";
 import type { ChatMessage } from "../../stores/agentStore";
 import { executionActivityRows, latestExecutionSummary } from "../../lib/session-execution/execution-activity-blocks";
 import { toolRuntimeProgress } from "../../lib/session-execution/native-runtime-progress";
@@ -19,7 +20,10 @@ export function useExecutionTraceDisclosure(scope: string, isRunning: boolean) {
 
 interface ExecutionTraceProps {
   messageId?: string;
+  sessionId?: string | null;
   turnId?: string;
+  segmentIndex?: number;
+  boundary?: ExecutionBoundary;
   isRunning: boolean;
   durationMs?: number;
   summaryLabel?: string;
@@ -28,33 +32,78 @@ interface ExecutionTraceProps {
   children: ReactNode;
 }
 
-/** Persist only the observed running clock; completed durations remain native facts. */
-function RunningWorkDuration({ scope }: { scope: string }) {
-  const [startedAt] = useState(() => {
+const fallbackClocks = new Map<string, number>();
+
+function readClock(key: string): number | undefined {
+  if (fallbackClocks.has(key)) return fallbackClocks.get(key);
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    const value = Number(raw);
+    if (raw && Number.isFinite(value) && value >= 0) return value;
+  } catch { /* Storage is optional. */ }
+}
+
+function saveClock(key: string, value: number) {
+  try {
+    window.sessionStorage.setItem(key, String(value));
+    fallbackClocks.delete(key);
+  } catch {
+    // Keep continuity across segments even if session storage is blocked or full.
+    fallbackClocks.set(key, value);
+    if (fallbackClocks.size > 256) fallbackClocks.delete(fallbackClocks.keys().next().value!);
+  }
+}
+
+/** A turn shares one start time. Only a segment observed live can leave a split time. */
+function WorkDuration({ scope, segmentIndex, running, boundary, durationMs }: {
+  scope: string;
+  segmentIndex: number;
+  running: boolean;
+  boundary?: ExecutionBoundary;
+  durationMs?: number;
+}) {
+  const startKey = `agentroam.execution-clock:${scope}`;
+  const splitKey = `agentroam.execution-split:${scope}:${segmentIndex}`;
+  const startedAt = useRef<number>();
+  const [elapsed, setElapsed] = useState<number | undefined>(() => {
+    if (!running) return boundary ? readClock(splitKey) : undefined;
     const now = Date.now();
-    try {
-      const saved = Number(window.sessionStorage.getItem(`agentroam.execution-clock:${scope}`));
-      if (saved > 0 && saved <= now) return saved;
-    } catch { /* An unavailable session store does not block live progress. */ }
-    return now;
+    const saved = readClock(startKey);
+    return saved && saved <= now ? now - saved : 0;
   });
-  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    try { window.sessionStorage.setItem(`agentroam.execution-clock:${scope}`, String(startedAt)); }
-    catch { /* The component still keeps a stable clock until it unmounts. */ }
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    if (!running) {
+      if (startedAt.current !== undefined) {
+        const split = Math.max(0, Date.now() - startedAt.current);
+        if (boundary) saveClock(splitKey, split);
+        setElapsed(split);
+        startedAt.current = undefined;
+      }
+      return;
+    }
+    const now = Date.now();
+    const saved = readClock(startKey);
+    const start = saved && saved <= now ? saved : now;
+    startedAt.current = start;
+    saveClock(startKey, start);
+    setElapsed(now - start);
+    const timer = window.setInterval(() => setElapsed(Math.max(0, Date.now() - start)), 1000);
     return () => window.clearInterval(timer);
-  }, [scope, startedAt]);
-  return <>{formatSessionWorkDuration(Math.max(0, now - startedAt), true)}</>;
+  }, [running, boundary, startKey, splitKey]);
+
+  if (running) return <>{formatSessionWorkDuration(elapsed ?? 0, true)}</>;
+  const duration = boundary === "steer" ? elapsed ?? durationMs : durationMs ?? (boundary ? elapsed : undefined);
+  return <>{formatSessionWorkDuration(duration)}</>;
 }
 
 export default function ExecutionTrace({
-  messageId, turnId, isRunning, durationMs, summaryLabel, expanded, onToggle, children,
+  messageId, sessionId, turnId, segmentIndex = 0, boundary, isRunning, durationMs, summaryLabel, expanded, onToggle, children,
 }: ExecutionTraceProps) {
   const contentId = useId();
   const showRunningClock = isRunning && summaryLabel === undefined;
-  const clockScope = turnId ?? messageId ?? contentId;
+  // Ordinary history IDs can repeat for the same prompt at the same position in different sessions.
+  const identity = turnId ?? messageId ?? contentId;
+  const clockScope = sessionId ? JSON.stringify([sessionId, identity]) : identity;
   return (
     <div
       className={`execution-trace${isRunning ? "" : " execution-trace--completed"}`}
@@ -70,9 +119,8 @@ export default function ExecutionTrace({
           onClick={onToggle}
         >
           <span className={showRunningClock ? "execution-activity-block__preview--active" : undefined}>
-            {showRunningClock
-              ? <RunningWorkDuration key={clockScope} scope={clockScope} />
-              : summaryLabel ?? formatSessionWorkDuration(durationMs)}
+            {summaryLabel ?? <WorkDuration key={`${clockScope}:${segmentIndex}`} scope={clockScope}
+              segmentIndex={segmentIndex} running={isRunning} boundary={boundary} durationMs={durationMs} />}
           </span>
           <ChevronRight className="execution-trace__chevron" size={14} aria-hidden="true" />
       </button>

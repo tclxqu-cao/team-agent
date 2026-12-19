@@ -1,8 +1,8 @@
 import type { SessionActivity } from "@agent/core/browser";
 import type { ChatMessage } from "../../stores/agentStore";
 
-export function hasPendingSessionQuestion(messages: readonly Pick<ChatMessage, "askUser">[]): boolean {
-  return messages.some(({ askUser }) => askUser && !askUser.answered && !askUser.cancelled);
+export function hasPendingSessionQuestion(messages: readonly Pick<ChatMessage, "askUser">[], closed?: ReadonlyMap<string, unknown>): boolean {
+  return messages.some(({ askUser }) => askUser && !askUser.answered && !askUser.cancelled && !closed?.has(askUser.questionId));
 }
 
 export type SidebarSessionVisualState =

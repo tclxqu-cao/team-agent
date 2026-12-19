@@ -308,7 +308,7 @@ describe("reconcileDurableQueuedMessages", () => {
     history: [],
   };
   const coreHistory = { delivery: "core" as const, revision: "rev-1" };
-  const steeringTurn = () => restoreSessionHistoryPage({
+  const steeringTurn = (segments = [1, 2]) => restoreSessionHistoryPage({
     history: coreHistory,
     messages: [
       {
@@ -317,7 +317,7 @@ describe("reconcileDurableQueuedMessages", () => {
         content: "deploy",
         presentation: { executionTrace: { turnId: "turn-active", segmentIndex: 0 } },
       },
-      ...[1, 2].map((segmentIndex) => ({
+      ...segments.map((segmentIndex) => ({
         historyId: `history-steering-${segmentIndex}`,
         role: "user",
         content: "also fix ask",
@@ -334,6 +334,40 @@ describe("reconcileDurableQueuedMessages", () => {
     expect(result.filter((message) => message.role === "user").map((message) => message.content))
       .toEqual(["deploy", "also fix ask", "also fix ask"]);
     expect(result[0]).not.toHaveProperty("sendState");
+  });
+
+  it("keeps the original image input in place while an accepted steer awaits its native segment", () => {
+    const images = ["data:image/png;base64,AAAA"];
+    const state = {
+      ...activeMessageState,
+      active: { ...activeMessageState.active, messagePayload: { images } },
+    };
+    const guide = { id: "queue-guide", sourceMessageId: "guide", kind: "message" as const, objective: "also fix ask", createdAt: 4 };
+    const initial = steeringTurn([]);
+    const queued = reconcileDurableQueuedMessages(initial, { ...state, queued: [guide] });
+    let current = markDurableMessageSteered(queued, guide.sourceMessageId, 5);
+
+    for (let refresh = 0; refresh < 2; refresh++) {
+      current = reconcileDurableQueuedMessages(current, state);
+      expect(current.map(message => message.id)).toEqual([...initial.map(message => message.id), guide.sourceMessageId]);
+      expect(current[0].images).toEqual(images);
+      expect(current.at(-1)).toMatchObject({ isSteered: true, awaitingHistory: true });
+    }
+    const native = steeringTurn([1]);
+    const refreshed = mergeProgressiveSessionHistoryPage(current, native, "core", coreHistory);
+    const confirmed = reconcileDurableQueuedMessages(refreshed, state).filter(message => message.role === "user");
+    expect(confirmed).toMatchObject([
+      { id: initial[0].id, content: state.active.objective, images },
+      { content: guide.objective, isSteered: true, presentation: { executionTrace: { segmentIndex: 1 } } },
+    ]);
+    expect(confirmed[1].awaitingHistory).toBeUndefined();
+  });
+
+  it("still treats a later ordinary optimistic input as a new turn", () => {
+    const [original] = steeringTurn();
+    const newer = { id: "newer", role: "user" as const, content: "new input", timestamp: 4, sendState: "pending" as const };
+    const result = reconcileDurableQueuedMessages([original, newer], activeMessageState);
+    expect(result.map(message => message.id)).toEqual([original.id, newer.id, activeMessageState.active.sourceMessageId]);
   });
 
   it("keeps the ZCode running input and each inline steer in their original positions", () => {

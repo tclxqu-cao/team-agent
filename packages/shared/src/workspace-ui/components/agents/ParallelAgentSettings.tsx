@@ -1,3 +1,4 @@
+import { useMotionPresence } from "../../../motion/presence";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
@@ -56,6 +57,7 @@ export default function ParallelAgentSettings({ agentTypes, sessions, onChange, 
   contextWindowK: number;
 }) {
   const [open, setOpen] = useState(false);
+  const popup = useMotionPresence(open);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -101,7 +103,7 @@ export default function ParallelAgentSettings({ agentTypes, sessions, onChange, 
   return <div className="parallel-agent-settings web-native-model-control" ref={ref}>
     <button ref={triggerRef} type="button" className="parallel-agent-settings-trigger" aria-haspopup="dialog" aria-expanded={open}
       aria-label="按 Agent 分别配置模型" onClick={() => setOpen(value => !value)}>分别配置<ChevronDown size={12} /></button>
-    {open && position && createPortal(<div ref={menuRef} className="parallel-agent-settings-menu" role="dialog" aria-label="按 Agent 分别配置"
+    {popup.mounted && position && createPortal(<div {...popup.props} data-side="up" ref={menuRef} className="parallel-agent-settings-menu" role="dialog" aria-label="按 Agent 分别配置"
       style={{ position: "fixed", right: "auto", ...position }}>
       {agentTypes.map(agentType => {
         const session = sessions?.find(member => member.agentType === agentType);

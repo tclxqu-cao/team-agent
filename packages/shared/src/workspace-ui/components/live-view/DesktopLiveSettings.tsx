@@ -1,33 +1,21 @@
-import { useEffect, useState } from "react";
+import { ArrowUpRight, CircleCheck, Info, Keyboard, MonitorPlay, RefreshCw, ScreenShare } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import type { DesktopLiveStatus } from "../../../contracts/agent-api";
+import "./desktop-live-settings.css";
 
-const headingStyle: React.CSSProperties = {
-  fontSize: 13,
-  fontWeight: 600,
-  color: "var(--text-secondary)",
-  textTransform: "uppercase",
-  letterSpacing: "0.06em",
-  marginBottom: 14,
-};
-
-const permissionRowStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: 10,
-  padding: "8px 12px",
-  borderRadius: "var(--radius-sm)",
-  border: "1px solid var(--border-subtle)",
-  background: "var(--bg-surface)",
-  fontSize: 13,
-};
+interface DesktopLiveSettingsProps {
+  onboarding?: boolean;
+  footerAction?: ReactNode;
+}
 
 /** Settings section for the desktop live view / remote control switch. Desktop app only. */
-export default function DesktopLiveSettings({ onboarding = false }: { onboarding?: boolean }) {
+export default function DesktopLiveSettings({ onboarding = false, footerAction }: DesktopLiveSettingsProps) {
+  const helpId = useId();
   const api = typeof window === "undefined" ? undefined : window.agentApi;
   const supported = Boolean(api?.desktopLiveGetStatus);
   const [status, setStatus] = useState<DesktopLiveStatus | null>(null);
   const [pending, setPending] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [platformSupported, setPlatformSupported] = useState(true);
 
@@ -44,11 +32,12 @@ export default function DesktopLiveSettings({ onboarding = false }: { onboarding
     };
   }, [api]);
 
-
   const recheck = async () => {
     if (!api?.desktopLiveRecheck) return;
+    setRechecking(true);
     try { setStatus(await api.desktopLiveRecheck()); setError(null); }
     catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+    finally { setRechecking(false); }
   };
 
   useEffect(() => {
@@ -91,70 +80,82 @@ export default function DesktopLiveSettings({ onboarding = false }: { onboarding
   };
 
   const screenGranted = status?.permissionScreen === "granted";
-  const accessibilityTrusted = status?.accessibilityTrusted === true;
+  const permissions = [
+    { key: "screen", label: "屏幕录制", Icon: ScreenShare, granted: screenGranted },
+    { key: "accessibility", label: "辅助功能", Icon: Keyboard, granted: status?.accessibilityTrusted },
+  ] as const;
+  const liveLabel = onboarding ? "手机查看" : "桌面直播";
 
   return (
     <section className="desktop-permission-settings">
-      <h3 style={headingStyle}>{onboarding ? "设置桌面端权限" : "桌面直播与远程控制"}</h3>
-      <p style={{ fontSize: 13, color: "var(--text-muted)", margin: "0 0 14px", lineHeight: 1.6 }}>
-        {onboarding ? "欢迎使用 AgentRoam。请为桌面端开启以下系统权限，完成后手机即可查看电脑画面；允许辅助功能后还可操作鼠标和键盘。" : "开启后，已配对手机可查看电脑画面，并在授予辅助功能权限后操作鼠标和键盘。"}
-
-      </p>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-        <button
-          type="button"
-          onClick={() => void toggle()}
-          disabled={pending || !platformSupported}
-          style={{
-            padding: "7px 16px",
-            borderRadius: "var(--radius-sm)",
-            border: `1px solid ${status?.enabled ? "rgba(244,63,94,0.35)" : "var(--accent)"}`,
-            background: status?.enabled ? "rgba(244,63,94,0.1)" : "var(--accent-dim)",
-            color: status?.enabled ? "var(--danger)" : "var(--accent)",
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          {pending ? "处理中…" : status?.enabled ? (onboarding ? "暂停手机查看" : "关闭桌面直播") : (onboarding ? "开启手机查看" : "开启桌面直播")}
-        </button>
-        {status?.enabled && (
-          <span style={{ fontSize: 12, color: status.sessionOnline ? "var(--success)" : "var(--text-muted)" }}>
-            {status.sessionOnline ? "● 已连接，可从手机查看" : "○ 未连接"}
+      <header className="desktop-permission-heading">
+        <h3>{onboarding ? "设置桌面端权限" : "桌面直播与远程控制"}</h3>
+        <span className="desktop-permission-help">
+          <button type="button" className="ui-icon-button ui-icon-button--small" aria-label="查看授权说明" aria-describedby={helpId}>
+            <Info size={15} aria-hidden="true" />
+          </button>
+          <span id={helpId} className="desktop-permission-tooltip" role="tooltip">
+            开启直播后，已配对的手机可查看电脑画面。授权辅助功能后，还可控制键盘和鼠标。
+            <span>点「去授权」，在系统设置中允许 AgentRoam Remote Desktop。返回后会自动检测。</span>
           </span>
-        )}
+        </span>
+      </header>
+
+      <div className="desktop-permission-list">
+        <div className="desktop-permission-row desktop-permission-live">
+          <span className="desktop-permission-label">
+            <MonitorPlay size={17} aria-hidden="true" />
+            {liveLabel}
+            {status?.enabled && (
+              <span className={status.sessionOnline ? "is-online" : "is-offline"}>
+                {status.sessionOnline ? "已连接" : "未连接"}
+              </span>
+            )}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-label={liveLabel}
+            aria-checked={Boolean(status?.enabled)}
+            className="desktop-permission-switch"
+            onClick={() => void toggle()}
+            disabled={pending || !platformSupported}
+          />
+        </div>
+        {platformSupported && permissions.map(({ key, label, Icon, granted }) => (
+          <div className="desktop-permission-row" key={key}>
+            <span className="desktop-permission-label"><Icon size={17} aria-hidden="true" />{label}</span>
+            {granted ? (
+              <span className="desktop-permission-granted"><CircleCheck size={15} aria-hidden="true" />已授权</span>
+            ) : (
+              <>
+                {granted === null && <span className="desktop-permission-waiting">待检测</span>}
+                <button type="button" className="ui-quiet-button desktop-permission-button" aria-label={`去授权${label}`}
+                  disabled={pending} onClick={() => void authorize(key)}>
+                  去授权<ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+        ))}
       </div>
 
       {!platformSupported && <p role="status">当前远程桌面仅支持 macOS，其他桌面功能可正常使用。</p>}
-      {platformSupported && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="desktop-permission-row" style={permissionRowStyle}>
-            <span>屏幕录制（画面采集）</span>
-            <span style={{ color: screenGranted ? "var(--success)" : "var(--danger)", fontWeight: 600 }}>
-              {screenGranted ? "已授权" : "未授权"}
-            </span>
-            {!screenGranted && <button type="button" className="ui-quiet-button desktop-permission-button" disabled={pending} onClick={() => void authorize("screen")}>去授权</button>}
-          </div>
-          <div className="desktop-permission-row" style={permissionRowStyle}>
-            <span>辅助功能（键鼠控制）</span>
-            <span style={{ color: accessibilityTrusted ? "var(--success)" : "var(--danger)", fontWeight: 600 }}>
-              {status?.accessibilityTrusted === null ? "待检测" : accessibilityTrusted ? "已授权" : "未授权"}
-            </span>
-            {!accessibilityTrusted && <button type="button" className="ui-quiet-button desktop-permission-button" disabled={pending} onClick={() => void authorize("accessibility")}>去授权</button>}
-          </div>
-        </div>
-      )}
-      {platformSupported && <>
-        <p style={{ marginTop: 14, fontSize: 12, color: "var(--text-muted)", lineHeight: 1.6 }}>点击「去授权」，在系统设置中允许 AgentRoam Remote Desktop，返回后会自动检测。</p>
-        <details className="desktop-permission-more"><summary>更多操作</summary><div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button type="button" className="ui-quiet-button" onClick={() => void recheck()}>重新检测</button>
-          {!screenGranted && <button type="button" className="ui-quiet-button" onClick={() => void api?.desktopLiveRestart()}>重启桌面端</button>}
-        </div></details>
-      </>}
-      {error && <p role="alert" style={{ color: "var(--danger)" }}>{error}</p>}
-      {status?.error && (
-        <div style={{ marginTop: 10, fontSize: 12, color: "var(--danger)" }} role="alert">{status.error}</div>
-      )}
+      {error && <p role="alert">{error}</p>}
+      {status?.error && <p role="alert">{status.error}</p>}
+      <footer className="desktop-permission-footer">
+        {platformSupported && (
+          <>
+            <button type="button" className="ui-quiet-button" onClick={() => void recheck()} disabled={rechecking || pending}>
+              <RefreshCw size={14} aria-hidden="true" />{rechecking ? "检测中…" : "重新检测"}
+            </button>
+            {status && !screenGranted && (
+              <button type="button" className="ui-quiet-button" onClick={() => void api?.desktopLiveRestart()}>重启桌面端</button>
+            )}
+          </>
+        )}
+        {footerAction && <span className="desktop-permission-dismiss">{footerAction}</span>}
+      </footer>
     </section>
   );
 }

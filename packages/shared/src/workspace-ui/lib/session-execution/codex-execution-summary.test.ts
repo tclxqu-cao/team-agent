@@ -8,6 +8,16 @@ const message = (id: string, value: Partial<ChatMessage> = {}): ChatMessage => (
 });
 
 describe("Codex execution completion summaries", () => {
+  it("keeps completion ownership when an accepted steer has no native trace yet", () => {
+    expect([...codexExecutionTurnDurations([
+      message("trace", { executionTrace: { turnId: "current", revision: "live:current" } }),
+      message("steered", { role: "user", isSteered: true }),
+      message("answer", { presentation: { completionDurationMs: 12_000 } }),
+      message("new", { role: "user" }),
+      message("other-answer", { presentation: { completionDurationMs: 99_000 } }),
+    ])]).toEqual([["current", 12_000]]);
+  });
+
   it("keeps seconds visible on the live clock after minute and hour boundaries", () => {
     expect(formatSessionWorkDuration(60_000, true)).toBe("已工作 1 分 0 秒");
     expect(formatSessionWorkDuration(3_661_000, true)).toBe("已工作 1 时 1 分 1 秒");

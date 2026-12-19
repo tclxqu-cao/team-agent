@@ -51,7 +51,14 @@ type PersistedSettings = Pick<SettingsState, PersistedSettingKey>;
 
 let loadedSettingsSnapshot: PersistedSettings | null = null;
 
-function persistedSettings(value: Partial<SettingsState> & Record<string, unknown>): PersistedSettings {
+export function hasTaskNotificationChanges(current: TaskNotificationPreferences): boolean {
+  const saved = loadedSettingsSnapshot?.taskNotifications;
+  if (!saved) return false;
+  const keys = Object.keys(DEFAULT_TASK_NOTIFICATION_PREFERENCES) as (keyof TaskNotificationPreferences)[];
+  return keys.some(key => current[key] !== saved[key]);
+}
+
+function persistedSettings(value: PersistedSettings): PersistedSettings {
   return Object.fromEntries(PERSISTED_SETTING_KEYS.map((key) => [key, value[key]])) as PersistedSettings;
 }
 
@@ -106,7 +113,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const profiles = (s.profiles ?? []) as ModelProfile[];
       const activeProfileId = s.activeProfileId ?? "";
       const active = resolveActive(profiles, activeProfileId);
-      const loaded = {
+      const loaded: Pick<SettingsState, PersistedSettingKey | "revision"> = {
         revision: s.revision,
         modelProvider: active?.provider ?? s.modelProvider ?? "anthropic",
         modelId: active?.modelId ?? s.modelId ?? "claude-sonnet-4-6",

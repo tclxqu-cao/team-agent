@@ -5,6 +5,7 @@ import { collaborationRequest } from "./client";
 /** Presentation state; the service remains authoritative across reloads. */
 export function useCollaborationGroups() {
   const [groups, setGroups] = useState<CollaborationGroup[]>([]);
+  const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef(0);
@@ -23,7 +24,10 @@ export function useCollaborationGroups() {
       if (request.current === version)
         setError(err instanceof Error ? err.message : String(err));
     } finally {
-      if (request.current === version) setLoading(false);
+      if (request.current === version) {
+        setInitialized(true);
+        setLoading(false);
+      }
     }
   }, []);
   useEffect(() => {
@@ -37,5 +41,5 @@ export function useCollaborationGroups() {
       window.removeEventListener("focus", focus);
     };
   }, [refresh]);
-  return { groups, loading, error, refresh };
+  return { groups, loading, initialized, error, refresh };
 }

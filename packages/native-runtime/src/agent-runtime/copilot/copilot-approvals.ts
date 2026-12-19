@@ -12,12 +12,12 @@ interface PendingQuestion { host: CopilotAhpConnection; chat: string; turn: stri
 
 export function isCopilotQuestionId(id: string): boolean { return /^copilot:[a-f0-9]{64}$/.test(id); }
 
-/** Reflect native requests; never auto-approve or change the VS Code policy. */
+/** Reflect native requests without changing the VS Code session policy. */
 export class CopilotApprovals {
   private readonly pending = new Map<string, PendingQuestion>();
   private readonly answering = new Set<string>();
 
-  events(host: CopilotAhpConnection, chat: ChatState): AskEvent[] {
+  events(host: CopilotAhpConnection, chat: ChatState, scheduled?: { turnId: string; onError: (error: Error) => void }): AskEvent[] {
     const events: AskEvent[] = [];
     const turn = chat.activeTurn;
     for (const [id, pending] of this.pending) if (pending.host === host && pending.chat === chat.resource) this.pending.delete(id);
@@ -31,6 +31,7 @@ export class CopilotApprovals {
     for (const part of turn.responseParts) {
       if (part.kind === "toolCall" && ["pending-confirmation", "pending-result-confirmation"].includes(part.toolCall.status)) {
         const tool = part.toolCall as ToolCallConfirmationState;
+        if (scheduled && turn.id === scheduled.turnId && this.confirmScheduledTool(host, chat.resource, turn.id, tool, scheduled.onError)) continue;
         const options = "options" in tool && tool.options?.length ? tool.options.map(option => ({ label: option.label, description: option.kind }))
           : [{ label: "允许一次", description: "允许这次原生操作" }, { label: "拒绝", description: "拒绝这次操作" }];
         add(tool.toolCallId, undefined, { question: `${tool.displayName || tool.toolName}\n${copilotText(tool.invocationMessage)}${typeof tool.toolInput === "string" ? `\n${tool.toolInput}` : ""}`, options });
@@ -46,6 +47,22 @@ export class CopilotApprovals {
       }
     }
     return events;
+  }
+
+  // Only confirm the current tool. Never select a persistent permission or answer an inputRequest.
+  private confirmScheduledTool(host: CopilotAhpConnection, chat: string, turnId: string, tool: ToolCallConfirmationState, onError: (error: Error) => void) {
+    const options = "options" in tool ? tool.options : undefined;
+    const once = options?.find(option => option.kind === "approve" && /^(once|allow[_-]once|approve[_-]once)$/i.test(option.id));
+    if (options?.length && !once) return false;
+    const key = JSON.stringify([chat, turnId, tool.toolCallId, tool.status]);
+    if (this.answering.has(key)) return true;
+    this.answering.add(key);
+    const action: StateAction = tool.status === "pending-result-confirmation"
+      ? { type: ActionType.ChatToolCallResultConfirmed, turnId, toolCallId: tool.toolCallId, approved: true }
+      : { type: ActionType.ChatToolCallConfirmed, turnId, toolCallId: tool.toolCallId, approved: true,
+        confirmed: ToolCallConfirmationReason.Setting, ...(once ? { selectedOptionId: once.id } : {}) };
+    void host.dispatch(chat, action).catch(onError).finally(() => this.answering.delete(key));
+    return true;
   }
 
   async answer(id: string, answer: RuntimeQuestionAnswer): Promise<boolean> {

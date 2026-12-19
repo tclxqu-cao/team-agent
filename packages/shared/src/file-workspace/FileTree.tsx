@@ -2,6 +2,7 @@
 // FileTree lists one directory at a time. A session opens at its working
 // directory, while nested directories load when expanded.
 
+import { MotionCollapse } from "../motion/MotionCollapse";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   classifyFileContent,
@@ -12,7 +13,6 @@ import {
 } from "@agent/core/browser";
 import {
   ArrowUp,
-  ChevronDown,
   ChevronRight,
   CornerDownLeft,
   Database,
@@ -318,27 +318,30 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, des
         const expanded = st?.expanded ?? false;
         return (
           <div key={full}>
-            <div className="tree-row" onClick={() => toggleDir(full)} style={{ paddingLeft: 6 + depth * 12 }}>
+            <div className="tree-row" role="button" tabIndex={0} aria-expanded={expanded}
+              onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void toggleDir(full); } }}
+              onClick={() => toggleDir(full)} style={{ paddingLeft: 6 + depth * 12 }}>
               <span className="tree-disclosure" aria-hidden="true">
-                {st?.loading ? <LoaderCircle className="tree-spin" size={13} /> : expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                {st?.loading ? <LoaderCircle className="tree-spin" size={13} /> : <ChevronRight size={13} />}
               </span>
               <span className="tree-entry-icon tree-folder-icon" aria-hidden="true">
                 {expanded ? <FolderOpen size={16} /> : <Folder size={16} />}
               </span>
               <span className="tree-entry-name">{child.name}</span>
             </div>
-            {expanded &&
-              (st!.error ? (
+            <MotionCollapse open={expanded && Boolean(st?.children || st?.error)}>
+              {st?.error ? (
                 <div className="tree-error" role="alert" style={{ paddingLeft: 22 + depth * 12 }}>
                   {st!.error}
                 </div>
-              ) : st!.children ? (
+              ) : st?.children ? (
                 renderEntries(full, st!.children!, depth + 1)
               ) : (
                 <div className="tree-row" style={{ paddingLeft: 22 + depth * 12, color: "#556" }}>
                   …
                 </div>
-              ))}
+              )}
+            </MotionCollapse>
           </div>
         );
       }
@@ -431,9 +434,11 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, des
         )}
       </div>
       {/* root row — one tap expands level 1 */}
-      <div className="tree-row" onClick={() => toggleDir(root.path)}>
+      <div className="tree-row" role="button" tabIndex={0} aria-expanded={Boolean(rootSt?.expanded)}
+        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void toggleDir(root.path); } }}
+        onClick={() => toggleDir(root.path)}>
         <span className="tree-disclosure" aria-hidden="true">
-          {rootSt?.loading ? <LoaderCircle className="tree-spin" size={13} /> : rootSt?.expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          {rootSt?.loading ? <LoaderCircle className="tree-spin" size={13} /> : <ChevronRight size={13} />}
         </span>
         <span className="tree-entry-icon tree-folder-icon" aria-hidden="true">
           {rootSt?.expanded ? <FolderOpen size={16} /> : <Folder size={16} />}
@@ -442,14 +447,15 @@ export default function FileTree({ gateway, onOpenFile, selectedPath, ready, des
           {root.path}
         </span>
       </div>
-      {rootSt?.expanded &&
-        (rootSt.error ? (
+      <MotionCollapse open={Boolean(rootSt?.expanded && (rootSt.children || rootSt.error))}>
+        {rootSt?.error ? (
           <div className="tree-error" role="alert">{rootSt.error}</div>
-        ) : rootSt.children ? (
+        ) : rootSt?.children ? (
           renderEntries(root.path, rootSt.children, 1)
         ) : (
           <div className="tree-row" style={{ paddingLeft: 24, color: "#556" }}>…</div>
-        ))}
+        )}
+      </MotionCollapse>
     </div>
   );
 }

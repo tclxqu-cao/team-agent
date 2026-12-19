@@ -15,7 +15,7 @@ function mergeTarget(base: TodoExecutionTarget | undefined, input: TargetInput =
   const cwd = input.cwd ?? base?.cwd;
   if (!agentType || !cwd) throw new TodoError("INVALID_ARGUMENT", "缺少执行 Agent 或工作目录");
   const model = input.model ?? (agentType === base?.agentType ? base?.model : undefined);
-  return { agentType, cwd, permissionMode: input.permissionMode ?? base?.permissionMode ?? "default", ...(model ? { model } : {}) };
+  return { agentType, cwd, permissionMode: input.permissionMode ?? base?.permissionMode ?? "bypassPermissions", ...(model ? { model } : {}) };
 }
 
 /** Resolve omitted fields before saving the same concrete command used by the calendar. */

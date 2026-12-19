@@ -85,6 +85,37 @@ export const computerActionSchema = z.union([
 
 export type ComputerAction = z.infer<typeof computerActionSchema>;
 
+// Keep the relay strict. Accept unambiguous model formatting only at the tool boundary.
+export const computerToolInputSchema = z.preprocess(input => {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const args = { ...input } as Record<string, unknown>;
+  if (args.action === "wait" && args.durationMs === undefined) args.durationMs = 500;
+  for (const key of ["x", "y", "startX", "startY", "endX", "endY", "deltaX", "deltaY", "durationMs"]) {
+    const value = args[key];
+    if (typeof value === "string" && /^-?\d+(?:\.\d+)?$/.test(value)) args[key] = Number(value);
+  }
+  return args;
+}, computerActionSchema);
+
+export function computerArgumentHint(args: Record<string, unknown>): string {
+  switch (args.action) {
+    case "scroll":
+    case "click":
+    case "double_click":
+      return (args.action === "scroll" ? "Supply numeric deltaY and optional deltaX. " : "Optional button: left, right or middle. ")
+        + "Use either revision + nodeId from observe OR x + y from screenshot without revision or nodeId. Never mix targets. Re-observe if needed.";
+    case "type": return "Supply text, revision and nodeId of the editable field from observe. Optional replace is boolean.";
+    case "press": return "Use revision + nodeId for an AX button. For a keyboard key use action=keypress with keys only.";
+    case "keypress": return 'Use only {"action":"keypress","keys":["Enter"]} or another key combination. Omit revision and nodeId.';
+    case "wait": return "Use durationMs as an integer from 0 to 5000.";
+    case "observe":
+    case "screenshot": return "Send only the action field.";
+    case "move": return "Use only action, x and y from a fresh screenshot.";
+    case "drag": return "Use startX, startY, endX, endY from a fresh screenshot and optional durationMs (0 to 5000).";
+    default: return 'Send a single JSON object with a plain action name and separate fields, without markup. Example: {"action":"observe"}.';
+  }
+}
+
 export const MUTATING_COMPUTER_ACTIONS = new Set<ComputerAction["action"]>([
   "press",
   "click",

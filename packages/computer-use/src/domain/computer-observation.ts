@@ -40,6 +40,8 @@ export interface AccessibilityObservation {
 
 export interface ScreenshotObservation {
   source: "screenshot";
+  /** Untrusted, model-only text in screenshot pixels, origin top left. */
+  ocr?: Array<{ text: string; bounds: ComputerBounds }>;
   revision: string;
   coverage: "complete";
   app?: ComputerApplication;

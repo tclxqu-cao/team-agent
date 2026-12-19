@@ -1,0 +1,10 @@
+.motion-collapse { display: grid; grid-template-rows: 1fr; }
+.motion-collapse-content { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .motion-collapse { transition: grid-template-rows 190ms cubic-bezier(.215,.61,.355,1), opacity 190ms ease-out; }
+  .motion-collapse[data-leaving] { grid-template-rows: 0fr; opacity: 0; }
+  @starting-style { .motion-collapse { grid-template-rows: 0fr; opacity: 0; } }
+  .tree-row[aria-expanded] > .tree-disclosure > .lucide-chevron-right { transition: rotate 190ms cubic-bezier(.215,.61,.355,1); }
+}
+.tree-row[aria-expanded=true] > .tree-disclosure > .lucide-chevron-right { rotate: 90deg; }
+.tree-row[role=button]:focus-visible { outline: 2px solid var(--accent, var(--ui-tab-accent)); outline-offset: -2px; }

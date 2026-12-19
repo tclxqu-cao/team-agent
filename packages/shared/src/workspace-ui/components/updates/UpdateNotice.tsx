@@ -1,3 +1,4 @@
+import { useDialogDismiss } from "../../../motion/presence";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Download, LoaderCircle } from "lucide-react";
@@ -198,6 +199,7 @@ function UpdateDialog({ title, message, detail, hint, action, onDismiss, dismiss
   title: string; message?: string; detail?: string; hint?: string; action?: ReactNode; onDismiss(): void; dismissLabel: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dismissDialog = useDialogDismiss(dialog, onDismiss);
   const titleId = useId();
   const nativeModal = typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function";
   useEffect(() => {
@@ -209,14 +211,14 @@ function UpdateDialog({ title, message, detail, hint, action, onDismiss, dismiss
   return createPortal(<>
     {!nativeModal && <div className="update-dialog-fallback-backdrop" aria-hidden="true" />}
     <dialog ref={dialog} className="update-dialog" open={!nativeModal} aria-labelledby={titleId} role="dialog" aria-modal="true"
-      onCancel={event => { event.preventDefault(); onDismiss(); }}
-      onKeyDown={event => { if (!nativeModal && event.key === "Escape") onDismiss(); }}>
+      onCancel={event => { event.preventDefault(); dismissDialog(); }}
+      onKeyDown={event => { if (!nativeModal && event.key === "Escape") dismissDialog(); }}>
       <h2 id={titleId}>{title}</h2>
       {message && <p>{message}</p>}
       {detail && <p>{detail}</p>}
       {hint && <p>{hint}</p>}
       <div className="update-dialog__actions">
-        <button type="button" autoFocus onClick={onDismiss}>{dismissLabel}</button>
+        <button type="button" autoFocus onClick={dismissDialog}>{dismissLabel}</button>
         {action}
       </div>
     </dialog>

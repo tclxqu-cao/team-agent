@@ -15,6 +15,7 @@ import {
   normalizeCodexUserText,
   resolveCodexHome,
 } from "./codex-runtime-adapter.js";
+import { appendPromptUpload } from "../attachments/prompt-uploads.js";
 import { CodexRolloutCommentaryReader } from "./codex-rollout-activity.js";
 import * as nativeProcesses from "../transport/native-processes.js";
 import { RuntimeSessionError } from "../types.js";
@@ -1914,7 +1915,10 @@ describe("Codex session rename", () => {
 });
 
 describe("Codex file input", () => {
-  it.each([true, false])("stages spreadsheet bytes and retains files only for an accepted turn (accepted: %s)", async (accepted) => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([[true, false], [false, false], [true, true], [false, true]])(
+    "stages spreadsheet bytes and retains files only for an accepted turn (accepted: %s, uploaded: %s)", async (accepted, uploaded) => {
     const root = await mkdtemp(join(tmpdir(), "codex-file-input-"));
     temporaryDirectories.push(root);
     const thread = {
@@ -1924,7 +1928,11 @@ describe("Codex file input", () => {
     };
     const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff]);
     const name = "赔付汇总.xlsx";
-    const attachments = [{ name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: bytes.toString("base64") }];
+    const mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    vi.stubEnv("AGENT_NATIVE_RUNTIME_DIR", root);
+    const attachments = uploaded
+      ? [{ name, mimeType, size: bytes.length, uploadId: (await appendPromptUpload("mobile", null, bytes.length, 0, bytes)).uploadId }]
+      : [{ name, mimeType, data: bytes.toString("base64") }];
     let notify: (message: any) => void = () => undefined;
     let prompt = "";
     let stagedPath = "";

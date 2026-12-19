@@ -22,7 +22,7 @@ export interface SharedServiceApi {
   bootstrapStatus(): Promise<{ phase: "idle" | "installing" | "ready" | "error"; message: string }>;
   prepareRuntime(): Promise<{ phase: "idle" | "installing" | "ready" | "error"; message: string }>;
   select(id: string): Promise<unknown>;
-  request(path: string, method: string, body?: string): Promise<{ status: number; body: string }>;
+  request(path: string, method: string, body?: string | ArrayBuffer): Promise<{ status: number; body: string }>;
   stream(id: string, path: string, lastEventId: string): Promise<void>;
   stop(id: string): Promise<void>;
   onFrame(listener: (frame: { id: string; type: string; data?: string }) => void): () => void;
@@ -91,7 +91,8 @@ export class ServiceEventSource extends EventTarget {
 export function createSharedAgentApi(api: SharedServiceApi, device: AgentApi): AgentApi {
   const transport: typeof fetch = async (path, init) => {
     try {
-      const result = await api.request(String(path), init?.method || "GET", init?.body == null ? undefined : String(init.body));
+      const body = init?.body instanceof Blob ? await init.body.arrayBuffer() : init?.body == null ? undefined : String(init.body);
+      const result = await api.request(String(path), init?.method || "GET", body);
       return new Response(result.status === 204 ? null : result.body, { status: result.status, headers: { "content-type": "application/json" } });
     } catch (error) { window.dispatchEvent(new Event("shared-service:offline")); throw error; }
   };

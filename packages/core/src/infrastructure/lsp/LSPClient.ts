@@ -18,7 +18,7 @@ export class LSPClient extends EventEmitter {
   private proc: ChildProcess | null = null;
   private nextId = 1;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-  private buffer = '';
+  private buffer = Buffer.alloc(0);
   private diagnosticsMap = new Map<string, LSPDiagnostic[]>();
   private _isRunning = false;
 
@@ -35,17 +35,25 @@ export class LSPClient extends EventEmitter {
       cwd: workspaceRoot,
     });
 
-    this.proc.on('exit', () => { this._isRunning = false; });
+    const fail = (error: Error) => {
+      this._isRunning = false;
+      for (const request of this.pending.values()) request.reject(error);
+      this.pending.clear();
+    };
+    this.proc.on("error", fail);
+    this.proc.stdin!.on("error", fail);
+    this.proc.on("exit", () => fail(new Error("Language server exited")));
 
     this.proc.stdout!.on('data', (chunk: Buffer) => {
-      this.buffer += chunk.toString('utf-8');
+      this.buffer = Buffer.concat([this.buffer, chunk]);
       this.flushBuffer();
     });
 
     // stderr is purely informational for LSP servers
     this.proc.stderr!.on('data', () => { /* ignore */ });
 
-    await this.initialize(workspaceRoot);
+    try { await this.initialize(workspaceRoot); }
+    catch (error) { this.proc.kill(); throw error; }
     this._isRunning = true;
   }
 
@@ -53,14 +61,14 @@ export class LSPClient extends EventEmitter {
     while (true) {
       const sep = this.buffer.indexOf('\r\n\r\n');
       if (sep === -1) break;
-      const header = this.buffer.slice(0, sep);
+      const header = this.buffer.toString("ascii", 0, sep);
       const m = header.match(/Content-Length:\s*(\d+)/i);
-      if (!m) { this.buffer = ''; break; }
+      if (!m) { this.buffer = Buffer.alloc(0); break; }
       const len = parseInt(m[1], 10);
       const bodyStart = sep + 4;
       if (this.buffer.length < bodyStart + len) break;
-      const body = this.buffer.slice(bodyStart, bodyStart + len);
-      this.buffer = this.buffer.slice(bodyStart + len);
+      const body = this.buffer.toString("utf8", bodyStart, bodyStart + len);
+      this.buffer = this.buffer.subarray(bodyStart + len);
       try { this.dispatch(JSON.parse(body) as JSONRPCMessage); } catch { /* ignore */ }
     }
   }

@@ -1,3 +1,5 @@
+import { roleModel } from "../execution/role-model.js";
+import { nativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 import { projectSessionDetail, projectSessionSummary, type SessionProjectionOptions } from "./session-projection.js";
 import { canStartSessionRun } from "../execution/session-run-admission.js";
 import { randomUUID } from "node:crypto";
@@ -133,14 +135,21 @@ export class RuntimeCoordinator {
 
   protected recoverInterruptedRuns(endInterruptedGoals?: boolean): void {
     this.state.recoverInterruptedRuns(endInterruptedGoals);
-    for (const item of this.state.listResumableQueueItems()) {
-      if (!hostedCaScope(item.sessionId)) void this.startQueueItem(item, "web");
-    }
+    this.resumeQueues();
   }
 
   resumeHostedCaQueues(scope: string): void {
-    for (const item of this.state.listResumableQueueItems()) {
-      if (hostedCaScope(item.sessionId) === scope) void this.startQueueItem(item, "web");
+    this.resumeQueues(scope);
+  }
+
+  private resumeQueues(scope?: string): void {
+    // Registration must not promote another host's queue. Reuse the same
+    // active-run and steering checks as normal session reconciliation.
+    for (const sessionId of this.state.listPendingQueueSessionIds()) {
+      if (hostedCaScope(sessionId) !== scope) continue;
+      void this.getGoals(sessionId).catch(error => {
+        logGlobal("error", "native-broker", "queue recovery failed", error, { sessionId });
+      });
     }
   }
 
@@ -568,7 +577,7 @@ export class RuntimeCoordinator {
     const run = admission.run;
     const hostedCa = hostedCaScope(sessionId) ? new AbortController() : undefined;
     if (hostedCa) this.hostedCaStarts.set(sessionId, hostedCa);
-    const execution = this.executeRun(run, images, agentIds, agentName, runOverrides, hostedCa?.signal);
+    const execution = this.executeRun(run, images, agentIds, agentName, runOverrides, hostedCa?.signal, runSummary.cwd);
     this.activeExecutions.set(sessionId, execution);
     const clearExecution = () => {
       if (this.activeExecutions.get(sessionId) === execution) {
@@ -971,6 +980,7 @@ export class RuntimeCoordinator {
     agentName?: string,
     runOverrides?: NativeRunOverrides,
     hostedCaSignal?: AbortSignal,
+    workspace?: string,
   ): Promise<void> {
     let terminalSeen = false;
     let completed = false;
@@ -1001,12 +1011,23 @@ export class RuntimeCoordinator {
       if (sessionTodoContext?.executionId && !todoContext && run.agentType === "zcode") options.todoMcp = null;
       if (todoContext && run.agentType !== "customer-agent") {
         await this.state.todoOutbox.bindRun(todoContext, run.runId);
+        if (todoContext.executionId && run.permissionMode === "full-access") options.scheduledFullAccess = true;
+        const roleIds = runOverrides?.roleIds ?? agentIds ?? [];
+        const engine = run.agentType;
+        if (roleIds.length && !todoContext.executionId) {
+          const model = await roleModel(todoContext.descriptorPath, roleIds, () => this.runtime.listModels(engine));
+          if (model) options.model = model;
+        }
         let todoInjectionUnavailable = false;
         try {
           const injection = await prepareTodoInjection(todoContext, run.agentType);
-          if (injection.status === "configured") options.todoMcp = injection.configuration;
-          else if (todoContext.executionId) throw new Error(injection.reason);
-          else todoInjectionUnavailable = true;
+          if (injection.status !== "configured" && todoContext.executionId) throw new Error(injection.reason);
+          const config = injection.status === "configured" ? injection.configuration : nativeTodoMcpConfiguration(todoContext);
+          if (!todoContext.executionId) {
+            if (workspace) config.env.AGENTROAM_WORKSPACE = workspace;
+            if (roleIds.length) config.env.AGENTROAM_ROLE_IDS = JSON.stringify(roleIds);
+          }
+          options.todoMcp = config;
         } catch (error) {
           if (todoContext.executionId) throw error;
           todoInjectionUnavailable = true;

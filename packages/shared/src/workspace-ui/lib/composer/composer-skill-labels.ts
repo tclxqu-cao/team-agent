@@ -12,12 +12,14 @@ export interface ComposerSkillLabel {
 
 export const SKILL_ICON_SPACE = "\u3000\u00a0";
 const HAN = /\p{Script=Han}/u;
+export const PLUGIN_SKILL = /^app-[a-f0-9]{32}:([-\p{L}\p{N}_.]+)$/u;
 
 export function composerSkillName(skill: ComposerSkillOption): string {
   const displayName = typeof skill.displayName === "string" ? skill.displayName.trim().replace(/\s+/g, " ") : "";
   if (displayName && HAN.test(displayName)) return displayName;
-  if (HAN.test(skill.name)) return skill.name;
-  return displayName || skill.name.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase());
+  const name = PLUGIN_SKILL.exec(skill.name)?.[1] ?? skill.name;
+  if (HAN.test(name)) return name;
+  return displayName || name.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase());
 }
 
 export function preferComposerSkillName(existing?: string, incoming?: string): string | undefined {

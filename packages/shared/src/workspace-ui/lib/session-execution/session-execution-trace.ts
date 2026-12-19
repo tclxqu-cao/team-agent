@@ -5,6 +5,7 @@ import { executionActivityRows } from "./execution-activity-blocks";
 export interface SessionExecutionGroup {
   id: string;
   turnId: string;
+  segmentIndex?: number;
   messages: ChatMessage[];
   isRunning: boolean;
   durationMs?: number;
@@ -12,10 +13,45 @@ export interface SessionExecutionGroup {
 
 export type SessionExecutionMessage = ChatMessage & { executionGroup?: SessionExecutionGroup };
 
+export type ExecutionBoundary = "steer" | "next-turn";
+
+// A resolved card replaces the user's reply in the transcript, often retaining
+// the assistant role. Pending questions do not interrupt the running clock.
+function isAcceptedInput(message: ChatMessage): boolean {
+  return !message.isQueued && !message.isCompactionSummary && message.sendState !== "failed"
+    && (message.askUser ? !!message.askUser.answered : message.role === "user");
+}
+
+/** Stop at the accepted input, even if its first tool event hasn't arrived yet. */
+export function executionInputBoundaries(messages: readonly SessionExecutionMessage[]) {
+  const boundaries = new Map<string, ExecutionBoundary>();
+  let input: ChatMessage | undefined;
+  let nextTrace: ChatMessage["executionTrace"];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (isAcceptedInput(message)) {
+      input = message;
+    } else if (message.executionTrace || message.executionGroup) {
+      if (input) {
+        // Native ownership wins over the optimistic steering flag once available.
+        const owner = input.presentation?.executionTrace?.turnId ?? nextTrace?.turnId;
+        const continues = message.executionTrace && owner
+          ? message.executionTrace.turnId === owner : input.isSteered || input.askUser?.answered;
+        boundaries.set(message.id, continues ? "steer" : "next-turn");
+      }
+      nextTrace = message.executionTrace;
+      // Multiple ordinary blocks (e.g. across compaction) share one clock.
+      if (message.executionTrace) input = undefined;
+    }
+  }
+  return boundaries;
+}
+
 export function sessionExecutionTraceProps(group: SessionExecutionGroup, timedTurns: Set<string>) {
   if (!group.isRunning && !executionActivityRows(group.messages).length) return null;
-  const showWorkDuration = !timedTurns.has(group.turnId);
-  timedTurns.add(group.turnId);
+  const segment = JSON.stringify([group.turnId, group.segmentIndex ?? 0]);
+  const showWorkDuration = !timedTurns.has(segment);
+  timedTurns.add(segment);
   return { group, showWorkDuration };
 }
 
@@ -43,7 +79,7 @@ function hasExecutionContent(message: ChatMessage): boolean {
     || message.presentation?.reasoning?.some((section) => section.text.trim()));
 }
 
-function startsTurn(message: ChatMessage): boolean {
+export function startsExecutionTurn(message: ChatMessage): boolean {
   return message.role === "user" && !message.isCompactionSummary
     && !message.isQueued && !message.isSteered;
 }
@@ -104,7 +140,7 @@ export function groupSessionExecutionMessages(
   let index = 0;
   while (index < messages.length) {
     const user = messages[index++];
-    const anchored = startsTurn(user);
+    const anchored = startsExecutionTurn(user);
     const owner = user.presentation?.executionTrace?.turnId ?? user.historyPrefixId;
     // Fold a prefix only with native ownership or a verified complete-history scope.
     const ownedPrefix = !anchored && isExecutionMessage(user) && Boolean(owner);
@@ -112,7 +148,7 @@ export function groupSessionExecutionMessages(
     if (!anchored && !ownedPrefix) continue;
     const start = ownedPrefix ? index - 1 : index;
     let end = index;
-    while (end < messages.length && !startsTurn(messages[end])) {
+    while (end < messages.length && !startsExecutionTurn(messages[end])) {
       const nextOwner = messages[end].presentation?.executionTrace?.turnId;
       if (owner && nextOwner && owner !== nextOwner) break;
       end++;
@@ -146,12 +182,13 @@ export function groupSessionExecutionMessages(
     const turnId = `session-execution:${owner ?? user.id}`;
     let pending: ChatMessage[] = [];
     let block = 0;
+    let segmentIndex = 0;
     const flush = () => {
       if (pending.length === 0) return;
       const id = `${turnId}:${block++}`;
       result.push({
         id, role: "assistant", content: "", timestamp: user.timestamp,
-        executionGroup: { id, turnId, messages: pending, isRunning: running, durationMs },
+        executionGroup: { id, turnId, segmentIndex, messages: pending, isRunning: running, durationMs },
       });
       pending = [];
     };
@@ -159,6 +196,7 @@ export function groupSessionExecutionMessages(
       if (!isExecutionMessage(message)) {
         // Questions, widgets, compaction and engine boundaries remain visible and ordered.
         flush();
+        if (isAcceptedInput(message) && (message.isSteered || message.askUser?.answered)) segmentIndex++;
         result.push(message);
         return;
       }

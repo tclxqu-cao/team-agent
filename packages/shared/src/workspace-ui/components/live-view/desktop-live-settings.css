@@ -1,0 +1,138 @@
+.desktop-permission-dialog {
+  width: min(448px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.desktop-permission-dialog::backdrop { background: rgb(15 23 42 / 18%); }
+.desktop-permission-body { position: relative; padding: 20px 22px 16px; }
+.desktop-permission-close { position: absolute; top: 20px; right: 16px; z-index: 1; }
+.desktop-permission-close + .desktop-permission-settings .desktop-permission-heading { padding-right: 28px; }
+
+.desktop-permission-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin-bottom: 16px;
+}
+
+.desktop-permission-heading h3 { font-size: 16px; font-weight: 600; }
+.desktop-permission-help { display: flex; }
+.desktop-permission-help .ui-icon-button { color: var(--text-secondary); cursor: help; }
+
+.desktop-permission-tooltip {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 2;
+  width: min(314px, 100%);
+  padding: 12px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.desktop-permission-tooltip > span { display: block; margin-top: 6px; color: var(--text-secondary); }
+.desktop-permission-help:hover .desktop-permission-tooltip,
+.desktop-permission-help button:focus-visible + .desktop-permission-tooltip { display: block; }
+
+.desktop-permission-list {
+  container-type: inline-size;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.desktop-permission-row,
+.desktop-permission-label,
+.desktop-permission-granted,
+.desktop-permission-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.desktop-permission-row {
+  flex-wrap: wrap;
+  min-height: 50px;
+  padding: 8px 15px;
+  font-size: 13px;
+}
+
+.desktop-permission-row + .desktop-permission-row { border-top: 1px solid var(--border-subtle); }
+.desktop-permission-label { margin-right: auto; font-weight: 500; }
+.desktop-permission-label > svg { color: var(--text-secondary); }
+.desktop-permission-live { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.desktop-permission-live svg { color: var(--accent); }
+.desktop-permission-live .is-online,
+.desktop-permission-live .is-offline {
+  padding: 1px 7px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--control-hover);
+}
+
+.desktop-permission-live .is-online {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+}
+
+.desktop-permission-switch {
+  width: 36px;
+  height: 21px;
+  padding: 3px;
+  border: none;
+  border-radius: 12px;
+  background: var(--text-muted);
+  cursor: pointer;
+}
+
+.desktop-permission-switch::before {
+  content: "";
+  display: block;
+  width: 15px;
+  height: 15px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.desktop-permission-switch[aria-checked="true"] { background: var(--accent); }
+.desktop-permission-switch[aria-checked="true"]::before { transform: translateX(15px); }
+.desktop-permission-switch:focus-visible { box-shadow: var(--focus-ring); }
+.desktop-permission-switch:disabled { opacity: .55; cursor: not-allowed; }
+.desktop-permission-granted { color: var(--success); gap: 5px; font-weight: 500; }
+.desktop-permission-waiting { color: var(--text-secondary); font-size: 12px; }
+.desktop-permission-row .desktop-permission-button { min-height: 28px; padding: 4px 9px; gap: 3px; }
+@container (max-width: 252px) {
+  .desktop-permission-row { gap: 6px; padding-inline: 10px; }
+  .desktop-permission-label { gap: 6px; }
+}
+
+.desktop-permission-settings > p { margin-top: 12px; font-size: 13px; overflow-wrap: anywhere; }
+.desktop-permission-settings > [role="alert"] { color: var(--danger); }
+
+.desktop-permission-footer { flex-wrap: wrap; gap: 4px; margin: 14px 0 0 -8px; }
+.desktop-permission-footer .ui-quiet-button { min-height: 32px; padding: 6px 8px; font-size: 13px; }
+.desktop-permission-dismiss { margin-left: auto; }
+.desktop-permission-dismiss .ui-quiet-button {
+  min-width: 66px;
+  padding-inline: 14px;
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+}

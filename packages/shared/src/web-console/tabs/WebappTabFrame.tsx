@@ -2,16 +2,11 @@
 
 import { useEffect, useState, type RefObject } from "react";
 import { readWebappReadyMessage } from "../shell/webappReady";
-
-export function TabLoading({ title }: { title: string }) {
-  return <div className="console-tab-loading" role="status">
-    <span className="terminal-boot-spinner" aria-hidden="true" />
-    <span>正在打开{title}</span>
-  </div>;
-}
+import WorkspaceTabLoading from "../../console/WorkspaceTabLoading";
 
 /** Keep the shell responsive while a first-party iframe downloads and mounts. */
-export default function WebappTabFrame({ frameRef, src, title, onLoad, pending = false, blocked = false }: {
+export default function WebappTabFrame({ frameRef, src, title, tab, onLoad, pending = false, blocked = false }: {
+  tab: "webapp" | "bots" | "calendar" | "model-quotas";
   frameRef: RefObject<HTMLIFrameElement>;
   src: string;
   title: string;
@@ -46,7 +41,7 @@ export default function WebappTabFrame({ frameRef, src, title, onLoad, pending =
         onLoad();
       }}
       onError={() => setStatus("error")} />
-    {!blocked && loading && <TabLoading title={title} />}
+    {!blocked && loading && <WorkspaceTabLoading tab={tab} overlay />}
     {!blocked && status === "error" && <div className="console-tab-load-error" role="alert">
       <span>暂时无法打开{title}</span>
       <button type="button" onClick={() => { setAttempt(value => value + 1); setStatus("loading"); }}>重新加载</button>

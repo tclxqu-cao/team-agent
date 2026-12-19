@@ -91,12 +91,13 @@ describe("Todo MCP protocol", () => {
     } finally { await client.close(); await server.close(); }
   });
   it("execution credentials cannot mutate other Todos or complete a recurring task", async () => {
-    const server = createTodoMcpServer({ call: async () => ({ ok: true }) }, "execution"), client = new Client({ name: "test", version: "1" });
+    const server = createTodoMcpServer({ call: async () => ({ ok: true }) }, "execution", async () => ({ forbidden: true })), client = new Client({ name: "test", version: "1" });
     const [a, b] = InMemoryTransport.createLinkedPair(); await server.connect(a); await client.connect(b);
     try {
       expect(client.getInstructions()).toContain("todo_report_execution");
       expect(client.getInstructions()).not.toContain("todo_complete");
       expect((await client.listTools()).tools.map(t => t.name)).toEqual(["todo_get", "todo_report_execution"]);
+      expect((await client.callTool({ name: "agentroam_mcp_list", arguments: {} })).isError).toBe(true);
       expect((await client.callTool({ name: "todo_complete", arguments: {} })).isError).toBe(true);
     }
     finally { await client.close(); await server.close(); }

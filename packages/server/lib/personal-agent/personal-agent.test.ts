@@ -485,11 +485,12 @@ describe("personal agent", () => {
   });
 
   it.each([
+    { revoke: false, discovered: false, restricted: true },
     { revoke: false, discovered: false },
     { revoke: false, discovered: true },
     { revoke: true, discovered: false },
-  ])("checks the scheduled watch's directory and Agent (revoked: $revoke, discovered: $discovered)", async ({ revoke, discovered }) => {
-    const { bot } = await (await post({ action: "create-bot", profile })).json();
+  ])("checks the scheduled watch's directory, Agent and permission (revoked: $revoke, discovered: $discovered, restricted: $restricted)", async ({ revoke, discovered, restricted }) => {
+    const { bot } = await (await post({ action: "create-bot", profile: restricted ? { ...profile, dispatchPermissionMode: "request-approval" } : profile })).json();
     const { id: topic } = await (await post({ action: "new-conversation", botId: bot.id, title: "定时跟进" })).json();
     const { db, scheduler, todos } = todoServices();
     db.prepare("INSERT INTO settings(key,value) VALUES('todo.serviceId',?)").run(JSON.stringify("test-service"));
@@ -530,7 +531,7 @@ describe("personal agent", () => {
     } else {
       const execution = todos.get(task.id, task.ownerId).executions[0];
       expect(execution.error).toBeUndefined();
-      expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith("runtime:codex:scheduled", "request-approval");
+      expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith("runtime:codex:scheduled", restricted ? "request-approval" : "full-access");
       expect(fixtures.runtime.enqueueMessage).toHaveBeenCalledWith("runtime:codex:scheduled", {
         sourceMessageId: expect.any(String), content: expect.stringContaining("最新进展"),
       });

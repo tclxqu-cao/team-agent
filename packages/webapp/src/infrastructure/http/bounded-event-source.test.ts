@@ -269,35 +269,122 @@ describe("bounded Web event streams", () => {
     expect(paramsOf(current("ordinary")!).get("afterEventId")).toBe("11");
   });
 
-  it("shares one three-connection budget between sibling app frames and releases all timers", async () => {
+  const browserPool = () => {
     const location = { origin: "http://agent.test" };
     const top = {
-      location,
-      EventSource: PhysicalEventSource,
+      location, EventSource: PhysicalEventSource,
       setTimeout: globalThis.setTimeout.bind(globalThis),
       clearTimeout: globalThis.clearTimeout.bind(globalThis),
     };
-    const firstFrame = { top, location } as unknown as Window;
-    const secondFrame = { top, location: { ...location } } as unknown as Window;
-    const firstPool = browserRunStreamPool(firstFrame);
-    const secondPool = browserRunStreamPool(secondFrame);
-    expect(secondPool).toBe(firstPool);
-    const streams = Array.from({ length: 6 }, (_, index) => open(
-      index < 3 ? firstPool : secondPool,
-      streamUrl(`runtime:codex:frame-task-${index}`),
-    ));
+    const pool = browserRunStreamPool({ top, location } as unknown as Window);
+    expect(browserRunStreamPool({ top, location: { ...location } } as unknown as Window)).toBe(pool);
+    return pool;
+  };
+  const channels = (source: PhysicalEventSource) =>
+    paramsOf(source).getAll("channel").map(value => new URLSearchParams(value));
 
+  it("shares one connection across frames and admits a fourth stream behind three quiet ones", async () => {
+    const pool = browserPool();
+    const quiet = ["a", "b", "c"].map(id => open(pool, streamUrl(id, "")));
     await vi.advanceTimersByTimeAsync(25);
-    expect(PhysicalEventSource.active).toBe(3);
-    await vi.advanceTimersByTimeAsync(1_025);
-    expect(PhysicalEventSource.instances).toHaveLength(6);
-    expect(PhysicalEventSource.active).toBe(3);
-    expect(PhysicalEventSource.peak).toBe(3);
-
-    streams.forEach(source => source.close());
-    await vi.advanceTimersByTimeAsync(0);
+    const first = PhysicalEventSource.instances[0];
+    expect(channels(first)).toHaveLength(3);
+    quiet.forEach((_, index) => first.message("", { index, type: "ready", id: String(15 + index) }));
+    const late = first.onmessage!;
+    const bot = open(pool, streamUrl("personal-agent", ""));
+    const received = vi.fn();
+    bot.onmessage = received;
+    const sibling = vi.fn();
+    quiet[1].onmessage = sibling;
+    await vi.advanceTimersByTimeAsync(25);
+    const second = PhysicalEventSource.instances.at(-1)!;
+    expect(channels(second).map(query => query.get("afterEventId"))).toEqual(["15", "16", "17", null]);
+    expect(channels(second)[3].get("sessionId")).toBe("personal-agent");
+    second.message("", { index: 3, type: "ready", id: "19" });
+    expect(bot.readyState).toBe(EventSource.OPEN);
+    late(new MessageEvent("message", { data: JSON.stringify({ index: 1, type: "event", id: "99", event: { type: "done" } }) }));
+    second.message("", { index: 3, type: "event", id: "20", event: { type: "text_chunk", text: "bot" } });
+    expect(received).toHaveBeenCalledOnce();
+    expect(sibling).not.toHaveBeenCalled();
+    expect(PhysicalEventSource.peak).toBe(1);
+    [...quiet, bot].forEach(source => source.close());
     expect(PhysicalEventSource.active).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reconnects from distinct cursors and ignores duplicate events and old channel indices", async () => {
+    const pool = browserPool();
+    const a = open(pool, streamUrl("runtime:codex:active"));
+    const b = open(pool, streamUrl("b", "afterEventId=2&afterRunId=run-b&brokerCursor=1"));
+    const received = vi.fn();
+    b.onmessage = received;
+    await vi.advanceTimersByTimeAsync(25);
+    const first = PhysicalEventSource.instances[0];
+    first.message("", { index: 0, type: "event", id: "run-a:11", event: { type: "text_chunk" } });
+    const frame = { index: 1, type: "event", id: "run-b:5", event: { type: "text_chunk" } };
+    first.message("", frame);
+    first.readyState = 0;
+    first.onerror!(new Event("error"));
+    await vi.advanceTimersByTimeAsync(1_100);
+    const second = PhysicalEventSource.instances.at(-1)!;
+    const queries = channels(second);
+    expect(queries[0].get("afterSequence")).toBe("11");
+    expect(queries[1].get("afterEventId")).toBe("5");
+    expect(queries[1].get("afterRunId")).toBe("run-b");
+    second.message("", frame);
+    expect(received).toHaveBeenCalledOnce();
+    a.close();
+    await vi.advanceTimersByTimeAsync(25);
+    const remaining = PhysicalEventSource.instances.at(-1)!;
+    expect(channels(remaining)).toHaveLength(1);
+    remaining.message("", { ...frame, index: 0, id: "run-b:6" });
+    expect(received).toHaveBeenCalledTimes(2);
+    b.close();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps the admitted run over a stale baseline and leaves siblings connected at completion", async () => {
+    const pool = browserPool();
+    const a = open(pool, streamUrl("a", "afterEventId=0&afterRunId=fresh&brokerCursor=1"));
+    const b = open(pool, streamUrl("b", ""));
+    const completed = vi.fn(() => a.close());
+    a.onmessage = completed;
+    b.onmessage = vi.fn();
+    await vi.advanceTimersByTimeAsync(25);
+    const first = PhysicalEventSource.instances[0];
+    first.message("", { index: 0, type: "ready", id: "stale:0" });
+    first.message("", { index: 0, type: "event", id: "fresh:1", event: { type: "done" } });
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(completed).toHaveBeenCalledOnce();
+    expect(PhysicalEventSource.instances).toHaveLength(1);
+    first.message("", { index: 1, type: "event", id: "1", event: { type: "text_chunk" } });
+    expect(b.onmessage).toHaveBeenCalledOnce();
+    b.close();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("bounds overflow and cleans up shared and individual streams together", async () => {
+    const pool = browserPool();
+    const sources = Array.from({ length: 36 }, (_, i) => open(pool, streamUrl("runtime:codex:" + i)));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(channels(PhysicalEventSource.instances[0])).toHaveLength(32);
+    expect(PhysicalEventSource.peak).toBe(3);
+    sources.forEach(source => source.close());
+    expect(PhysicalEventSource.active).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("falls back to bounded single streams if the gateway rejects shared subscriptions", async () => {
+    const pool = browserPool();
+    open(pool, streamUrl("a", "afterEventId=5"));
+    open(pool, streamUrl("b", "afterEventId=7"));
+    await vi.advanceTimersByTimeAsync(25);
+    const first = PhysicalEventSource.instances[0];
+    first.close();
+    first.onerror!(new Event("error"));
+    await vi.advanceTimersByTimeAsync(25);
+    expect(paramsOf(current("a")!).get("afterEventId")).toBe("5");
+    expect(paramsOf(current("b")!).get("afterEventId")).toBe("7");
   });
 });
 

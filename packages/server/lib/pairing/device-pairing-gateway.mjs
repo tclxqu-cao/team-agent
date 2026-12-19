@@ -104,6 +104,9 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
       if (handlePwaAsset(req, res)) return true;
       // Never trust identity forwarded by a client (including a desktop caller).
       delete req.headers["x-agentroam-device-id"];
+      req.desktopUnlockAllowed = false;
+      req.desktopUnlockLocal = false;
+      req.desktopUnlockUnpaired = false;
       try {
         const url = new URL(req.url, "http://gateway.local");
         const path = url.pathname;
@@ -232,6 +235,9 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
         // same-origin guards must not mistake this native request for cookie CSRF.
         if (native && bearer && device) delete req.headers.origin;
         req.headers["x-agentroam-device-id"] = deviceId;
+        req.desktopUnlockAllowed = testNoPairing || !!local || !!browserOrigin || (!!device && protocol(req) === "https");
+        req.desktopUnlockUnpaired = testNoPairing;
+        req.desktopUnlockLocal = !!local;
         if (device && !local && Date.now() - device.seen >= 60_000) {
           store.renew(device.id);
           res.setHeader("set-cookie", cookie(req, token));

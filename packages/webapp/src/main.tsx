@@ -20,12 +20,13 @@ import { installWebShellSkinBridge } from "./presentation/web-shell-skin";
 import { installWebShellNavigationBridge } from "./presentation/web-shell-navigation";
 import { installWebShellLiveBridge } from "./presentation/web-shell-live";
 import { announceWebappReady } from "./presentation/webapp-ready";
-import { reloadDeployedBuild } from "./presentation/reload-deployed-build";
+import { redirectMobileSessionReload, reloadDeployedBuild } from "./presentation/reload-deployed-build";
 // The desktop renderer's design-token sheet — the Electron entry imports it
 // via its own main.tsx; without it every var(--…) in the shared UI is void.
 import "@agent/shared/workspace-ui/styles/global.css";
 import "@agent/shared/workspace-ui/styles/composer.css";
 import "./presentation/web.css";
+import "@agent/shared/motion";
 import type { AgentApi } from "@agent/shared/contracts/agent-api";
 import { WebShellProjectBridge } from "@agent/shared/workspace/project-bridge";
 import { WebShellBrowserBridge } from "./infrastructure/web-shell-browser-bridge";
@@ -195,6 +196,7 @@ function showUnpairedHome(failure = ""): void {
 
 async function boot(endpoint: ServerEndpoint | null): Promise<void> {
   try {
+    if (redirectMobileSessionReload(nativeWorkspace)) return;
     if (endpoint) {
       await nativePairing?.resume(endpoint);
       http.setBaseUrl(endpoint.url);

@@ -14,10 +14,14 @@ const session = (id: string, title = id, agentType: CatalogSession["agentType"] 
 
 function renderPicker(cached: CatalogSession[], knownSessions: CatalogSession[] = []) {
   const request = vi.fn();
-  vi.stubGlobal("window", { localStorage: { getItem: (key: string) => key === ALL_SESSIONS_CACHE_KEY
-    ? JSON.stringify({ version: 2, data: cached, total: cached.length, nextCursor: "expired" }) : null },
-  agentApi: { collaboration: request } });
-  vi.stubGlobal("document", { body: {} });
+  const document = { body: { dataset: {} }, visibilityState: "visible" };
+  vi.stubGlobal("window", {
+    document, get parent() { return this; },
+    localStorage: { getItem: (key: string) => key === ALL_SESSIONS_CACHE_KEY
+      ? JSON.stringify({ version: 2, data: cached, total: cached.length, nextCursor: "expired" }) : null },
+    agentApi: { collaboration: request },
+  });
+  vi.stubGlobal("document", document);
   const html = renderToStaticMarkup(createElement(TaskSessionPicker, {
     currentId: "current", openIds: new Set(["open"]), knownSessions, onChoose: () => {}, onClose: () => {},
   }));

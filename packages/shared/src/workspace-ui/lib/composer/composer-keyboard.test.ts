@@ -22,9 +22,24 @@ describe("composer keyboard", () => {
     expect(composerKeyAction({ key: "Enter", shiftKey: true, nativeEvent: {} }, running)).toBeNull();
   });
 
-  it("fills a prediction with plain Tab and leaves normal focus navigation and IME alone", () => {
+  it("accepts native page Tab events with the same IME and navigation guards", () => {
+    const state = { running: false, pickerOpen: false, predictionVisible: true };
+    const tab = (overrides: Partial<KeyboardEvent> = {}) =>
+      composerKeyAction({ key: "Tab", ...overrides } as KeyboardEvent, state);
+    expect(tab()).toBe("accept-prediction");
+    expect(tab({ isComposing: true })).toBeNull();
+    expect(tab({ keyCode: 229 })).toBeNull();
+    expect(tab({ defaultPrevented: true })).toBeNull();
+    expect(tab({ shiftKey: true })).toBeNull();
+    expect(tab({ repeat: true })).toBeNull();
+  });
+
+  it("accepts a visible prediction with plain Tab, preserving picker, IME and navigation keys", () => {
     const state = { running: false, pickerOpen: false, predictionVisible: true };
     expect(composerKeyAction({ key: "Tab", nativeEvent: {} }, state)).toBe("accept-prediction");
+    expect(composerKeyAction({ key: "Tab", repeat: true, nativeEvent: {} }, state)).toBeNull();
+    expect(composerKeyAction({ key: "Tab", nativeEvent: { keyCode: 229 } }, state)).toBeNull();
+    expect(composerKeyAction({ key: "Tab", ctrlKey: true, nativeEvent: {} }, state)).toBeNull();
     expect(composerKeyAction({ key: "Tab", shiftKey: true, nativeEvent: {} }, state)).toBeNull();
     expect(composerKeyAction({ key: "Tab", nativeEvent: {} }, { ...state, predictionVisible: false })).toBeNull();
     expect(composerKeyAction({ key: "Tab", nativeEvent: { isComposing: true } }, state)).toBeNull();

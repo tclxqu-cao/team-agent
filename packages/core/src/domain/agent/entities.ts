@@ -281,6 +281,10 @@ export interface AgentCapabilities {
   enabledSkills: string[];
   /** MCP server IDs to enable. Empty array = all connected servers. */
   enabledMCPServers: string[];
+  /** Explicit none is distinct from legacy empty lists (all). */
+  disableTools?: boolean;
+  disableSkills?: boolean;
+  disableMCPServers?: boolean;
 }
 
 /** A saved agent configuration that can be activated for a session */

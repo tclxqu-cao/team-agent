@@ -20,9 +20,9 @@ describe("Todo commands issued by an agent", () => {
     validate.mockResolvedValue(undefined);
   });
 
-  it.each(["zcode", "codex", "workbuddy"] as const)("defaults the executable Todo to the %s source session", async engine => {
+  it.each(["zcode", "codex", "workbuddy", "claude-code", "opencode", "qoder", "copilot", "deepseek-harness"] as const)("defaults the executable Todo to the %s source session", async engine => {
     const sessionId = encodeUnifiedSessionId(engine, "native");
-    const concrete = { agentType: engine, cwd: "/repo", permissionMode: "default" };
+    const concrete = { agentType: engine, cwd: "/repo", permissionMode: "bypassPermissions" };
     expect(await resolveAgentTodoCommand(create, { sessionId, getTodo }))
       .toMatchObject({ executionSchedule: { trigger, target: concrete } });
     expect(getSummary).toHaveBeenCalledWith(sessionId);
