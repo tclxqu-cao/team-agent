@@ -1,0 +1,33 @@
+bun.lock
+  s_4ff5ae05862102::t_c3c50cc8cbb236 39,58-61,68,72,97,165,169
+packages/desktop/package.json
+  s_4ff5ae05862102::t_a4f0b01d6397c3 3
+packages/runtime-darwin-arm64/manifest.json
+  s_8bf12d1da4b121::t_84310dd8438c47 2,10
+packages/runtime-win32-x64/manifest.json
+  s_8bf12d1da4b121::t_dca34514a9b4e3 2,10-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d7845a4c2bfbd0eb45d3c1073cbb73229344d689",
+  "prompts": {},
+  "sessions": {
+    "s_4ff5ae05862102": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2796c-e774-7e63-ba57-18511f50a84d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_8bf12d1da4b121": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d744d01e3fferAwQqz5AxC0D64",
+        "model": "deepseek-v4.1-flash-free"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
