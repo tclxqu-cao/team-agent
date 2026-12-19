@@ -1,0 +1,23 @@
+packages/website/public/release-snapshot.js
+  s_8bf12d1da4b121::t_6ff9f325a01d73 3-45
+packages/website/src/pages.mjs
+  s_8bf12d1da4b121::t_7f9071fb59c347 27
+packages/website/src/website.test.mjs
+  s_8bf12d1da4b121::t_06234dbd54c186 96,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5378bd0bec2784e29e2ddf1bc2aa788fe1da3f98",
+  "prompts": {},
+  "sessions": {
+    "s_8bf12d1da4b121": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d744d01e3fferAwQqz5AxC0D64",
+        "model": "deepseek-v4.1-flash-free"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
