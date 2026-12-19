@@ -164,8 +164,6 @@
   border-radius: 8px;
 }
 
-[data-desktop-workspace] .app-sidebar .sidebar-session-row.sidebar-row-active::before { display: block; }
-
 body.layout-compact [data-desktop-workspace] .app-sidebar :is(.sidebar-session-row, .sidebar-session-row > button.sidebar-session-button) {
   min-height: 30px;
 }

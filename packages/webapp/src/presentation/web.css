@@ -902,7 +902,8 @@ body[data-web-shell="1"] .chat-messages {
 body[data-web-shell="1"] .query-navigation-rail {
   top: auto;
   right: max(1px, env(safe-area-inset-right));
-  bottom: 12px;
+  /* Keep the hit area above the bottom buttons, even with the keyboard open. */
+  bottom: min(60px, 36%);
   height: min(64%, var(--query-navigation-rail-web-height, 288px));
   transform: none;
 }

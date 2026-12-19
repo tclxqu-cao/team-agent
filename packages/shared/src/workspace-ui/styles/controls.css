@@ -164,7 +164,7 @@
   background: transparent;
 }
 
-/* Compact session rows keep only a text and edge marker for the current conversation. */
+/* Compact session rows share the same typography across selection states. */
 :root .app-sidebar .sidebar-session-row {
   position: relative;
   isolation: isolate;
@@ -177,21 +177,6 @@
   font-weight: 400;
   line-height: 1.5;
   color: var(--text-secondary);
-}
-:root body .app-sidebar .sidebar-session-row.sidebar-row-active,
-:root[data-skin] body [data-desktop-workspace] .app-sidebar .sidebar-session-row.sidebar-row-active {
-  background: transparent !important;
-}
-:root .app-sidebar .sidebar-session-row.sidebar-row-active::after { content: none; display: none; }
-:root .app-sidebar .sidebar-session-row.sidebar-row-active::before {
-  display: block;
-  inset-block: 9px;
-  width: 2px;
-  border-radius: 2px;
-}
-:root .app-sidebar .sidebar-session-row.sidebar-row-active .sidebar-session-button {
-  color: var(--text-primary) !important;
-  font-weight: 600;
 }
 :root .app-sidebar .sidebar-session-row .sidebar-row-action { border-radius: 7px; }
 :root .app-sidebar .sidebar-session-row:hover:not(.sidebar-row-active) { background: color-mix(in srgb, var(--accent) 5%, transparent); }

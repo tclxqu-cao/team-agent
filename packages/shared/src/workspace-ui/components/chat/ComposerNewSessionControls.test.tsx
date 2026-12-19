@@ -159,10 +159,11 @@ describe("ChatView new-session composer wiring", () => {
     expect(css).toContain('.composer-agent-picker-button[aria-expanded="true"] .composer-picker-chevron');
   });
 
-  it("gives the new-session controls equal space without clipping the Agent menu", () => {
+  it("fits the new-session controls to their content and leaves their menus unclipped", () => {
     const row = css.match(/\.composer-shell--new-session \.composer-context-row\s*\{([^}]+)\}/)?.[1];
     expect(row).toContain("grid-auto-flow: column");
-    expect(row).toContain("grid-auto-columns: minmax(0, 1fr)");
+    expect(row).toContain("grid-auto-columns: minmax(0, max-content)");
+    expect(css).not.toMatch(/\.composer-context-row[^{}]*\.composer-workspace-picker[^{}]*::before/);
     expect(css).not.toMatch(/\.composer-context-row\s*\{[^}]*overflow:\s*(hidden|clip)/);
     expect(css).not.toMatch(/\.composer-context-row \.composer-agent-picker-button\s*\{[^}]*border:\s*1px/);
   });

@@ -1,6 +1,13 @@
-.sidebar-search-field.all-sessions-search:focus-within {
+:root .sidebar-search-field.all-sessions-search:focus-within {
   border-color: var(--accent);
   color: var(--accent);
+  outline: none;
+}
+
+@media (forced-colors: active) {
+  :root .sidebar-search-field.all-sessions-search:focus-within {
+    border-color: Highlight;
+  }
 }
 
 .all-sessions-search input {

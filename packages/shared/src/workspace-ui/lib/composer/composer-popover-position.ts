@@ -1,9 +1,13 @@
-interface AnchorRect { top: number; right: number; bottom: number }
+interface AnchorRect { top: number; left: number; right: number; bottom: number }
 interface ViewportRect { top: number; left: number; width: number; height: number }
-interface MenuSize { width?: number; maxHeight?: number }
+export interface ComposerPopoverOptions {
+  width?: number;
+  maxHeight?: number;
+  align?: "left" | "right";
+}
 
 /** Position a portalled composer menu inside the visible document viewport. */
-export function composerPopoverPosition(anchor: AnchorRect, viewport: ViewportRect, contentHeight: number, size: MenuSize = {}) {
+export function composerPopoverPosition(anchor: AnchorRect, viewport: ViewportRect, contentHeight: number, options: ComposerPopoverOptions = {}) {
   const margin = 16;
   const gap = 8;
   const leftEdge = viewport.left + margin;
@@ -12,14 +16,15 @@ export function composerPopoverPosition(anchor: AnchorRect, viewport: ViewportRe
   const availableHeight = Math.max(0, viewport.height - margin * 2);
   const rightEdge = leftEdge + availableWidth;
   const bottomEdge = topEdge + availableHeight;
-  const width = Math.min(size.width ?? 320, availableWidth);
+  const width = Math.min(options.width ?? 320, availableWidth);
   const above = Math.max(0, anchor.top - topEdge - gap);
   const below = Math.max(0, bottomEdge - anchor.bottom - gap);
   const upwards = above >= Math.min(contentHeight, below);
-  const maxHeight = Math.min(size.maxHeight ?? 420, availableHeight, upwards ? above : below);
+  const maxHeight = Math.min(options.maxHeight ?? 420, availableHeight, upwards ? above : below);
   const height = Math.min(contentHeight, maxHeight);
+  const left = options.align === "left" ? anchor.left : anchor.right - width;
   return {
-    left: Math.max(leftEdge, Math.min(anchor.right - width, rightEdge - width)),
+    left: Math.max(leftEdge, Math.min(left, rightEdge - width)),
     top: Math.max(topEdge, Math.min(upwards ? anchor.top - height - gap : anchor.bottom + gap, bottomEdge - height)),
     width,
     maxHeight,

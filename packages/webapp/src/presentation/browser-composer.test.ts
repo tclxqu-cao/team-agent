@@ -144,13 +144,17 @@ describe("Codex-style Web message history", () => {
     expect(webCss).toContain("--chat-content-max-width: 100%");
   });
 
-  it("anchors the Web query rail at the bottom of the message viewport", () => {
-    expect(webCss).toMatch(
-      /body\[data-web-shell="1"\] \.query-navigation-rail \{\s*top: auto;[\s\S]*bottom: 12px;[\s\S]*transform: none;/,
-    );
-    expect(webCss).toContain("height: min(64%, var(--query-navigation-rail-web-height, 288px))");
+  it("keeps the query rail on the right and clear of the bottom controls", () => {
+    const rail = webCss.match(/body\[data-web-shell="1"\] \.query-navigation-rail \{([^}]*)\}/)?.[1];
+    expect(rail).toContain("right: max(1px, env(safe-area-inset-right))");
+    expect(rail).toContain("bottom: min(60px, 36%)");
+    expect(rail).toContain("height: min(64%, var(--query-navigation-rail-web-height, 288px))");
+    expect(rail).toContain("transform: none");
     expect(globalCss).toMatch(
-      /\.query-navigation-rail \{[\s\S]*top: 50%;[\s\S]*transform: translateY\(-50%\);/,
+      /\.query-navigation-rail \{[^}]*top: calc\(50% - 16px\);\s*right: 2px;[^}]*transform: translateY\(-50%\);/,
     );
+    expect(globalCss).toMatch(/\.query-navigation-rail__preview \{[^}]*right: 24px;/);
+    expect(globalCss).toMatch(/@media \(pointer: coarse\) \{\s*\.query-navigation-rail \{\s*right: 0;/);
+    expect(globalCss).toMatch(/\.query-navigation-rail__preview \{\s*right: 32px;/);
   });
 });

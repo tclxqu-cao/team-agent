@@ -103,26 +103,20 @@ describe("AgentRoam reference sidebar", () => {
     expect(app).not.toContain("const isSelected = selectedProjectId === project.id;");
   });
 
-  it("uses the base fill for project rows", () => {
-    const activeRowsStart = css.indexOf(".sidebar-session-row.sidebar-row-active,");
-    const activeRowsEnd = css.indexOf(
-      ".sidebar-session-row.sidebar-row-active .sidebar-session-button,",
-      activeRowsStart,
-    );
-    const activeRowsCss = css.slice(activeRowsStart, activeRowsEnd);
-
-    expect(activeRowsStart).toBeGreaterThan(-1);
+  it("uses the base fill for project and session rows", () => {
+    const activeRowsCss = css.match(/\.sidebar-session-row\.sidebar-row-active,\s*\.sidebar-project-row\.sidebar-row-active\s*\{([^}]+)\}/)?.[1];
     expect(activeRowsCss).toContain("background: var(--control-active)");
     expect(activeRowsCss).not.toContain("border-color");
   });
 
-  it("distinguishes the active session by weight without a second navigation fill", () => {
+  it("uses the normal session label and draws no edge marker when selected", () => {
     const shared = readFileSync(new URL("../../styles/controls.css", import.meta.url), "utf8");
     const navigation = readFileSync(new URL("../../styles/sidebar-navigation.css", import.meta.url), "utf8");
     expect(shared).toMatch(/\.sidebar-session-row \.sidebar-session-button\s*\{[^}]*font-size: 14px[^}]*font-weight: 400;/);
-    expect(shared).toMatch(/\.sidebar-session-row\.sidebar-row-active \.sidebar-session-button\s*\{[^}]*font-weight: 600;/);
-    expect(shared).toMatch(/\.sidebar-session-row\.sidebar-row-active\s*\{[^}]*background: transparent !important;/);
-    expect(navigation).not.toMatch(/\.sidebar-session-row\.sidebar-row-active[^{}]*\{[^}]*background:/);
+    for (const stylesheet of [css, shared, navigation]) {
+      expect(stylesheet).not.toMatch(/\.sidebar-row-active[^,{}]*\.sidebar-session-button\s*\{/);
+      expect(stylesheet).not.toContain(".sidebar-row-active::before");
+    }
   });
 
   it("uses a flat search affordance and avoids sticky touch hover states", () => {

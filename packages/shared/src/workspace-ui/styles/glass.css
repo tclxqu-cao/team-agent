@@ -83,7 +83,7 @@
   box-shadow: inset 0 1px var(--glass-border), 0 5px 22px rgba(57, 92, 107, 0.04);
 }
 
-:root[data-skin] :is(.sidebar-row-active, [role="tab"][aria-selected="true"]) {
+:root[data-skin] :is(.sidebar-row-active:not(.sidebar-session-row), [role="tab"][aria-selected="true"]) {
   background: var(--glass-active) !important;
   color: var(--accent);
 }

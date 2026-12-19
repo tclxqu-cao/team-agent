@@ -1,18 +1,17 @@
 import { useEffect, useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
-import { composerPopoverPosition } from "./composer-popover-position";
+import { composerPopoverPosition, type ComposerPopoverOptions } from "./composer-popover-position";
 
 const useBrowserLayoutEffect = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
-interface PopoverOptions {
+interface PopoverOptions extends Omit<ComposerPopoverOptions, "width"> {
   matchAnchorWidth?: boolean;
-  maxHeight?: number;
 }
 
 export function useComposerPopoverPosition(
   open: boolean,
   anchor: RefObject<HTMLElement>,
   menu: RefObject<HTMLElement>,
-  { matchAnchorWidth, maxHeight }: PopoverOptions = {},
+  { matchAnchorWidth, maxHeight, align }: PopoverOptions = {},
 ): CSSProperties {
   const [position, setPosition] = useState<CSSProperties>({ visibility: "hidden" });
   useBrowserLayoutEffect(() => {
@@ -29,6 +28,7 @@ export function useComposerPopoverPosition(
       }, menu.current.scrollHeight + menu.current.offsetHeight - menu.current.clientHeight, {
         width: matchAnchorWidth ? rect.width : undefined,
         maxHeight,
+        align,
       });
       menu.current.dataset.side = next.top < rect.top ? "up" : "down";
       setPosition(next);
@@ -48,6 +48,6 @@ export function useComposerPopoverPosition(
       viewport?.removeEventListener("resize", reposition);
       viewport?.removeEventListener("scroll", reposition);
     };
-  }, [open, anchor, menu, matchAnchorWidth, maxHeight]);
+  }, [open, anchor, menu, matchAnchorWidth, maxHeight, align]);
   return position;
 }

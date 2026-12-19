@@ -62,7 +62,6 @@
   --control-hover: color-mix(in srgb, var(--accent) 8%, var(--bg-elevated));
   --control-active: var(--accent-dim);
   --focus-ring: 0 0 0 3px var(--accent);
-  --active-edge: var(--accent);
   --chat-history-bg: var(--bg-workspace);
   --chat-history-text: var(--text-primary);
 }
@@ -172,7 +171,7 @@
   background: var(--bg-sidebar);
 }
 
-:is([data-skin="mist"], [data-skin="pine"], [data-skin="graphite"]) :is(.sidebar-session-row, .sidebar-project-row).sidebar-row-active :is(.sidebar-session-button, .sidebar-project-button) {
+:is([data-skin="mist"], [data-skin="pine"], [data-skin="graphite"]) .sidebar-project-row.sidebar-row-active .sidebar-project-button {
   color: var(--accent) !important;
 }
 
@@ -710,16 +709,6 @@ select:focus {
   background: var(--control-active);
 }
 
-.sidebar-row-active::before {
-  content: "";
-  position: absolute;
-  inset: 5px auto 5px 0;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: var(--active-edge);
-  pointer-events: none;
-}
-
 .sidebar-row-action {
   opacity: 0;
   pointer-events: none;
@@ -1196,7 +1185,6 @@ select:focus {
   background: var(--control-active);
 }
 
-.sidebar-session-row.sidebar-row-active .sidebar-session-button,
 .sidebar-project-row.sidebar-row-active .sidebar-project-button {
   color: color-mix(in srgb, var(--accent) 84%, var(--text-primary)) !important;
 }
@@ -1267,10 +1255,6 @@ select:focus {
 
 .sidebar-row-active {
   background: var(--control-active);
-}
-
-.sidebar-row-active::before {
-  display: none;
 }
 
 .sidebar-status-dot {
@@ -3676,7 +3660,7 @@ input:focus, select:focus, textarea:focus {
 .query-navigation-rail {
   position: absolute;
   z-index: 8;
-  top: 50%;
+  top: calc(50% - 16px);
   right: 2px;
   width: 24px;
   height: min(64%, var(--query-navigation-rail-height, 240px));
@@ -4968,7 +4952,7 @@ body:not([data-web-shell="1"]) .query-navigation-rail__marker {
   }
 }
 
-.app-sidebar .sidebar-row-active .sidebar-row-action,
+.app-sidebar .sidebar-project-row.sidebar-row-active .sidebar-row-action,
 .app-sidebar .sidebar-project-row--invalid .sidebar-project-delete,
 .app-sidebar .sidebar-row-action:focus-visible {
   opacity: 1;

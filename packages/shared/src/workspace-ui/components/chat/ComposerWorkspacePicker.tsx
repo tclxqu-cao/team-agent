@@ -41,7 +41,7 @@ export default function ComposerWorkspacePicker({ value, workspaces, onChange, o
   const menuRef = useRef<HTMLDivElement>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const menuId = useId();
-  const position = useComposerPopoverPosition(open, triggerRef, menuRef);
+  const position = useComposerPopoverPosition(open, triggerRef, menuRef, { align: "left" });
   useEffect(() => {
     if (open && position.visibility !== "hidden") filterRef.current?.focus({ preventScroll: true });
   }, [open, position.visibility]);
