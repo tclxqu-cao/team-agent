@@ -1,0 +1,149 @@
+rust/crates/session/src/handoff.rs
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-10
+rust/crates/session/src/admission/tests.rs
+  s_c6c80066b5fa23::t_64d147a94c13b0 66,194,217-231
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-65,67-193,195-216,232
+rust/crates/session/src/handoff/tests.rs
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-172
+packages/core/src/infrastructure/live-view/index.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 11
+packages/core/src/application/agent-run/StartAgentRunUseCase.test.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 10
+rust/crates/session/src/admission.rs
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-9
+packages/core/src/infrastructure/engine-switch/switch-policy.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-60
+scripts/verify-rust-desktop-migration.mjs
+  s_c6c80066b5fa23::t_10ed2477825bfb 22
+packages/core/src/infrastructure/agent-run/rust-admission.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-17,19-29,32-35,42-109,111-132,134-138,140-156,159-175
+  s_c6c80066b5fa23::t_64d147a94c13b0 18,30-31,36-41,110,133,139,157-158
+rust/crates/desktop-app/src/domain.rs
+  s_c6c80066b5fa23::t_10ed2477825bfb 41
+scripts/incremental-cli-release.mjs
+  s_c6c80066b5fa23::t_10ed2477825bfb 37
+packages/core/src/index.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 56,58-60
+rust/Cargo.toml
+  s_c6c80066b5fa23::t_10ed2477825bfb 7
+packages/core/src/infrastructure/rust/core-host.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-69
+rust/crates/session/src/lib.rs
+  s_c6c80066b5fa23::t_672c8fd7a393ba 9-10,15,39-42
+  s_c6c80066b5fa23::t_10ed2477825bfb 3,37-38,43-48
+  s_c6c80066b5fa23::t_a8db6533b94d13 49-50
+rust/crates/desktop-app/tests/architecture.rs
+  s_c6c80066b5fa23::t_672c8fd7a393ba 105-108,119-122
+  s_c6c80066b5fa23::t_10ed2477825bfb 96,116-118,123,207-210
+scripts/incremental-cli-release.test.mjs
+  s_c6c80066b5fa23::t_10ed2477825bfb 173
+packages/core/src/domain/engine-switch/thread-history.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 2
+rust/crates/core-host/src/lib.rs
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-13,16-39,43-73
+  s_c6c80066b5fa23::t_672c8fd7a393ba 14-15,40-42
+rust/crates/session/src/history.rs
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-8
+rust/crates/session/src/history/application.rs
+  s_c6c80066b5fa23::t_672c8fd7a393ba 1-26
+rust/crates/session/src/admission/domain.rs
+  s_c6c80066b5fa23::t_64d147a94c13b0 204,214-215,258,263-264,311-324,329-331,378-385
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-203,205-213,216-257,259-262,265-310,325-328,332-377,386-394
+scripts/audit-runtime-media.mjs
+  s_c6c80066b5fa23::t_10ed2477825bfb 27
+  s_c6c80066b5fa23::t_243535f17ea55c 76-99,108
+packages/core/src/infrastructure/engine-switch/thread-history.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-130
+rust/crates/session/src/history/domain.rs
+  s_c6c80066b5fa23::t_672c8fd7a393ba 1-239
+rust/crates/session/src/admission/application.rs
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-32
+packages/core/src/domain/engine-switch/handoff-renderer.test.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 3
+packages/core/src/application/engine-switch/SwitchEngineUseCase.test.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 14
+scripts/audit-runtime-media.test.mjs
+  s_c6c80066b5fa23::t_10ed2477825bfb 30
+packages/core/src/domain/engine-switch/thread-history.test.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 2-3
+package.json
+  s_c6c80066b5fa23::t_10ed2477825bfb 76-77
+packages/core/package.json
+  s_c6c80066b5fa23::t_10ed2477825bfb 12-14
+packages/core/src/infrastructure/agent-run/index.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-32
+packages/core/scripts/build-core-host.mjs
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-31
+rust/crates/core-host/Cargo.toml
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-14
+rust/crates/session/src/switching.rs
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-8
+packages/core/src/infrastructure/rust/core-host.test.ts
+  s_c6c80066b5fa23::t_cec409b42421f8 1-70
+packages/core/src/infrastructure/engine-switch/SwitchEngineUseCase.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-22
+packages/core/src/application/engine-switch/SwitchEngineUseCase.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-4,8,59-105,109,116,118-119,121,124-125,131-134,136,139-140,143,149-151,153,155-159,161-168,170-173,177,182,187,190,200-201
+rust/crates/session/src/history/tests.rs
+  s_c6c80066b5fa23::t_672c8fd7a393ba 1-90
+packages/core/src/application/agent-run/StartAgentRunUseCase.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 2,81-112,114-115,117,121-122,126-127,129-149,155-174,181-186
+packages/core/src/infrastructure/engine-switch/handoff-renderer.ts
+  s_c6c80066b5fa23::t_10ed2477825bfb 1-85
+packages/core/src/domain/live-view/live-view-registry.test.ts
+  s_c6c80066b5fa23::t_99b6d9b4295cf5 2,630
+packages/core/src/domain/live-view/remote-input.test.ts
+  s_c6c80066b5fa23::t_cefca53d1c7c83 2,9
+packages/core/src/domain/live-view/remote-video-adaptation.test.ts
+  s_c6c80066b5fa23::t_7b770455138007 2,46
+packages/core/src/infrastructure/live-view/desktop-control.ts
+  s_c6c80066b5fa23::t_00db4a63c7043c 2,47
+packages/core/src/infrastructure/live-view/frame-pacing.ts
+  s_c6c80066b5fa23::t_dd932744c7b005 1,6
+packages/core/src/infrastructure/live-view/live-view-registry.ts
+  s_c6c80066b5fa23::t_da877318f46ea1 6,67
+packages/core/src/infrastructure/live-view/remote-input.ts
+  s_c6c80066b5fa23::t_fec98892877173 3,20,101,116,146
+packages/core/src/infrastructure/live-view/remote-video-encode-admission.ts
+  s_c6c80066b5fa23::t_eada7f2d0e138c 1,4
+packages/core/src/infrastructure/live-view/remote-video-feedback.ts
+  s_c6c80066b5fa23::t_6e28bc5aed8798 1,4
+packages/core/src/infrastructure/live-view/remote-video-pacing.ts
+  s_c6c80066b5fa23::t_7b8bbad5a473a5 1,16
+packages/core/src/infrastructure/live-view/remote-video-policy.ts
+  s_c6c80066b5fa23::t_858e9e9088b852 1,19,42
+packages/core/src/infrastructure/live-view/remote-video-protection.ts
+  s_c6c80066b5fa23::t_3e7303322da85b 1,6
+packages/core/src/infrastructure/live-view/remote-video-receiver.ts
+  s_c6c80066b5fa23::t_64e3283fc946de 1,28
+packages/core/src/infrastructure/live-view/remote-video-recovery.ts
+  s_c6c80066b5fa23::t_6aca2905fc5489 1,42
+rust/Cargo.lock
+  s_c6c80066b5fa23::t_2ba3cc48e0d286 80-89
+rust/crates/session/src/handoff/application.rs
+  s_c6c80066b5fa23::t_4289a57ff7c2d1 1-21
+rust/crates/session/src/handoff/domain.rs
+  s_c6c80066b5fa23::t_5b9debee9f2203 1-400
+rust/crates/session/src/switching/application.rs
+  s_c6c80066b5fa23::t_bd0fcb8cfd100d 1-86
+rust/crates/session/src/switching/domain.rs
+  s_c6c80066b5fa23::t_c0058eeec58151 1-299
+rust/crates/session/src/switching/tests.rs
+  s_c6c80066b5fa23::t_d185747c96abdc 1-274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0dac47e37328f5670a1494583b1e7be82686954a",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
