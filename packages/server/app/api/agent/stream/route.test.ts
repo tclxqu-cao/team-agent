@@ -12,6 +12,9 @@ import { agentHost } from "../../agent-host";
 import { GET } from "./route";
 
 const nativeState = vi.hoisted(() => ({
+  snapshot: vi.fn(async (sessionId: string, _afterSequence: number) => ({
+    sessionId, runId: "native-run-new", snapshotRevision: 1, events: [], controller: "web",
+  })),
   afterSequence: null as number | null,
   events: [] as Array<{
     runId: string;
@@ -30,13 +33,7 @@ afterAll(() => {
 vi.mock("../../../../lib/native-runtime/native-runtime-service", () => ({
   isNativeSessionId: (id: string) => id.startsWith("runtime:"),
   getNativeRuntimeService: () => ({
-    snapshot: async (sessionId: string) => ({
-      sessionId,
-      runId: "native-run-new",
-      snapshotRevision: 1,
-      events: [],
-      controller: "web",
-    }),
+    snapshot: nativeState.snapshot,
     subscribe: async (
       _sessionId: string,
       afterSequence: number,
@@ -99,6 +96,18 @@ describe("GET /api/agent/stream", () => {
     const body = await response.text();
     expect(body).toContain('"type":"turn_aborted"');
     expect(body).toContain(JSON.stringify(result));
+  });
+
+  it("reads only the native cursor and lets the subscription replay from the browser position", async () => {
+    nativeState.snapshot.mockClear();
+    nativeState.events = [{ runId: "native-run-new", sequence: 1, event: { type: "done" } }];
+    const response = await GET(new Request(
+      "http://test/api/agent/stream?sessionId=runtime:codex:abc&afterRunId=native-run-new&afterSequence=0",
+    ));
+    expect(await response.text()).toContain("id: native-run-new:1");
+    expect(nativeState.snapshot).toHaveBeenCalledTimes(1);
+    expect(nativeState.snapshot).toHaveBeenCalledWith("runtime:codex:abc", Number.MAX_SAFE_INTEGER);
+    expect(nativeState.afterSequence).toBe(0);
   });
 
   it("closes the native stream on turn_aborted and preserves the recorded result", async () => {

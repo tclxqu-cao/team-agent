@@ -301,6 +301,39 @@ describe("NativeRuntimeBrokerHost", () => {
     expect(mergeProjectionMessages(full, terminal, [text, done])).toEqual(full);
   });
 
+  it("returns confirmed OpenCode changes on repeated core pages without loading tool bodies", async () => {
+    const path = await directory();
+    const id = encodeUnifiedSessionId("opencode", "thread-1");
+    const runtime = new FakeNativeRuntime();
+    runtime.get = async () => ({ ...summary(), id, agentType: "opencode", messages: runtime.messages, events: [] });
+    const call = { id: "edit-1", name: "edit", arguments: { filePath: "lib.ts", oldString: "old", newString: "new" } };
+    runtime.eventsBeforeApproval = [
+      { type: "tool_call", toolCall: call },
+      { type: "tool_result", result: { toolCallId: call.id, content: "ok" } },
+    ];
+    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    const client = new NativeRuntimeBrokerClient({ directory: path });
+    await host.start();
+    try {
+      await host.startRun(id, "edit");
+      await waitFor(() => expect(host.snapshot(id).events.at(-1)?.event.type).toBe("ask_user"));
+      runtime.messages = [
+        { role: "user", content: "edit" },
+        { role: "assistant", content: "", toolCalls: [call] },
+        { role: "tool", content: "ok", toolCallId: call.id },
+      ];
+      for (let i = 0; i < 2; i++) {
+        const page = await client.get(id, { view: "core", limit: 20 });
+        const files = page.messages.flatMap(message => message.toolCalls?.flatMap(tool => tool.fileChanges ?? []) ?? []);
+        expect(files).toEqual([{ path: "lib.ts", kind: "update", lineStats: { added: 1, removed: 1 } }]);
+      }
+      expect(runtime.toolResultRequests).toEqual([]);
+    } finally {
+      await runtime.answerQuestion("cleanup", { answer: "continue" });
+      await host.stop();
+    }
+  });
+
   it.each([
     ["Codex", sessionId],
     ["hosted CA", hostedCaBrokerId("8".repeat(32), "active-ca-session")],

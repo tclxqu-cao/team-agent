@@ -1,7 +1,11 @@
-import { isInternalGoalMessage, paginateSessionHistory, type AgentEvent, type Message, type MessagePresentation, type Session, type SessionHistoryQuery } from "@agent/core";
+import { isInternalGoalMessage, paginateSessionHistory, SessionFileChangeCache, type AgentEvent, type Message, type MessagePresentation, type Session, type SessionHistoryQuery } from "@agent/core";
 import { isCustomerAgentDispatchTool, readCustomerAgentDispatchResult } from "@agent/shared/contracts/customer-agent-dispatch";
 
 type QuestionStatus = NonNullable<MessagePresentation["question"]>["status"];
+
+// Execution and history can be bundled as separate Next.js route modules.
+const shared = globalThis as typeof globalThis & { __customerAgentFileChanges?: SessionFileChangeCache };
+export const customerAgentFileChanges = shared.__customerAgentFileChanges ??= new SessionFileChangeCache();
 
 export function isVisibleCustomerAgentHistoryMessage(message: Message): boolean {
   return message.name !== "__mailbox__" && !isInternalGoalMessage(message);

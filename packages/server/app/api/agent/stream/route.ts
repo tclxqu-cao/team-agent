@@ -126,9 +126,9 @@ async function subscribeToRun(params: URLSearchParams, lastId: string | null, ch
   const sessionId = hosted ? await connectHostedCaSession(id) : id;
   if (isClosed()) return;
   const service = getNativeRuntimeService();
-  const snapshot = hosted
-    ? await service.snapshot(sessionId, Number.MAX_SAFE_INTEGER)
-    : await service.snapshot(sessionId);
+  // Only the run ID and cursor are needed here. subscribe() replays any
+  // missing events, so avoid transferring the full run on every reconnect.
+  const snapshot = await service.snapshot(sessionId, Number.MAX_SAFE_INTEGER);
   if (isClosed()) return;
   const from = Number.parseInt(params.get(hosted ? "afterEventId" : "afterSequence") ?? "", 10);
   const cursor = parseNativeEventCursor(lastId) ?? (Number.isSafeInteger(from)

@@ -1,4 +1,5 @@
 import { open, type FileHandle } from "node:fs/promises";
+import { CodexTurnFileIndex } from "./codex-turn-file-index.js";
 
 export type CodexRolloutActivity = "running" | "idle" | "unknown";
 
@@ -59,6 +60,9 @@ interface UserMessageCacheEntry {
   timelineItems: Map<string, CodexRolloutTimelineItem>;
   completionDurations: Map<string, number>;
   generatedImages: Map<string, Set<string>>;
+  fileIndexes: Map<string, CodexTurnFileIndex>;
+  completedTurns: Set<string>;
+  activeTurnId?: string;
   goalKey?: string;
   pendingGoal?: { key: string; objective: string };
 }
@@ -395,6 +399,8 @@ export class CodexRolloutUserMessageReader {
             timelineItems: new Map(),
             completionDurations: new Map(),
             generatedImages: new Map(),
+            fileIndexes: new Map(),
+            completedTurns: new Set(),
           };
       await this.readAppended(handle, entry, metadata.size);
       entry.size = metadata.size;
@@ -423,6 +429,14 @@ export class CodexRolloutUserMessageReader {
   async readGeneratedImages(path: string): Promise<Map<string, string[]>> {
     await this.read(path);
     return new Map(Array.from(this.cache.get(path)?.generatedImages ?? [], ([turnId, paths]) => [turnId, [...paths]]));
+  }
+
+  /** Called after read() on the same core page. Never open the rollout again here. */
+  cachedFileChanges(path: string, turnId: string) {
+    const entry = this.cache.get(path);
+    if (!entry?.completedTurns.has(turnId)) return undefined;
+    const index = entry.fileIndexes.get(turnId);
+    return index ? index.snapshot() : [];
   }
 
   private async readAppended(
@@ -468,6 +482,10 @@ export class CodexRolloutUserMessageReader {
       // larger record only for that event and retain just the path after parsing.
       const header = Buffer.concat([...entry.trailing, part], 4096).toString("utf8");
       if (IMAGE_GENERATION_LINE_HEADER.test(header)) entry.trailingLimit = MAX_IMAGE_GENERATION_LINE_BYTES;
+      if (entry.activeTurnId && /"type"\s*:\s*"(?:FileChange|fileChange|patch_apply_end)"/.test(header)) {
+        // Large patches exceed this reader's line budget. Keep the on-demand fallback.
+        this.fileIndex(entry, entry.activeTurnId).invalidate();
+      }
     }
     if (size > entry.trailingLimit) {
       entry.trailing = [];
@@ -479,6 +497,15 @@ export class CodexRolloutUserMessageReader {
     entry.trailingBytes = size;
   }
 
+  private fileIndex(entry: UserMessageCacheEntry, turnId: string): CodexTurnFileIndex {
+    let index = entry.fileIndexes.get(turnId);
+    if (!index) {
+      index = new CodexTurnFileIndex();
+      entry.fileIndexes.set(turnId, index);
+    }
+    return index;
+  }
+
   private consumeLine(entry: UserMessageCacheEntry, line: string): void {
     if (!line.trim()) return;
     try {
@@ -486,6 +513,10 @@ export class CodexRolloutUserMessageReader {
       const payload = asRecord(record.payload);
       if (record.type === "event_msg" && TERMINAL_EVENTS.has(asString(payload.type))) {
         const turnId = asString(payload.turn_id);
+        if (turnId && turnId === entry.activeTurnId) {
+          entry.completedTurns.add(turnId);
+          entry.activeTurnId = undefined;
+        }
         const duration = payload.duration_ms;
         if (turnId && typeof duration === "number" && Number.isFinite(duration) && duration >= 0) {
           entry.completionDurations.set(turnId, duration);
@@ -509,9 +540,11 @@ export class CodexRolloutUserMessageReader {
         entry.goalKey = undefined;
         return;
       }
-      if (record.type === "event_msg" && payload.type === "task_started") {
+      if (record.type === "event_msg" && START_EVENTS.has(asString(payload.type))) {
         const attribution = asRecord(payload.turn_attribution);
         const turnId = asString(payload.turn_id) || asString(attribution.turn_id);
+        entry.activeTurnId = turnId;
+        entry.completedTurns.delete(turnId);
         if (entry.pendingGoal && turnId && attribution.turn_trigger === "goal") {
           // Attach the objective once, never the internal continuation prompt.
           const messages = entry.turns.get(turnId) ?? [];
@@ -525,6 +558,14 @@ export class CodexRolloutUserMessageReader {
         }
         return;
       }
+      if (record.type === "event_msg" && payload.type === "patch_apply_end") {
+        const turnId = asString(payload.turn_id) || entry.activeTurnId;
+        if (turnId) this.fileIndex(entry, turnId).record({
+          id: payload.call_id, changes: payload.changes,
+          status: payload.success === true ? "completed" : payload.success === false ? "failed" : payload.status,
+        });
+        return;
+      }
       if (record.type !== "event_msg" || payload.type !== "item_completed") return;
       const item = asRecord(payload.item);
       const turnId = asString(payload.turn_id)
@@ -533,6 +574,10 @@ export class CodexRolloutUserMessageReader {
       if (!turnId) return;
       const itemId = asString(item.id);
       const itemType = asString(item.type).toLowerCase();
+      if (itemType === "filechange") {
+        this.fileIndex(entry, turnId).record(item);
+        return;
+      }
       if (item.status === "completed" && typeof item.savedPath === "string" && item.savedPath
         && (itemType === "imagegeneration" || (itemType === "extension" && item.kind === "image_gen.generation"))) {
         const paths = entry.generatedImages.get(turnId) ?? new Set<string>();

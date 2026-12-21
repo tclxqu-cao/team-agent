@@ -57,6 +57,7 @@ export * from './application/agent-run/index.js';
 export * from './application/engine-switch/index.js';
 export * from './application/file-workspace/index.js';
 export * from './application/notification/index.js';
+export { SessionFileChangeCache } from './application/session/SessionFileChangeCache.js';
 export * from './domain/collaboration/types.js';
 export * from './domain/collaboration/images.js';
 export * from './domain/collaboration/CollaborationDiscussion.js';

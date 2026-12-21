@@ -15,7 +15,7 @@ import {
   runtimeErrorStatus,
 } from "../../../../lib/native-runtime/native-runtime-service";
 import { RuntimeSessionError } from "@agent/native-runtime";
-import { customerAgentHistoryMessages, paginateCustomerAgentHistory } from "../../../../lib/sessions/session-history-source";
+import { customerAgentFileChanges, customerAgentHistoryMessages, paginateCustomerAgentHistory } from "../../../../lib/sessions/session-history-source";
 import { loadEngineThreadHistory } from "../../../../lib/engine-switch/history";
 import { getSessionImageStore } from "../../../../lib/sessions/session-images";
 import { observeSessionSearchHistory } from "../../../../lib/session-search/observe";
@@ -116,6 +116,10 @@ export async function GET(
           permissionMode: normalizeToolPermissionMode(session.metadata.permissionMode),
           ...(activeRun ? { activeRun } : {}),
         };
+    const patchCwd = hydrated.messages.some(message => message.role === "tool" && message.content.startsWith("Applied patch to:"))
+      ? await agentHost.resolveSessionWorkingDirectory(session).catch(() => undefined)
+      : undefined;
+    hydrated.messages = customerAgentFileChanges.project(session.id, hydrated.messages, patchCwd);
     const legacyGoalState = readSessionGoalState(session.metadata);
     const goalState = await sessionQueueBroker(params.id, session.metadata).then(async queueBroker => queueBroker
       ? queueBroker.project(await getNativeRuntimeService().getGoals(queueBroker.id, "web", false))

@@ -33,6 +33,7 @@ import {
   toBrokerError,
   runOverridesParam,
   isAddressInUse,
+  onBrokerLine,
   openBrokerSocket,
 } from "./protocol.js";
 import { RuntimeCoordinator } from "./runtime-coordinator.js";
@@ -312,7 +313,6 @@ export class NativeRuntimeBrokerClient {
     let settled = false;
     let clientClosed = false;
     let acknowledged = false;
-    let buffer = "";
     const ready = new Promise<void>((resolve, reject) => {
       const finish = (error?: Error) => {
         if (settled) return;
@@ -320,27 +320,17 @@ export class NativeRuntimeBrokerClient {
         if (error) reject(error);
         else { acknowledged = true; resolve(); }
       };
-      socket.setEncoding("utf8");
-      socket.on("data", (chunk: string) => {
-        buffer += chunk;
-        let newline = buffer.indexOf("\n");
-        while (newline >= 0) {
-          const line = buffer.slice(0, newline).trim();
-          buffer = buffer.slice(newline + 1);
-          if (line) {
-            try {
-              const message = JSON.parse(line) as BrokerResponse | { type?: string; event?: BrokerRunEvent };
-              if ("id" in message && message.id === requestId) {
-                if (!message.ok) finish(toBrokerError(message.error));
-                else finish();
-              } else if ("type" in message && message.type === "event" && message.event) {
-                listener(message.event);
-              }
-            } catch {
-              finish(new RuntimeSessionError("Malformed broker response", "NATIVE_PROTOCOL_ERROR"));
-            }
+      onBrokerLine(socket, (line) => {
+        try {
+          const message = JSON.parse(line) as BrokerResponse | { type?: string; event?: BrokerRunEvent };
+          if ("id" in message && message.id === requestId) {
+            if (!message.ok) finish(toBrokerError(message.error));
+            else finish();
+          } else if ("type" in message && message.type === "event" && message.event) {
+            listener(message.event);
           }
-          newline = buffer.indexOf("\n");
+        } catch {
+          finish(new RuntimeSessionError("Malformed broker response", "NATIVE_PROTOCOL_ERROR"));
         }
       });
       socket.once("error", (error) => finish(error));
@@ -538,7 +528,7 @@ export class NativeRuntimeBrokerClient {
     const socket = await openBrokerSocket(resolveNativeRuntimeSocketPath(this.directory));
     const requestId = randomUUID();
     return new Promise<T>((resolve, reject) => {
-      let buffer = "";
+      const started = performance.now();
       let settled = false;
       const finish = (error?: Error, value?: T) => {
         if (settled) return;
@@ -547,16 +537,14 @@ export class NativeRuntimeBrokerClient {
         if (error) reject(error);
         else resolve(value as T);
       };
-      socket.setEncoding("utf8");
-      socket.on("data", (chunk: string) => {
-        buffer += chunk;
-        const newline = buffer.indexOf("\n");
-        if (newline < 0) return;
-        const line = buffer.slice(0, newline).trim();
-        if (!line) return;
+      onBrokerLine(socket, (line) => {
         try {
           const response = JSON.parse(line) as BrokerResponse;
           if (response.id !== requestId) return;
+          const elapsedMs = Math.round(performance.now() - started);
+          if (elapsedMs >= 2_000 || socket.bytesRead >= 4 * 1024 * 1024) {
+            console.warn("[native-runtime] slow or large broker reply", { method, elapsedMs, bytes: socket.bytesRead });
+          }
           if (!response.ok) finish(toBrokerError(response.error));
           else finish(undefined, response.result as T);
         } catch {

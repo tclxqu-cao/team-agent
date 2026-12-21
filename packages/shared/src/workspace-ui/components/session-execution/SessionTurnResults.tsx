@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, FileDiff, FileText, LoaderCircle } from "lucide-react";
 import type { SessionToolResultBody, SessionToolResultRef } from "@agent/core";
+import { fileToolChanges } from "@agent/core/browser";
 import type { ChatMessage } from "../../stores/agentStore";
-import { collectTurnArtifacts, collectTurnChanges, groupTurnChanges, restoreOmittedPatchFiles, traceNeedsTurnResults, turnFileName, turnResultMessages, type SessionTurnResult, type TurnFileChange } from "../../lib/session-execution/session-turn-results";
+import { collectTurnArtifacts, collectTurnChanges, groupTurnChanges, missingTurnResults, restoreOmittedPatchFiles, turnFileName, turnResultMessages, type SessionTurnResult, type TurnFileChange } from "../../lib/session-execution/session-turn-results";
 import MessageArtifactLink from "../messages/MessageArtifactLink";
 import ArtifactFileActions from "../messages/ArtifactFileActions";
 import ToolCallCard from "../messages/ToolCallCard";
@@ -36,7 +37,9 @@ function PatchBody({ patch }: { patch: string }) {
 }
 
 function FileChangeBody({ change, onLoadResult }: { change: TurnFileChange; onLoadResult: LoadToolResult }) {
-  const [patch, setPatch] = useState(change.patch);
+  const [patch, setPatch] = useState(() => change.patch ?? (change.recordedPath && change.tool.fileChanges
+    ? fileToolChanges(change.tool, change.tool.result, () => change.path).find(file => file.path === change.recordedPath)?.diff
+    : undefined));
   if (patch !== undefined) return <PatchBody patch={patch} />;
   return <ResultTool tool={change.tool} before={change.before} onLoadResult={async ref => {
     const body = await onLoadResult(ref);
@@ -131,60 +134,62 @@ interface Props {
 }
 
 export default function SessionTurnResults({ turn, workspacePath, loadTrace, onLoadResult, onOpenArtifact, deliverablesOnly }: Props) {
-  const footerRef = useRef<HTMLElement>(null);
   const [nativeHistory, setNativeHistory] = useState<ReadonlyMap<string, ChatMessage[]>>(new Map());
   const [loadState, setLoadState] = useState<"idle" | "loading" | "failed">("idle");
-  const [attempt, setAttempt] = useState(0);
+  const pendingLookup = useRef<AbortController | null>(null);
   const [showMoreFiles, setShowMoreFiles] = useState(false);
   const moreFilesId = useId();
-  const trace = turn.traces.find(traceNeedsTurnResults);
+  const trace = deliverablesOnly ? undefined : missingTurnResults(turn.traces);
   useEffect(() => {
-    const footer = footerRef.current;
-    if (!trace || !footer || attempt || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer.disconnect();
-        setAttempt(value => value || 1);
-      }
-    });
-    observer.observe(footer);
-    return () => observer.disconnect();
-  }, [attempt, trace?.turnId]);
+    setLoadState("idle");
+    return () => {
+      pendingLookup.current?.abort();
+      pendingLookup.current = null;
+    };
+  }, [trace?.turnId]);
 
-  useEffect(() => {
-    if (!trace || !attempt || nativeHistory.has(trace.turnId)) return;
-    let active = true;
+  // Fallback for older hosts and incomplete indexes only.
+  async function loadChanges() {
+    if (!trace || pendingLookup.current) return;
+    const request = new AbortController();
+    pendingLookup.current = request;
     setLoadState("loading");
-    void loadTrace(trace).then(messages => restoreOmittedPatchFiles(messages, ref => {
-      if (!active) throw new DOMException("Turn result is no longer visible", "AbortError");
-      return onLoadResult(ref);
-    })).then(messages => {
-      if (!active) return;
+    try {
+      const history = await loadTrace(trace);
+      if (request.signal.aborted) return;
+      const messages = await restoreOmittedPatchFiles(history, ref => {
+        request.signal.throwIfAborted();
+        return onLoadResult(ref);
+      });
+      if (request.signal.aborted) return;
       setNativeHistory(new Map([[trace.turnId, messages]]));
       setLoadState("idle");
-    }, () => { if (active) setLoadState("failed"); });
-    return () => { active = false; };
-    // Reconciliation can replace the carrier while the same native read is in flight.
-  }, [attempt, loadTrace, nativeHistory, onLoadResult, trace?.turnId, trace?.revision]);
+    } catch {
+      if (!request.signal.aborted) setLoadState("failed");
+    } finally {
+      if (pendingLookup.current === request) pendingLookup.current = null;
+    }
+  }
 
   const messages = useMemo(() => turnResultMessages(turn, nativeHistory), [turn, nativeHistory]);
   const changes = useMemo(() => collectTurnChanges(messages, workspacePath), [messages, workspacePath]);
   const files = useMemo(() => groupTurnChanges(changes), [changes]);
   const artifacts = useMemo(() => collectTurnArtifacts(messages, changes, workspacePath), [messages, changes, workspacePath]);
   const showLookup = trace && !nativeHistory.has(trace.turnId);
+  const noChanges = !files.size && turn.traces.some(item => nativeHistory.has(item.turnId));
   if (deliverablesOnly) return onOpenArtifact && artifacts.length ? <section className="personal-agent-deliverables" aria-label="交付物">
     {artifacts.map(({ path, label }) => <MessageArtifactLink key={path} path={path} label={label} onOpen={onOpenArtifact}>
       <FileText size={17} aria-hidden="true" /><span>{label}</span><ChevronRight size={15} aria-hidden="true" />
     </MessageArtifactLink>)}
   </section> : null;
-  if (!files.size && !(onOpenArtifact && artifacts.length) && !showLookup) return null;
+  if (!files.size && !(onOpenArtifact && artifacts.length) && !showLookup && !noChanges) return null;
 
   const artifactLabels = new Map(onOpenArtifact ? artifacts.map(artifact => [artifact.path, artifact.label]) : []);
   const resultPaths = new Set([...artifactLabels.keys(), ...files.keys()]);
   const [firstFile, ...moreFiles] = [...resultPaths].map(path => ({ path, artifactLabel: artifactLabels.get(path), changes: files.get(path) }));
   const moreFilesLabel = showMoreFiles ? "收起其余文件" : `展开其余 ${moreFiles.length} 个文件`;
 
-  return <section className="turn-results" aria-label="本轮结果" ref={footerRef}>
+  return <section className="turn-results" aria-label="本轮结果">
     {firstFile && <div className="turn-results__files" role="group" aria-label="本轮文件">
       <TurnFileRow key={firstFile.path} file={firstFile} onLoadResult={onLoadResult} onOpenArtifact={onOpenArtifact}
         trailing={moreFiles.length > 0 && <button className="turn-results__file-action turn-results__file-action--more" type="button"
@@ -196,9 +201,10 @@ export default function SessionTurnResults({ turn, workspacePath, loadTrace, onL
         {showMoreFiles && moreFiles.map(file => <TurnFileRow key={file.path} file={file} onLoadResult={onLoadResult} onOpenArtifact={onOpenArtifact} />)}
       </div>}
     </div>}
-    {!firstFile && showLookup && <button className="turn-results__link" type="button" disabled={loadState === "loading"} onClick={() => setAttempt(value => value + 1)}>
+    {showLookup && <button className="turn-results__link" type="button" disabled={loadState === "loading"} onClick={loadChanges}>
       {loadState === "loading" && <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />}
-      {loadState === "failed" ? "重试读取" : loadState === "loading" ? "读取中" : "读取结果"}
+      {loadState === "failed" ? "重试读取文件改动" : loadState === "loading" ? "正在读取文件改动" : "查看本轮文件改动"}
     </button>}
+    {noChanges && <span role="status">未找到文件改动记录</span>}
   </section>;
 }

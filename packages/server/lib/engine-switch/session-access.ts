@@ -1,7 +1,7 @@
 import { buildSessionQueryIndex, normalizeToolPermissionMode, readSessionGoalState, sessionHistoryMessageId, type AgentType, type Session, type SessionHistoryQuery } from "@agent/core";
 import { RuntimeSessionError, type UnifiedSessionDetail, type UnifiedSessionSummary } from "@agent/native-runtime";
 import { getNativeRuntimeService } from "../native-runtime/native-runtime-service";
-import { customerAgentHistoryMessages, paginateCustomerAgentHistory } from "../sessions/session-history-source";
+import { customerAgentFileChanges, customerAgentHistoryMessages, paginateCustomerAgentHistory } from "../sessions/session-history-source";
 
 async function legacySession(id: string) {
   const { agentHost } = await import("../../app/api/agent-host");
@@ -53,6 +53,7 @@ export async function engineSessionDetail(id: string, query?: SessionHistoryQuer
   return {
     ...legacySummary(session, cwd, running),
     ...history,
+    messages: customerAgentFileChanges.project(session.id, history.messages, cwd),
     goalState: readSessionGoalState(session.metadata),
     ...(run ? { activeRun: { runId: run.runId, eventId: run.eventId, running: run.running } } : {}),
   };

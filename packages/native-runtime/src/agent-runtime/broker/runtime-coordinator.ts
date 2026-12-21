@@ -11,6 +11,7 @@ import {
   renderContextHandoff,
   scopedHistory,
   SessionQueryIndexCache,
+  SessionFileChangeCache,
   type Message,
   type SessionGoal,
   type SessionGoalState,
@@ -103,6 +104,7 @@ interface ForkHistoryFiles {
 }
 
 export class RuntimeCoordinator {
+  private readonly fileChanges = new SessionFileChangeCache();
   private readonly runtime: UnifiedSessionService;
   private readonly activeExecutions = new Map<string, Promise<void>>();
   private readonly hostedCaStarts = new Map<string, AbortController>();
@@ -418,6 +420,12 @@ export class RuntimeCoordinator {
   }
 
   async get(id: string, query?: SessionHistoryQuery): Promise<UnifiedSessionDetail> {
+    const detail = await this.readHistory(id, query);
+    const messages = this.fileChanges.project(id, detail.messages, detail.cwd);
+    return messages === detail.messages ? detail : { ...detail, messages };
+  }
+
+  private async readHistory(id: string, query?: SessionHistoryQuery): Promise<UnifiedSessionDetail> {
     this.state.assertSessionVisible(id);
     if (query) {
       // Adapter-native windowed read (Codex turn paging): skips the full
@@ -1057,6 +1065,7 @@ export class RuntimeCoordinator {
           }
         }
       }
+      const observeFileChanges = this.fileChanges.startRun(run.sessionId, workspace);
       for await (const event of this.runtime.run(run.sessionId, delivery.input, delivery.images, agentIds, agentName, options)) {
         try { delivery.confirm(event); }
         catch (error) { logGlobal("warn", "native-broker", "Failed to persist context delivery; retained for retry", error, { runId: run.runId }); }
@@ -1064,7 +1073,10 @@ export class RuntimeCoordinator {
           this.cancellationConfirmationTimeouts.add(run.sessionId);
         }
         const recorded = this.state.appendEvent(run.runId, event);
-        if (recorded) this.broadcast(recorded);
+        if (recorded) {
+          observeFileChanges(event);
+          this.broadcast(recorded);
+        }
         // Adapters surface many startup failures as terminal AgentEvents rather
         // than throwing. Preserve a confirmed external owner after the local
         // run is finalized, otherwise discovery can incorrectly show this

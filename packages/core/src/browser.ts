@@ -32,6 +32,7 @@ export type { ModelProfile } from "./domain/settings/entities.js";
 export { parseSkillMarkdown } from "./domain/skill/index.js";
 export type { CatalogSession, DashboardGroup, MonitoredSession, SessionActivitySnapshot, SessionCatalogPage, SessionDashboardSnapshot, SupervisionAlert, SupervisionIncident, SupervisionMessage, SupervisionMessagePage } from "./domain/supervision/types.js";
 export { fileChangeLineStats, fileChangeOperation, type FileChangeOperation, type FileChangeSummary, type FileLineStats, isFileLineStats, summarizeFileChanges, textLines, textLineStats } from "./domain/tool/file-change-summary.js";
+export { toolResultsByMessage, fileToolChanges, fileToolKind, fileToolPath, fileToolEdit, patchChanges, textPatchChanges, editLineStats, multiEditLineStats } from "./domain/tool/file-tool-changes.js";
 export { UpdateChecker } from "./domain/update/update-checker.js";
 export { compareAgentRoamVersions, parseAgentRoamVersion, type UpdateStatus } from "./domain/update/update-release.js";
 export { COLLABORATION_CHANGED_TYPE, COLLABORATION_CONTENT_READY_TYPE, COLLABORATION_DASHBOARD_READY_TYPE, COLLABORATION_OPEN_TYPE, readCollaborationChanged, readCollaborationContentReady, readCollaborationCreate, readCollaborationOpen } from "./domain/web-console/CollaborationTabBridge.js";

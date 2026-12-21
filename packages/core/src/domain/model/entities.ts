@@ -2,6 +2,7 @@
 
 import type { ReasoningSummarySection, TokenUsage } from '../agent/entities.js';
 import type { SessionToolResultRef } from '../session/entities.js';
+import type { ToolFileChange } from '../tool/file-change-summary.js';
 
 export interface Message {
   role: "system" | "user" | "assistant" | "tool";
@@ -63,7 +64,16 @@ export interface MessagePresentation {
   /** Native Codex agent-message phase used to separate progress from final answers. */
   agentMessagePhase?: "commentary" | "final_answer";
   /** Native Codex turn and same-turn user segment owning these execution details. */
-  executionTrace?: { turnId: string; segmentIndex?: number };
+  executionTrace?: {
+    turnId: string;
+    segmentIndex?: number;
+    /** Complete turn-level file index. Empty means no edits, absent means unknown. */
+    fileChanges?: Array<{
+      itemId: string;
+      byteSize: number;
+      changes: ToolFileChange[];
+    }>;
+  };
   /** Authoritative wall-clock duration for a successfully completed turn. */
   completionDurationMs?: number;
   runResult?: import('../agent/run-result.js').RunResult;
@@ -86,6 +96,8 @@ export interface ToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
+  /** Display-only summary attached to successful file tools in projected history. */
+  fileChanges?: ToolFileChange[];
 }
 
 export interface ModelAttachment {

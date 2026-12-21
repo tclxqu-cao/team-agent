@@ -1631,6 +1631,30 @@ describe("agentHost singleton", () => {
     });
   });
 
+  it("serves file summaries for hosted CA without adding display metadata to the model history", async () => {
+    const provider = new CapturingModelProvider();
+    const toolCall = { id: "edit-ca", name: "edit_file", arguments: {
+      file_path: join(isolatedAgentData.directory, "note.txt"), old_string: "old", new_string: "new",
+    } };
+    provider.eventBatches = [
+      [{ type: "tool_call", toolCall }, { type: "text_done" }],
+      [{ type: "text_chunk", text: "done" }, { type: "text_done" }],
+    ];
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false)
+      .withTool({ ...new LookupTool(), name: toolCall.name, execute: async () => ({ toolCallId: "", content: "ok" }) }));
+    const { id } = await agentHost.createSession("CA edit history");
+    await agentHost.run("edit", id);
+    for (let i = 0; i < 2; i++) {
+      const response = await getSession(new Request(`http://test/api/sessions/${id}?view=core&limit=20`), { params: { id } });
+      const { messages } = await response.json() as { messages: Message[] };
+      expect(messages.flatMap(message => message.toolCalls?.[0]?.fileChanges ?? [])).toEqual([
+        { path: toolCall.arguments.file_path, kind: "update", lineStats: { added: 1, removed: 1 } },
+      ]);
+    }
+    const stored = await agentHost.getSessionStore().get(id);
+    expect(stored?.messages.find(message => message.toolCalls)?.toolCalls).toEqual([toolCall]);
+  });
+
   it("appends the final assistant text exactly once after a tool-call run", async () => {
     const provider = new CapturingModelProvider();
     provider.eventBatches = [

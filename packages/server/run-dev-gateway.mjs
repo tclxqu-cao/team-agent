@@ -1,8 +1,8 @@
-import { fork } from "node:child_process";
+import { fork, spawn } from "node:child_process";
 import { once } from "node:events";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
@@ -19,6 +19,17 @@ const registry = resolve(serverDir, process.env.AGENTROAM_DISCOVERY_DIR || join(
 const args = process.argv.slice(2);
 const cli = parseArgs(["start", "--local-only", "--data-dir", join(dataDir, ".agent-data", "dev-relay")]);
 cli.testNoPairing = args.includes("--test-no-pairing");
+
+// launchd skips prepare:dev. Only repair an explicitly pinned source build,
+// leaving packaged runtimes and custom WebApp directories alone.
+const webAppDir = resolve(serverDir, "..", "webapp");
+const pinnedDist = process.env.AGENT_WEB_APP_DIST?.trim();
+if (pinnedDist && resolve(serverDir, pinnedDist) === join(webAppDir, "dist")) {
+  await ensureWebAppDist(webAppDir).catch(error => {
+    // A frontend build failure must not take down the API or the desktop client.
+    console.error("[web-app] Could not restore /app/ at startup:", error.message);
+  });
+}
 
 let target;
 try { target = detectPlatformTarget(); }
@@ -94,6 +105,34 @@ async function waitForGateway(pid, signal) {
     await delay(100, undefined, { signal });
   }
   signal.throwIfAborted();
+}
+
+async function ensureWebAppDist(dir) {
+  const dist = join(dir, "dist");
+  if (await hasWebAppEntry(dist)) return;
+  console.warn(`[web-app] Missing entry or assets in ${dist}, rebuilding WebApp`);
+  // launchd does not load the user's shell PATH. The build also uses bunx.
+  const bunBin = join(process.env.BUN_INSTALL || join(homedir(), ".bun"), "bin");
+  const env = { ...process.env, PATH: [bunBin, process.env.PATH].filter(Boolean).join(delimiter) };
+  const build = spawn("bun", ["run", "build", "--emptyOutDir", "false"], {
+    cwd: dir, env, stdio: "inherit",
+  });
+  const [code, signal] = await once(build, "exit");
+  if (code !== 0) throw new Error(`WebApp build exited with ${signal || code}`);
+  if (!(await hasWebAppEntry(dist))) throw new Error(`Incomplete WebApp build in ${dist}`);
+}
+
+async function hasWebAppEntry(dist) {
+  try {
+    const html = await readFile(join(dist, "index.html"), "utf8");
+    const assets = [...html.matchAll(/(?:src|href)=["']\.\/(assets\/[^"'?#]+)/g)].map(match => match[1]);
+    if (!assets.some(asset => asset.endsWith(".js"))) return false;
+    const files = await Promise.all(assets.map(asset => stat(join(dist, asset))));
+    return files.every(file => file.isFile() && file.size > 0);
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
 }
 
 async function findReachableLocalUrl(localUrl, port, signal) {

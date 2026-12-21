@@ -5,6 +5,12 @@ export interface FileLineStats {
 
 export type FileChangeOperation = "add" | "update" | "delete";
 
+export interface ToolFileChange {
+  path: string;
+  kind: FileChangeOperation;
+  lineStats?: FileLineStats;
+}
+
 export interface FileChangeSummary {
   operation: FileChangeOperation;
   fileCount: number;

@@ -3074,6 +3074,7 @@ describe("Codex native paged history", () => {
     let notify: (message: any) => void = () => undefined;
     return {
       pid: undefined,
+      emit: (method: string, params: Record<string, unknown>) => notify({ method, params }),
       onNotification: (handler: typeof notify) => { notify = handler; return () => undefined; },
       onExit: () => () => undefined,
       setServerRequestHandler: () => undefined,
@@ -3768,6 +3769,61 @@ describe("Codex native paged history", () => {
     expect(tinyByTurn.get("old")?.presentation?.attachments?.[0]).toEqual({ type: "image", name: "older.png", omitted: true });
   });
 
+  it("caches completed edits without an open view and projects them only on the owning thread and turn", async () => {
+    const requests: Array<{ method: string; params: any }> = [];
+    const client = pagingClientFor(requests);
+    const adapter = new CodexRuntimeAdapter({ client: client as never });
+    const params = { threadId: "cx-paged", turnId: "t4" };
+    client.emit("turn/started", params);
+    const patch = { type: "fileChange", id: "patch", status: "completed",
+      changes: [{ path: "/repo/index.ts", kind: { type: "update" }, diff: "@@ -1 +1 @@\n-before\n+after" }] };
+    client.emit("item/completed", { ...params, item: patch });
+    client.emit("item/completed", { ...params, item: patch });
+    client.emit("item/completed", { ...params, item: { ...patch, id: "rejected", status: "declined" } });
+    client.emit("item/completed", { ...params, item: { ...patch, id: "next" } });
+    client.emit("turn/completed", params);
+    for (const id of ["cx-paged", "other-thread", "cx-paged"]) {
+      const core = await adapter.getSessionPaged(id, { view: "core", limit: 10 });
+      const edited = core.messages.flatMap(m => m.presentation?.executionTrace?.fileChanges ?? []);
+      expect(edited.map(p => p.itemId)).toEqual(id === "cx-paged" ? ["patch", "next"] : []);
+      if (edited.length) expect(edited[0].changes).toEqual([
+        { path: "/repo/index.ts", kind: "update", lineStats: { added: 1, removed: 1 } },
+      ]);
+      expect(JSON.stringify(core)).not.toContain("+after");
+    }
+    expect(requests.some(r => r.params.itemsView === "full")).toBe(false);
+  });
+
+  it("serves a stored file index with core and uses the current revision for an explicit diff", async () => {
+    const requests: Array<{ method: string; params: any }> = [];
+    const directory = await mkdtemp(join(tmpdir(), "codex-file-index-"));
+    try {
+      const threadPath = join(directory, "rollout.jsonl");
+      const diff = "@@ -1 +1 @@\n-a\n+updated";
+      await writeFile(threadPath, [
+        { type: "task_started" },
+        { type: "item_completed", item: { type: "FileChange", status: "completed", id: "patch",
+          changes: { "/repo/app": { type: "update", unified_diff: diff } } } },
+        { type: "task_complete" },
+      ].map(payload => JSON.stringify({ type: "event_msg", payload: { turn_id: "t5", ...payload } }) + "\n").join(""));
+      const sourceTurns = [{ ...turns[4], items: [...turns[4].items, {
+        id: "patch", type: "fileChange", status: "completed", changes: [{ kind: { type: "update" }, path: "/repo/app", diff }],
+      }] }];
+      const adapter = new CodexRuntimeAdapter({ client: pagingClientFor(requests, { sourceTurns, threadPath }) as never });
+      const core = await adapter.getSessionPaged("cx-paged", { view: "core", limit: 1 });
+      const trace = core.messages[0].presentation!.executionTrace!;
+      expect(trace.fileChanges?.[0].changes[0]).toMatchObject({ path: "/repo/app", lineStats: { added: 1, removed: 1 } });
+      expect(JSON.stringify(core)).not.toContain("+updated");
+      expect(requests.some(r => r.params.itemsView === "full")).toBe(false);
+      const result = await adapter.getSessionToolResult("cx-paged", {
+        turnId: trace.turnId, revision: core.history!.revision!, itemId: trace.fileChanges![0].itemId,
+      });
+      expect(JSON.parse(result.content)[0].diff).toBe(diff);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("loads core without hydration, then exposes trace results through lazy locators", async () => {
     const requests: Array<{ method: string; params: any }> = [];
     const adapter = new CodexRuntimeAdapter({ client: pagingClientFor(requests) as never });
@@ -3818,6 +3874,10 @@ describe("Codex native paged history", () => {
     expect(trace.messages.some((message) => message.content === "s-t4")).toBe(false);
     expect(trace.messages.find((message) => message.role === "tool")?.toolResultRef)
       .toMatchObject({ turnId: "t4", itemId: "call-t4" });
+    // A legacy session without a rollout can reuse a manually read turn too.
+    const reopened = await adapter.getSessionPaged("cx-paged", { limit: 10, view: "core" });
+    const t4 = reopened.messages.find(message => message.presentation?.executionTrace?.turnId === "t4");
+    expect(t4?.presentation?.executionTrace?.fileChanges).toEqual([]);
     expect(requests.filter((request) => request.params.itemsView === "full")).toHaveLength(1);
   });
 

@@ -236,6 +236,50 @@ describe("CodexRolloutUserMessageReader", () => {
     type: "event_msg", payload: { type, ...fields },
   });
 
+  it("rebuilds compact file indexes on restart and tracks appended turns without caching patch bodies", async () => {
+    const patch = goalEvent("item_completed", { turn_id: "t", item: {
+      type: "FileChange", status: "completed", id: "patch", changes: {
+        "/repo/report": { type: "update", unified_diff: "@@ -1 +1 @@\n-old\n+private" },
+        "/repo/new": { type: "add", content: "one\ntwo\n" },
+      },
+    } });
+    const path = await temporaryRollout([goalEvent("task_started", { turn_id: "t" }), patch, patch, ""].join("\n"));
+    const reader = new CodexRolloutUserMessageReader(31);
+    await reader.read(path);
+    expect(reader.cachedFileChanges(path, "t")).toBeUndefined();
+    await appendFile(path, [
+      goalEvent("item_completed", { turn_id: "t", item: { type: "FileChange", status: "failed", id: "error" } }),
+      goalEvent("task_complete", { turn_id: "t" }),
+      goalEvent("task_started", { turn_id: "read" }), goalEvent("task_complete", { turn_id: "read" }), "",
+    ].join("\n"));
+    for (const instance of [reader, new CodexRolloutUserMessageReader()]) {
+      await instance.read(path);
+      expect(instance.cachedFileChanges(path, "t")).toEqual([{
+        itemId: "patch", byteSize: expect.any(Number), changes: [
+          { path: "/repo/report", kind: "update", lineStats: { added: 1, removed: 1 } },
+          { path: "/repo/new", kind: "add", lineStats: { added: 2, removed: 0 } },
+        ],
+      }]);
+      expect(instance.cachedFileChanges(path, "read")).toEqual([]);
+      expect(instance.cachedFileChanges(path, "unknown")).toBeUndefined();
+    }
+    await writeFile(path, goalEvent("task_started", { turn_id: "other" }) + "\n");
+    await reader.read(path);
+    expect(reader.cachedFileChanges(path, "t")).toBeUndefined();
+  });
+
+  it("does not report an oversized or unsupported edit as an empty index", async () => {
+    const path = await temporaryRollout(["large", "unknown"].flatMap(turn_id => [
+      goalEvent("task_started", { turn_id }),
+      goalEvent("item_completed", { turn_id, item: { type: "FileChange", status: "completed", id: "edit",
+        changes: { file: turn_id === "large" ? { type: "add", content: "a".repeat(300000) } : { type: "unknown" } } } }),
+      goalEvent("task_complete", { turn_id }), "",
+    ]).join("\n"));
+    const reader = new CodexRolloutUserMessageReader();
+    await reader.read(path);
+    for (const id of ["large", "unknown"]) expect(reader.cachedFileChanges(path, id)).toBeUndefined();
+  });
+
   it("retains explicit terminal durations through appended partial records and file replacement", async () => {
     const path = await temporaryRollout([
       goalEvent("task_started", { turn_id: "first", started_at: 1 }),

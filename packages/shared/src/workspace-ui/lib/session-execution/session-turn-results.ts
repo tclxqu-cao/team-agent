@@ -1,9 +1,9 @@
-import { fileChangeLineStats, fileChangeOperation, type FileChangeOperation, type FileLineStats } from "@agent/core/browser";
+import { fileToolChanges, fileToolEdit, fileToolKind, fileToolPath, type FileChangeOperation, type FileLineStats } from "@agent/core/browser";
 import type { ChatMessage } from "../../stores/agentStore";
 import type { SessionToolResultBody, SessionToolResultRef } from "@agent/core";
 import { resolveWebArtifactPath } from "../../../browser/artifact-links";
 import { codexExecutionSegmentMessages, mergeCodexExecutionMessages } from "./codex-execution-trace";
-import { editLineStats, multiEditLineStats, patchChanges, patchSummary, textPatchChanges } from "../messages/file-tool-presentation";
+import { patchChanges, patchSummary } from "../messages/file-tool-presentation";
 import { normalizeMessageLinks, parseRichInlineTokens } from "../messages/markdown-links";
 import { parseStructuredAgentMessage } from "../messages/structured-agent-message";
 import type { SessionExecutionMessage } from "./session-execution-trace";
@@ -71,9 +71,10 @@ export function sessionTurnResults(messages: readonly SessionExecutionMessage[],
   return results;
 }
 
-export function traceNeedsTurnResults(trace: Trace): boolean {
-  return !trace.revision.startsWith("live:") && (trace.historyItemKeys === undefined
-    || trace.historyItemKeys.some(key => key.startsWith("tool:")));
+export function missingTurnResults(traces: readonly Trace[]): Trace | undefined {
+  const indexed = new Set(traces.filter(trace => trace.fileChanges !== undefined).map(trace => trace.turnId));
+  return traces.find(trace => !indexed.has(trace.turnId) && !trace.revision.startsWith("live:")
+    && (trace.historyItemKeys === undefined || trace.historyItemKeys.some(key => key.startsWith("tool:"))));
 }
 
 export function turnResultMessages(turn: SessionTurnResult, history: ReadonlyMap<string, ChatMessage[]>): ChatMessage[] {
@@ -82,13 +83,21 @@ export function turnResultMessages(turn: SessionTurnResult, history: ReadonlyMap
     if (!trace) return [message];
     const native = history.get(trace.turnId);
     const live = trace.liveMessages ?? [];
+    if (!native && trace.fileChanges?.length) {
+      // Only the results footer sees these summaries. They must never become
+      // transcript rows or mark an execution trace as already hydrated.
+      const toolCalls = trace.fileChanges.map(({ itemId, byteSize, changes }) => ({
+        id: itemId,
+        name: "apply_patch",
+        arguments: { changes },
+        resultRef: { turnId: trace.turnId, itemId, revision: trace.revision, byteSize },
+      }));
+      return [{ ...message, toolCalls }, ...live];
+    }
     if (!native) return trace.segmentIndex && trace.historyItemKeys === undefined && !trace.revision.startsWith("live:") ? [] : live;
     return mergeCodexExecutionMessages(codexExecutionSegmentMessages(native, trace.segmentIndex ?? 0), live);
   });
 }
-
-const WRITE_TOOLS = new Set(["Write", "write_file", "create_file"]);
-const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "str_replace", "NotebookEdit", "edit_file", "replace_string_in_file", "insert_edit_into_file"]);
 
 /** Restore omitted file identities only when the native summary proves the list was shortened. */
 export async function restoreOmittedPatchFiles(messages: ChatMessage[], load: (ref: SessionToolResultRef) => Promise<SessionToolResultBody>): Promise<ChatMessage[]> {
@@ -118,39 +127,32 @@ export function collectTurnChanges(messages: readonly ChatMessage[], workspacePa
     const name = canonicalToolName(tool.name);
     const args = tool.arguments;
     const cwd = typeof args.cwd === "string" ? resolveWebArtifactPath(args.cwd, workspacePath) ?? workspacePath : workspacePath;
-    if (name === "apply_patch" || name === "patch") {
-      const recorded = patchChanges(args, tool.result);
-      const patch = args.patch ?? args.patchText ?? args.input;
-      const parsed = recorded.length ? recorded : typeof patch === "string" ? textPatchChanges(patch) : [];
-      const applied = tool.result?.match(/^Applied patch to:\r?\n([\s\S]*?)(?:\r?\n\r?\nErrors:|$)/)?.[1];
-      const appliedPaths = applied === undefined ? null : new Set(applied.split(/\r?\n/).map(line => line.replace(/ \(\d+ hunks?\)$/, "")));
-      for (const change of parsed) {
-        const operation = fileChangeOperation(change);
-        const path = typeof change.path === "string" ? resolveWebArtifactPath(change.path, cwd) : null;
-        if (!path || !operation || (appliedPaths && !appliedPaths.has(path))) continue;
-        changes.push({ path, operation, stats: fileChangeLineStats(recorded.length ? change : { ...change, kind: "update" }), tool,
-          recordedPath: typeof change.path === "string" ? change.path : undefined,
-          patch: typeof change.diff === "string" ? change.diff : undefined });
-        beforeByPath.delete(path);
+    if (name === "Read" || name === "read_file") {
+      const raw = fileToolPath(args);
+      const path = typeof raw === "string" ? resolveWebArtifactPath(raw, cwd) : null;
+      if (path && typeof tool.result === "string" && ![args.offset, args.limit, args.startLine, args.endLine].some(value => value !== undefined)) {
+        beforeByPath.set(path, tool.result);
       }
       continue;
     }
-    const rawPath = args.file_path ?? args.filePath ?? args.filepath ?? args.path ?? args.notebook_path;
-    const path = typeof rawPath === "string" ? resolveWebArtifactPath(rawPath, cwd) : null;
-    if (!path) continue;
-    if ((name === "Read" || name === "read_file") && typeof tool.result === "string"
-      && ![args.offset, args.limit, args.startLine, args.endLine].some(value => value !== undefined)) {
-      beforeByPath.set(path, tool.result);
-    } else if (WRITE_TOOLS.has(name) || EDIT_TOOLS.has(name)) {
-      const writing = WRITE_TOOLS.has(name);
-      const edit = { ...args, file_path: rawPath, old_string: args.old_string ?? args.oldString ?? args.old_str,
-        new_string: args.new_string ?? args.newString ?? args.new_str };
-      const textEdit = typeof edit.old_string === "string" && typeof edit.new_string === "string";
-      const displayTool = writing ? { ...tool, name: "write_file", arguments: { ...args, file_path: rawPath, content: args.content ?? args.file_text ?? args.text } }
-        : textEdit ? { ...tool, name: "str_replace", arguments: edit } : tool;
-      changes.push({ path, operation: name === "create_file" ? "add" : "update", tool: displayTool,
-        stats: writing ? null : name === "MultiEdit" ? multiEditLineStats(args) : editLineStats(edit),
-        before: writing ? beforeByPath.get(path) : undefined });
+    const kind = fileToolKind(tool);
+    const files: ReturnType<typeof fileToolChanges> = tool.fileChanges ?? fileToolChanges(tool, tool.result, raw => resolveWebArtifactPath(raw, cwd));
+    for (const file of files) {
+      const path = resolveWebArtifactPath(file.path, cwd);
+      if (!path) continue;
+      let displayTool = tool;
+      if (kind === "write") {
+        displayTool = { ...tool, name: "write_file", arguments: { ...args, file_path: file.path,
+          content: args.content ?? args.file_text ?? args.text ?? args.CodeContent } };
+      } else if (kind === "edit") {
+        const edit = fileToolEdit(args);
+        if (typeof edit.old_string === "string" && typeof edit.new_string === "string") {
+          displayTool = { ...tool, name: "str_replace", arguments: edit };
+        }
+      }
+      changes.push({ path, operation: file.kind, stats: file.lineStats ?? null, tool: displayTool,
+        recordedPath: kind === "patch" ? file.path : undefined, patch: file.diff,
+        before: kind === "write" ? beforeByPath.get(path) : undefined });
       beforeByPath.delete(path);
     }
   }

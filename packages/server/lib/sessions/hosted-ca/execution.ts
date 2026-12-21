@@ -20,6 +20,7 @@ import { personalAgentInstructions, personalAgentTools } from "../../personal-ag
 import { businessCatalog } from "../../settings/business-catalog";
 import { configureSharedRun, effectiveCapabilityPolicy, type SharedRunOptions } from "../../settings/shared-run-config";
 import { sharedSettings, type SharedSettings } from "../../settings/shared-settings";
+import { customerAgentFileChanges } from "../session-history-source";
 import type { HostedCaEvents } from "./events";
 import type { HostedCaQuestions } from "./questions";
 import { decorateTerminal, sentImagePresentation, type HostedCaRunHistory } from "./run-history";
@@ -319,7 +320,9 @@ export async function executeHostedCaRun(
     let terminalCommitted = false;
 
     try {
+      const observeFileChanges = customerAgentFileChanges.startRun(sessionId, runWorkingDirectory);
       for await (const event of activeRun) {
+        observeFileChanges(event);
         if (event.type === "agent_dispatch" || event.type === "agent_started") delegatedUsage = true;
         if (event.type === "done" && options.dynamicTeam) {
           await dispatcher.waitForIdle(options.dynamicTeam.workerTimeoutSeconds * 1_000);

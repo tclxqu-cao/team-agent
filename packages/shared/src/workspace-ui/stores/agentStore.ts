@@ -3,6 +3,7 @@ import type {
   AgentEvent,
   ContextUsageSnapshot,
   MessagePresentation,
+  ToolCall,
   NativeSubagentActivity,
   RuntimeProgress,
   RunResult,
@@ -128,10 +129,7 @@ export interface ChatMessage {
   content: string;
   /** Name of the agent that was @-mentioned for this message */
   agentName?: string;
-  toolCalls?: Array<{
-    id: string;
-    name: string;
-    arguments: Record<string, unknown>;
+  toolCalls?: Array<ToolCall & {
     result?: string;
     isError?: boolean;
     resultRef?: SessionToolResultRef;
@@ -148,10 +146,8 @@ export interface ChatMessage {
   /** Display-only metadata restored from an external runtime. */
   presentation?: MessagePresentation;
   /** Collapsed Codex execution details loaded only when this row is expanded. */
-  executionTrace?: {
-    turnId: string;
+  executionTrace?: NonNullable<MessagePresentation["executionTrace"]> & {
     revision: string;
-    segmentIndex?: number;
     /** Native item identities used to route a resumed stream to its original input. */
     historyItemKeys?: string[];
     liveMessages?: ChatMessage[];

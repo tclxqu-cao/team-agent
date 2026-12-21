@@ -2,11 +2,95 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SessionTurnResults from "./SessionTurnResults";
+import { restoreSessionHistoryPage } from "../../lib/session-history/session-history";
+import { sessionTurnResults } from "../../lib/session-execution/session-turn-results";
+import { groupSessionExecutionMessages } from "../../lib/session-execution/session-execution-trace";
 import MessageArtifactLink from "../messages/MessageArtifactLink";
 import { renderAssistantText } from "../chat/ChatView";
 
 describe("turn artifact actions", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("reuses a cached file summary when a later turn reuses the call ID and fails", () => {
+    const messages = restoreSessionHistoryPage({ agentType: "workbuddy", messages: [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "", toolCalls: [{ id: "1", name: "Edit", arguments: { file_path: "/repo/a.ts" },
+        fileChanges: [{ path: "/repo/a.ts", kind: "update", lineStats: { added: 8, removed: 2 } }] }] },
+      { role: "tool", content: "ok", toolCallId: "1" },
+      { role: "assistant", content: "done" },
+      { role: "user", content: "second" },
+      { role: "assistant", content: "", toolCalls: [{ id: "1", name: "Edit", arguments: { file_path: "/repo/b.ts" } }] },
+      { role: "tool", content: "failed", toolCallId: "1", isError: true },
+      { role: "assistant", content: "failed" },
+    ] });
+    const loadTrace = vi.fn();
+    const [first, second] = sessionTurnResults(groupSessionExecutionMessages(messages, false), false).map(turn =>
+      renderToStaticMarkup(createElement(SessionTurnResults, { turn, loadTrace, onLoadResult: vi.fn() })));
+    expect(first).toContain("a.ts");
+    expect(first).toContain("+8");
+    expect(first).not.toContain("查看本轮文件改动");
+    expect(second).toBe("");
+    expect(loadTrace).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("renders cached Codex changes directly, including a known empty index (edited=%s)", edited => {
+    const messages = restoreSessionHistoryPage({
+      history: { delivery: "core", revision: "rev" },
+      messages: [
+        { role: "user", content: "request", presentation: { executionTrace: {
+          turnId: "t", segmentIndex: 0,
+          fileChanges: edited ? [{ itemId: "patch", byteSize: 500,
+            changes: [{ path: "/repo/cached.ts", kind: "update", lineStats: { added: 3, removed: 1 } }],
+          }] : [],
+        } } },
+        { role: "user", content: "steer", presentation: { executionTrace: { turnId: "t", segmentIndex: 1 } } },
+        { role: "assistant", content: "done" },
+      ],
+    });
+    const [turn] = sessionTurnResults(groupSessionExecutionMessages(messages, false), false);
+    const loadTrace = vi.fn();
+    const onLoadResult = vi.fn();
+    const html = renderToStaticMarkup(createElement(SessionTurnResults, {
+      turn, loadTrace, onLoadResult, onOpenArtifact: vi.fn(),
+    }));
+    expect(html).not.toContain("查看本轮文件改动");
+    if (edited) {
+      expect(html).toContain('aria-label="查看改动 cached.ts"');
+      expect(html).toContain("+3");
+      expect(html).toContain("−1");
+    } else expect(html).toBe("");
+    expect(loadTrace).not.toHaveBeenCalled();
+    expect(onLoadResult).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("shows known artifacts without reading a trace (deliverablesOnly=%s)", deliverablesOnly => {
+    const loadTrace = vi.fn();
+    const onLoadResult = vi.fn();
+    const html = renderToStaticMarkup(createElement(SessionTurnResults, {
+      turn: {
+        footerId: "reply",
+        messages: [{ id: "reply", role: "assistant", content: "[报告](/work/report.pdf)" }],
+        traces: [{ turnId: "turn", revision: "rev" }],
+      },
+      deliverablesOnly, loadTrace, onLoadResult, onOpenArtifact: vi.fn(),
+    }));
+    expect(html).toContain("报告");
+    expect(html.includes("查看本轮文件改动")).toBe(!deliverablesOnly);
+    expect(html).not.toContain("正在读取");
+    expect(loadTrace).not.toHaveBeenCalled();
+    expect(onLoadResult).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { turnId: "live", revision: "live:1" },
+    { turnId: "text", revision: "rev", historyItemKeys: ["message:answer"] },
+  ])("skips file lookup for $turnId turns", trace => {
+    const html = renderToStaticMarkup(createElement(SessionTurnResults, {
+      turn: { footerId: "reply", messages: [], traces: [trace] },
+      loadTrace: vi.fn(), onLoadResult: vi.fn(), onOpenArtifact: vi.fn(),
+    }));
+    expect(html).toBe("");
+  });
 
   it.each(["![预览]", "![]\n"])("renders a base64 image in assistant text after %j", (marker) => {
     const src = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";

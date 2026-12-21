@@ -155,7 +155,7 @@ export function groupCodexExecutionTrace(
     ) {
       grouped.push({
         ...existing,
-        executionTrace: { ...existing.executionTrace, turnId, revision, segmentIndex },
+        executionTrace: { ...existing.executionTrace, ...tracePresentation, turnId, revision, segmentIndex },
       });
       index += 1;
     } else {
@@ -163,7 +163,7 @@ export function groupCodexExecutionTrace(
         id: codexExecutionTraceId(turnId, segmentIndex),
         role: "assistant" as const,
         content: "",
-        executionTrace: { turnId, revision, segmentIndex },
+        executionTrace: { ...tracePresentation, turnId, revision, segmentIndex },
         timestamp: message.timestamp,
       });
     }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mergeReasoningSummaryDelta, type AgentEvent, type Message } from "@agent/core";
+import { mergeReasoningSummaryDelta, textLineStats, type AgentEvent, type Message, type ToolCall, type ToolFileChange } from "@agent/core";
 import { nativeRecord } from "../transport/native-rpc-client.js";
 import type { NativeJsonPacket } from "../transport/native-stdio-channel.js";
 import type { NativeReasoningEffort, RuntimeModelInfo } from "../types.js";
@@ -55,7 +55,7 @@ export function acpModels(result: NativeJsonPacket): RuntimeModelInfo[] {
 export class AcpSessionProjection {
   readonly messages: Message[] = [];
   private current?: Message;
-  private readonly tools = new Map<string, { name: string; finished: boolean }>();
+  private readonly tools = new Map<string, { call: ToolCall; finished: boolean; files?: ToolFileChange[] }>();
 
   appendUser(input: string, images?: string[]): void {
     this.finishTurn();
@@ -128,16 +128,29 @@ export class AcpSessionProjection {
       const toolCall = { id, name, arguments: nativeRecord(update.rawInput) };
       this.current = undefined;
       this.messages.push({ role: "assistant", content: "", toolCalls: [toolCall] });
-      tool = { name, finished: false };
+      tool = { call: toolCall, finished: false };
       this.tools.set(id, tool);
       events.push({ type: "tool_call", toolCall });
     }
-    if (!tool.finished && (update.status === "completed" || update.status === "failed")) {
+    // ACP titles can be free-form. Diff blocks are stronger evidence than
+    // guessing an operation from a localized label or a file location.
+    if (tool.finished) return events;
+    const files: ToolFileChange[] = [];
+    for (const block of acpRecords(update.content)) {
+      if (block.type !== "diff" || typeof block.path !== "string" || !block.path || typeof block.newText !== "string") continue;
+      const added = block.oldText === null;
+      const stats = added || typeof block.oldText === "string"
+        ? textLineStats(added ? "" : String(block.oldText), block.newText) : null;
+      files.push({ path: block.path, kind: added ? "add" : "update", ...(stats ? { lineStats: stats } : {}) });
+    }
+    if (files.length) tool.files = files;
+    if (update.status === "completed" || update.status === "failed") {
       tool.finished = true;
       this.current = undefined;
       const content = acpText(update.content ?? update.rawOutput);
       const isError = update.status === "failed";
-      this.messages.push({ role: "tool", content, toolCallId: id, name: tool.name, isError });
+      if (!isError && tool.files) tool.call.fileChanges = tool.files;
+      this.messages.push({ role: "tool", content, toolCallId: id, name: tool.call.name, isError });
       events.push({ type: "tool_result", result: { toolCallId: id, content, isError } });
     }
     return events;

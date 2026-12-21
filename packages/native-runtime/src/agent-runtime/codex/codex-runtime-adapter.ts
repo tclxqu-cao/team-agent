@@ -48,6 +48,7 @@ import { codexSkillPrompt, codexTraceHistoryId, parseExplicitSkillInvocation } f
 import { createCodexWorkspaceSessionPolicy } from "./codex-workspace-sessions.js";
 import { CodexDesktopTools } from "./codex-desktop-tools.js";
 import { CodexDesktopContinuation } from "./codex-desktop-continuation.js";
+import { CodexTurnFileIndex } from "./codex-turn-file-index.js";
 import { assertCodexTodoMcpReady, codexTodoMcpConfiguration, resumeCodexThreadWithTodo } from "./codex-todo-mcp.js";
 import type { NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 import { codexAsyncQuestionId, codexQuestionHistory, codexQuestionReply, parseCodexAsyncQuestionId } from "./codex-questions.js";
@@ -159,7 +160,7 @@ interface CodexTurn {
 type CodexItem = Record<string, unknown> & { type: string; id?: string };
 
 type CodexRolloutHistoryReader = Pick<CodexRolloutUserMessageReader, "read"> & Partial<
-  Pick<CodexRolloutUserMessageReader, "readTimelineItems" | "readCompletionDurations" | "readGeneratedImages">
+  Pick<CodexRolloutUserMessageReader, "readTimelineItems" | "readCompletionDurations" | "readGeneratedImages" | "cachedFileChanges">
 >;
 
 interface PendingApproval {
@@ -240,6 +241,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
   private readonly rolloutActivityReader: Pick<CodexRolloutActivityReader, "readMany">;
   private readonly rolloutCommentaryReader: Pick<CodexRolloutCommentaryReader, "read">;
   private readonly rolloutUserMessageReader: CodexRolloutHistoryReader;
+  private readonly turnFileIndexes = new Map<string, CodexTurnFileIndex>();
   private readonly agentMessagePhases = new Map<string, "commentary" | "final_answer">();
   private readonly emittedInstantToolItems = new Map<string, Set<string>>();
   private readonly todoMcp = new Map<string, NativeTodoMcpConfiguration>();
@@ -747,6 +749,10 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
         items: mergeCodexGoalInput(hydratedItems, turn.items.find(item => item.isGoal === true), readHandoffs),
         generatedImagePaths: undefined,
       };
+      if (turn.status === "completed") {
+        const index = this.startFileIndex(nativeSessionId, turn.id);
+        for (const item of hydratedItems) if (item.type === "fileChange") index.record(item);
+      }
       const messages = (await codexTurnsToMessages([hydratedTurn], {
         nativeSessionId,
         toolResultMode: "lazy",
@@ -782,6 +788,15 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     if (query.view === "core") {
       const imageAttachments = await this.loadCoreImageAttachments(selectedSummaryTurns, query.imageView === "source");
       const messages = codexSummaryTurnsToMessages(selectedSummaryTurns, imageAttachments, nativeSessionId, questionHistory);
+      // The first input owns the whole turn, including subsequent steered segments.
+      for (const message of messages) {
+        const trace = message.presentation?.executionTrace;
+        if (message.role !== "user" || !trace || trace.segmentIndex) continue;
+        const durable = meta.thread.path
+          ? this.rolloutUserMessageReader.cachedFileChanges?.(meta.thread.path, trace.turnId) : undefined;
+        const changes = durable ?? this.turnFileIndexes.get(JSON.stringify([nativeSessionId, trace.turnId]))?.snapshot();
+        if (changes) trace.fileChanges = changes;
+      }
       this.assignNativeHistoryIds(messages, skeleton, start, end);
       return {
         ...summary,
@@ -1832,6 +1847,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async dispose(): Promise<void> {
+    this.turnFileIndexes.clear();
     this.sessionCompatibility?.dispose();
     for (const preparation of this.pendingTodoRuns.values()) preparation.abort();
     this.pendingTodoRuns.clear();
@@ -1948,6 +1964,15 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     };
   }
 
+  private startFileIndex(threadId: string, turnId: string): CodexTurnFileIndex {
+    const key = JSON.stringify([threadId, turnId]);
+    const index = new CodexTurnFileIndex();
+    this.turnFileIndexes.delete(key);
+    this.turnFileIndexes.set(key, index);
+    if (this.turnFileIndexes.size > 128) this.turnFileIndexes.delete(this.turnFileIndexes.keys().next().value!);
+    return index;
+  }
+
   private handleNotification(message: RpcNotification): void {
     const params = message.params ?? {};
     if (message.method === "project/changed") {
@@ -1979,6 +2004,15 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     if (runUsage?.pendingNotifications) {
       runUsage.pendingNotifications.push(message);
       return;
+    }
+    // Observe native events even when no renderer is subscribed to the run.
+    if (notificationTurnId && message.method === "turn/started") {
+      this.startFileIndex(threadId, notificationTurnId);
+    } else if (notificationTurnId && message.method === "item/completed") {
+      const item = asRecord(params.item);
+      if (item.type === "fileChange") {
+        this.turnFileIndexes.get(JSON.stringify([threadId, notificationTurnId]))?.record(item);
+      }
     }
     if (message.method === "turn/started") {
       if (!runUsage || !notificationTurnId || runUsage.completedTurnIds.has(notificationTurnId)) return;

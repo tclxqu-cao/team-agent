@@ -33,3 +33,5 @@ export {
   type ToolPolicyProgramRule,
 } from './execution-policy.js';
 export { fileChangeOperation, fileChangeLineStats, isFileLineStats, summarizeFileChanges, textLines, textLineStats, type FileLineStats, type FileChangeSummary } from './file-change-summary.js';
+export type { ToolFileChange } from './file-change-summary.js';
+export { fileToolChanges, fileToolKind } from './file-tool-changes.js';

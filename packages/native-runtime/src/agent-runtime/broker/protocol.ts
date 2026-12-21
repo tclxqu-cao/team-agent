@@ -1,4 +1,5 @@
 import { createConnection, type Socket } from "node:net";
+import type { Readable } from "node:stream";
 import {
   isNativeAgentType,
   normalizeSessionMessageRunOptions,
@@ -174,6 +175,32 @@ export function workspaceSessionQueryParam(params: Record<string, unknown>): Wor
 
 export function isAddressInUse(error: unknown): boolean {
   return Boolean(error && typeof error === "object" && (error as NodeJS.ErrnoException).code === "EADDRINUSE");
+}
+
+/** Scan each UTF-8 chunk once. Searching the accumulated string after every
+ * read forces V8 to copy progressively larger prefixes of large JSON lines. */
+export function onBrokerLine(socket: Readable, receive: (line: string) => void): void {
+  const parts: string[] = [];
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk: string) => {
+    let start = 0;
+    while (start < chunk.length && !socket.destroyed) {
+      const end = chunk.indexOf("\n", start);
+      if (end < 0) {
+        parts.push(chunk.slice(start));
+        return;
+      }
+      let line = chunk.slice(start, end);
+      if (parts.length) {
+        parts.push(line);
+        line = parts.join("");
+        parts.length = 0;
+      }
+      start = end + 1;
+      const trimmed = line.trim();
+      if (trimmed) receive(trimmed);
+    }
+  });
 }
 
 export function openBrokerSocket(path: string): Promise<Socket> {

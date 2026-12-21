@@ -5,6 +5,7 @@ import type {
   TokenUsage,
   SessionHistoryQuery,
   SessionToolResultRef,
+  ToolCall,
 } from "@agent/core";
 import type { ChatMessage, ContextUsageSnapshot, SessionHistoryWindow } from "../../stores/agentStore";
 import type { SessionGoalState, UnifiedSessionSummary } from "../../../contracts/agent-api";
@@ -20,7 +21,7 @@ import {
 } from "../session-execution/codex-execution-trace";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "../session-execution/native-runtime-progress";
 import { restoreCustomerAgentDispatches } from "../agents/customer-agent-dispatch";
-import { readPromptAttachmentNames, reconcileOpenCodeProjection } from "@agent/core/browser";
+import { readPromptAttachmentNames, reconcileOpenCodeProjection, toolResultsByMessage } from "@agent/core/browser";
 
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
@@ -72,7 +73,7 @@ export interface SessionHistoryDetail extends NativeSessionViewState {
     historyId?: string;
     role?: string;
     content?: string;
-    toolCalls?: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
+    toolCalls?: ToolCall[];
     toolCallId?: string;
     toolResultRef?: SessionToolResultRef;
     isError?: boolean;
@@ -657,23 +658,11 @@ function restoreSessionMessages(
     }
   }
 
-  const rawMessages = persisted
-    .filter((message) => (
-      message.role === "user"
-      || message.role === "assistant"
-      || message.role === "tool"
-    ) && message.name !== "__interrupt__")
-    .map(toChatMessage);
-  const messageToolResults = new Map<string, NonNullable<SessionHistoryDetail["messages"]>[number]>();
-  for (const message of persisted) {
-    if (message.role === "tool" && message.toolCallId) {
-      messageToolResults.set(message.toolCallId, message);
-    }
-  }
-
-  let restored = rawMessages
-    .filter((message) => message.role !== "tool")
-    .map((message) => {
+  const messageToolResults = toolResultsByMessage(persisted);
+  let restored = persisted
+    .filter(message => (message.role === "user" || message.role === "assistant") && message.name !== "__interrupt__")
+    .map(raw => {
+      const message = toChatMessage(raw);
       // A Bot snapshot can still contain the pending row after the backing
       // session's receipt has already arrived in the event stream.
       const card = message.askUser;
@@ -690,7 +679,7 @@ function restoreSessionMessages(
         return {
           ...message,
           toolCalls: visibleToolCalls.map((toolCall) => {
-            const resultMessage = messageToolResults.get(toolCall.id);
+            const resultMessage = messageToolResults.get(raw)?.get(toolCall.id);
             if (resultMessage) return {
               ...toolCall,
               ...(resultMessage.toolResultRef
