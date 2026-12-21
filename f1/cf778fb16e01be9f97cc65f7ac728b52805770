@@ -1,0 +1,141 @@
+packages/server/app/api/agent-host.test.ts
+  s_6a791b86c1aca9::t_3f35b5370003df 1634-1657
+packages/native-runtime/src/agent-runtime/codex/codex-turn-file-index.ts
+  s_6a791b86c1aca9::t_97571b07c57405 1-53
+packages/server/lib/sessions/session-history-source.ts
+  s_6a791b86c1aca9::t_a95eb551c99737 1
+  s_6a791b86c1aca9::t_5ce63097b23062 6-8
+  s_c6c80066b5fa23::t_e05473f19939a0 9
+packages/core/src/domain/tool/file-change-summary.ts
+  s_6a791b86c1aca9::t_29b416c994d417 8-13
+packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts
+  s_6a791b86c1aca9::t_937ee1973e36d1 51,163,244,752-755,791-799,1850,1967-1975,2008-2015
+  s_c6c80066b5fa23::t_2c326fe0f540ec 2016
+packages/native-runtime/src/agent-runtime/broker/protocol.ts
+  s_fcf95d97f50577::t_953ae8dc5d584b 2,182
+  s_fcf95d97f50577::t_ea812417e479cd 180-181,183-205
+packages/core/src/browser.ts
+  s_6a791b86c1aca9::t_819b5658ad6ce8 35
+packages/shared/src/workspace-ui/components/session-execution/SessionTurnResults.tsx
+  s_6a791b86c1aca9::t_7f3cd048c07c43 6,142,151
+  s_6a791b86c1aca9::t_9a9991d8461482 139,144-149,152-155,157-164,167-172,179,185,204,206,208
+  s_6a791b86c1aca9::t_3fec9c370604b1 192
+  s_6a791b86c1aca9::t_9a147ceeec1c2a 4,40,42
+  s_6a791b86c1aca9::t_463af6bb4f5ed2 41
+packages/native-runtime/src/agent-runtime/acp/acp-session-projection.test.ts
+  s_6a791b86c1aca9::t_c68455731bc75d 1-21
+packages/server/lib/engine-switch/session-access.ts
+  s_6a791b86c1aca9::t_463af6bb4f5ed2 56
+  s_6a791b86c1aca9::t_9a147ceeec1c2a 4
+packages/shared/src/workspace-ui/lib/session-execution/session-turn-results.ts
+  s_6a791b86c1aca9::t_7f3cd048c07c43 74-77,86-96
+  s_6a791b86c1aca9::t_463af6bb4f5ed2 139
+  s_6a791b86c1aca9::t_672a635b941332 1,6,130-134,138,140-155
+packages/core/src/application/session/SessionFileChangeCache.ts
+  s_6a791b86c1aca9::t_463af6bb4f5ed2 2,20,31,37,61,85,88
+  s_6a791b86c1aca9::t_5ce63097b23062 6,38,48,62-78
+  s_6a791b86c1aca9::t_56a0a9c550e76b 1,3-5,7-19,21-30,32-36,53,57,59-60,79-84,86-87,89-100
+  s_6a791b86c1aca9::t_819b5658ad6ce8 39-47,49-52,54-56,58
+packages/shared/src/workspace-ui/lib/session-history/session-history.ts
+  s_6a791b86c1aca9::t_652d20f8a148a0 8,76
+  s_6a791b86c1aca9::t_819b5658ad6ce8 24,661-665,682
+packages/server/lib/sessions/hosted-ca/execution.ts
+  s_6a791b86c1aca9::t_a95eb551c99737 325
+  s_6a791b86c1aca9::t_5ce63097b23062 23
+  s_6a791b86c1aca9::t_463af6bb4f5ed2 323
+packages/native-runtime/src/agent-runtime/broker/runtime-coordinator.ts
+  s_6a791b86c1aca9::t_a95eb551c99737 14,107,423,425-428,1076-1079
+  s_6a791b86c1aca9::t_463af6bb4f5ed2 424,1068
+packages/shared/src/workspace-ui/lib/session-execution/codex-execution-trace.ts
+  s_6a791b86c1aca9::t_7f3cd048c07c43 158,166
+packages/core/src/application/session/SessionFileChangeCache.test.ts
+  s_6a791b86c1aca9::t_0499889e2405ae 1-69,90-91,93-97,100-106
+  s_6a791b86c1aca9::t_056a44e365cf5d 70-89,98
+  s_6a791b86c1aca9::t_92bda3dc921dae 92,99
+packages/native-runtime/src/agent-runtime/codex/codex-rollout-activity.ts
+  s_6a791b86c1aca9::t_367f319a1f0341 502-505
+  s_6a791b86c1aca9::t_13e1960182816c 2,63-65,402-403,434-441,485-488,500-501,506-508,516-519,543,546-547,561-568,577-580
+packages/server/app/api/agent/stream/route.test.ts
+  s_fcf95d97f50577::t_caa57d6c6f400b 15-17,36,101-110
+  s_c6c80066b5fa23::t_784139438b897e 111-112
+packages/core/src/index.ts
+  s_6a791b86c1aca9::t_29b416c994d417 60
+packages/core/src/domain/tool/file-tool-changes.ts
+  s_6a791b86c1aca9::t_5ce63097b23062 55
+  s_6a791b86c1aca9::t_92bda3dc921dae 23-29
+  s_6a791b86c1aca9::t_463af6bb4f5ed2 75,87-88
+  s_6a791b86c1aca9::t_c23abecc4fabcd 1-22,30-54,56-74,76-86,89-99
+  s_6a791b86c1aca9::t_819b5658ad6ce8 100-120
+packages/server/app/api/agent/stream/route.ts
+  s_fcf95d97f50577::t_caa57d6c6f400b 129-131
+packages/shared/src/workspace-ui/stores/agentStore.ts
+  s_6a791b86c1aca9::t_7f3cd048c07c43 149
+  s_6a791b86c1aca9::t_9a147ceeec1c2a 6,132
+packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts
+  s_6a791b86c1aca9::t_8934baac02e3e2 304-336
+packages/server/app/api/sessions/[id]/route.ts
+  s_6a791b86c1aca9::t_5ce63097b23062 119-122
+  s_6a791b86c1aca9::t_a95eb551c99737 18
+packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts
+  s_fcf95d97f50577::t_ea812417e479cd 36,323-330,332-333,531,540,544-547
+packages/core/src/domain/model/entities.ts
+  s_6a791b86c1aca9::t_29b416c994d417 5,74,99-100
+  s_6a791b86c1aca9::t_32dc242023f4da 67-73,75-76
+packages/shared/src/workspace-ui/lib/messages/file-tool-presentation.ts
+  s_6a791b86c1aca9::t_c23abecc4fabcd 1,3
+packages/native-runtime/src/agent-runtime/acp/acp-session-projection.ts
+  s_6a791b86c1aca9::t_c68455731bc75d 2,58,131,135-147,152-153
+packages/shared/src/workspace-ui/components/session-execution/SessionTurnResults.test.tsx
+  s_6a791b86c1aca9::t_3fec9c370604b1 83,93
+  s_6a791b86c1aca9::t_fdbccedfa89351 65-82,84-92
+  s_6a791b86c1aca9::t_096ddd50661da9 5-7,36-64
+  s_6a791b86c1aca9::t_652d20f8a148a0 14-35
+  s_c6c80066b5fa23::t_8d0914d80734bd 94
+packages/native-runtime/src/agent-runtime/broker/protocol.test.ts
+  s_fcf95d97f50577::t_953ae8dc5d584b 1-38
+packages/native-runtime/src/agent-runtime/codex/codex-rollout-activity.test.ts
+  s_6a791b86c1aca9::t_7adfb1ff4666b7 239-282
+packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts
+  s_6a791b86c1aca9::t_367f319a1f0341 3877-3880
+  s_6a791b86c1aca9::t_e6177f75eef074 3077,3772-3815,3817-3825
+  s_6a791b86c1aca9::t_096ddd50661da9 3816
+  s_6a791b86c1aca9::t_89f0feb5cff34d 3826
+packages/server/run-dev-gateway.mjs
+  s_fcf95d97f50577::t_417610ecadd522 1,33,123-124,126,135-136
+  s_fcf95d97f50577::t_ea33fc9fb395d6 3,5,23-32,110-122,125,127-134
+  s_fcf95d97f50577::t_6a8fd608218dc8 137
+packages/core/src/domain/tool/index.ts
+  s_6a791b86c1aca9::t_29b416c994d417 36-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f1cf778fb16e01be9f97cc65f7ac728b52805770",
+  "prompts": {},
+  "sessions": {
+    "s_6a791b86c1aca9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29717-422a-74b3-a9e8-3ef2641dabec",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_fcf95d97f50577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29777-95c1-70a0-8b34-bbf95e4cb6eb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
