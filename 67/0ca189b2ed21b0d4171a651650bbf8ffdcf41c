@@ -4,10 +4,13 @@ packages/desktop/renderer/components/SessionGoalQueue.tsx
   s_b64e62c6723617::t_f1042073f3f25a 9,11
 packages/core/src/domain/update/update-checker.test.ts
   s_7ef1ac7905a81d::t_c25f295564691d 90-91
+  s_56362cc861e88c::t_7a087ad2ed2f07 90-91
 packages/cli/src/update/update-command.ts
   s_7ef1ac7905a81d::t_d0f3cb9560a510 66
+  s_a9cefc38077ebc::t_738a508fe9571e 66
 packages/server/native/remote-helper/main.swift
   s_4fc7b6e298bb24::t_c1bcbff5eba000 300,310
+  s_312626cce528c3::t_2ea2def271fc4e 300,310
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -25,6 +28,22 @@ packages/server/native/remote-helper/main.swift
         "tool": "codex",
         "id": "01a21694-a536-7651-8857-aa7c16445064",
         "model": "gpt-6.2-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_1f480e2ceb7c74": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25fca-7fb4-74c1-811b-168cc72eef7a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_202165e07ee43b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27868-aee9-7e13-8f20-7da7f8ffb2f3",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
@@ -49,6 +68,14 @@ packages/server/native/remote-helper/main.swift
         "tool": "codex",
         "id": "01a2841f-658a-74d3-809f-9f7216df46f4",
         "model": "gpt-6.1-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_3ae8ec8de7c58b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28e9d-2d9b-7db0-84ff-048251a9964a",
+        "model": "unknown"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
@@ -84,6 +111,14 @@ packages/server/native/remote-helper/main.swift
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
+    "s_56362cc861e88c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21205-1836-71f2-af15-1e1945841e2c",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_59b653dc92917e": {
       "agent_id": {
         "tool": "codex",
@@ -96,6 +131,22 @@ packages/server/native/remote-helper/main.swift
       "agent_id": {
         "tool": "codex",
         "id": "01a2105b-5064-7cd1-bd88-b5069e9d62c7",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_694c67b27b9f57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2752f-0079-7a03-9013-030749541fca",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_699c09100c678d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25552-789d-7730-967c-9a0d3bec864b",
         "model": "gpt-6.2-sol"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
@@ -124,11 +175,35 @@ packages/server/native/remote-helper/main.swift
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
+    "s_a3e438bb956c81": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a289a4-ec65-7f81-8df7-f6beb05c35c5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_a9cefc38077ebc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21af0-919e-77d0-baa6-050b52da3de9",
+        "model": "codex/gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_ad0266f1ffa17d": {
       "agent_id": {
         "tool": "codex",
         "id": "01a215b1-f2b3-7a41-a6cd-6eec15a1dd56",
         "model": "ap-southeast-1-v5cjq-gptdy-17usoft-com/gpt-6.2-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_b388050ba31a3a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22f56-af52-7e50-a4fd-4908ff98f1be",
+        "model": "unknown"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
@@ -161,6 +236,30 @@ packages/server/native/remote-helper/main.swift
         "tool": "codex",
         "id": "01a277b5-7d28-7fb0-814a-b534cdc17f6c",
         "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c4b8ebdd3dd019": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28188-06f7-7603-b72a-b1cf37b8010b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c62d3af70ac6c4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e9-4fcc-7b91-9e1f-30d7e0e353d4",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c864c58a06e63f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21bbc-a068-7e91-9cec-3de1afcb8cfa",
+        "model": "unknown"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
