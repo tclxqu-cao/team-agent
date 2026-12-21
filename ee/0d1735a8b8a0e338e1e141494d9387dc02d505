@@ -1,0 +1,145 @@
+scripts/audit-runtime-media.mjs
+  s_c6c80066b5fa23::t_e2304b12370840 1,35-75,82-84
+packages/core/src/domain/browser-live/index.ts
+  s_c6c80066b5fa23::t_8823443de635af 11
+packages/core/src/infrastructure/live-view/desktop-control.ts
+  s_c6c80066b5fa23::t_c9303e078305fd 79
+  s_c6c80066b5fa23::t_38779e5794aa2f 1-78,80-176
+scripts/verify-rust-desktop-migration.mjs
+  s_c6c80066b5fa23::t_8823443de635af 22
+rust/crates/desktop-app/src/domain.rs
+  s_c6c80066b5fa23::t_8823443de635af 40
+rust/crates/live-view/src/application/input.rs
+  s_c6c80066b5fa23::t_7d772197daebce 2-12,14-38,40-94
+  s_c6c80066b5fa23::t_a730c8cc7c6b1b 1,13,39
+rust/crates/live-view/src/domain.rs
+  s_c6c80066b5fa23::t_7d772197daebce 50-58,74-75,79-81,174-178
+  s_c6c80066b5fa23::t_a730c8cc7c6b1b 21-33,85-115,117-159
+  s_c6c80066b5fa23::t_357b1ca47ea54c 1-20,34-49,59-73,76-78,82-84,116,160-173,179-184
+rust/crates/live-view/src/input/domain/ledger.rs
+  s_c6c80066b5fa23::t_f8ee2d21603488 5-7,11-12,16-17,20,30-33,37-43,48-57,60-62,65-66,68-81,85-93,99-109,112-114,117,121,124-131,133-140
+  s_c6c80066b5fa23::t_6c3258dd2fe4e6 1-4,8-10,13-15,18-19,21-29,34-36,44-47,58-59,63-64,67,82-84,94-98,110-111,115-116,118-120,122-123,132,141-145
+packages/core/src/domain/live-view/live-view-registry.test.ts
+  s_c6c80066b5fa23::t_e1b1d692a907ba 2,504,512,515,518-519,529,532,535,543,546,549-551,555,559,562,570,573,581-643
+  s_c6c80066b5fa23::t_8823443de635af 3
+  s_c6c80066b5fa23::t_651f5e658ebb88 487-503,505-511,513-514,516-517,520-528,530-531,533-534,536-542,544-545,547-548,552-554,556-558,560-561,563-569,571-572,574-580,644
+rust/crates/live-view/src/input.rs
+  s_c6c80066b5fa23::t_f8ee2d21603488 1-5
+  s_c6c80066b5fa23::t_fadfebd76443ca 6-8
+docs/plans/2026-12-21-rust-tauri-react-agentroam-migration.md
+  s_c6c80066b5fa23::t_e79d77668b1579 323,332-333
+  s_c6c80066b5fa23::t_a34bd197e63a17 12-13,34,53,74,103,140-151,319,324-325,329
+rust/crates/live-view/src/input/domain.rs
+  s_c6c80066b5fa23::t_f8ee2d21603488 19-20,23,30-31,35-36,39-43,47-61,66,70-71,75-87,90-92
+  s_c6c80066b5fa23::t_6c3258dd2fe4e6 1-18,21-22,24-29,32-34,37-38,44-46,62-65,67-69,72-74,88-89,93
+scripts/incremental-cli-release.mjs
+  s_c6c80066b5fa23::t_8823443de635af 37
+rust/crates/desktop-app/tests/architecture.rs
+  s_c6c80066b5fa23::t_a730c8cc7c6b1b 81-89
+  s_c6c80066b5fa23::t_68197ddf014d20 151-161
+rust/crates/live-view/src/control/application.rs
+  s_c6c80066b5fa23::t_d5cfc47461a969 1-30
+packages/core/src/domain/live-view/index.ts
+  s_c6c80066b5fa23::t_8823443de635af 12-13
+rust/crates/live-view/src/input/application.rs
+  s_c6c80066b5fa23::t_f8ee2d21603488 1-136
+rust/crates/live-view/src/ports.rs
+  s_c6c80066b5fa23::t_357b1ca47ea54c 6-32,75-81
+  s_c6c80066b5fa23::t_7d772197daebce 33-74
+  s_c6c80066b5fa23::t_b6384ef1b5f193 1-5
+scripts/incremental-cli-release.test.mjs
+  s_c6c80066b5fa23::t_8823443de635af 173
+packages/core/src/infrastructure/live-view/desktop-control.test.ts
+  s_c6c80066b5fa23::t_74c2c3ad16877d 1-207
+rust/crates/live-view/src/infrastructure.rs
+  s_c6c80066b5fa23::t_7d772197daebce 1-29
+  s_c6c80066b5fa23::t_0c524fb61395eb 30-33
+rust/crates/live-view/src/control/tests.rs
+  s_c6c80066b5fa23::t_2d1b606b083b6e 1-8,19-22,35-38,43,54-64,72-76,90-91,101-114,140-153,157-162,166-167,179-186,191,200-201,206
+  s_c6c80066b5fa23::t_552acc09d0c308 9-18,23-34,39-42,44-53,65-71,77-89,92-100,115-139,154-156,163-165,168-178,187-190,192-199,202-205
+rust/crates/live-view/src/application/subscriptions.rs
+  s_c6c80066b5fa23::t_a730c8cc7c6b1b 1,47-62,70-79,93-96,98-101,103,108,126,129
+  s_c6c80066b5fa23::t_7d772197daebce 5-12,15-16,18-22,25-29,31-34,36-41,46,63-69,81,85-92,102,104-107,109-113,117-125,127-128,130-134,138-140,149-157,159-162,164-168,172-177,180-187,189-195,198,200-206,208-215,217-222,224-227,230-235
+  s_c6c80066b5fa23::t_3593714f8dae99 2-4,13-14,17,23-24,30,35,42-45,80,82-84,97,114-116,135-137,158,163,169-171,178-179,188,196-197,199,207,216,223,228-229,236-238
+  s_c6c80066b5fa23::t_d8ef5bafa88786 141-148
+rust/crates/live-view/src/publication/domain.rs
+  s_c6c80066b5fa23::t_84d5095c6768ff 1-16,18-20,22-31,39-40,53-65,67-69,71-73,77,79,89-123,125-136,143-187,325
+  s_c6c80066b5fa23::t_ea251825dea49e 17,21,32-38,41-52,66,70,74-76,78,80-88,124,137-142,188-324
+packages/core/src/infrastructure/live-view/live-view-registry.ts
+  s_c6c80066b5fa23::t_4cc1eb5614243f 1-24,27-73,76-108,112-132,136,140-164,166-176,178-200,202,204,207,209-210,212-218,226,228,232,248-249,251,259,274,280,282,288,294,307,310,313,319-320,324,333-334,342-343
+  s_c6c80066b5fa23::t_6d38734205b22f 25-26,74-75,109-111,133-135,137-139,165,177,201,203,205-206,208,211,220-225,227,230-231,234-247,250,253-258,260-273,275-279,281,284-287,290-293,295-306,308-309,311-312,315-318,322-323,326-332,336-341
+rust/crates/live-view/src/application.rs
+  s_c6c80066b5fa23::t_a730c8cc7c6b1b 4,26-46,116,138-139,157,254-255,257-264
+  s_c6c80066b5fa23::t_7d772197daebce 47-49,64-66,81-84,88-95,98-103,106-110,114-115,117-123,127-135,141,145-153,155-156,158,160-163,165,169-177,181-194,198-206,209-211,215-216,219-222,226,228-234,236-237,240-243,247-250,256
+  s_c6c80066b5fa23::t_357b1ca47ea54c 1-3,5-25,50-63,67-80,85-87,96-97,104-105,111-113,124-126,136-137,140,142-144,154,159,164,166-168,178-180,195-197,207-208,212-214,217-218,223-225,227,235,238-239,244-246,251-253,265
+rust/crates/live-view/src/control.rs
+  s_c6c80066b5fa23::t_0402379a390279 1-8
+rust/crates/live-view/src/control/domain.rs
+  s_c6c80066b5fa23::t_db60536bf1d4a7 1-89,91-172,174-192,194-242,244-294,296-298,300-302
+  s_c6c80066b5fa23::t_e2adce8b22e0f4 90,173,193,243,295,299
+packages/core/src/domain/live-view/entities.ts
+  s_c6c80066b5fa23::t_8823443de635af 87-111
+rust/crates/live-view/src/input/domain/normalization.rs
+  s_c6c80066b5fa23::t_f8ee2d21603488 1-2,4-10,15,17-20,26,28,30,32,34,36,40-44,47-52,55-63,66-70,74-79,82-86,88-97,99-110,113-119,121-130,133,138,140-145,150-152,156-157,161-163,165-174,176-182,185-189,192-210,212-225
+  s_c6c80066b5fa23::t_6c3258dd2fe4e6 3,11-14,16,21,23,25,27,29,31,33,35,37-39,45-46,53-54,64-65,71-73,80-81,87,98,111-112,120,131-132,134-137,139,146-149,153-155,158-160,164,175,183-184,190-191,211,226-227
+  s_c6c80066b5fa23::t_7ccbe7f2733bc9 22,24
+packages/core/src/domain/live-view/remote-input.test.ts
+  s_c6c80066b5fa23::t_adeb5dff6e0559 1-110
+rust/crates/live-view/src/publication.rs
+  s_c6c80066b5fa23::t_84d5095c6768ff 1-4
+  s_c6c80066b5fa23::t_ea251825dea49e 5-6
+  s_c6c80066b5fa23::t_4cb5133ef19d4d 7-9
+rust/crates/live-view/src/publication/application.rs
+  s_c6c80066b5fa23::t_ea251825dea49e 1-5,10-24,26,30,34-36,39-51,54-58,60,62,64,74,78-92,96,99-101,110
+  s_c6c80066b5fa23::t_84d5095c6768ff 6-9,25,27-29,31-33,37-38,52-53,59,61,63,65-73,75-77,93-95,97-98,102-109,111-138
+packages/core/src/infrastructure/live-view/index.ts
+  s_c6c80066b5fa23::t_8823443de635af 20-22
+packages/core/src/domain/live-view/remote-network-optimization.test.ts
+  s_c6c80066b5fa23::t_bc2617ac209f88 5
+packages/core/src/domain/live-view/remote-reliable-input.test.ts
+  s_c6c80066b5fa23::t_349e65fc75bf82 2
+packages/core/src/infrastructure/live-view/remote-input.ts
+  s_c6c80066b5fa23::t_70f64d5ba752b2 1-97,100-102,104-141,143-147,151-157,159-160,165-167,170-178,181-182
+packages/server/lib/browser-live/viewer-video-flow.test.ts
+  s_c6c80066b5fa23::t_116980129ea2e0 2
+packages/server/lib/remote-control/infrastructure/werift-video-transport.test.ts
+  s_c6c80066b5fa23::t_936f3dd10ea322 4
+packages/server/lib/remote-control/remote-authorization.test.ts
+  s_c6c80066b5fa23::t_ab3c18783a5bb9 6
+rust/Cargo.lock
+  s_c6c80066b5fa23::t_1f56e28ee0aee8 100-107,176
+rust/Cargo.toml
+  s_c6c80066b5fa23::t_90ecd294274c9e 13
+rust/crates/live-view/Cargo.toml
+  s_c6c80066b5fa23::t_d5bd5e47ca4a46 1-10
+rust/crates/live-view/src/input/tests.rs
+  s_c6c80066b5fa23::t_71171782a17811 1-239
+rust/crates/live-view/src/lib.rs
+  s_c6c80066b5fa23::t_4beba9ff3e451c 1-11
+rust/crates/live-view/src/publication/tests.rs
+  s_c6c80066b5fa23::t_88f0388e895dac 1-267
+rust/crates/live-view/tests/registry.rs
+  s_c6c80066b5fa23::t_92b366c413a8ca 1-214
+rust/crates/remote-media/Cargo.toml
+  s_c6c80066b5fa23::t_c3ff331148308a 11
+rust/crates/remote-media/src/application.rs
+  s_c6c80066b5fa23::t_33ff442abefd95 6,17
+rust/crates/remote-media/src/domain.rs
+  s_c6c80066b5fa23::t_aae888c2f38994 6,12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ee0d1735a8b8a0e338e1e141494d9387dc02d505",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
