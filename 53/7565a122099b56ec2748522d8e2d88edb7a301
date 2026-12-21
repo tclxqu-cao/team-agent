@@ -1,0 +1,19 @@
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_6a791b86c1aca9::t_e37ca5a182824c 1531-1542,2433-2436,2474-2477,2562
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "537565a122099b56ec2748522d8e2d88edb7a301",
+  "prompts": {},
+  "sessions": {
+    "s_6a791b86c1aca9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29717-422a-74b3-a9e8-3ef2641dabec",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
