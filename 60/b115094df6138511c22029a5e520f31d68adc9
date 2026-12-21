@@ -1,7 +1,11 @@
 packages/shared/src/workspace-ui/components/chat/ChatView.tsx
   s_c6c80066b5fa23::t_83bc2f536f6770 3690,3694-3696,4257-4262,6441
+  s_6a791b86c1aca9::t_0e35fa7326233f 4257-4262
+  s_6a791b86c1aca9::t_673ff6648a6c29 3690,3694-3696
+  s_6a791b86c1aca9::t_ca749b30e840bc 6441
 packages/shared/src/workspace-ui/components/chat/ChatComposerStyle.test.ts
   s_c6c80066b5fa23::t_83bc2f536f6770 231-236
+  s_6a791b86c1aca9::t_d7efd39920d290 231-236
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -9,6 +13,14 @@ packages/shared/src/workspace-ui/components/chat/ChatComposerStyle.test.ts
   "base_commit_sha": "60b115094df6138511c22029a5e520f31d68adc9",
   "prompts": {},
   "sessions": {
+    "s_6a791b86c1aca9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29717-422a-74b3-a9e8-3ef2641dabec",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
     "s_c6c80066b5fa23": {
       "agent_id": {
         "tool": "codex",
