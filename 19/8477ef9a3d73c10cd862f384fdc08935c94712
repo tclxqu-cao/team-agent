@@ -1,0 +1,229 @@
+rust/crates/computer-use/src/domain/relay.rs
+  s_c6c80066b5fa23::t_234f1ad71b5207 1-127
+rust/crates/computer-use/src/application/computer-use.txt
+  s_c6c80066b5fa23::t_a619f617c9c6ac 1-13
+package.json
+  s_c6c80066b5fa23::t_c6f680ae9ec6b7 76
+packages/native-runtime/src/agent-runtime/session/session-projects.ts
+  s_c6c80066b5fa23::t_d58ac30fc9dd2d 1-22
+packages/cli/bin/runtime-broker.cjs
+  s_c6c80066b5fa23::t_a3413862ae9266 7-13,15-21,25,27-29,31-32,34-35,37,39,41,43-44,46-60,62-79
+  s_c6c80066b5fa23::t_e3bb16bd4ce464 30,61,80-85,87-88,90-93
+packages/native-runtime/src/agent-runtime/execution/role-model.ts
+  s_c6c80066b5fa23::t_25786a4587644a 5,11,13,16-18,20-28
+rust/crates/session/src/native/domain/history.rs
+  s_c6c80066b5fa23::t_35e688d390cf01 1-274
+rust/crates/session/src/lib.rs
+  s_c6c80066b5fa23::t_3dc5499a3b6f8c 5-6,8,13,15-26
+  s_c6c80066b5fa23::t_d0dc8125dfde1f 14
+packages/native-runtime/src/agent-runtime/execution/native-session-goal.ts
+  s_c6c80066b5fa23::t_25786a4587644a 1-2,27
+scripts/audit-runtime-broker.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 5-6,54
+packages/native-runtime/src/agent-runtime/session/session-fork-point.ts
+  s_c6c80066b5fa23::t_29cea561ec6613 2,5-30,38
+rust/crates/session/src/execution/domain/admission.rs
+  s_c6c80066b5fa23::t_9ff975ef759f91 1-60
+rust/crates/session/src/native.rs
+  s_c6c80066b5fa23::t_377ab9b6c06f11 1-5
+  s_c6c80066b5fa23::t_3dc5499a3b6f8c 6
+rust/crates/computer-use/src/application/relay.rs
+  s_c6c80066b5fa23::t_234f1ad71b5207 1-69
+rust/crates/session/src/native/domain/fork.rs
+  s_c6c80066b5fa23::t_35e688d390cf01 11-17,26-29,52-55,59-65,69-71,76-80,84-88,97-100,106-108,125-130,138-141,146-154,156-163,170-182,185-189
+  s_c6c80066b5fa23::t_377ab9b6c06f11 1-10,18-25,30-51,56-58,66-68,72-75,81-83,89-96,101-105,109-124,131-137,142-145,155,164-169,183-184,190-191
+packages/cli/src/runtime/platform-packages.test.ts
+  s_c6c80066b5fa23::t_1fdb2853fa9b8d 53,79-100,108-110
+  s_c6c80066b5fa23::t_cdc0bc4624556c 5,101-107
+scripts/incremental-cli-release.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 37
+rust/crates/computer-use/src/domain/observation.rs
+  s_c6c80066b5fa23::t_bf35ef917ee0aa 1-196
+packages/native-runtime/src/agent-runtime/broker/rust-broker.ts
+  s_c6c80066b5fa23::t_29cea561ec6613 34,39,46,68-69,77,79,100-127
+packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts
+  s_c6c80066b5fa23::t_d58ac30fc9dd2d 198-211
+  s_c6c80066b5fa23::t_44ffd8fc851f09 642,647
+rust/crates/computer-use/src/bin/agent-computer-client.rs
+  s_c6c80066b5fa23::t_234f1ad71b5207 1-64
+rust/crates/computer-use/Cargo.toml
+  s_c6c80066b5fa23::t_e51a4e9f72b740 1-15
+rust/crates/session/src/native/application.rs
+  s_c6c80066b5fa23::t_35e688d390cf01 3-74
+  s_c6c80066b5fa23::t_fe896f17fbe698 1-2
+rust/crates/broker/src/application.rs
+  s_c6c80066b5fa23::t_3dc5499a3b6f8c 6
+  s_c6c80066b5fa23::t_377ab9b6c06f11 3,5,7-8
+scripts/runtime-native-files.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 6-10,23,43
+packages/native-runtime/src/agent-runtime/session/session-id.ts
+  s_c6c80066b5fa23::t_29cea561ec6613 2,8,14
+rust/crates/remote-desktop/src/computer/domain/protocol.rs
+  s_c6c80066b5fa23::t_d975c859c0fb86 8
+  s_c6c80066b5fa23::t_cd8ce235f0f35f 5-6,95-100
+rust/crates/computer-use/src/infrastructure.rs
+  s_c6c80066b5fa23::t_234f1ad71b5207 1-4
+rust/crates/session/src/native/domain.rs
+  s_c6c80066b5fa23::t_377ab9b6c06f11 2-16
+  s_c6c80066b5fa23::t_e645fbcfb6961b 1
+docs/plans/2026-12-21-rust-tauri-react-agentroam-migration.md
+  s_c6c80066b5fa23::t_81df38fbbb6725 58,62-63,82-83,102-109,256,258,260-262,269
+packages/native-runtime/src/agent-runtime/session/context-session-fork.test.ts
+  s_c6c80066b5fa23::t_d58ac30fc9dd2d 1-30
+rust/crates/computer-use/src/application/tool.rs
+  s_c6c80066b5fa23::t_a619f617c9c6ac 1-8,10-39,115,377
+  s_c6c80066b5fa23::t_bf35ef917ee0aa 9,40-114,123,134,136,161-162,194,213-214,233,240-241,248,256,259,266-267,282,322-323,336-338,376
+  s_c6c80066b5fa23::t_5099523167e2e3 116-122,124-133,135,137-160,163-193,195-212,215-232,234-239,242-247,249-255,257-258,260-265,268-281,283-321,324-335,339-375
+packages/native-runtime/src/agent-runtime/session/session-fork-point.test.ts
+  s_c6c80066b5fa23::t_d75835604a44a2 30-41
+rust/crates/session/src/execution/domain.rs
+  s_c6c80066b5fa23::t_9ff975ef759f91 1-6
+packages/native-runtime/src/agent-runtime/execution/session-run-admission.ts
+  s_c6c80066b5fa23::t_25786a4587644a 1,4-8,10,14
+rust/crates/session/src/execution/domain/goal.rs
+  s_c6c80066b5fa23::t_9ff975ef759f91 1-176
+packages/cli/src/installer-runtime-integrity.test.ts
+  s_c6c80066b5fa23::t_dd51fd600ac5e2 11-13,103-122,273-339,350-365,525-526
+  s_c6c80066b5fa23::t_11da11f49277e2 123-139,340-349
+  s_c6c80066b5fa23::t_1fdb2853fa9b8d 527-539
+rust/crates/computer-use/src/domain/actions.rs
+  s_c6c80066b5fa23::t_69ab0c1371f04a 416-621
+  s_c6c80066b5fa23::t_a17489bca6fe65 1-378,382-415
+  s_c6c80066b5fa23::t_59227ea397eb25 379-381
+rust/crates/session/src/execution/application.rs
+  s_c6c80066b5fa23::t_9ff975ef759f91 1-2,4-32
+  s_c6c80066b5fa23::t_fb78445f50250f 3
+packages/native-runtime/src/agent-runtime/session/unified-session-service.ts
+  s_c6c80066b5fa23::t_d58ac30fc9dd2d 4-5,214,235,247,276,313,328,605-606
+rust/crates/remote-desktop/Cargo.toml
+  s_c6c80066b5fa23::t_e51a4e9f72b740 8
+packages/cli/install/install-agentroam.sh
+  s_c6c80066b5fa23::t_a3413862ae9266 339-348,350
+rust/crates/desktop-app/src/domain.rs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 39,89
+rust/crates/computer-use/src/application/computer-parameters.json
+  s_c6c80066b5fa23::t_a619f617c9c6ac 1-244
+packages/native-runtime/src/agent-runtime/session/native-history-paging.ts
+  s_c6c80066b5fa23::t_29cea561ec6613 10-11,14,18,22,26,34-40,43,47-53,61-80,91
+rust/Cargo.toml
+  s_c6c80066b5fa23::t_e51a4e9f72b740 11
+  s_c6c80066b5fa23::t_82cb9c14853e8f 37-45
+packages/native-runtime/src/agent-runtime/session/native-history-paging.test.ts
+  s_c6c80066b5fa23::t_d75835604a44a2 1-76
+rust/crates/computer-use/src/application.rs
+  s_c6c80066b5fa23::t_234f1ad71b5207 3
+  s_c6c80066b5fa23::t_fa6e5240aba86f 1-2,4-51
+rust/crates/computer-use/src/domain.rs
+  s_c6c80066b5fa23::t_e51a4e9f72b740 1-2
+  s_c6c80066b5fa23::t_234f1ad71b5207 3
+rust/crates/broker/Cargo.toml
+  s_c6c80066b5fa23::t_377ab9b6c06f11 11
+packages/cli/bin/runtime-broker.d.cts
+  s_c6c80066b5fa23::t_a3413862ae9266 1-6
+rust/crates/session/src/execution/domain/roles.rs
+  s_c6c80066b5fa23::t_9ff975ef759f91 1-111
+rust/crates/session/src/execution.rs
+  s_c6c80066b5fa23::t_3dc5499a3b6f8c 6
+  s_c6c80066b5fa23::t_9ff975ef759f91 1-5
+scripts/audit-runtime-tarball.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 7,10,49-50,117,122,124,127
+scripts/incremental-cli-release.test.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 173
+scripts/verify-cli-install.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 9,85-86
+scripts/verify-rust-desktop-migration.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 22
+rust/crates/computer-use/src/lib.rs
+  s_c6c80066b5fa23::t_e51a4e9f72b740 1-5
+rust/crates/computer-use/src/infrastructure/ipc.rs
+  s_c6c80066b5fa23::t_234f1ad71b5207 1-100
+rust/crates/session/Cargo.toml
+  s_c6c80066b5fa23::t_377ab9b6c06f11 9,11
+packages/native-runtime/src/agent-runtime/session/context-session-fork.ts
+  s_c6c80066b5fa23::t_29cea561ec6613 2-3,6,10-12,14
+rust/crates/computer-use/src/ports.rs
+  s_c6c80066b5fa23::t_234f1ad71b5207 1-7
+rust/crates/session/tests/native.rs
+  s_c6c80066b5fa23::t_3dc5499a3b6f8c 1
+  s_c6c80066b5fa23::t_d75835604a44a2 2-95
+rust/crates/desktop-app/tests/architecture.rs
+  s_c6c80066b5fa23::t_81df38fbbb6725 55-70
+  s_c6c80066b5fa23::t_d4e99b01cf3a5d 171,311
+rust/crates/session/src/native/domain/identity.rs
+  s_c6c80066b5fa23::t_377ab9b6c06f11 1-18,23-39,51-74,84-87
+  s_c6c80066b5fa23::t_35e688d390cf01 19-22,40-50,75-83
+packages/cli/install/install-agentroam.ps1
+  s_c6c80066b5fa23::t_a3413862ae9266 245-254,256
+packages/cli/install/install-manifest.json
+  s_c6c80066b5fa23::t_0aa44a861a97d5 6-7,11-12
+packages/cli/src/runtime/platform-packages.ts
+  s_c6c80066b5fa23::t_a3413862ae9266 94
+scripts/stage-native-runtime.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 1-3,24-34
+  s_c6c80066b5fa23::t_0d5ed1ad6a6827 35
+scripts/audit-runtime-computer.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 1-51
+scripts/stage-cli-runtime.mjs
+  s_c6c80066b5fa23::t_ee6eb7781ab6fa 5,12,136,145-146,194
+rust/crates/remote-desktop/src/infrastructure/relay.rs
+  s_c6c80066b5fa23::t_d975c859c0fb86 4-5,24
+packages/computer-use/package.json
+  s_c6c80066b5fa23::t_c6f680ae9ec6b7 10
+  s_c6c80066b5fa23::t_3231ce42b2126d 9
+packages/computer-use/scripts/build-rust.mjs
+  s_c6c80066b5fa23::t_91e7bb55909e92 1-16,18-30,32-37,40-52,54-59
+packages/computer-use/src/contracts.ts
+  s_c6c80066b5fa23::t_c73e7c491f1ead 1-16,79-97,99-101,103-110,113-115,117-124
+packages/computer-use/src/domain/computer-action.test.ts
+  s_c6c80066b5fa23::t_865ec8c63e9fb0 2
+packages/computer-use/src/domain/observation-policy.test.ts
+  s_c6c80066b5fa23::t_fe8c77ff0e5cb0 2-3
+packages/computer-use/src/index.ts
+  s_c6c80066b5fa23::t_a91ea63b58ec57 1-198
+packages/computer-use/src/infrastructure/relay-client.test.ts
+  s_c6c80066b5fa23::t_ab557ae92463cd 7,20,28,64-68,86-102
+packages/computer-use/src/interface/computer-tool.test.ts
+  s_c6c80066b5fa23::t_f709bb9686db59 2-3,9
+packages/computer-use/src/skill/computer-use-skill.test.ts
+  s_c6c80066b5fa23::t_c9edaf7ab7ae17 2
+packages/desktop-tauri/scripts/smoke-computer-relay.mjs
+  s_c6c80066b5fa23::t_38410b41f6e113 9,13,20-25,30,136-141,187
+packages/desktop-tauri/src-tauri/Cargo.lock
+  s_c6c80066b5fa23::t_c3235d3ec50d9c 57-65,106,141,143
+packages/native-runtime/scripts/build-stdio-bridge.mjs
+  s_c6c80066b5fa23::t_7fa0f1ed54ae61 52
+rust/Cargo.lock
+  s_c6c80066b5fa23::t_dbca3ed5c3dade 61,70-78,137,183,185
+rust/crates/computer-use/src/infrastructure/wasm.rs
+  s_c6c80066b5fa23::t_607ba55e9292d5 1-56
+rust/crates/remote-desktop/src/computer/domain.rs
+  s_c6c80066b5fa23::t_7196b4839fd756 8-9
+rust/crates/remote-desktop/src/computer/domain/gesture.rs
+  s_c6c80066b5fa23::t_d92a18a8bd3070 4,6
+rust/crates/remote-desktop/src/domain/input.rs
+  s_c6c80066b5fa23::t_571038f25a2f9d 3-8,11
+rust/crates/session/src/native/domain/catalog.rs
+  s_c6c80066b5fa23::t_f2b0ddae7f346c 1-80
+rust/crates/session/src/request_codec.rs
+  s_c6c80066b5fa23::t_047ddbd2907394 1-3,5-9,11-14,16-28
+scripts/runtime-native-files.test.mjs
+  s_c6c80066b5fa23::t_b4101167acc4e8 6-7,14,29-38,80-88
+scripts/stage-native-runtime.test.mjs
+  s_c6c80066b5fa23::t_f2647e370c7137 8,14-15,17,64-74,103-104,108,136-140,162-170,177-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "198477ef9a3d73c10cd862f384fdc08935c94712",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
