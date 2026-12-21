@@ -73,13 +73,16 @@ describe("standalone installer contracts", () => {
       const node = resolve(root, "node");
       const calls = resolve(root, "calls");
       const entry = resolve(root, "bin/agentroam.mjs");
-      const setupModule = resolve(root, "dist/codex/codex-desktop-setup.js");
       await mkdir(resolve(root, "bin"));
-      await mkdir(resolve(root, "dist"));
+      await mkdir(resolve(root, "dist/codex"), { recursive: true });
       await writeFile(node, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_CALLS"\nif [ "$2" = service ]; then exit "$TEST_SERVICE_EXIT"; fi\n');
       await chmod(node, 0o755);
-      for (const supported of [false, true]) {
-        if (supported) await writeFile(setupModule, "packaged module");
+      for (const setupModule of [
+        null,
+        resolve(root, "dist/codex/codex-desktop-setup.js"),
+        resolve(root, "dist/codex-desktop-setup.js"),
+      ]) {
+        if (setupModule) await writeFile(setupModule, "packaged module");
         for (const serviceExit of [0, 1]) {
           await writeFile(calls, "");
           const result = spawnSync("/bin/sh", ["-c", `set -eu\nPROGRESS_PID=""\n${script.slice(script.indexOf("stop_progress()"), script.indexOf("fail()"))}\n${script.slice(start)}`], {
@@ -90,12 +93,16 @@ describe("standalone installer contracts", () => {
           });
           expect(result.status).toBe(serviceExit);
           const recorded = await readFile(calls, "utf8");
-          expect(recorded.includes("--setup-codex-desktop")).toBe(supported);
-          expect(recorded).toContain(`service install --root ${root} --data-dir ${root}`);
-          expect(result.stdout.includes("existing desktop sessions are not shared")).toBe(!supported);
+          const setupFlag = setupModule ? " --setup-codex-desktop" : "";
+          expect(recorded.trim().split("\n")).toEqual([
+            `${entry} doctor --data-dir ${root}`,
+            `${entry} service install --root ${root} --data-dir ${root}${setupFlag}`,
+          ]);
+          expect(result.stdout.includes("existing desktop sessions are not shared")).toBe(!setupModule);
           expect(result.stdout.includes("installed:")).toBe(serviceExit === 0);
           if (serviceExit !== 0) expect(result.stderr).toContain("agentroam service logs");
         }
+        if (setupModule) await rm(setupModule);
       }
     } finally { await rm(root, { recursive: true, force: true }); }
   });

@@ -413,9 +413,10 @@ if [ "${AGENTROAM_INSTALL_SKIP_SERVICE:-}" = "1" ]; then
 else
   # The CLI owns progress here so it can pause for confirmations and print QR intact.
   printf '… Installing background service; remote desktop authorization and phone pairing follow\n' >&2
-  codex_setup_module="$(dirname "$entry")/../dist/codex-desktop-setup.js"
+  cli_dist="$(dirname "$entry")/../dist"
   install_background_service() {
-    if [ -f "$codex_setup_module" ]; then
+    # Older launchers shipped the setup module directly under dist.
+    if [ -f "$cli_dist/codex/codex-desktop-setup.js" ] || [ -f "$cli_dist/codex-desktop-setup.js" ]; then
       "$NODE_BIN" "$entry" service install --root "$SERVICE_ROOT" --data-dir "$DATA_DIR" --setup-codex-desktop
     else
       printf 'This CLI does not include Codex Desktop sharing setup yet. You can connect to AgentRoam, but existing desktop sessions are not shared. Upgrade the CLI and retry.\n'
