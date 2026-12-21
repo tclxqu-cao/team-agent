@@ -1,22 +1,16 @@
 packages/cli/package.json
   h_b0bf4228a0b7ec 3,30-33
-  s_bef15f370f2982::t_62757b189d478b 36-37
-  s_bef15f370f2982::t_b39277bbed2729 3,30-31,36-37
+  s_bef15f370f2982::t_f11aa996237d08 36-37
 packages/desktop/package.json
-  s_bef15f370f2982::t_052170a4d024f2 3
-  s_bef15f370f2982::t_fc1d103b5f5d08 3
+  s_bef15f370f2982::t_bd516f18e84615 3
 packages/runtime-darwin-arm64/manifest.json
-  s_e8bdfbc5f0f660::t_60f596ab4cab3e 2,10
-  s_e8bdfbc5f0f660::t_b6889bfbe66ced 2,10
+  s_e8bdfbc5f0f660::t_891b9bbd5357cf 2,10
 packages/runtime-darwin-arm64/package.json
-  s_e8bdfbc5f0f660::t_dd0d9af240c9fb 3
-  s_e8bdfbc5f0f660::t_9c41837c7254ed 3
+  s_e8bdfbc5f0f660::t_b37ca7bd6306f7 3
 packages/runtime-win32-x64/manifest.json
-  s_e8bdfbc5f0f660::t_7770e2e3591a3e 2,10-11
-  s_e8bdfbc5f0f660::t_1ec5037ac1970b 2,10-11
+  s_e8bdfbc5f0f660::t_651d595b0e2706 2,10-11
 packages/runtime-win32-x64/package.json
-  s_e8bdfbc5f0f660::t_4bab92119fa707 3
-  s_e8bdfbc5f0f660::t_563f307ac66be1 3
+  s_e8bdfbc5f0f660::t_d6560cd3a023e7 3
 packages/tui-darwin-arm64/package.json
   h_b0bf4228a0b7ec 3
 packages/tui-win32-x64/package.json
@@ -24,7 +18,7 @@ packages/tui-win32-x64/package.json
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.7",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "9ea153d2bab72ffee36060715d23156fca3ffcd8",
   "prompts": {},
   "humans": {
