@@ -715,6 +715,31 @@
   position: relative;
   min-width: 0;
 }
+.composer-worktree-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 13px;
+  color: var(--text-secondary);
+  font: 500 12px/normal var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.composer-worktree-toggle input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.composer-worktree-toggle input:disabled {
+  cursor: not-allowed;
+}
+.composer-worktree-toggle:has(input:disabled) {
+  opacity: .55;
+  cursor: not-allowed;
+}
 .composer-agent-picker:has(+ .parallel-composer-directory) {
   max-width: 52%;
 }

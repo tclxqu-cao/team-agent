@@ -17,7 +17,7 @@ export class RemoteVideoSession {
     // domain/application layer never imports logging infrastructure directly.
     this.log = typeof log === 'function' ? log : () => {};
     // Wire accounting for stop summaries and gap diagnostics.
-    this.framesQueued = 0; this.framesSent = 0; this.frameBytesSent = 0; this.firstFrameAt = null; this.lastFrameAt = null;
+    this.framesQueued = 0; this.framesSent = 0; this.frameBytesSent = 0; this.firstFrameAt = null; this.lastFrameAt = null; this.maxFrameGapMs = 0;
     this.probeStreak = 0; this.sessionStartedAt = null; this.statsLoggedAt = 0;
     this.lastTuningKey = null;
     this.generation = 0;
@@ -114,12 +114,26 @@ export class RemoteVideoSession {
     if (decision) this.logMediaDecision('transport-feedback', decision, { network });
   }
 
+  logInputLatency(mode, message, startedAt, result, error) {
+    const durationMs = Date.now() - startedAt;
+    if (durationMs < 100) return;
+    this.log(durationMs >= 500 ? 'warn' : 'info', 'remote input latency', {
+      mode, durationMs, kind: message?.kind ?? null, action: message?.action ?? null,
+      sequence: Number.isSafeInteger(message?.sequence) ? message.sequence : null,
+      result: error ? 'error' : result ?? 'accepted', error: error ? String(error?.message ?? error) : null,
+    });
+  }
+
   /** Logs the viewer-reported network sample: throttled, plus always on degradation. */
   logViewerSample(sample) {
     const now = Date.now();
     const degraded = (sample.lossRate ?? 0) >= 0.05
       || (sample.rttMs ?? 0) >= 300
-      || (sample.droppedFrames ?? 0) >= 30;
+      || (sample.droppedFrames ?? 0) >= 30
+      || (sample.receiver?.droppedRatio ?? 0) >= 0.05
+      || (sample.receiver?.decodeMs ?? 0) >= 50
+      || (sample.receiver?.presentationDelayMs ?? 0) >= 100
+      || (sample.receiver?.jitterBufferMs ?? 0) >= 300;
     if (!degraded && now - this.statsLoggedAt < VIEWER_SAMPLE_LOG_INTERVAL_MS) return;
     this.statsLoggedAt = now;
     this.log(degraded ? 'warn' : 'info', 'viewer network sample', {
@@ -133,6 +147,15 @@ export class RemoteVideoSession {
       jitterBufferTargetMs: sample.receiver?.jitterBufferTargetMs,
       playoutTargetMs: sample.receiver?.playoutTargetMs,
       playoutControl: sample.receiver?.playoutControl,
+      receiverSequence: sample.receiver?.sequence,
+      receiverVisible: sample.receiver?.visible,
+      receiverIntervalMs: sample.receiver?.intervalMs,
+      receiverDecodedFrames: sample.receiver?.decodedFrames,
+      receiverDecodeMs: sample.receiver?.decodeMs,
+      receiverDroppedRatio: sample.receiver?.droppedRatio,
+      receiverPresentationDelayMs: sample.receiver?.presentationDelayMs,
+      receiverWidth: sample.receiver?.width,
+      receiverHeight: sample.receiver?.height,
       degraded,
     });
   }
@@ -273,11 +296,27 @@ export class RemoteVideoSession {
       onReliableInput: async message => {
         if (this.transport !== transport || generation !== this.generation || this.paused || !transport.connected)
           throw Object.assign(new Error('输入会话已切换'), { code: 'ESTALE' });
-        return this.onReliableInput?.(message, inputContext);
+        const startedAt = Date.now();
+        try {
+          const result = await this.onReliableInput?.(message, inputContext);
+          this.logInputLatency('webrtc-reliable', message, startedAt, result);
+          return result;
+        } catch (error) {
+          this.logInputLatency('webrtc-reliable', message, startedAt, undefined, error);
+          throw error;
+        }
       },
       onInput: message => {
         if (this.transport !== transport || generation !== this.generation || this.paused || !transport.connected) return 'unavailable';
-        return this.onInput?.(message, inputContext) ?? 'unavailable';
+        const startedAt = Date.now();
+        try {
+          const result = this.onInput?.(message, inputContext) ?? 'unavailable';
+          this.logInputLatency('webrtc-direct', message, startedAt, result);
+          return result;
+        } catch (error) {
+          this.logInputLatency('webrtc-direct', message, startedAt, undefined, error);
+          throw error;
+        }
       },
       onCompoundMessage: message => {
         if (this.transport === transport && generation === this.generation) this.compound?.handleMessage(message);
@@ -369,6 +408,7 @@ export class RemoteVideoSession {
         gapMs: this.lastFrameAt ? now - this.lastFrameAt : null, key: frame.key === true,
       });
     }
+    if (this.lastFrameAt) this.maxFrameGapMs = Math.max(this.maxFrameGapMs, now - this.lastFrameAt);
     this.lastFrameAt = now;
     this.firstFrameAt ??= now;
     this.firstFrameSeen = true;
@@ -528,11 +568,15 @@ export class RemoteVideoSession {
       this.log('info', 'webrtc session stopped', {
         framesQueued: this.framesQueued, framesSent: this.framesSent, frameBytesSent: this.frameBytesSent,
         durationMs: Date.now() - this.sessionStartedAt,
+        firstFrameDelayMs: this.firstFrameAt ? this.firstFrameAt - this.sessionStartedAt : null,
         lastFrameGapMs: this.lastFrameAt ? Date.now() - this.lastFrameAt : null,
+        maxFrameGapMs: this.maxFrameGapMs || null,
+        averageFps: this.firstFrameAt && this.framesSent > 1 ? Number((this.framesSent * 1000 / Math.max(1, Date.now() - this.firstFrameAt)).toFixed(2)) : null,
+        averageBitrate: this.firstFrameAt && this.frameBytesSent > 0 ? Math.round(this.frameBytesSent * 8_000 / Math.max(1, Date.now() - this.firstFrameAt)) : null,
         probeStreak: this.probeStreak,
       });
     }
-    this.framesQueued = 0; this.framesSent = 0; this.frameBytesSent = 0; this.firstFrameAt = null; this.lastFrameAt = null;
+    this.framesQueued = 0; this.framesSent = 0; this.frameBytesSent = 0; this.firstFrameAt = null; this.lastFrameAt = null; this.maxFrameGapMs = 0;
     this.sessionStartedAt = null; this.probeStreak = 0; this.statsLoggedAt = 0;
   }
 }

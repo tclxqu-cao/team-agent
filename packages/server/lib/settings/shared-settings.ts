@@ -111,6 +111,10 @@ export class SharedSettingsService {
           ...raw,
         });
       }
+      if (input.autoCreateWorktree !== undefined) {
+        if (typeof input.autoCreateWorktree !== "boolean") throw new SettingsValidationError("autoCreateWorktree 必须是布尔值");
+        next.autoCreateWorktree = input.autoCreateWorktree;
+      }
       if (input.apiKey !== undefined) next.apiKey = preserveSecret(input.apiKey, current.apiKey);
       if (input.profiles !== undefined) {
         if (!Array.isArray(input.profiles) || input.profiles.length > 100) throw new SettingsValidationError("profiles 必须是数组");

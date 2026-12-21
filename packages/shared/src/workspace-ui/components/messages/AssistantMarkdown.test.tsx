@@ -86,6 +86,22 @@ describe("assistant Markdown", () => {
     expect(html).not.toMatch(/##|\*\*/);
   });
 
+  it("renders inbox-item markers as a card and keeps code examples literal", () => {
+    const html = render([
+      '::inbox-item{title="已完成" summary="共 323 篇"}',
+      "",
+      "```text",
+      '::inbox-item{title="示例"}',
+      "```",
+    ].join("\n"));
+
+    expect(html).toContain('<aside class="chat-inbox-item" role="note">');
+    expect(html).toContain('<strong class="chat-inbox-item-title">已完成</strong>');
+    expect(html).toContain('<span class="chat-inbox-item-summary">共 323 篇</span>');
+    expect(html).toContain("::inbox-item{title=");
+    expect(html).not.toContain('::inbox-item{title="已完成"');
+  });
+
   it("keeps nested lists, quotations, escaped markers and literal code safe", () => {
     const html = render('### 任务\n3. ~~过期~~\n   - [x] 完成\n\n> \\*原文\\*\n\n<script>evil()</script>\n\n[危险](javascript:alert(1))');
     expect(html).toContain("<h3>任务</h3>");

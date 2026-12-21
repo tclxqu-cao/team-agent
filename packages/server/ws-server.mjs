@@ -593,7 +593,7 @@ setInterval(() => {
 
 function makeConn(ws) {
   /** Per-connection JPEG relay accounting for post-hoc network analysis. */
-  const browserFrameRelay = { offered: 0, sent: 0, dropped: 0, paused: 0, acked: 0, bytes: 0, lastAckMs: null, maxAckMs: null, sentAt: null };
+  const browserFrameRelay = { offered: 0, sent: 0, dropped: 0, paused: 0, acked: 0, bytes: 0, lastAckMs: null, maxAckMs: null, sentAt: null, lastLogAt: 0 };
   const browserFrameFlow = new ViewerFrameFlow(
     ({ channelId, sequence, bytes }) => {
       browserFrameRelay.sent += 1;
@@ -668,8 +668,26 @@ function makeConn(ws) {
       // one before it went out — downstream bandwidth or slow viewer decode.
       if (outcome === "dropped") relay.dropped += 1;
       if (outcome === "paused") relay.paused += 1;
+      maybeLogBrowserFrameRelay(this, outcome === "sent" ? null : outcome);
     },
   };
+}
+
+function maybeLogBrowserFrameRelay(conn, reason = null, force = false) {
+  const relay = conn.browserFrameRelay;
+  const now = Date.now();
+  if (!force && !reason && now - relay.lastLogAt < 5_000) return;
+  if (relay.offered === 0 || (!force && now - relay.lastLogAt < 1_000)) return;
+  relay.lastLogAt = now;
+  const flow = conn.browserFrameFlow.snapshot();
+  const dropRatio = relay.offered > 0 ? relay.dropped / relay.offered : 0;
+  logGlobal(dropRatio >= 0.2 || (relay.maxAckMs ?? 0) >= 1_000 ? "warn" : "info", "live-view", "live relay sample", undefined, {
+    connId: conn.id, sessionId: conn.browserPeer?.watchedSessionId ?? null,
+    reason, offered: relay.offered, sent: relay.sent, dropped: relay.dropped, paused: relay.paused,
+    acked: relay.acked, dropRatio, bytes: relay.bytes, lastAckMs: relay.lastAckMs, maxAckMs: relay.maxAckMs,
+    unacked: flow.inFlightFrames, queuedBytes: flow.inFlightBytes, hasLatest: flow.hasLatest,
+    requireAck: flow.requireAck, pausedFlow: flow.paused, wsBufferedAmount: conn.ws.bufferedAmount,
+  });
 }
 
 function assignChannel(conn, terminalId) {
@@ -912,6 +930,7 @@ const requestHandlers = {
       relay.sentAt = null;
     }
     conn.browserFrameFlow.ack(msg.channelId, msg.sequence);
+    if ((relay.lastAckMs ?? 0) >= 500) maybeLogBrowserFrameRelay(conn, "slow-ack");
     return { accepted: true };
   },
   "browser:unwatch": async (_msg, conn) => {
@@ -928,7 +947,17 @@ const requestHandlers = {
     // Waits (briefly) for the producer's dispatch result — e.g. the desktop
     // helper's hit-test of a tapped element — so the viewer gets it in the
     // rpc reply. Producers that never reply resolve to null.
+    const startedAt = performance.now();
     const result = await liveViewRegistry.input(conn.browserPeer, msg.sessionId, msg.input);
+    const durationMs = Math.round(performance.now() - startedAt);
+    if (durationMs >= 100) {
+      logGlobal(durationMs >= 500 ? "warn" : "info", "remote-desktop", "remote input latency", undefined, {
+        connId: conn.id, sessionId: msg.sessionId, durationMs,
+        kind: msg.input?.kind ?? null, action: msg.input?.action ?? null,
+        reliable: msg.input?.reliable === true, directMove: msg.directMove === true,
+        result: result ? "reply" : "accepted",
+      });
+    }
     return result ? { input: result } : { accepted: true };
   },
   "browser:input-result": async (msg, conn) => liveViewRegistry.inputResult(conn.browserPeer, msg.sessionId, msg.token, msg.result),

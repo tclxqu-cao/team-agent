@@ -24,6 +24,25 @@
 .chat-markdown > :last-child { margin-bottom: 0; }
 .chat-markdown .chat-text-blank-line { display: block; height: 0.5em; }
 .chat-markdown .chat-text-blank-line + .chat-text-blank-line { display: none; }
+.chat-inbox-item {
+  display: block;
+  margin: 0.75em 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+.chat-inbox-item-title {
+  display: block;
+  color: var(--text-primary);
+  font-weight: 650;
+  line-height: 1.4;
+}
+.chat-inbox-item-summary {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+}
 .chat-markdown-table {
   margin: 8px 0;
   border-radius: var(--radius-sm);

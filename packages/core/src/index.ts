@@ -26,6 +26,7 @@ export * from './domain/ai-hub/index.js';
 export * from './domain/file/index.js';
 export * from './domain/file-workspace/index.js';
 export { createMarkdownMermaidPreview, MARKDOWN_MERMAID_RUNTIME_QUERY, markdownMermaidCss } from './infrastructure/file-workspace/markdown-mermaid.js';
+export { createMarkdownInboxItemExtension, markdownInboxItemCss, parseInboxItemMarker, type InboxItemMarkdownToken, type InboxItemMarker } from './infrastructure/file-workspace/markdown-inbox-item.js';
 export * from './domain/update/index.js';
 
 // Implementations

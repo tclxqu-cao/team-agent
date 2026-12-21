@@ -51,7 +51,7 @@ describe("chat header action layout", () => {
     state.navigationLayout = navigationLayout;
     const html = render();
     expect(Array.from(html.matchAll(/class="desktop-header-pin" data-header-action="([^"]+)"/g), match => match[1]))
-      .toEqual(["changes", "files"]);
+      .toEqual(["changes", "files", "desktop-live", "settings"]);
     expect(html).not.toContain('class="desktop-header-menu__item" data-header-action="changes"');
     expect(html).not.toContain('class="desktop-header-menu__item" data-header-action="files"');
     expect(html).toContain('class="desktop-header-menu__item" data-header-action="replace-task"');
@@ -87,12 +87,12 @@ describe("chat header action layout", () => {
     }
   });
 
-  it("keeps settings in More even when previously pinned", () => {
+  it("pins settings by default while keeping customization available", () => {
     state.navigationLayout = "agent-rail";
     const html = render();
     expect(html).toContain('aria-label="设置"');
-    expect(html).toContain('class="desktop-header-menu__item" data-header-action="settings"');
-    expect(html).not.toContain('class="desktop-header-pin" data-header-action="settings"');
+    expect(html).not.toContain('class="desktop-header-menu__item" data-header-action="settings"');
+    expect(html).toContain('class="desktop-header-pin" data-header-action="settings"');
     expect(html).toContain('aria-label="检查更新"');
   });
 
@@ -132,7 +132,7 @@ describe("chat header action layout", () => {
       ],
     }));
     expect(html).toContain('data-header-action="calendar" style="--desktop-header-menu-label:&quot;日历&quot;"');
-    expect(html).toContain('data-header-action="desktop-live" style="--desktop-header-menu-label:&quot;桌面直播&quot;"');
+    expect(html).toContain('class="desktop-header-pin" data-header-action="desktop-live"');
     expect(html).toContain('data-header-action="refresh" style="--desktop-header-menu-label:&quot;刷新页面&quot;"');
     expect(html).toContain('aria-label="打开智能体日历"');
   });

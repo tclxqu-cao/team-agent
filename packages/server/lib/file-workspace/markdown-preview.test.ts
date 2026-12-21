@@ -44,6 +44,17 @@ describe("Markdown preview document", () => {
     expect(MAX_MARKDOWN_PREVIEW_BYTES).toBe(8 * 1024 * 1024);
   });
 
+  it("renders inbox-item markers as a safe card instead of exposing the directive", () => {
+    const rendered = renderMarkdownPreviewDocument(
+      '::inbox-item{title="Wiki raw upgrade completed" summary="323 drafts archived"}',
+    );
+
+    expect(rendered).toContain('<aside class="markdown-inbox-item" role="note">');
+    expect(rendered).toContain('<strong class="markdown-inbox-item-title">Wiki raw upgrade completed</strong>');
+    expect(rendered).toContain('<span class="markdown-inbox-item-summary">323 drafts archived</span>');
+    expect(rendered).not.toContain("::inbox-item{");
+  });
+
   it("escapes document titles and embedded raw HTML", () => {
     const rendered = renderMarkdownPreviewDocument(
       '<script>alert(1)</script>\n<div onclick="alert(2)">unsafe</div>',

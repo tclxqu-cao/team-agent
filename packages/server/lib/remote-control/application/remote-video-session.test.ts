@@ -375,9 +375,11 @@ describe('RemoteVideoSession', () => {
     await f.state('connected');
     expect(log).toHaveBeenCalledWith('info', 'webrtc connected; encoder started', expect.objectContaining({ profile: 'high' }));
     // First viewer sample always logs; a second immediate sample is throttled.
-    await f.session.handle({ kind: 'stats', lossRate: 0.01, rttMs: 40, receiveBitrate: 4_000_000 });
+    await f.session.handle({ kind: 'stats', lossRate: 0.01, rttMs: 40, receiveBitrate: 4_000_000,
+      receiver: { sequence: 1, visible: true, decodedFrames: 30, decodeMs: 20, droppedRatio: 0, presentationDelayMs: 12 } });
     await f.session.handle({ kind: 'stats', lossRate: 0.01, rttMs: 41 });
-    expect(log).toHaveBeenCalledWith('info', 'viewer network sample', expect.objectContaining({ lossRate: 0.01 }));
+    expect(log).toHaveBeenCalledWith('info', 'viewer network sample', expect.objectContaining({ lossRate: 0.01,
+      receiverDecodedFrames: 30, receiverDecodeMs: 20, receiverDroppedRatio: 0, receiverPresentationDelayMs: 12 }));
     const samples = log.mock.calls.filter(([level, message]) => message === 'viewer network sample');
     expect(samples).toHaveLength(1);
     // Degraded samples break through the throttle at warn level.

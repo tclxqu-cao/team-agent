@@ -47,6 +47,14 @@ describe("new-session workspace submission", () => {
     expect(api.createSession).toHaveBeenCalledWith("hello", "ca-project", "customer-agent", undefined);
   });
 
+  it("passes the worktree request and selected directory to the server", async () => {
+    const api = { createSession: vi.fn().mockResolvedValue(codexSession) };
+    await createSessionForWorkspace(api, "hello", {
+      projectId: "ca-project", agentType: "customer-agent", workspacePath: "/repo", createWorktree: true,
+    });
+    expect(api.createSession).toHaveBeenCalledWith("hello", "ca-project", "customer-agent", "/repo", true);
+  });
+
   it("does not activate or display a message when creation is rejected", async () => {
     const api = { createSession: vi.fn().mockRejectedValue(new Error("creation unavailable")) };
     const activateSession = vi.fn();

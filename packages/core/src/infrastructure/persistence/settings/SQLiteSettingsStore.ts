@@ -92,6 +92,7 @@ export class SQLiteSettingsStore implements ISettingsStore {
         ? (data["reasoningEffort"] as ReasoningEffort)
         : "off"),
       taskNotifications,
+      autoCreateWorktree: data["autoCreateWorktree"] === undefined || data["autoCreateWorktree"] === "true",
     };
   }
 
@@ -110,6 +111,7 @@ export class SQLiteSettingsStore implements ISettingsStore {
       upsert.run("activeProfileId", settings.activeProfileId ?? "");
       upsert.run("reasoningEffort", settings.reasoningEffort ?? "off");
       upsert.run("taskNotifications", JSON.stringify(resolveTaskNotificationPreferences(settings.taskNotifications)));
+      upsert.run("autoCreateWorktree", String(settings.autoCreateWorktree !== false));
     });
     tx();
   }

@@ -256,7 +256,7 @@ export default function ChatHeaderActions({
     { id: "appearance", label: "皮肤与布局", group: "settings", control: appearance },
     { id: "welcome-portrait", label: "首页形象", group: "settings", control: welcomePortrait },
     { id: "update", label: "检查更新", group: "settings", control: update && <UpdateCheckButton className="ui-icon-button chat-header-action" labelled /> },
-    { id: "settings", label: "设置", group: "settings", control: settings, pinned: false },
+    { id: "settings", label: "设置", group: "settings", control: settings },
     { id: "background", label: "隐藏到后台", group: "settings", control: !browserActions && background },
   ];
   const combinedActions = new Map(actions.map(action => [action.id, action]));

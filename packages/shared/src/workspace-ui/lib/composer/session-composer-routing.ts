@@ -9,14 +9,13 @@ export function createSessionForWorkspace(
     agentType: AgentType;
     workspaceSource?: AgentWorkspace["source"];
     workspacePath?: string | null;
+    createWorktree?: boolean;
   },
 ): Promise<UnifiedSessionSummary> {
-  return api.createSession(
-    title,
-    context.workspaceSource === "imported" ? undefined : context.projectId,
-    context.agentType,
-    context.agentType !== "customer-agent" ? context.workspacePath ?? undefined : undefined,
-  );
+  const projectId = context.workspaceSource === "imported" ? undefined : context.projectId;
+  const cwd = context.createWorktree || context.agentType !== "customer-agent" ? context.workspacePath ?? undefined : undefined;
+  if (context.createWorktree === undefined) return api.createSession(title, projectId, context.agentType, cwd);
+  return api.createSession(title, projectId, context.agentType, cwd, context.createWorktree);
 }
 
 export interface SessionComposerRoute {

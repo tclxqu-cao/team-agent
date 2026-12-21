@@ -1,6 +1,7 @@
 import "./AssistantMarkdown.css";
 import { Fragment, createElement, type ReactNode } from "react";
 import { Lexer, Tokenizer, type MarkedToken, type Token, type Tokens } from "marked";
+import { parseInboxItemMarker } from "@agent/core/browser";
 import type { AnnotationScope } from "../../lib/messages/codex-annotations";
 import CodexAnnotationBadge from "./CodexAnnotationBadge";
 
@@ -20,6 +21,13 @@ interface Renderers {
   inline: (text: string) => ReactNode;
   code: (language: string, code: string, complete: boolean) => ReactNode;
   annotations?: AnnotationScope;
+}
+
+function InboxItemCard({ title, summary }: { title: string; summary: string }) {
+  return <aside className="chat-inbox-item" role="note">
+    <strong className="chat-inbox-item-title">{title}</strong>
+    {summary && <span className="chat-inbox-item-summary">{summary}</span>}
+  </aside>;
 }
 
 function isComplete(code: Tokens.Code) {
@@ -59,7 +67,13 @@ export function renderAssistantMarkdown(text: string, { inline, code, annotation
   function node(token: MarkedToken): ReactNode {
     switch (token.type) {
       case "heading": return createElement("h" + token.depth, null, render(token.tokens));
-      case "paragraph": return <div>{render(token.tokens)}</div>;
+      case "paragraph": {
+        const marker = parseInboxItemMarker(token.raw);
+        if (marker && token.raw.trim() === marker.raw.trim()) {
+          return <InboxItemCard title={marker.title} summary={marker.summary} />;
+        }
+        return <div>{render(token.tokens)}</div>;
+      }
       case "text": return token.tokens ? render(token.tokens) : prose(token.raw);
       case "strong": return <strong>{render(token.tokens)}</strong>;
       case "em": return <em>{render(token.tokens)}</em>;

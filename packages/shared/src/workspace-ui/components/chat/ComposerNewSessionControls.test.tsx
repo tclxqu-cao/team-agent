@@ -140,6 +140,8 @@ describe("ChatView new-session composer wiring", () => {
     expect(chatView).toContain("const isNewSessionComposer = !selectedSessionId && !viewSessionId;");
     expect(chatView).toContain("<ComposerWorkspacePicker");
     expect(chatView).toContain("<ComposerAgentPicker");
+    expect(chatView).toContain('aria-label="创建 Worktree"');
+    expect(chatView).toContain("createWorktree");
     expect(chatView).toContain("inputRef.current?.focus();");
   });
 
@@ -148,6 +150,7 @@ describe("ChatView new-session composer wiring", () => {
     expect(css).toContain(".composer-workspace-picker-menu");
     expect(css).toContain("z-index: 1300");
     expect(css).toContain("min(320px, calc(100vw - 32px))");
+    expect(css).toContain(".composer-worktree-toggle");
   });
 
   it("shows press feedback without keeping an expanded menu trigger highlighted", () => {

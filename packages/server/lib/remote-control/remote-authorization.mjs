@@ -97,6 +97,7 @@ export class RemoteAuthorization {
         return this.registry.directReliableInput(this.peer, this.sessionId, context, message);
       },
       highProfile: platform === 'darwin',
+      sessionId: this.sessionId,
       log,
       signal: data => {
         if (!this.enabled || !this.online) return;

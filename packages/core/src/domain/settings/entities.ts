@@ -56,6 +56,8 @@ export interface SettingsData {
   reasoningEffort?: ReasoningEffort;
   /** Host-level completion notification preferences. */
   taskNotifications?: TaskNotificationPreferences;
+  /** Whether a new session should create an isolated Git worktree by default. */
+  autoCreateWorktree?: boolean;
 }
 
 export interface ISettingsStore {

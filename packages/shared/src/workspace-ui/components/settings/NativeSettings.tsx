@@ -157,8 +157,7 @@ export default function NativeSettings({ kind, children }: { kind: SettingKind |
     }} refresh={() => {
       setNotice(""); setItems(undefined); setFiles(undefined); setRevision(r => r + 1);
     }} />}
-    {native || kind === "history" ? models && !visible?.length ? null : <div className="native-list">
-      {models && <h3>可导入的原生模型配置</h3>}
+    {native || kind === "history" ? models ? null : <div className="native-list">
       {!visible ? <p role="status">正在读取…</p> : !visible.length ? <p>{query ? "没有匹配项" : native ? "没有发现原生配置" : "暂无同步记录"}</p> :
         visible.map((x, i) => <div className="settings-card" key={i}>
           <Brand name={x.target} /><div><strong>{x.name}</strong><small>{x.target} {x.time && new Date(x.time).toLocaleString()} {x.disabled && "· 失败"} {x.note}</small></div>

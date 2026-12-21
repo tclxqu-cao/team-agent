@@ -360,6 +360,7 @@ export interface AgentApi {
     enabledMCPServers?: string[];
     reasoningEffort?: "off" | "low" | "medium" | "high";
     taskNotifications?: import("@agent/core").TaskNotificationPreferences;
+    autoCreateWorktree?: boolean;
   }>;
   setSetting(key: string, value: string): Promise<void>;
   saveSettings(settings: Record<string, unknown>): Promise<void>;
@@ -458,7 +459,7 @@ export interface AgentApi {
   clearThreadGoal?(id: string): Promise<boolean>;
   handoffSession?(id: string): Promise<unknown>;
   releaseCodexSession?(id: string): Promise<void>;
-  createSession(title: string, projectId?: string, agentType?: AgentType, cwd?: string): Promise<UnifiedSessionSummary>;
+  createSession(title: string, projectId?: string, agentType?: AgentType, cwd?: string, createWorktree?: boolean): Promise<UnifiedSessionSummary>;
   createParallelSessions(input: CreateParallelSessionsInput): Promise<ParallelConversation>;
   getParallelSessionGroup(sessionId: string): Promise<ParallelConversation | null>;
   forkSession(id: string, point?: SessionForkPoint): Promise<UnifiedSessionSummary>;

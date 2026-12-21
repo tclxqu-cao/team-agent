@@ -889,12 +889,13 @@ export class AgentHttpGateway {
     );
   }
 
-  async createSession(title: string, projectId?: string, agentType?: string, cwd?: string): Promise<unknown> {
+  async createSession(title: string, projectId?: string, agentType?: string, cwd?: string, createWorktree?: boolean): Promise<unknown> {
     const created = await this.http.post("/api/sessions", {
       title,
       ...(projectId ? { projectId } : {}),
       ...(agentType && agentType !== "customer-agent" ? { agentType } : {}),
       ...(cwd ? { cwd } : {}),
+      ...(createWorktree ? { createWorktree: true } : {}),
     });
     this.announceSession(created, { title, projectId, agentType, cwd });
     return created;

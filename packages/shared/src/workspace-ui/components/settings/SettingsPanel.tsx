@@ -1,6 +1,6 @@
 import { SyncButton, useSettingsFilter, useModelDraft } from "../settings/NativeSettings";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { hasTaskNotificationChanges, useSettingsStore } from "../../stores/settingsStore";
+import { hasAutoCreateWorktreeChanges, hasTaskNotificationChanges, useSettingsStore } from "../../stores/settingsStore";
 import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../contracts/agent-api.d.ts";
 import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
 
@@ -43,7 +43,7 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
   const {
     revision,
     profiles, activeProfileId,
-    taskNotifications,
+    taskNotifications, autoCreateWorktree,
     setField, loadFromSystem, saveToSystem,
     addProfile, updateProfile, switchActiveProfile,
   } = useSettingsStore();
@@ -147,9 +147,9 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
     setSavingReminders(true);
     try {
       await saveToSystem();
-      setActionNotice({ message: "提醒设置已保存", type: "success" });
+      setActionNotice({ message: "通用设置已保存", type: "success" });
     } catch (err) {
-      setActionNotice({ message: err instanceof Error ? err.message : "提醒设置保存失败", type: "error" });
+      setActionNotice({ message: err instanceof Error ? err.message : "通用设置保存失败", type: "error" });
     } finally {
       setSavingReminders(false);
     }
@@ -235,8 +235,8 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
         </div>
         {!isNew && !editingId && feedback}
       </section>) : (
-      <section className="settings-card settings-reminders" aria-label="桌面提醒">
-        <div className="settings-card__heading"><h2>桌面提醒</h2></div>
+      <section className="settings-card settings-reminders" aria-label="通用设置">
+        <div className="settings-card__heading"><h2>通用设置</h2></div>
         {([
           ["completionEnabled", "任务完成通知"],
           ["approvalEnabled", "需要审批或回答时通知"],
@@ -250,10 +250,15 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
               onChange={event => setField("taskNotifications", { ...taskNotifications, [key]: event.target.checked })} />
           </label>
         ))}
+        <label className="settings-reminder">
+          新会话自动创建 Worktree
+          <input type="checkbox" checked={autoCreateWorktree} disabled={savingReminders}
+            onChange={event => setField("autoCreateWorktree", event.target.checked)} />
+        </label>
         <div className="settings-actions">
           <button type="button" className="settings-button settings-button--primary"
-            data-changed={hasTaskNotificationChanges(taskNotifications)} disabled={savingReminders} onClick={handleSaveGeneral}>
-            {savingReminders ? "保存中…" : "保存提醒"}
+            data-changed={hasTaskNotificationChanges(taskNotifications) || hasAutoCreateWorktreeChanges(autoCreateWorktree)} disabled={savingReminders} onClick={handleSaveGeneral}>
+            {savingReminders ? "保存中…" : "保存通用设置"}
           </button>
         </div>
       </section>)}

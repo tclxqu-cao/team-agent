@@ -15,6 +15,7 @@ export { validateCollaborationImages } from "./domain/collaboration/images.js";
 export { COLLABORATION_AGENTS, type CollaborationCommand, type CollaborationDiscussionMode, type CollaborationDiscussionState, type CollaborationDiscussionSummary, type CollaborationGroup, type CollaborationMember, type CollaborationMessage } from "./domain/collaboration/types.js";
 export type { FileWorkspaceEntry, FileWorkspaceEventMessage, FileWorkspaceMethod, FileWorkspacePreviewTicket } from "./domain/file-workspace/entities.js";
 export { MARKDOWN_PREVIEW_THEME_PARAMS } from "./domain/file-workspace/markdown-preview-theme.js";
+export { parseInboxItemMarker, type InboxItemMarker } from "./infrastructure/file-workspace/markdown-inbox-item.js";
 export { classifyFileContent, type FileContentKind } from "./domain/file/file-types.js";
 export { type DesktopActivity, PRIMARY_DESKTOP_LIVE_ID } from "./domain/live-view/desktop-control.js";
 export { isCompoundScrollCopy } from "./domain/live-view/remote-compound-quality.js";

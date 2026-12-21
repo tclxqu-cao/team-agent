@@ -1,5 +1,11 @@
 import { Marked } from "marked";
-import { createMarkdownMermaidPreview, markdownMermaidCss, markdownPreviewThemeCss } from "@agent/core";
+import {
+  createMarkdownInboxItemExtension,
+  createMarkdownMermaidPreview,
+  markdownInboxItemCss,
+  markdownMermaidCss,
+  markdownPreviewThemeCss,
+} from "@agent/core";
 
 export const MAX_MARKDOWN_PREVIEW_BYTES = 8 * 1024 * 1024;
 
@@ -22,6 +28,10 @@ export function isMarkdownPreviewPath(filePath) {
 export function renderMarkdownPreviewDocument(source, { title = "Markdown Preview", theme, mermaid = createMarkdownMermaidPreview() } = {}) {
   const markdown = new Marked({
     gfm: true,
+    extensions: [createMarkdownInboxItemExtension((token) => `<aside class="markdown-inbox-item" role="note">
+      <strong class="markdown-inbox-item-title">${escapeHtml(token.title)}</strong>
+      ${token.summary ? `<span class="markdown-inbox-item-summary">${escapeHtml(token.summary)}</span>` : ""}
+    </aside>`)],
     renderer: {
       html: ({ text }) => escapeHtml(text),
       code: (token) => mermaid.renderCode(token, escapeHtml),
@@ -37,6 +47,7 @@ export function renderMarkdownPreviewDocument(source, { title = "Markdown Previe
   <style>
     ${markdownPreviewThemeCss(theme)}
     ${markdownMermaidCss}
+    ${markdownInboxItemCss}
     :root { color-scheme: var(--md-preview-scheme, light dark); accent-color: var(--md-preview-accent, auto); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--md-preview-bg, Canvas); color: var(--md-preview-text, CanvasText); line-height: 1.65; overflow-wrap: anywhere; }

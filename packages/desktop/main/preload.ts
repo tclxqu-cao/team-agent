@@ -147,8 +147,8 @@ contextBridge.exposeInMainWorld("desktopDeviceApi", {
     ipcRenderer.invoke("sessions:steerMessage", id, messageId),
   handoffSession: (id: string) => ipcRenderer.invoke("sessions:handoff", id),
   releaseCodexSession: (id: string) => ipcRenderer.invoke("sessions:releaseCodex", id),
-  createSession: (title: string, projectId?: string, agentType = "customer-agent", cwd?: string) =>
-    ipcRenderer.invoke("sessions:create", title, projectId, agentType, cwd),
+  createSession: (title: string, projectId?: string, agentType = "customer-agent", cwd?: string, createWorktree?: boolean) =>
+    ipcRenderer.invoke("sessions:create", title, projectId, agentType, cwd, createWorktree),
   forkSession: (id: string) => ipcRenderer.invoke("sessions:fork", id),
   deleteSession: (id: string) => ipcRenderer.invoke("sessions:delete", id),
   refreshSessions: (projectId?: string) => ipcRenderer.invoke("sessions:refresh", projectId),

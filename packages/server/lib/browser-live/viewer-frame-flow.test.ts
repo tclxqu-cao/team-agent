@@ -82,4 +82,15 @@ describe("viewer frame flow", () => {
     blocked.reset(true);
     expect(blocked.offer(frame(1))).toBe("queued");
   });
+
+  it("exposes bounded queue state for relay diagnostics", () => {
+    const flow = new ViewerFrameFlow(vi.fn(), () => false, { maxFrames: 3, maxBytes: 64 });
+    flow.reset(true);
+    flow.offer(frame(1));
+    flow.offer(frame(2));
+    expect(flow.snapshot()).toMatchObject({
+      requireAck: true, paused: false, inFlightFrames: 0, inFlightBytes: 0,
+      hasLatest: true, maxFrames: 3, maxBytes: 64,
+    });
+  });
 });

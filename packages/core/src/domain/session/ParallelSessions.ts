@@ -15,6 +15,7 @@ export interface CreateParallelSessionsInput {
   title: string;
   cwd: string;
   agentTypes: AgentType[];
+  createWorktree?: boolean;
 }
 
 export function parallelAgentTypes(value: unknown): AgentType[] {

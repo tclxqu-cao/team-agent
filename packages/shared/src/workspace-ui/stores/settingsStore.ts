@@ -26,6 +26,7 @@ interface SettingsState {
   /** Reasoning intensity for main-loop requests ("off" = provider default) */
   reasoningEffort: "off" | "low" | "medium" | "high";
   taskNotifications: TaskNotificationPreferences;
+  autoCreateWorktree: boolean;
 
   // Actions
   setField: (key: string, value: unknown) => void;
@@ -44,6 +45,7 @@ const PERSISTED_SETTING_KEYS = [
   "modelProvider", "modelId", "apiKey", "baseUrl", "maxIterations", "contextWindow",
   "workingDirectory", "isConfigured", "profiles", "activeProfileId", "reasoningEffort",
   "taskNotifications",
+  "autoCreateWorktree",
 ] as const;
 
 type PersistedSettingKey = typeof PERSISTED_SETTING_KEYS[number];
@@ -56,6 +58,11 @@ export function hasTaskNotificationChanges(current: TaskNotificationPreferences)
   if (!saved) return false;
   const keys = Object.keys(DEFAULT_TASK_NOTIFICATION_PREFERENCES) as (keyof TaskNotificationPreferences)[];
   return keys.some(key => current[key] !== saved[key]);
+}
+
+export function hasAutoCreateWorktreeChanges(current: boolean): boolean {
+  return loadedSettingsSnapshot?.autoCreateWorktree !== undefined
+    && current !== loadedSettingsSnapshot.autoCreateWorktree;
 }
 
 function persistedSettings(value: PersistedSettings): PersistedSettings {
@@ -95,6 +102,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   activeProfileId: "",
   reasoningEffort: "off",
   taskNotifications: DEFAULT_TASK_NOTIFICATION_PREFERENCES,
+  autoCreateWorktree: true,
 
   setField: (key, value) =>
     set((state) => {
@@ -131,6 +139,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           ? (s.reasoningEffort as "off" | "low" | "medium" | "high")
           : "off"),
         taskNotifications: resolveTaskNotificationPreferences(s.taskNotifications),
+        autoCreateWorktree: s.autoCreateWorktree !== false,
       };
       loadedSettingsSnapshot = persistedSettings(loaded);
       set(loaded);

@@ -127,7 +127,7 @@ describe("DesktopFileWorkspaceService", () => {
     const root = await temporaryDirectory("agentroam-preview-");
     const markdown = join(root, "README.md");
     const binary = join(root, "data.bin");
-    await writeFile(markdown, "# Preview\n\nBody", "utf8");
+    await writeFile(markdown, '# Preview\n\n::inbox-item{title="完成" summary="已生成"}\n\nBody', "utf8");
     await writeFile(binary, Buffer.from("0123456789"));
     let now = 100;
     let token = 0;
@@ -151,6 +151,9 @@ describe("DesktopFileWorkspaceService", () => {
     expect(markdownResponse.status).toBe(200);
     const document = await markdownResponse.text();
     expect(document).toContain("<h1>Preview</h1>");
+    expect(document).toContain('<aside class="markdown-inbox-item" role="note">');
+    expect(document).toContain('<strong class="markdown-inbox-item-title">完成</strong>');
+    expect(document).not.toContain("::inbox-item{");
     expect(document).toContain("--md-preview-bg: rgb(245, 246, 250);");
     expect(document).toContain("--md-preview-text: rgb(17, 24, 39);");
     expect(document).toContain("--md-preview-accent: rgb(79, 110, 247);");

@@ -37,6 +37,18 @@ export class ViewerFrameFlow {
     this.flush();
   }
 
+  snapshot() {
+    return {
+      requireAck: this.requireAck,
+      paused: this.paused,
+      inFlightFrames: this.inFlight.length,
+      inFlightBytes: this.inFlight.reduce((sum, frame) => sum + frame.bytes, 0),
+      hasLatest: this.latest !== null,
+      maxFrames: this.maxFrames,
+      maxBytes: this.maxBytes,
+    };
+  }
+
   flush() {
     if (this.paused || !this.latest || !this.canSend() || this.inFlight.length >= this.maxFrames) return false;
     const bytes = this.latest.bytes.byteLength;

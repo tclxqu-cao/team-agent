@@ -15,6 +15,7 @@ export async function POST(request: Request) {
     if (typeof body.cwd !== "string" || !body.cwd.trim()) throw new Error("请先选择会话目录");
     return NextResponse.json(await createParallelSessionGroup({
       agentTypes, cwd: body.cwd, title: typeof body.title === "string" ? body.title.slice(0, 200) : "新会话",
+      createWorktree: body.createWorktree === true,
     }), { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "创建多 Agent 会话失败" }, { status: 400 });

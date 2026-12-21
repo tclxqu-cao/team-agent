@@ -15,16 +15,18 @@ export class RemoteWebrtcVideo extends RemoteVideoSession {
     transportFactory,
     encoder,
     log,
+    sessionId = 'desktop:primary',
     onInput,
     onReliableInput,
   }) {
     const resolvedEncoder = encoder ?? new NativeVideoEncoder({ helper, highProfile });
     const resolvedTransportFactory = transportFactory
       ?? ((options) => new WeriftVideoTransport({ ...options, iceConfig }));
+    const baseLog = log ?? ((level, message, data) => logGlobal(level, 'remote-video', message, undefined, data));
     super({
       signal, policy, adaptation, encoder: resolvedEncoder, transportFactory: resolvedTransportFactory, onInput, onReliableInput,
       // Timeline lands in the server daily NDJSON log under source "remote-video".
-      log: log ?? ((level, message, data) => logGlobal(level, 'remote-video', message, undefined, data)),
+      log: (level, message, data) => baseLog(level, message, { sessionId, ...(data ?? {}) }),
     });
   }
 }

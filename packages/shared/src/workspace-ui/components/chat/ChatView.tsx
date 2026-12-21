@@ -751,7 +751,7 @@ export default function ChatView({
     () => ungroupedMessages.findLast((message) => message.executionTrace && !message.executionTrace.turnId.startsWith("engine-frozen:"))?.id,
     [ungroupedMessages],
   );
-  const { isConfigured: sharedConfigured, profiles, activeProfileId: sharedProfileId, switchActiveProfile: switchSharedProfile, loadFromSystem, contextWindow, reasoningEffort, taskNotifications, setField, saveToSystem } = useSettingsStore();
+  const { isConfigured: sharedConfigured, profiles, activeProfileId: sharedProfileId, switchActiveProfile: switchSharedProfile, loadFromSystem, contextWindow, reasoningEffort, taskNotifications, autoCreateWorktree, setField, saveToSystem } = useSettingsStore();
   const isWorkspaceWelcome = selectedProjectId !== null && selectedSessionId === null;
   const viewSessionId = resolveChatSessionId(selectedSessionId, sessionId, activeAgentType, isWorkspaceWelcome);
   useBotQuestionSync(personalAgentModel && pageActive && sessionDesktopEnabled && !sessionNavigationPending ? viewSessionId : null,
@@ -796,11 +796,15 @@ export default function ChatView({
   );
   const [newSessionAgents, setNewSessionAgents] = useState<AgentType[]>([activeAgentType]);
   const [newSessionViewingAgent, setNewSessionViewingAgent] = useState<AgentType>(activeAgentType);
+  const [createWorktree, setCreateWorktree] = useState(autoCreateWorktree);
   useEffect(() => {
     if (!isNewSessionComposer) return;
     setNewSessionAgents([activeAgentType]);
     setNewSessionViewingAgent(activeAgentType);
   }, [activeAgentType, focusComposerNonce, isNewSessionComposer]);
+  useEffect(() => {
+    if (isNewSessionComposer) setCreateWorktree(autoCreateWorktree);
+  }, [autoCreateWorktree, focusComposerNonce, isNewSessionComposer]);
   const parallel = useParallelSessions({
     sessionId: viewSessionId,
     agentStore,
@@ -4201,6 +4205,7 @@ export default function ChatView({
         agentType: composerAgentType,
         workspaceSource,
         workspacePath,
+        createWorktree,
       });
       if (composerScopeRef.current === scope) {
         createdSessionDraftRef.current = created.id;
@@ -4250,6 +4255,7 @@ export default function ChatView({
           title: submission.text.slice(0, 60) || "新会话",
           cwd: workspacePath?.trim() || "",
           agentTypes: [...newSessionAgents],
+          createWorktree,
         });
         const targets = existing ? group.members.filter(member => parallel.recipients.includes(member.id)) : group.members;
         if (!targets.length) throw new Error("请选择至少一位接收消息的 Agent");
@@ -4882,7 +4888,7 @@ export default function ChatView({
     />
   );
 
-  const sessionDesktopAction = sessionDesktop.available && (!desktopHeader || sessionDesktop.isOperating) && <button type="button"
+  const sessionDesktopAction = sessionDesktop.available && <button type="button"
     className={`ui-icon-button session-desktop-header-button${sessionDesktop.runId ? " is-active" : ""}`}
     aria-label="查看会话桌面" aria-expanded={sessionDesktop.showPreview} title={sessionDesktop.status} onClick={sessionDesktop.open}>
     <Monitor size={16} aria-hidden="true" />
@@ -6202,12 +6208,25 @@ export default function ChatView({
                   }} />
               )}
               {(workspaces !== undefined || onSelectWorkspace !== undefined) && (
-                <ComposerWorkspacePicker
-                  value={selectedProjectId ?? null}
-                  workspaces={workspaces ?? []}
-                  onChange={(projectId) => onSelectWorkspace?.(projectId)}
-                  onPickFolder={onPickWorkspaceFolder}
-                />
+                <>
+                  <ComposerWorkspacePicker
+                    value={selectedProjectId ?? null}
+                    workspaces={workspaces ?? []}
+                    onChange={(projectId) => onSelectWorkspace?.(projectId)}
+                    onPickFolder={onPickWorkspaceFolder}
+                  />
+                  <label className="composer-worktree-toggle" title="创建独立的 Git Worktree 后再开始会话">
+                    <input
+                      type="checkbox"
+                      aria-label="创建 Worktree"
+                      data-create-worktree={createWorktree ? "true" : "false"}
+                      checked={createWorktree}
+                      disabled={!workspacePath?.trim()}
+                      onChange={event => setCreateWorktree(event.target.checked)}
+                    />
+                    <span>Worktree</span>
+                  </label>
+                </>
               )}
             </div>
           )}

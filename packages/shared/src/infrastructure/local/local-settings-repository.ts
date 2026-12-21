@@ -14,6 +14,7 @@ export interface WebSettings {
   profiles: ModelProfile[];
   activeProfileId: string;
   reasoningEffort: ReasoningEffort;
+  autoCreateWorktree: boolean;
 }
 
 const STORAGE_KEY = "webapp.settings.v1";
@@ -158,6 +159,7 @@ export class LocalSettingsRepository {
       profiles: [profile],
       activeProfileId: profile.id,
       reasoningEffort: "off",
+      autoCreateWorktree: true,
     };
   }
 }
