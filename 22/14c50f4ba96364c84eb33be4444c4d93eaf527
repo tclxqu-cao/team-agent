@@ -1,71 +1,71 @@
 packages/cli/package.json
-  s_bef15f370f2982::t_c51fbed34c13d9 34-35
+  s_bef15f370f2982::t_77b7d5ce00dd9d 34-35
 packages/cli/src/cli.ts
-  s_bef15f370f2982::t_b48d99d744a373 30-31,56-60,137-147,182-183,199-200,220-225,261
+  s_bef15f370f2982::t_3f6229d5801774 30-31,56-60,137-147,182-183,199-200,220-225,261
 packages/cli/src/mesh/mesh-command.ts
-  s_bef15f370f2982::t_c7a7de4a1c968a 1-64
+  s_bef15f370f2982::t_979d3afbe5ec71 1-64
 packages/cli/src/mesh/mesh-runtime.ts
-  s_bef15f370f2982::t_cbb8fd09adf628 1-106
+  s_bef15f370f2982::t_acaceab2931fc6 1-106
 packages/cli/src/service/service-command.ts
-  s_bef15f370f2982::t_e8720a1b6cf244 1,104
+  s_bef15f370f2982::t_7ddc137642d716 1,104
 packages/cli/src/tailscale/bundled-asset.ts
-  s_bef15f370f2982::t_054c0e824339e3 1-69
+  s_bef15f370f2982::t_8d2bed45782b0c 1-69
 packages/cli/src/tailscale/manifest.ts
-  s_bef15f370f2982::t_e8ca926d5b69f4 1-18
+  s_bef15f370f2982::t_61c19197da4d1e 1-18
 packages/desktop/main/index.ts
-  s_312626cce528c3::t_b43789faccb033 30,184-189,1189,1259
-packages/server/ws-server.mjs
-  s_b6473300551639::t_4b7022ee09da3c 5,1305-1310,1330,1494
+  s_a3e438bb956c81::t_76ee82bdcb246b 30,184-189,1189,1259
 scripts/audit-cli-tarball.mjs
-  s_bef15f370f2982::t_af18c83e0aece7 25-26,74-75
+  s_bef15f370f2982::t_7a08eb68fa5e4f 25-26,74-75
 scripts/audit-runtime-tarball.mjs
-  s_4c407a025a350f::t_222019f8b508ad 51-53
+  s_4c407a025a350f::t_26ed8eb4adadfc 51-53
 scripts/e2e-mesh.mjs
-  s_bef15f370f2982::t_6cf35c9da9a06f 1-272
+  s_bef15f370f2982::t_2cac529f65a331 1-272
 scripts/stage-cli-runtime.mjs
-  s_b6473300551639::t_3056b970370b0d 43
+  s_b6473300551639::t_04c7f5964596c0 43
 deploy/headscale/README.md
-  s_26d1603e44b661::t_8891e2c2d715ee 1-92
+  s_26d1603e44b661::t_38aa38623ab851 1-92
 deploy/headscale/caddy/Caddyfile
-  s_26d1603e44b661::t_c49bb081beacc6 1-8
+  s_26d1603e44b661::t_e2ed11e0d7f657 1-8
 deploy/headscale/config.yaml
-  s_26d1603e44b661::t_b5a2e2d65b05da 1-78
+  s_26d1603e44b661::t_f249b2ce7cd35a 1-78
 deploy/headscale/docker-compose.yml
-  s_26d1603e44b661::t_58433cbc2a9b95 1-74
+  s_26d1603e44b661::t_6ec98730082f66 1-74
 deploy/headscale/policy.hujson
-  s_26d1603e44b661::t_f58e556d261b67 1-11
+  s_26d1603e44b661::t_e06ded6ea5d48c 1-11
 packages/cli/src/args.ts
-  s_8ef7627c506162::t_08351970da09a3 5,7,36-37,43,49-56,116,124-126,142-146
+  s_8ef7627c506162::t_beb7bcae65012a 5,7,36-37,43,49-56,116,124-126,142-146
 packages/cli/src/mesh/mesh-payload.ts
-  s_26d1603e44b661::t_3593c12de20b64 1-23
+  s_26d1603e44b661::t_f3bc68ebd63716 1-23
 packages/cli/src/tailscale/daemon-manager.ts
-  s_26d1603e44b661::t_855417ccc241a7 1-131
+  s_26d1603e44b661::t_515e4d4d67e138 1-131
 packages/cli/src/tailscale/installer.ts
-  s_26d1603e44b661::t_fcda0118324ba2 1-136
+  s_26d1603e44b661::t_c085138bf05d33 1-136
 packages/cli/src/tailscale/tailnet-cli.ts
-  s_26d1603e44b661::t_ca1a02685f0d79 1-142
+  s_26d1603e44b661::t_d470de1f4beb4e 1-142
 packages/server/lib/mesh/headscale-client.mjs
-  s_26d1603e44b661::t_603725feda4af9 1-81
+  s_26d1603e44b661::t_51098928068f5e 1-81
 packages/server/lib/mesh/mesh-service.test.ts
-  s_26d1603e44b661::t_ec182a70e083ff 1-84
+  s_26d1603e44b661::t_289e6ceadb8f6f 1-84
+packages/server/ws-server.mjs
+  s_3ae8ec8de7c58b::t_007f359942ab47 5,1305-1310,1330,1494
 packages/tailscale-darwin-arm64/README.md
-  s_26d1603e44b661::t_b02442b9084272 1-27
+  s_26d1603e44b661::t_653ba35fd18427 1-27
 packages/tailscale-darwin-arm64/manifest.json
-  s_26d1603e44b661::t_dc74f34acb93c0 1-12
+  s_26d1603e44b661::t_ed1b83e765711b 1-12
 packages/tailscale-darwin-arm64/package.json
-  s_26d1603e44b661::t_48dbe971eac491 1-26
+  s_26d1603e44b661::t_19b9c6c13fb4cc 1-26
 packages/tailscale-win32-x64/README.md
-  s_26d1603e44b661::t_43843d67aa0fc6 1-19
+  s_26d1603e44b661::t_387fc3609b52fa 1-19
 packages/tailscale-win32-x64/manifest.json
-  s_26d1603e44b661::t_8094ae2003e44a 1-12
+  s_26d1603e44b661::t_08c2973acacb49 1-12
 packages/tailscale-win32-x64/package.json
-  s_26d1603e44b661::t_06bc33c90b5a91 1-26
+  s_26d1603e44b661::t_c47514f969f3b4 1-26
 scripts/build-tailscale-platform-package.mjs
-  s_26d1603e44b661::t_c1f3e1fb28f7fb 1-91
+  s_26d1603e44b661::t_606f00ff8b97bc 1-91
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.7",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "2214c50f4ba96364c84eb33be4444c4d93eaf527",
   "prompts": {},
   "humans": {
@@ -82,11 +82,11 @@ scripts/build-tailscale-platform-package.mjs
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
-    "s_312626cce528c3": {
+    "s_3ae8ec8de7c58b": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a2841f-658a-74d3-809f-9f7216df46f4",
-        "model": "gpt-6.1-sol"
+        "id": "01a28e9d-2d9b-7db0-84ff-048251a9964a",
+        "model": "unknown"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
@@ -103,6 +103,14 @@ scripts/build-tailscale-platform-package.mjs
         "tool": "codex",
         "id": "01a21b38-7ff3-7580-8542-23f39a72e8c2",
         "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_a3e438bb956c81": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a289a4-ec65-7f81-8df7-f6beb05c35c5",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
     },
