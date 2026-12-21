@@ -1,0 +1,22 @@
+packages/core/src/infrastructure/persistence/sqlite/SQLiteDatabase.test.ts
+  s_c6c80066b5fa23::t_bcd0115aa45bbb 4-5,44-65
+  s_c6c80066b5fa23::t_2d45c6ee931dab 66
+packages/core/src/infrastructure/persistence/sqlite/SQLiteDatabase.ts
+  s_c6c80066b5fa23::t_bcd0115aa45bbb 6-22,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "84c2dd85c0e1262286dbbd80fbbfcb4b13651fbe",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
