@@ -1,0 +1,138 @@
+packages/core/src/index.ts
+  s_3ae8ec8de7c58b::t_6f122de34a42f6 29
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_02c5d2acac963e::t_7d293cc0c944ff 892,898
+packages/server/lib/remote-control/application/remote-video-session.test.ts
+  s_3ae8ec8de7c58b::t_1a43d8104aa952 378-379
+  s_3ae8ec8de7c58b::t_f4c825c156bdca 381-382
+packages/core/src/infrastructure/file-workspace/markdown-inbox-item.test.ts
+  s_3ae8ec8de7c58b::t_0328d6acf569a1 1-28
+packages/shared/src/workspace-ui/components/settings/NativeSettings.tsx
+  s_02c5d2acac963e::t_738c7b7b61e1c5 160
+packages/server/ws-server.mjs
+  s_3ae8ec8de7c58b::t_8185ce15105f50 596,671,676-692,933,950,952-960
+packages/server/lib/browser-live/viewer-frame-flow.mjs
+  s_3ae8ec8de7c58b::t_8185ce15105f50 40-51
+packages/server/lib/remote-control/application/remote-video-session.mjs
+  s_3ae8ec8de7c58b::t_8185ce15105f50 20,132-136,150-158,411,571,573-575,579
+  s_3ae8ec8de7c58b::t_208af160ef33ed 117-126,299-307,311-319
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.test.tsx
+  s_02c5d2acac963e::t_8c9a9753c64f9c 135
+  s_02c5d2acac963e::t_37c27bbfe252d4 54,90,94-95
+packages/shared/src/workspace-ui/lib/composer/session-composer-routing.ts
+  s_02c5d2acac963e::t_6961043e274660 15-18
+  s_02c5d2acac963e::t_7d293cc0c944ff 12
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_3ae8ec8de7c58b::t_68c1d05c75acbb 4891
+  s_02c5d2acac963e::t_4174b31becab68 6211-6229
+  s_02c5d2acac963e::t_d4a5eecb58a163 754,799,805-807,4208,4258
+packages/shared/src/workspace-ui/components/settings/SettingsPanel.tsx
+  s_02c5d2acac963e::t_de74f8bb6869b3 3,260
+  s_02c5d2acac963e::t_908646e01c6368 152
+  s_02c5d2acac963e::t_4131c7b2ed73e2 238-239
+  s_02c5d2acac963e::t_6fdc77f4c914bf 46,150,253-257,261
+packages/shared/src/infrastructure/local/local-settings-repository.ts
+  s_02c5d2acac963e::t_e5ca84b4bb3733 17,162
+packages/server/app/api/sessions/parallel/route.ts
+  s_02c5d2acac963e::t_3fc2f736cf76c6 18
+packages/server/lib/workspaces/auto-worktree.test.ts
+  s_02c5d2acac963e::t_96646cf7e58ef3 1-3,5-27,29-37
+  s_02c5d2acac963e::t_18b3e7478c79f0 4,28
+packages/server/lib/remote-control/webrtc-video.mjs
+  s_3ae8ec8de7c58b::t_bfac8b20ccf7ba 18,25,29
+packages/desktop/main/file-workspace/file-workspace-service.ts
+  s_3ae8ec8de7c58b::t_50d2d599c7b1ca 12,15,170-173,183
+packages/server/lib/file-workspace/markdown-preview.mjs
+  s_3ae8ec8de7c58b::t_50d2d599c7b1ca 2-8,31-34,50
+packages/core/src/domain/settings/entities.ts
+  s_02c5d2acac963e::t_e5ca84b4bb3733 59-60
+packages/shared/src/workspace-ui/styles/composer.css
+  s_02c5d2acac963e::t_1bc16e349af3c7 718-742
+packages/server/lib/workspaces/auto-worktree.ts
+  s_02c5d2acac963e::t_e5ca84b4bb3733 1-60
+packages/core/src/infrastructure/file-workspace/markdown-inbox-item.ts
+  s_3ae8ec8de7c58b::t_6f122de34a42f6 1-47,49-71
+  s_3ae8ec8de7c58b::t_392d15319e0065 48
+packages/core/src/domain/session/ParallelSessions.ts
+  s_02c5d2acac963e::t_3fc2f736cf76c6 18
+packages/desktop/main/file-workspace/file-workspace-service.test.ts
+  s_3ae8ec8de7c58b::t_0328d6acf569a1 130,154-156
+packages/shared/src/workspace-ui/components/messages/AssistantMarkdown.css
+  s_3ae8ec8de7c58b::t_903ef4fb719615 27-45
+packages/shared/src/workspace-ui/components/chat/ChatView.session-desktop-action.test.ts
+  s_3ae8ec8de7c58b::t_eb0274cde46f88 1-13
+packages/shared/src/contracts/agent-api.d.ts
+  s_02c5d2acac963e::t_e5ca84b4bb3733 363,462
+packages/server/lib/sessions/parallel-sessions.ts
+  s_02c5d2acac963e::t_3fc2f736cf76c6 8,17-18,26
+packages/desktop/main/preload.ts
+  s_02c5d2acac963e::t_7d293cc0c944ff 150-151
+packages/server/lib/settings/shared-settings.ts
+  s_02c5d2acac963e::t_e5ca84b4bb3733 114-117
+packages/shared/src/workspace-ui/stores/desktopHeaderStore.ts
+  s_02c5d2acac963e::t_6bf7376d093692 5-6,12,18,21-25
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.tsx
+  s_02c5d2acac963e::t_6bf7376d093692 259
+packages/server/lib/browser-live/viewer-frame-flow.test.ts
+  s_3ae8ec8de7c58b::t_f4c825c156bdca 85-95
+packages/shared/src/workspace-ui/components/messages/AssistantMarkdown.tsx
+  s_3ae8ec8de7c58b::t_903ef4fb719615 4,26-32,70-76
+packages/core/src/infrastructure/persistence/settings/SQLiteSettingsStore.ts
+  s_02c5d2acac963e::t_e5ca84b4bb3733 95,114
+packages/server/lib/remote-control/remote-authorization.mjs
+  s_3ae8ec8de7c58b::t_bfac8b20ccf7ba 100
+packages/shared/src/workspace-ui/lib/composer/session-composer-routing.test.ts
+  s_02c5d2acac963e::t_d610c75d8d57a9 50-57
+packages/shared/src/web-console/shell/wide-header-actions.test.ts
+  s_02c5d2acac963e::t_8c9a9753c64f9c 6,24
+  s_02c5d2acac963e::t_37c27bbfe252d4 22
+  s_6a791b86c1aca9::t_66d7d02a1783c8 27,29-31
+packages/server/app/api/sessions/route.ts
+  s_02c5d2acac963e::t_3fc2f736cf76c6 10,25,35,73
+  s_02c5d2acac963e::t_f4ae6057b4d20c 28,37
+  s_02c5d2acac963e::t_76fde99ccea119 59-72
+packages/shared/src/workspace-ui/components/chat/ComposerNewSessionControls.test.tsx
+  s_02c5d2acac963e::t_78e7a267338758 143-144,153
+packages/server/lib/file-workspace/markdown-preview.test.ts
+  s_3ae8ec8de7c58b::t_0328d6acf569a1 47-57
+packages/shared/src/workspace-ui/components/messages/AssistantMarkdown.test.tsx
+  s_3ae8ec8de7c58b::t_392d15319e0065 101
+  s_3ae8ec8de7c58b::t_0328d6acf569a1 89-100,102-104
+packages/shared/src/workspace-ui/stores/settingsStore.ts
+  s_02c5d2acac963e::t_de74f8bb6869b3 63-67
+  s_02c5d2acac963e::t_e5ca84b4bb3733 29,48,105,142
+packages/core/src/browser.ts
+  s_3ae8ec8de7c58b::t_6f122de34a42f6 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c23dccad162d9b9ff57f4a7d1756bcc2009030dc",
+  "prompts": {},
+  "sessions": {
+    "s_02c5d2acac963e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2965b-341d-7c00-b292-4db68df28323",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_3ae8ec8de7c58b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28e9d-2d9b-7db0-84ff-048251a9964a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_6a791b86c1aca9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29717-422a-74b3-a9e8-3ef2641dabec",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
