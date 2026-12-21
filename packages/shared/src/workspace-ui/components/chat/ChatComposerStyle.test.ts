@@ -228,6 +228,12 @@ describe("shared Electron and Web composer", () => {
     expect(css).not.toMatch(/\.web-native-runtime-status\s*\{\s*display:\s*none/);
   });
 
+  it("allows a fresh session to choose permission before its first message", () => {
+    expect(chatView).toContain("if (!viewSessionId || !window.agentApi?.setSessionPermissionMode) return;");
+    expect(chatView).toContain("window.agentApi.setSessionPermissionMode(created.id, permissionMode)");
+    expect(chatView).toContain("disabled={isSavingPermission || (usesNativePermissions && (!viewSessionId");
+  });
+
   it("loads one stylesheet in Electron and Web", () => {
     expect(desktopMain).toContain('import "@agent/shared/workspace-ui/styles/composer.css"');
     expect(webMain).toContain('import "@agent/shared/workspace-ui/styles/composer.css"');

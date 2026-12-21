@@ -3687,10 +3687,13 @@ export default function ChatView({
   handleEventRef.current = handleEvent;
 
   const handlePermissionModeChange = async (mode: ToolPermissionMode) => {
-    if (!viewSessionId || !window.agentApi?.setSessionPermissionMode || isSavingPermission) return;
+    if (isSavingPermission) return;
     const previous = permissionMode;
     setPermissionMode(mode);
     setPermissionMenuOpen(false);
+    // The first message creates a new session. Persist this local choice in
+    // createComposerSession once the session ID exists.
+    if (!viewSessionId || !window.agentApi?.setSessionPermissionMode) return;
     setIsSavingPermission(true);
     try {
       await window.agentApi.setSessionPermissionMode(viewSessionId, mode);
@@ -4251,6 +4254,12 @@ export default function ChatView({
         workspacePath,
         createWorktree,
       });
+      // A fresh composer has no session ID yet, so keep its permission choice
+      // locally until the first message creates the backing session.
+      if (!usesNativePermissions && permissionMode !== "full-access" && window.agentApi.setSessionPermissionMode) {
+        const updated = await window.agentApi.setSessionPermissionMode(created.id, permissionMode) as UnifiedSessionSummary;
+        if (updated?.id === created.id) Object.assign(created, updated);
+      }
       if (composerScopeRef.current === scope) {
         createdSessionDraftRef.current = created.id;
         if (codexMode) setCodexModes(previous => ({ ...previous, [created.id]: codexMode }));
@@ -6429,7 +6438,7 @@ export default function ChatView({
                     aria-haspopup="menu"
                     aria-expanded={permissionMenuOpen}
                     title={`会话权限：${permissionLabel}`}
-                    disabled={!viewSessionId || isSavingPermission || (usesNativePermissions && (!nativePermissions?.options.length || !window.agentApi?.setSessionNativePermissionPreset))}
+                    disabled={isSavingPermission || (usesNativePermissions && (!viewSessionId || !nativePermissions?.options.length || !window.agentApi?.setSessionNativePermissionPreset))}
                     onClick={() => setPermissionMenuOpen((open) => !open)}
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
