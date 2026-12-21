@@ -1,0 +1,485 @@
+rust/crates/notification/src/domain.rs
+  s_c6c80066b5fa23::t_69f14f763664f8 1,19,22-29,31,36-37,44-58
+  s_c6c80066b5fa23::t_53d489445d192d 59-60
+rust/crates/voice/src/lib.rs
+  s_c6c80066b5fa23::t_20230fcf8cdb79 5,23
+  s_c6c80066b5fa23::t_e2626fa1a24455 1-4,6
+rust/crates/remote-desktop/src/computer/domain/tests.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 1,3-139
+  s_c6c80066b5fa23::t_8203772b4f31bc 2
+rust/crates/broker/src/infrastructure/schema.sql
+  s_c6c80066b5fa23::t_e0934ce36405e5 1-131
+rust/crates/broker/src/queue/tests.rs
+  s_c6c80066b5fa23::t_e6b7a534e78f20 1-3
+rust/crates/broker/src/application.rs
+  s_c6c80066b5fa23::t_e0934ce36405e5 2-54
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 1
+rust/crates/notification/src/lib.rs
+  s_c6c80066b5fa23::t_69f14f763664f8 6-7,9
+  s_c6c80066b5fa23::t_95e29a065badde 1-2
+rust/crates/broker/src/facts.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 1-5,7
+rust/crates/workspace/src/files/domain.rs
+  s_c6c80066b5fa23::t_7190128c84081a 94-96,99-102,115-202
+  s_c6c80066b5fa23::t_e0826df7e83952 1-93,97-98,103-114,203-204
+rust/crates/workspace/src/infrastructure/file_service.rs
+  s_c6c80066b5fa23::t_b8321056f3de4c 1,7-55,57-100,105-111,113-126,129-201,216-219,223-232,234,238-239,242-248,254-258,260,263-388
+  s_c6c80066b5fa23::t_07c3a3776ddaa8 5
+  s_c6c80066b5fa23::t_7190128c84081a 2-4,6,56,101-104,112,127-128,202-215,220-222,233,235-237,240-241,249-253,259,261-262
+rust/crates/storage/src/domain.rs
+  s_c6c80066b5fa23::t_2c708565b0fa5a 9-19
+rust/crates/broker/src/runs/domain/replay.rs
+  s_c6c80066b5fa23::t_7ba26b733d7fd8 1-21,23,25,31-34,36-40,42-71,73-96,98-110
+  s_c6c80066b5fa23::t_311bff9fb06348 22,24,26-30,35,41,72,97
+rust/crates/broker/src/outbox/application/binding.rs
+  s_c6c80066b5fa23::t_634ef3b66d16c2 1-71
+packages/desktop-tauri/src-tauri/src/commands/system.rs
+  s_c6c80066b5fa23::t_324e21f3602c66 6
+  s_c6c80066b5fa23::t_1c9e466f621c91 1-5,7-131
+rust/crates/broker/src/engine/ports.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 6-9
+  s_c6c80066b5fa23::t_e0934ce36405e5 1-5,10
+packages/desktop-tauri/renderer/local/controller.test.ts
+  s_c6c80066b5fa23::t_9a5668d97d2eec 1-41,47,50-144
+  s_c6c80066b5fa23::t_87dbcdc7a5a893 42-46,48-49
+rust/crates/broker/src/engine/application.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 2,5-13,22-31,33-37,39
+  s_c6c80066b5fa23::t_e0934ce36405e5 1,4,14-15,20-21,32,40-41
+  s_c6c80066b5fa23::t_f5eb36e5360723 3,16-19,38
+rust/crates/aihub/src/infrastructure/mod.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 1-2
+rust/crates/remote-desktop/src/computer/domain.rs
+  s_c6c80066b5fa23::t_5d05c7fbabc647 1-8,11-12,14-17
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 9-10,13
+rust/crates/broker/src/infrastructure/wasm.rs
+  s_c6c80066b5fa23::t_e0934ce36405e5 3,44
+  s_c6c80066b5fa23::t_030bdba4127433 44
+packages/desktop-tauri/renderer/lite/controller.ts
+  s_c6c80066b5fa23::t_41d9a3b420c977 1-121
+rust/crates/broker/src/catalog/ports.rs
+  s_c6c80066b5fa23::t_030bdba4127433 7-38
+  s_c6c80066b5fa23::t_889779b5b612f8 1-6
+rust/crates/remote-desktop/src/computer/application/input.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 1-4,7-123
+  s_c6c80066b5fa23::t_6d8912567ba63d 5-6
+packages/desktop-tauri/renderer/local/controller.ts
+  s_c6c80066b5fa23::t_87dbcdc7a5a893 1-124
+rust/crates/remote-desktop/src/computer/domain/held.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 15-17,47-57
+  s_c6c80066b5fa23::t_5d05c7fbabc647 1-3,6-14,18-46,58-59
+  s_c6c80066b5fa23::t_c844b5949beb86 4-5
+rust/crates/storage/src/infrastructure.rs
+  s_c6c80066b5fa23::t_2c708565b0fa5a 7-26,43,45-49,122,125-131,147-203
+  s_c6c80066b5fa23::t_6bd30d0f946f10 204
+rust/crates/desktop-app/src/local_sessions/application.rs
+  s_c6c80066b5fa23::t_affa8b736102fc 1-60,62-82,84-85,89,92-103,105-107
+  s_c6c80066b5fa23::t_ac25e277946d3a 61,83,86-88,90-91,104
+rust/crates/remote-desktop/src/computer.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 1-5,7-11
+rust/crates/broker/src/engine/domain.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 1,4,6-7,10-15,17-25,81-94
+  s_c6c80066b5fa23::t_cb309a1f734694 31-60,64-78
+  s_c6c80066b5fa23::t_e0934ce36405e5 2-3,5,8-9,16,26-30,61-63,79-80,95-96
+rust/crates/broker/src/facts/infrastructure.rs
+  s_c6c80066b5fa23::t_cb309a1f734694 20-26
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 1-19,27-59
+rust/crates/aihub/src/application.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 5
+rust/crates/workspace/src/infrastructure/adapters.rs
+  s_c6c80066b5fa23::t_7190128c84081a 1-109
+rust/crates/runtime/src/infrastructure/mod.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 1-3
+rust/crates/broker/src/queue.rs
+  s_c6c80066b5fa23::t_77dea96d4b0596 1-2,4-5,9,11
+  s_c6c80066b5fa23::t_1c0846321afb1a 10
+rust/crates/aihub/src/ports.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 9
+rust/crates/broker/src/catalog/application/workspaces.rs
+  s_c6c80066b5fa23::t_40453a6d1ad4d9 3-31
+  s_c6c80066b5fa23::t_a7c1d29d5a1ce9 1-2,34-39,43,48
+rust/crates/desktop-app/src/local_sessions/infrastructure.rs
+  s_c6c80066b5fa23::t_affa8b736102fc 1-61
+packages/desktop-tauri/renderer/lite/model.ts
+  s_c6c80066b5fa23::t_b1232e635c6c1d 1-64
+rust/crates/runtime/src/lib.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 3-6
+rust/crates/broker/src/catalog/infrastructure.rs
+  s_c6c80066b5fa23::t_0d72e3db1d93b6 1-3,5-168,170-240,242-253,255-261,263-270,272-278,280-284,286-304
+  s_c6c80066b5fa23::t_df0cf3f17d2acf 4,169,241,254,262,271,279,285
+rust/crates/remote-desktop/src/computer/ports.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 1-2,4-10
+  s_c6c80066b5fa23::t_bb5d514229c789 3
+rust/crates/broker/src/outbox/ports.rs
+  s_c6c80066b5fa23::t_73a3dcc480b54d 1-15,20-22,27-43
+  s_c6c80066b5fa23::t_634ef3b66d16c2 16-19,23-26
+rust/crates/broker/src/runs/ports.rs
+  s_c6c80066b5fa23::t_ea4d4e8c1a1d4a 1-21,23-43,45-50,52-70,72-75,77-79
+  s_c6c80066b5fa23::t_a1ab49c60b362c 22,44,51,71,76
+rust/crates/broker/src/outbox.rs
+  s_c6c80066b5fa23::t_73a3dcc480b54d 1-5,9-10
+rust/crates/broker/src/catalog.rs
+  s_c6c80066b5fa23::t_030bdba4127433 4
+  s_c6c80066b5fa23::t_6f062bb66bc4c6 1-3,5,7-9
+rust/crates/broker/src/catalog/application/recovery.rs
+  s_c6c80066b5fa23::t_0d72e3db1d93b6 1-11,13-14,20,22-23,25-26
+  s_c6c80066b5fa23::t_74dee2def329e4 12,15-19,21,24
+rust/crates/remote-desktop/src/domain.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 15-21
+  s_c6c80066b5fa23::t_dd19f5a3146daa 1-10,14
+rust/crates/broker/src/infrastructure/sqlite.rs
+  s_c6c80066b5fa23::t_e0934ce36405e5 54,72
+  s_c6c80066b5fa23::t_030bdba4127433 43-44,47-49,54,63-68,72,74,106,111,114
+rust/crates/runtime/src/infrastructure/turn/copilot.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 1-486
+rust/crates/broker/src/engine.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 3
+  s_c6c80066b5fa23::t_e0934ce36405e5 1-2,4-5
+  s_c6c80066b5fa23::t_defbc581750b92 7
+rust/crates/aihub/src/lib.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 8-10,12-13
+rust/crates/remote-desktop/src/computer/application/observation.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 1-5,7-154
+  s_c6c80066b5fa23::t_24ff3e3e3e211b 6
+rust/crates/broker/src/outbox/tests.rs
+  s_c6c80066b5fa23::t_634ef3b66d16c2 1-3
+rust/crates/notification/src/ports.rs
+  s_c6c80066b5fa23::t_69f14f763664f8 2-6
+rust/crates/broker/src/outbox/infrastructure.rs
+  s_c6c80066b5fa23::t_73a3dcc480b54d 1-19,26-28,33,37-38,42-53,58-76,83-113,122-131
+  s_c6c80066b5fa23::t_634ef3b66d16c2 20-25,29-32,34-36,39-41,54-57,77-82,114-121
+packages/desktop-tauri/src-tauri/src/commands.rs
+  s_c6c80066b5fa23::t_324e21f3602c66 169-181,183,185-186,189-198
+  s_c6c80066b5fa23::t_b2590cfd290780 19-33,152-153,155-160,162-168,200-202,204-213,270-279
+rust/crates/broker/src/outbox/application.rs
+  s_c6c80066b5fa23::t_634ef3b66d16c2 1-109
+rust/crates/broker/src/runs/domain/locks.rs
+  s_c6c80066b5fa23::t_41396d0f057f8d 1-29,31-81
+  s_c6c80066b5fa23::t_59eccda9323f73 30
+rust/crates/notification/src/application.rs
+  s_c6c80066b5fa23::t_69f14f763664f8 3,5,8,10,14,16-21,29
+rust/crates/workspace/src/files/mod.rs
+  s_c6c80066b5fa23::t_07c3a3776ddaa8 4
+  s_c6c80066b5fa23::t_e0826df7e83952 1-3,5
+rust/crates/workspace/src/files/ports.rs
+  s_c6c80066b5fa23::t_e0826df7e83952 1-38
+rust/crates/storage/src/application.rs
+  s_c6c80066b5fa23::t_2c708565b0fa5a 17
+docs/plans/2026-12-21-rust-tauri-react-agentroam-migration.md
+  s_c6c80066b5fa23::t_030bdba4127433 71-76
+  s_c6c80066b5fa23::t_142531ade1dbc1 16-17,24,77-91,94,143,188,191-195,248,253-254
+rust/crates/broker/src/outbox/domain.rs
+  s_c6c80066b5fa23::t_73a3dcc480b54d 1-82
+  s_c6c80066b5fa23::t_4ddea09bcb6fdf 83-85
+rust/crates/broker/src/catalog/domain.rs
+  s_c6c80066b5fa23::t_40453a6d1ad4d9 12,21-22,30,35-63,70-71,75,103,107-108,116,118,129,131,139,145,159-160
+  s_c6c80066b5fa23::t_387238fd5e941f 1-11,13-20,23-29,31-34,64-69,72-74,76-102,104-106,109-115,117,119-128,130,132-138,140-144,146-158,161-163
+rust/crates/broker/src/catalog/application.rs
+  s_c6c80066b5fa23::t_40453a6d1ad4d9 1-45
+rust/crates/remote-desktop/src/computer/domain/control.rs
+  s_c6c80066b5fa23::t_5d05c7fbabc647 1-2,4-66,68-69,77-86,92-94,96-102,107-112
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 67,70-76,87-91,95,103-106
+  s_c6c80066b5fa23::t_652437cbaca134 3
+rust/crates/voice/src/infrastructure/mod.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 1-3,5
+  s_c6c80066b5fa23::t_20230fcf8cdb79 4
+rust/crates/broker/src/queue/infrastructure.rs
+  s_c6c80066b5fa23::t_77dea96d4b0596 1-13,17-34,42-47,49-55,62-70,74,78-102,106,110-112,116-117,121-123,129-138,144-166
+  s_c6c80066b5fa23::t_634ef3b66d16c2 14-16,35-41,48,56-61,71-73,75-77,103-105,107-109,113-115,118-120,124-128,139-143
+rust/crates/broker/src/infrastructure/engine.sql
+  s_c6c80066b5fa23::t_e0934ce36405e5 1-47
+rust/crates/broker/src/facts/application.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 1-46,50,52-54,63-66,68-84,86-88,90-91,96-103,112-125
+  s_c6c80066b5fa23::t_cb309a1f734694 56-62,104-111
+  s_c6c80066b5fa23::t_1b6cdf992b9e28 47-49,51,55,67,85,89,92-95
+packages/desktop-tauri/renderer/local/LocalSession.tsx
+  s_c6c80066b5fa23::t_87dbcdc7a5a893 73
+  s_c6c80066b5fa23::t_1b28020ba2eba6 1,4-5,8-12,14-29,42,47,51,53-54,58,67,72,74-75
+rust/crates/desktop-app/src/local_sessions/tests.rs
+  s_c6c80066b5fa23::t_affa8b736102fc 34,42,45-49,105,148,155-158,197,200,203,206,229,235,262
+  s_c6c80066b5fa23::t_21b20ada61e678 1-33,35-41,43-44,50-104,106-147,149-154,159-196,198-199,201-202,204-205,207-228,230-234,236-261,263-287
+rust/crates/remote-desktop/src/computer/domain/actions.rs
+  s_c6c80066b5fa23::t_5d05c7fbabc647 1,4,9-17,21-122,124-125,145-147
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 2,5-8,18-20,123,126-144
+  s_c6c80066b5fa23::t_f5d5465f3a9777 3
+rust/crates/workspace/src/lib.rs
+  s_c6c80066b5fa23::t_e0826df7e83952 2
+  s_c6c80066b5fa23::t_e2626fa1a24455 3-6
+packages/desktop-tauri/src-tauri/src/commands/runtime.rs
+  s_c6c80066b5fa23::t_324e21f3602c66 8
+  s_c6c80066b5fa23::t_f8477533cb8917 1-7,9-122
+rust/crates/broker/src/runs/domain.rs
+  s_c6c80066b5fa23::t_41396d0f057f8d 1-60,62-66,68-73,75,77-84,86-156
+  s_c6c80066b5fa23::t_7599afbb000fd5 61,67,74,76,85
+rust/crates/workspace/src/infrastructure/mod.rs
+  s_c6c80066b5fa23::t_e2626fa1a24455 1-3
+rust/crates/desktop-app/src/local_sessions.rs
+  s_c6c80066b5fa23::t_affa8b736102fc 3-6,8-9,12
+rust/crates/broker/src/queue/application.rs
+  s_c6c80066b5fa23::t_e6b7a534e78f20 1-2,8,10-12,17-19,30-52,54-57,59-74,76-77,80-167
+  s_c6c80066b5fa23::t_634ef3b66d16c2 3-7,13-16,78-79
+  s_c6c80066b5fa23::t_7cb62ef2e1b2fc 9,20-29,53,58,75
+rust/crates/broker/src/engine/infrastructure.rs
+  s_c6c80066b5fa23::t_e0934ce36405e5 17,25,28-29,37,43-44,46-51,53-56,62,76-81
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 5-6,8-12,14-16,18,26-27,30-36,38-42,52
+  s_c6c80066b5fa23::t_cb309a1f734694 1-4,7,13,19-24,45,57-61,63-75
+rust/crates/platform/src/infrastructure.rs
+  s_c6c80066b5fa23::t_7e4055602787b5 1-173
+rust/crates/broker/src/runs/domain/events.rs
+  s_c6c80066b5fa23::t_7ba26b733d7fd8 1-4,6-32,34-37,39-49,51-96,105-147
+  s_c6c80066b5fa23::t_40453a6d1ad4d9 5
+  s_c6c80066b5fa23::t_2761e89950082c 33,38,50,97-104
+packages/desktop-tauri/src-tauri/src/commands/workspace.rs
+  s_c6c80066b5fa23::t_324e21f3602c66 7
+  s_c6c80066b5fa23::t_25b6b1f34344da 1-6,8-102
+rust/crates/desktop-app/src/local_sessions/domain.rs
+  s_c6c80066b5fa23::t_affa8b736102fc 1-113,115-143,145-183
+  s_c6c80066b5fa23::t_a0e4fc6ec8fffa 114,144
+rust/crates/remote-desktop/src/computer/domain/protocol.rs
+  s_c6c80066b5fa23::t_5d05c7fbabc647 1,5-119,125-234
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 120-124
+  s_c6c80066b5fa23::t_51e09a464bd8a8 2-4
+rust/crates/remote-desktop/src/computer/infrastructure.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 4-7,9-11,21-36
+  s_c6c80066b5fa23::t_02489b54b52461 1-3,8,12-20
+rust/crates/broker/src/infrastructure/schema.rs
+  s_c6c80066b5fa23::t_e0934ce36405e5 1-6,8-124
+  s_c6c80066b5fa23::t_9555cc63ed7c42 7
+rust/crates/broker/src/catalog/domain/tests.rs
+  s_c6c80066b5fa23::t_40453a6d1ad4d9 4,13,16,20,23,31,33,59,61,65,68,72,75-76,78,87,90,92-109
+  s_c6c80066b5fa23::t_a3822e9f49971f 1-3,5-12,14-15,17-19,21-22,24-30,32,34-58,60,62-64,66-67,69-71,73-74,77,79-86,88-89,91
+rust/crates/remote-desktop/src/computer/application/control.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 1-3,5,7,9-12,14-55,57-87,89-113
+  s_c6c80066b5fa23::t_360d0c1abeb6d2 4,6,8,13,56,88
+packages/desktop-tauri/renderer/lite/PermissionDialog.tsx
+  s_c6c80066b5fa23::t_41d9a3b420c977 2,5-6,10,12-13,15,17-18
+rust/crates/broker/src/infrastructure/mod.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 8,23,26,32-33,35,37
+  s_c6c80066b5fa23::t_e0934ce36405e5 1-7,9-10,14-19,21-22,27-28,31,34,36,38
+  s_c6c80066b5fa23::t_47395d3679c166 11-13,20,24-25,29-30
+rust/crates/broker/src/queue/domain.rs
+  s_c6c80066b5fa23::t_e6b7a534e78f20 3-4,7,12-20,22,42,82-83,120,124-128,132-137,141-146,153-155,158-161,167-171,175-179,182-188,195,238,254,300,353,371,388
+  s_c6c80066b5fa23::t_634ef3b66d16c2 129-131,138-140,147-152,156-157,162-166,172-174,180-181
+  s_c6c80066b5fa23::t_d5104336fbc8b1 412-414
+rust/crates/remote-desktop/src/computer/application/actions.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 1-6,8-30,32-43,45-95,97-106
+  s_c6c80066b5fa23::t_5d346ea7d60067 7,31,44,96
+rust/crates/broker/src/catalog/application/sessions.rs
+  s_c6c80066b5fa23::t_0d72e3db1d93b6 1-2,4,6-7,9-16,18-27,29-35,37-52,54-65,70-73,75-84,86-88,90-96
+  s_c6c80066b5fa23::t_c20f213afbd178 3,5,8,36,53,66-69,74,85,89
+rust/crates/broker/src/queue/application/receipts.rs
+  s_c6c80066b5fa23::t_634ef3b66d16c2 49-53
+  s_c6c80066b5fa23::t_e6b7a534e78f20 1-48,54-94,96-102
+  s_c6c80066b5fa23::t_3e73e24c4489fe 95
+rust/crates/remote-desktop/src/computer/domain/gesture.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 42-45,48-52,54-88,90-98,100-132,134-138
+  s_c6c80066b5fa23::t_5d05c7fbabc647 1-4,6-41,46-47,53,89,99,133,139-143
+  s_c6c80066b5fa23::t_2252b72990a9cb 5
+rust/crates/broker/src/domain.rs
+  s_c6c80066b5fa23::t_e0934ce36405e5 1-31
+rust/crates/storage/src/ports.rs
+  s_c6c80066b5fa23::t_2c708565b0fa5a 5-6
+packages/desktop-tauri/renderer/lite/useLiteController.ts
+  s_c6c80066b5fa23::t_41d9a3b420c977 1-31
+rust/crates/broker/src/runs.rs
+  s_c6c80066b5fa23::t_41396d0f057f8d 1-4,6,8-9,11-12
+  s_c6c80066b5fa23::t_030bdba4127433 5
+rust/crates/broker/src/queue/domain/payload.rs
+  s_c6c80066b5fa23::t_e6b7a534e78f20 1-133
+rust/crates/broker/src/facts/domain.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 1-6,8-13,17-21,24,29-43
+  s_c6c80066b5fa23::t_9fa4e2439d1adf 7,14-16,22-23,25-28,44-45
+rust/crates/broker/src/runs/infrastructure.rs
+  s_c6c80066b5fa23::t_ea4d4e8c1a1d4a 1,5-31,35-41,45-52,57-62,66-72,76-83,87-91,93-96,104-109,111-114,116-121,153-157,161-166,170-175,179-185,189-195,199-204,206-209,228-231,248-252,255-260,264-270,275-286,288-290,304-305,308-309,312-313,327-331,335-341,345-349,362-367,371-378,384-386,392-396,399-403,411-413,419-421,427-430,444-448,450,465-469,471,483-486,497-502
+  s_c6c80066b5fa23::t_40453a6d1ad4d9 2-4,32-33,42-43,53-54,56,63-64,73-74,84-85,97-103,122-152,158-159,167-168,176-177,186-187,196-197,210-227,232-247,253,261-262,271-273,291-293,295-296,302-303,314-326,332-333,342-343,350-361,368-369,379-382,387-391,397,404-410,414-418,422-426,431-443,451-464,472-482,487-496
+  s_c6c80066b5fa23::t_5d2777ee65b8e2 34,44,55,65,75,86,92,110,115,160,169,178,188,198,205,254,263,274,287,294,297-301,306-307,310-311,334,344,370,383,398,449,470
+rust/crates/workspace/src/files/infrastructure.rs
+  s_c6c80066b5fa23::t_07c3a3776ddaa8 1-195
+rust/crates/broker/src/queue/ports.rs
+  s_c6c80066b5fa23::t_77dea96d4b0596 1-17,20-47
+  s_c6c80066b5fa23::t_634ef3b66d16c2 18-19
+rust/crates/workspace/src/files/application.rs
+  s_c6c80066b5fa23::t_7190128c84081a 3-6,18-25,32-36,67-71,80-83,89,104-123,131-136,140-144,147,154,157-162,164-171,176,182-188,190,196-269
+  s_c6c80066b5fa23::t_e0826df7e83952 1-2,7-17,26-31,37-66,72-79,84-88,90-103,124-130,137-139,145-146,148-153,155-156,163,172-175,177-181,189,191-195,270-271
+packages/desktop-tauri/renderer/lite/LiteApp.tsx
+  s_c6c80066b5fa23::t_41d9a3b420c977 1,8-10,18-19,21,25-27,29
+rust/crates/broker/src/ports.rs
+  s_c6c80066b5fa23::t_e0934ce36405e5 1,7-8,18
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 2-6,9-16
+  s_c6c80066b5fa23::t_336963d8c9a732 17
+rust/crates/broker/src/lib.rs
+  s_c6c80066b5fa23::t_e0934ce36405e5 1-6,17,20
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 9-10,18-19,21-22
+rust/crates/desktop-app/src/local_sessions/ports.rs
+  s_c6c80066b5fa23::t_affa8b736102fc 1-21
+rust/crates/remote-desktop/src/computer/application.rs
+  s_c6c80066b5fa23::t_f71cf4cba6c9a7 1-53,55-81,83-93
+  s_c6c80066b5fa23::t_abdfdd25750f59 54,82,94-96
+rust/crates/broker/src/facts/ports.rs
+  s_c6c80066b5fa23::t_fa0ab74663b9fc 1-10
+packages/desktop-tauri/renderer/lite/controller.test.ts
+  s_c6c80066b5fa23::t_da0fa8f001e2fe 1-135
+packages/desktop-tauri/renderer/local/model.ts
+  s_c6c80066b5fa23::t_cebe19bb93439a 1-96
+packages/desktop-tauri/renderer/local/useLocalSession.ts
+  s_c6c80066b5fa23::t_70009352351af4 1-19
+packages/desktop-tauri/src-tauri/src/commands/aihub.rs
+  s_c6c80066b5fa23::t_0a738c401f3cc1 1-152
+packages/desktop-tauri/src-tauri/src/commands/notifications.rs
+  s_c6c80066b5fa23::t_d45bdccd5a5807 1-25
+packages/desktop-tauri/src-tauri/src/commands/remote_desktop.rs
+  s_c6c80066b5fa23::t_5521a38c08329f 1-145
+packages/desktop-tauri/src-tauri/src/commands/session.rs
+  s_c6c80066b5fa23::t_598113740e445c 1-64
+packages/desktop-tauri/src-tauri/src/commands/shared_service.rs
+  s_c6c80066b5fa23::t_18be0b0fd08ece 1-69
+packages/desktop-tauri/src-tauri/src/commands/task_page.rs
+  s_c6c80066b5fa23::t_ead6a75d8b8f63 1-114
+packages/desktop-tauri/src-tauri/src/commands/terminal.rs
+  s_c6c80066b5fa23::t_be5ebc267e1ece 1-49
+packages/desktop-tauri/src-tauri/src/commands/tests.rs
+  s_c6c80066b5fa23::t_e1afd76d37be9b 1-270
+packages/desktop-tauri/src-tauri/src/service.rs
+  s_c6c80066b5fa23::t_4f03d1da23eed5 1-19,37
+packages/desktop-tauri/src-tauri/src/service/agent_api.rs
+  s_c6c80066b5fa23::t_9708b3a92ce4df 1-120
+packages/desktop-tauri/src-tauri/src/service/agent_api/catalog.rs
+  s_c6c80066b5fa23::t_58734d0adbdb76 1-119
+packages/desktop-tauri/src-tauri/src/service/agent_api/goals.rs
+  s_c6c80066b5fa23::t_27f7f1448ab991 1-122
+packages/desktop-tauri/src-tauri/src/service/agent_api/history.rs
+  s_c6c80066b5fa23::t_186cda49dd0b1e 1-123
+packages/desktop-tauri/src-tauri/src/service/agent_api/personal_agents.rs
+  s_c6c80066b5fa23::t_67be6e4d345dea 1-80
+packages/desktop-tauri/src-tauri/src/service/agent_api/productivity.rs
+  s_c6c80066b5fa23::t_ff1665529c52a6 1-70
+packages/desktop-tauri/src-tauri/src/service/agent_api/projects.rs
+  s_c6c80066b5fa23::t_b94c2cd1ad0d74 1-74
+packages/desktop-tauri/src-tauri/src/service/agent_api/runs.rs
+  s_c6c80066b5fa23::t_c12306d8c18653 1-82
+packages/desktop-tauri/src-tauri/src/service/agent_api/sessions.rs
+  s_c6c80066b5fa23::t_d59fe5a53b4a5d 1-83
+packages/desktop-tauri/src-tauri/src/service/agent_api/settings.rs
+  s_c6c80066b5fa23::t_abab59d1d4b552 1-59
+packages/desktop-tauri/src-tauri/src/service/aihub.rs
+  s_c6c80066b5fa23::t_bc93cac1221b11 1-105
+packages/desktop-tauri/src-tauri/src/service/discovery.rs
+  s_c6c80066b5fa23::t_018c4df68e25fe 1-82
+packages/desktop-tauri/src-tauri/src/service/domain.rs
+  s_c6c80066b5fa23::t_9c87c6b5d1b2ed 1-81
+packages/desktop-tauri/src-tauri/src/service/http.rs
+  s_c6c80066b5fa23::t_be62d6814b2b7b 1-76
+packages/desktop-tauri/src-tauri/src/service/logging.rs
+  s_c6c80066b5fa23::t_1cf738e6f1b068 1-22
+packages/desktop-tauri/src-tauri/src/service/notifications.rs
+  s_c6c80066b5fa23::t_0224c01a02e53e 1-67
+packages/desktop-tauri/src-tauri/src/service/remote_desktop.rs
+  s_c6c80066b5fa23::t_d3b477ae0c7854 1-141
+packages/desktop-tauri/src-tauri/src/service/rpc.rs
+  s_c6c80066b5fa23::t_9e865f50b484fc 1-102
+packages/desktop-tauri/src-tauri/src/service/selection.rs
+  s_c6c80066b5fa23::t_4ba9d840301798 1-67
+packages/desktop-tauri/src-tauri/src/service/streams.rs
+  s_c6c80066b5fa23::t_e9fed47254643b 1-193
+packages/desktop-tauri/src-tauri/src/service/terminal.rs
+  s_c6c80066b5fa23::t_4f56c1f3752fef 1-220
+packages/desktop-tauri/src-tauri/src/service/tests.rs
+  s_c6c80066b5fa23::t_5cb097628ddd54 1-273
+rust/Cargo.lock
+  s_c6c80066b5fa23::t_62caea8833c02e 86
+rust/crates/access/src/lib.rs
+  s_c6c80066b5fa23::t_926357a9324bd3 2-3
+rust/crates/aihub/src/infrastructure/chrome_bridge.rs
+  s_c6c80066b5fa23::t_96971f7191e012 57,456-460,904
+rust/crates/broker/src/catalog/application/codex.rs
+  s_c6c80066b5fa23::t_8607fcf578abe6 1-41
+rust/crates/broker/src/catalog/tests.rs
+  s_c6c80066b5fa23::t_70a0006a06b48d 1,3-4
+rust/crates/broker/src/catalog/tests/recovery.rs
+  s_c6c80066b5fa23::t_c5f3e83f937817 2-3
+rust/crates/broker/src/outbox/domain/tests.rs
+  s_c6c80066b5fa23::t_58c58f4cc87510 1-58
+rust/crates/broker/src/queue/domain/tests.rs
+  s_c6c80066b5fa23::t_a9fa275a59d074 1-52
+rust/crates/broker/src/runs/application.rs
+  s_c6c80066b5fa23::t_33851d5a2f2314 1-94
+rust/crates/broker/src/runs/application/events.rs
+  s_c6c80066b5fa23::t_13053091bb9c80 1-7,10-11,16,18-20,22,24,26-27,29,31,33-34,36,41-47,49,52-55,57-58,60-62,64-66,69-73,76-77,80-81,83,86-90,94-95
+rust/crates/broker/src/runs/application/locks.rs
+  s_c6c80066b5fa23::t_9f040ae71f9312 1-46
+rust/crates/broker/src/runs/application/snapshots.rs
+  s_c6c80066b5fa23::t_41899eeeb9dec4 2-5,8-9,11-17,20,25-26,31-32,37,42-45,49,56-58,64-65,67,69-76
+rust/crates/broker/src/runs/domain/tests.rs
+  s_c6c80066b5fa23::t_20b4e37c75e83f 1-55
+rust/crates/broker/src/runs/tests.rs
+  s_c6c80066b5fa23::t_22607b0ee67213 1-2,4-5
+rust/crates/desktop-app/Cargo.toml
+  s_c6c80066b5fa23::t_83c9fb7fe806cc 20-22
+rust/crates/desktop-app/src/lib.rs
+  s_c6c80066b5fa23::t_f582c57d7315de 3-4
+rust/crates/desktop-app/src/local_sessions/domain/tests.rs
+  s_c6c80066b5fa23::t_95388a23eb0653 1-77
+rust/crates/desktop-app/tests/architecture.rs
+  s_c6c80066b5fa23::t_cdc71ec86d5650 1-324
+rust/crates/notification/src/infrastructure.rs
+  s_c6c80066b5fa23::t_5bdcbb8f066d49 2-4,6-34,77-125
+rust/crates/platform/src/lib.rs
+  s_c6c80066b5fa23::t_dbf310287e4df7 3-4
+rust/crates/remote-desktop/src/computer/application/tests.rs
+  s_c6c80066b5fa23::t_ed1881f6901e77 1-35
+rust/crates/remote-desktop/src/computer/tests.rs
+  s_c6c80066b5fa23::t_e9f80c3ceed049 2-10,16-18,205
+rust/crates/remote-desktop/src/domain/accessibility.rs
+  s_c6c80066b5fa23::t_8a7053f0666844 5-13
+rust/crates/remote-desktop/src/domain/display.rs
+  s_c6c80066b5fa23::t_e9d38ab8f555fb 1-121
+rust/crates/remote-desktop/src/domain/input.rs
+  s_c6c80066b5fa23::t_834c3114b88f1c 1
+rust/crates/remote-desktop/src/domain/live_input.rs
+  s_c6c80066b5fa23::t_f0c6fb954b537d 3
+rust/crates/remote-desktop/src/infrastructure.rs
+  s_c6c80066b5fa23::t_e74548458148c3 1-4
+rust/crates/remote-desktop/src/infrastructure/platform.rs
+  s_c6c80066b5fa23::t_eebbee1b30d30f 6,8-9,11,21-22,53
+rust/crates/remote-desktop/src/infrastructure/platform/macos_accessibility.rs
+  s_c6c80066b5fa23::t_aa3b3f769fe5ee 7-8
+rust/crates/remote-desktop/src/lib.rs
+  s_c6c80066b5fa23::t_658dc9ef9a5324 6,8-11
+rust/crates/remote-desktop/src/ports.rs
+  s_c6c80066b5fa23::t_6e17b01cf5ba7c 3-9,42-72
+rust/crates/runtime/src/orchestration.rs
+  s_c6c80066b5fa23::t_f82dd129f58cf7 1-8,10-11,14
+rust/crates/runtime/src/orchestration/application.rs
+  s_c6c80066b5fa23::t_fdd56a1a04be6a 1-115
+rust/crates/runtime/src/orchestration/domain.rs
+  s_c6c80066b5fa23::t_8c908838775bb8 1-352
+rust/crates/runtime/src/orchestration/infrastructure.rs
+  s_c6c80066b5fa23::t_960ffffd1eec03 1-35
+rust/crates/runtime/src/orchestration/ports.rs
+  s_c6c80066b5fa23::t_1fba76c8fc877b 1-12
+rust/crates/runtime/src/orchestration/tests.rs
+  s_c6c80066b5fa23::t_6a5ccb0b615146 1-83
+rust/crates/storage/src/lib.rs
+  s_c6c80066b5fa23::t_3236b116b2ce11 5-6
+rust/crates/terminal/src/lib.rs
+  s_c6c80066b5fa23::t_1b3f84c4b66b40 1-2
+rust/crates/workspace/src/infrastructure/file_service/tests.rs
+  s_c6c80066b5fa23::t_ca25173a9e06a0 1-168
+scripts/incremental-cli-release.test.mjs
+  s_c6c80066b5fa23::t_09e1eb138300d4 173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ee8ae923f5bd752769b068243e23179eb5be91e9",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
