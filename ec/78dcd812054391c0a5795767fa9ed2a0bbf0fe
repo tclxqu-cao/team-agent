@@ -1,0 +1,24 @@
+packages/cli/install/install-agentroam.sh
+  s_31c97352a81d0f::t_2772c1f6d70d5b 416,418-419
+packages/cli/install/install-manifest.json
+  s_31c97352a81d0f::t_428b6ed97b3144 6-7
+packages/cli/src/install-script-contract.test.ts
+  s_31c97352a81d0f::t_b64f69f919b58a 77,85,101,105
+  s_31c97352a81d0f::t_37e2ab5dad2e51 80-84,96-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ec78dcd812054391c0a5795767fa9ed2a0bbf0fe",
+  "prompts": {},
+  "sessions": {
+    "s_31c97352a81d0f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2972e-4cbb-7211-80af-2709d7ca597c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
