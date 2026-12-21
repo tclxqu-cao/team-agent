@@ -1,0 +1,29 @@
+packages/shared/src/workspace-ui/lib/session-execution/session-turn-results.test.ts
+  s_6a791b86c1aca9::t_953904b1be439a 29-35,45,47
+packages/shared/src/workspace-ui/components/session-execution/SessionTurnResults.tsx
+  s_6a791b86c1aca9::t_953904b1be439a 1-2,6,135,138,147
+packages/shared/src/workspace-ui/lib/session-execution/session-turn-results.ts
+  s_6a791b86c1aca9::t_953904b1be439a 69,74,85
+packages/shared/src/workspace-ui/styles/session-turn-results.css
+  s_6a791b86c1aca9::t_953904b1be439a 82,121
+packages/shared/src/workspace-ui/components/session-execution/SessionTurnResults.test.tsx
+  s_6a791b86c1aca9::t_953904b1be439a 27,51,67-70,72,75,81-82,87-88,166,172
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_6a791b86c1aca9::t_953904b1be439a 4975
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cefc70ea5a75a0ca65b2837cb45f29bb7a6d1a72",
+  "prompts": {},
+  "sessions": {
+    "s_6a791b86c1aca9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29717-422a-74b3-a9e8-3ef2641dabec",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
