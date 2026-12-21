@@ -14,6 +14,9 @@ import { mergeRunResultPresentation } from "../session-execution/run-result";
 import type { NativeSessionViewState } from "../sessions/native-session-view-state";
 import {
   applyCodexLiveExecutionEvent,
+  attachCodexContinuationTraces,
+  codexReplyTurnId,
+  codexTraceInsertionIndex,
   groupCodexExecutionTrace,
   isCodexExecutionCarrier,
   removeCodexRepliesFromLiveTrace,
@@ -197,12 +200,16 @@ export async function loadProgressiveSessionHistoryPage(
   // A latest-turn page may have advanced past the retained running turn while
   // this view was hidden. Fill the intervening core pages so its final answer
   // cannot remain missing after the next input starts another native turn.
-  const retainedTurnId = retainedMessages.findLast(message => message.role === "user"
-    && !message.isQueued && message.id.startsWith("history-message.v1.")
-    && message.presentation?.executionTrace)?.presentation?.executionTrace?.turnId;
-  if (!retainedTurnId || query.before || query.after || query.anchor || core?.history?.delivery !== "core") return;
+  const anchor = retainedMessages.findLast(message => !message.isQueued && (
+    (message.role === "user" && message.id.startsWith("history-message.v1.") && message.presentation?.executionTrace)
+    || (message.isCompactionSummary && message.id.startsWith(`${CONTEXT_COMPACTION_PROGRESS_ID}:`))
+    || (message.presentation?.nativeMessageId && codexReplyTurnId(message))
+  ));
+  if (!anchor || query.before || query.after || query.anchor || core?.history?.delivery !== "core") return;
   const includesRetainedTurn = (detail: SessionHistoryDetail | null) => detail?.messages?.some(message => (
-    message.presentation?.executionTrace?.turnId === retainedTurnId
+    anchor.role === "user" && !anchor.isCompactionSummary
+      ? message.presentation?.executionTrace?.turnId === anchor.presentation?.executionTrace?.turnId
+      : message.historyId === anchor.id || message.presentation?.nativeMessageId === anchor.id
   ));
   const seen = new Set<string>();
   let cursor = core.history.nextCursor;
@@ -267,15 +274,13 @@ export function mergeProgressiveSessionHistoryPage(
   phase: ProgressiveHistoryPhase,
   history?: SessionHistoryDetail["history"],
 ): ChatMessage[] {
-  const traceWillFollow = phase === "core"
-    && history?.delivery !== "legacy-full"
-    && Boolean(history?.revision);
+  const revision = phase === "core" && history?.delivery !== "legacy-full" ? history?.revision : undefined;
   const hasVisibleHistory = current.some((message) => !message.isQueued);
-  if (traceWillFollow && hasVisibleHistory) {
+  if (revision && hasVisibleHistory) {
     const retained = removeMisplacedCodexAnswers(current, refreshed);
     const merged = mergeCoreSessionHistory(retained, refreshed);
     const reconciled = retainAnsweredSessionQuestions(current, uniqueSessionMessages(mergeCodexCompactionMarkers(merged, refreshed)));
-    return removeCodexRepliesFromLiveTrace(reconciled);
+    return removeCodexRepliesFromLiveTrace(attachCodexContinuationTraces(reconciled, revision));
   }
   return removeCodexRepliesFromLiveTrace(mergeRefreshedSessionHistory(current, refreshed));
 }
@@ -391,7 +396,23 @@ function mergeCoreSessionHistory(
   const refreshedTurnStart = refreshed.findLastIndex((message) => (
     message.role === "user" && !message.isCompactionSummary
   ));
-  if (refreshedTurnStart < 0) return current;
+  if (refreshedTurnStart < 0) {
+    // A whole page can consist of autonomous goal replies and checkpoints.
+    // Match those replies by native identity, including a streamed partial.
+    const replies = refreshed.filter(row => row.presentation?.nativeMessageId && codexReplyTurnId(row));
+    if (!replies.length) return current;
+    let position = currentHistory.length;
+    for (const reply of replies.reverse()) {
+      const existing = currentHistory.findIndex(row => row.id === reply.id);
+      if (existing >= 0) {
+        currentHistory[existing] = { ...reply, timestamp: currentHistory[existing].timestamp };
+        position = existing;
+      } else {
+        currentHistory.splice(position, 0, reply);
+      }
+    }
+    return [...currentHistory, ...queued];
+  }
 
   const refreshedUser = refreshed[refreshedTurnStart];
   const refreshedSegment = refreshedUser.presentation?.executionTrace;
@@ -468,7 +489,7 @@ function mergeCoreSessionHistory(
   }
   const refreshedTrace = refreshed
     .slice(refreshedTurnStart + 1)
-    .find((message) => message.executionTrace);
+    .find((message) => message.executionTrace && (!refreshedSegment || message.executionTrace.turnId === refreshedSegment.turnId));
   const currentTraceIndex = currentHistory.findIndex((message, index) => (
     index > currentTurnStart
     && index < insertionIndex
@@ -550,7 +571,7 @@ export function restoreSessionHistoryPage(detail: SessionHistoryDetail | null): 
   const revision = detail?.history?.revision;
   if (!isCodexCore || !revision) return restored;
   return restoreCodexLiveExecutionEvents(
-    groupCodexExecutionTrace(restored, revision),
+    attachCodexContinuationTraces(groupCodexExecutionTrace(restored, revision), revision),
     detail?.events ?? [],
   );
 }
@@ -618,13 +639,23 @@ export function restoreCodexExecutionTrace(detail: SessionHistoryDetail | null):
  * place in the transcript after a renderer restart or session re-selection.
  */
 export function ensureCodexExecutionTraceCarrier(
-  current: readonly ChatMessage[],
+  current: ChatMessage[],
   turnId: string,
   revision: string,
 ): ChatMessage[] {
-  if (current.some(message => message.executionTrace?.turnId === turnId)) return [...current];
-  const insertionIndex = current.findIndex(message => message.isQueued);
-  const index = insertionIndex < 0 ? current.length : insertionIndex;
+  const existing = current.findIndex(message => message.executionTrace?.turnId === turnId);
+  if (existing >= 0) {
+    // Keep steered segments attached to their actual inputs. A continuation
+    // may instead have been seeded before the preceding core page arrived.
+    if (current.some((row, index) => (row.role === "user" && row.presentation?.executionTrace?.turnId === turnId)
+      || (index !== existing && row.executionTrace?.turnId === turnId))) return current;
+    const target = codexTraceInsertionIndex(current, turnId);
+    if (target <= existing + 1 || !current.slice(existing + 1, target).some(row =>
+      row.isCompactionSummary || codexReplyTurnId(row))) return current;
+    return [...current.slice(0, existing), ...current.slice(existing + 1, target),
+      current[existing], ...current.slice(target)];
+  }
+  const index = codexTraceInsertionIndex(current, turnId);
   const timestamp = current.at(-1)?.timestamp ?? Date.now();
   const carrier: ChatMessage = {
     id: `codex-execution-trace:${turnId}`,

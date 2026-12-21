@@ -3564,6 +3564,32 @@ describe("Codex native paged history", () => {
     expect(trace.messages.every(message => message.presentation?.executionTrace?.segmentIndex === 0)).toBe(true);
   });
 
+  it("keeps the checkpoint between progress items when a goal continues without user input", async () => {
+    const turnId = "continued";
+    const directory = await mkdtemp(join(tmpdir(), "codex-goal-checkpoint-"));
+    temporaryDirectories.push(directory);
+    const path = join(directory, "rollout.jsonl");
+    const progress = (id: string) => ({
+      type: "AgentMessage", id, phase: "commentary", content: [{ type: "Text", text: id }],
+    });
+    await writeFile(path, [progress("before"), { id: "middle", type: "ContextCompaction" }, progress("after")]
+      .map(item => JSON.stringify({ type: "event_msg", payload: { type: "item_completed", turn_id: turnId, item } }))
+      .join("\n") + "\n");
+    const adapter = new CodexRuntimeAdapter({
+      client: pagingClientFor([], {
+        sourceTurns: [{ id: turnId, status: "inProgress", items: [] }], threadStatus: "active", threadPath: path,
+      }) as never,
+    });
+    const core = await adapter.getSessionPaged("cx-paged", { view: "core", limit: 1 });
+    expect(core.messages.map(message => message.historyId)).toEqual(["context-compaction:middle"]);
+    expect(core.messages[0].presentation?.executionTrace).toMatchObject({ turnId, segmentIndex: 0 });
+    const trace = await adapter.getSessionPaged("cx-paged", { view: "trace", turnId, revision: core.history!.revision });
+    expect(trace.messages.map(message => message.historyId)).toEqual([
+      "codex-trace:continued:agent:before", "context-compaction:middle", "codex-trace:continued:agent:after",
+    ]);
+    expect(trace.messages.every(message => message.presentation?.executionTrace?.turnId === turnId)).toBe(true);
+  });
+
   it("keeps before-pages contiguous with the latest page", async () => {
     const requests: Array<{ method: string; params: any }> = [];
     const adapter = new CodexRuntimeAdapter({ client: pagingClientFor(requests) as never });

@@ -2977,7 +2977,7 @@ function codexSummaryTurnsToMessages(
         });
         segmentIndex += 1;
       } else if (item.type === "contextCompaction") {
-        messages.push(codexCompactionMessage(item.id, turn.id, segmentIndex - 1));
+        messages.push(codexCompactionMessage(item.id, turn, segmentIndex - 1));
       } else if (item.id && questionHistory.has(item.id)) {
         messages.push(...questionHistory.get(item.id)!);
       } else if (planText) {
@@ -3086,13 +3086,18 @@ function boundedToolArguments(
   };
 }
 
-function codexCompactionMessage(itemId: string | undefined, turnId: string, segmentIndex: number): Message {
+function codexCompactionMessage(itemId: string | undefined, turn: CodexTurn, segmentIndex?: number): Message {
+  // A goal continuation has no user item. Its commentary and tools are in
+  // segment zero. A checkpoint before a real first input stays independent.
+  const owner = segmentIndex === -1 && !turn.items.some(item => item.type === "userMessage")
+    ? 0 : segmentIndex;
   return {
     role: "assistant",
     name: "__compaction_checkpoint__",
     content: JSON.stringify({ summary: "上下文已压缩" }),
     ...(itemId ? { historyId: `${CONTEXT_COMPACTION_PROGRESS_ID}:${itemId}` } : {}),
-    ...(segmentIndex >= 0 ? { presentation: { executionTrace: { turnId, segmentIndex } } } : {}),
+    ...(owner !== undefined && owner >= 0
+      ? { presentation: { executionTrace: { turnId: turn.id, segmentIndex: owner } } } : {}),
   };
 }
 
@@ -3109,7 +3114,7 @@ export async function codexTurnsToMessages(
     for (const item of turn.items ?? []) {
       const planText = codexPlanText(item);
       if (item.type === "contextCompaction") {
-        messages.push(codexCompactionMessage(item.id, turn.id, options.toolResultMode ? segmentIndex : -1));
+        messages.push(codexCompactionMessage(item.id, turn, options.toolResultMode ? segmentIndex : undefined));
         continue;
       }
       if (item.type === "userMessage") {

@@ -1265,6 +1265,70 @@ describe("mergeRefreshedSessionHistory", () => {
   });
 });
 
+describe("Codex auto-continued goals without a visible input", () => {
+  const history = { delivery: "core", revision: "r" } as const;
+  const answer = (turnId: string) => ({
+    role: "assistant" as const, content: turnId,
+    presentation: { agentMessagePhase: "final_answer" as const, forkPoint: { turnId },
+      nativeMessageId: `codex-trace:${turnId}:agent:reply` },
+  });
+  const checkpoint = { role: "assistant", content: '{"summary":"上下文已压缩"}',
+    name: "__compaction_checkpoint__", historyId: "context-compaction:checkpoint" };
+  const page = (messages: SessionHistoryDetail["messages"]) => restoreSessionHistoryPage({
+    agentType: "codex", history, messages,
+  });
+  const prior = page([
+    { role: "user", historyId: "history-message.v1.1.user", content: "goal",
+      presentation: { executionTrace: { turnId: "first" } } },
+    answer("first"), answer("second"), checkpoint,
+  ]);
+  const queued = { ...message("queued", "later"), isQueued: true };
+  const progress = { type: "text_chunk", text: "working", messagePhase: "commentary", itemId: "update" } as const;
+  const labels = (rows: ChatMessage[]) => rows.map(row => row.executionTrace
+    ? `trace:${row.executionTrace.turnId}` : row.content);
+
+  it("appends live progress after older answers, even on a checkpoint-only page", () => {
+    for (const rows of [prior, page([checkpoint])]) {
+      const live = applyCodexLiveExecutionEvent([...rows, queued], "active", progress);
+      expect(labels(live)).toEqual([...labels(rows), "trace:active", "later"]);
+      expect(live.at(-2)?.executionTrace?.liveMessages?.[0].content).toBe("working");
+    }
+  });
+
+  it("repairs a retained live trace after catch-up without moving input-owned segments", () => {
+    const [input, trace, ...tail] = prior;
+    const stale = applyCodexLiveExecutionEvent([input], "active", progress);
+    const current = [...stale, trace, ...tail, queued];
+    const restored = ensureCodexExecutionTraceCarrier(current, "active", "r");
+    expect(labels(restored)).toEqual(["goal", "trace:first", "first", "trace:second", "second",
+      "上下文已压缩", "trace:active", "later"]);
+    expect(restored.at(-2)).toBe(stale[1]);
+    expect(ensureCodexExecutionTraceCarrier(restored, "active", "r")).toBe(restored);
+    expect(ensureCodexExecutionTraceCarrier(restored, "first", "r")).toBe(restored);
+  });
+
+  it("merges a goal's answer without a user row and keeps each turn expandable after reopening", () => {
+    const latest = page([checkpoint, answer("active")]);
+    let current = applyCodexLiveExecutionEvent([...prior, queued], "active", progress);
+    for (let refresh = 0; refresh < 2; refresh++) {
+      current = mergeProgressiveSessionHistoryPage(current, latest, "core", history);
+      expect(labels(current)).toEqual([...labels(prior), "trace:active", "active", "later"]);
+      expect(current.at(-3)?.executionTrace?.liveMessages?.[0].content).toBe("working");
+    }
+    expect(labels(latest)).toEqual(["上下文已压缩", "trace:active", "active"]);
+    const replay = applyCodexLiveExecutionEvent(current, "second", progress);
+    expect(labels(replay)).toEqual(labels(current));
+    expect(replay[3].executionTrace?.liveMessages?.[0].content).toBe("working");
+  });
+
+  it("stops catch-up at the retained checkpoint instead of paging back to an old user input", async () => {
+    const getSession = vi.fn().mockResolvedValue({ messages: [checkpoint], history: { ...history, nextCursor: "older" } });
+    await loadProgressiveSessionHistoryPage({ getSession }, "session", "codex", { limit: 1 },
+      () => {}, () => true, undefined, prior);
+    expect(getSession).toHaveBeenCalledOnce();
+  });
+});
+
 describe("loadProgressiveSessionHistoryPage", () => {
   const corePage = (turnId: string, ordinal: number, revision: string, cursor: string | null,
     answer?: string): SessionHistoryDetail => ({

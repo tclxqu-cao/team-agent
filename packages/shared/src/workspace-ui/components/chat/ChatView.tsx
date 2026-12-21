@@ -1486,11 +1486,9 @@ export default function ChatView({
       const restoredTrace = restoreCodexExecutionTrace(detail);
       const tracePlan = sessionPlanSnapshot(restoredTrace);
       if (tracePlan) rememberSessionPlan(targetSid, tracePlan);
-      const current = ensureCodexExecutionTraceCarrier(
-        getMessagesForSession(targetSid),
-        trace.turnId,
-        loaded.revision,
-      );
+      const current = getMessagesForSession(targetSid);
+      // The requested turn can have left the visible window during the read.
+      if (!current.some(message => message.executionTrace?.turnId === trace.turnId)) return restoredTrace;
       const recovered = loaded.core && historyWindowModeRef.current === "latest"
         ? recoverCodexTraceInputs(current, trace.turnId, loaded.core)
         : current;
@@ -1515,9 +1513,10 @@ export default function ChatView({
       || !detail.snapshotTurnId
       || !detail.history?.revision) return;
     const current = getMessagesForSession(targetSid);
-    if (current.some(message => message.executionTrace?.turnId === detail.snapshotTurnId)) return;
     const seeded = ensureCodexExecutionTraceCarrier(current, detail.snapshotTurnId, detail.history.revision);
+    if (seeded === current) return;
     setMessages(seeded, targetSid);
+    if (seeded.length === current.length) return;
     void loadCodexExecutionTrace({
       turnId: detail.snapshotTurnId,
       revision: detail.history.revision,

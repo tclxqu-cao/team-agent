@@ -13,6 +13,52 @@ function persistedCodexReplyId(message: ChatMessage): string | undefined {
     ? id : undefined;
 }
 
+export function codexReplyTurnId(message: ChatMessage): string | undefined {
+  if (message.role !== "assistant" || message.executionTrace || message.isCompactionSummary) return;
+  const presentation = message.presentation;
+  if (presentation?.agentMessagePhase !== "final_answer" && !presentation?.forkPoint) return;
+  return presentation.forkPoint?.turnId
+    ?? /^codex-trace:(.+?):agent:/.exec(presentation.nativeMessageId ?? message.id)?.[1];
+}
+
+/** Auto-continued goals have a native turn but no visible user input. */
+export function codexTraceInsertionIndex(messages: readonly ChatMessage[], turnId: string): number {
+  const index = messages.findIndex(row => row.isQueued || codexReplyTurnId(row) === turnId);
+  return index < 0 ? messages.length : index;
+}
+
+/** Keep completed goal continuations expandable even after a cold restore. */
+export function attachCodexContinuationTraces(messages: ChatMessage[], revision: string): ChatMessage[] {
+  const replies = new Map<string, ChatMessage>();
+  const inputTurns = new Set<string>();
+  const carriers = new Map<string, ChatMessage>();
+  for (const row of messages) {
+    if (row.role === "user" && row.presentation?.executionTrace) inputTurns.add(row.presentation.executionTrace.turnId);
+    if (row.executionTrace) {
+      const { turnId, segmentIndex } = row.executionTrace;
+      if (segmentIndex || carriers.has(turnId)) inputTurns.add(turnId);
+      carriers.set(turnId, row);
+    }
+    const turnId = row.presentation?.forkPoint?.turnId;
+    if (turnId && persistedCodexReplyId(row) && !replies.has(turnId)) replies.set(turnId, row);
+  }
+  for (const turnId of inputTurns) replies.delete(turnId);
+  if (!replies.size) return messages;
+  const result: ChatMessage[] = [];
+  for (const row of messages) {
+    if (row.executionTrace && replies.has(row.executionTrace.turnId)) continue;
+    const turnId = row.presentation?.forkPoint?.turnId;
+    if (turnId && replies.get(turnId) === row) {
+      result.push(carriers.get(turnId) ?? {
+        id: codexExecutionTraceId(turnId, 0), role: "assistant", content: "", timestamp: row.timestamp,
+        executionTrace: { turnId, revision, segmentIndex: 0 },
+      });
+    }
+    result.push(row);
+  }
+  return result;
+}
+
 /** Once a reply has a persisted chat row, discard its earlier live trace copy. */
 export function removeCodexRepliesFromLiveTrace(messages: ChatMessage[]): ChatMessage[] {
   const replyIds = new Set(messages.map(persistedCodexReplyId).filter(id => id !== undefined));
@@ -392,8 +438,10 @@ export function applyCodexLiveExecutionEvent(
   }
 
   if (nextLive === currentLive) return [...messages];
-  const userIndex = latestUserIndex;
-  if (userIndex < 0) return [...messages];
+  const inputTurnId = input?.presentation?.executionTrace?.turnId;
+  const followsInput = latestUserIndex >= 0 && (inputTurnId === turnId
+    || (!inputTurnId && !messages.slice(latestUserIndex + 1).some(row => codexReplyTurnId(row))));
+  const insertionIndex = followsInput ? latestUserIndex + 1 : codexTraceInsertionIndex(messages, turnId);
   const segmentIndex = targetSegmentIndex ?? messages.reduce((latest, message) => (
     message.executionTrace?.turnId === turnId
       ? Math.max(latest, message.executionTrace.segmentIndex ?? 0)
@@ -412,9 +460,9 @@ export function applyCodexLiveExecutionEvent(
     timestamp,
   };
   return [
-    ...messages.slice(0, userIndex + 1),
+    ...messages.slice(0, insertionIndex),
     trace,
-    ...messages.slice(userIndex + 1),
+    ...messages.slice(insertionIndex),
   ];
 }
 
