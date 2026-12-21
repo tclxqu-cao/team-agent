@@ -26,7 +26,13 @@ describe("turn results", () => {
 
   it("merges native segments into one result without borrowing the next round's files", () => {
     const carrier = (segmentIndex: number): ChatMessage => ({
-      ...answer(`trace-${segmentIndex}`, ""), executionTrace: { turnId: "native", revision: "rev", segmentIndex },
+      ...answer(`trace-${segmentIndex}`, ""),
+      executionTrace: {
+        turnId: "native", revision: "rev", segmentIndex,
+        liveMessages: [tools(`tools-${segmentIndex}`, [
+          { id: String(segmentIndex), name: "write_file", arguments: { file_path: `file-${segmentIndex}` }, result: "" },
+        ])],
+      },
     });
     const messages = [
       { ...user("first"), presentation: { executionTrace: { turnId: "native", segmentIndex: 0 } } }, carrier(0),
@@ -35,14 +41,10 @@ describe("turn results", () => {
       user("next"), answer("next-final"),
     ];
     const results = sessionTurnResults(messages, false);
-    const history = new Map([["native", [0, 1].map(segmentIndex => ({
-      ...tools(`tools-${segmentIndex}`, [{ id: String(segmentIndex), name: "write_file", arguments: { file_path: `file-${segmentIndex}` }, result: "" }]),
-      presentation: { executionTrace: { turnId: "native", segmentIndex } },
-    }))]]);
     expect(results.map(({ sourceId, footerId }) => [sourceId, footerId])).toEqual([["first", "final"], ["next", "next-final"]]);
-    expect(collectTurnChanges(turnResultMessages(results[0], history), "/repo").map(change => change.path))
+    expect(collectTurnChanges(turnResultMessages(results[0]), "/repo").map(change => change.path))
       .toEqual(["/repo/file-0", "/repo/file-1"]);
-    expect(collectTurnChanges(turnResultMessages(results[1], history), "/repo")).toEqual([]);
+    expect(collectTurnChanges(turnResultMessages(results[1]), "/repo")).toEqual([]);
   });
 
   it("uses the applied file list for partial patches and drops unsuccessful edits", () => {

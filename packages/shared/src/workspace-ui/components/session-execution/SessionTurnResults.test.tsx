@@ -23,14 +23,12 @@ describe("turn artifact actions", () => {
       { role: "tool", content: "failed", toolCallId: "1", isError: true },
       { role: "assistant", content: "failed" },
     ] });
-    const loadTrace = vi.fn();
     const [first, second] = sessionTurnResults(groupSessionExecutionMessages(messages, false), false).map(turn =>
-      renderToStaticMarkup(createElement(SessionTurnResults, { turn, loadTrace, onLoadResult: vi.fn() })));
+      renderToStaticMarkup(createElement(SessionTurnResults, { turn, onLoadResult: vi.fn() })));
     expect(first).toContain("a.ts");
     expect(first).toContain("+8");
     expect(first).not.toContain("查看本轮文件改动");
     expect(second).toBe("");
-    expect(loadTrace).not.toHaveBeenCalled();
   });
 
   it.each([true, false])("renders cached Codex changes directly, including a known empty index (edited=%s)", edited => {
@@ -48,10 +46,9 @@ describe("turn artifact actions", () => {
       ],
     });
     const [turn] = sessionTurnResults(groupSessionExecutionMessages(messages, false), false);
-    const loadTrace = vi.fn();
     const onLoadResult = vi.fn();
     const html = renderToStaticMarkup(createElement(SessionTurnResults, {
-      turn, loadTrace, onLoadResult, onOpenArtifact: vi.fn(),
+      turn, onLoadResult, onOpenArtifact: vi.fn(),
     }));
     expect(html).not.toContain("查看本轮文件改动");
     if (edited) {
@@ -59,35 +56,36 @@ describe("turn artifact actions", () => {
       expect(html).toContain("+3");
       expect(html).toContain("−1");
     } else expect(html).toBe("");
-    expect(loadTrace).not.toHaveBeenCalled();
     expect(onLoadResult).not.toHaveBeenCalled();
   });
 
   it.each([false, true])("shows known artifacts without reading a trace (deliverablesOnly=%s)", deliverablesOnly => {
-    const loadTrace = vi.fn();
     const onLoadResult = vi.fn();
     const html = renderToStaticMarkup(createElement(SessionTurnResults, {
       turn: {
         footerId: "reply",
-        messages: [{ id: "reply", role: "assistant", content: "[报告](/work/report.pdf)" }],
-        traces: [{ turnId: "turn", revision: "rev" }],
+        messages: [
+          { id: "trace", role: "assistant", content: "", executionTrace: { turnId: "turn", revision: "rev" } },
+          { id: "reply", role: "assistant", content: "[报告](/work/report.pdf)" },
+        ],
       },
-      deliverablesOnly, loadTrace, onLoadResult, onOpenArtifact: vi.fn(),
+      deliverablesOnly, onLoadResult, onOpenArtifact: vi.fn(),
     }));
     expect(html).toContain("报告");
-    expect(html.includes("查看本轮文件改动")).toBe(!deliverablesOnly);
+    expect(html).not.toContain("查看本轮文件改动");
     expect(html).not.toContain("正在读取");
-    expect(loadTrace).not.toHaveBeenCalled();
     expect(onLoadResult).not.toHaveBeenCalled();
   });
 
   it.each([
+    { turnId: "legacy", revision: "rev" },
+    { turnId: "tool", revision: "rev", historyItemKeys: ["tool:patch"] },
     { turnId: "live", revision: "live:1" },
     { turnId: "text", revision: "rev", historyItemKeys: ["message:answer"] },
   ])("skips file lookup for $turnId turns", trace => {
     const html = renderToStaticMarkup(createElement(SessionTurnResults, {
-      turn: { footerId: "reply", messages: [], traces: [trace] },
-      loadTrace: vi.fn(), onLoadResult: vi.fn(), onOpenArtifact: vi.fn(),
+      turn: { footerId: "reply", messages: [{ id: "trace", role: "assistant", content: "", executionTrace: trace }] },
+      onLoadResult: vi.fn(), onOpenArtifact: vi.fn(),
     }));
     expect(html).toBe("");
   });
@@ -128,9 +126,7 @@ describe("turn artifact actions", () => {
       turn: {
         footerId: "message",
         messages: [{ id: "message", role: "assistant", content: `[交付报告](/work/outputs/${file})` }],
-        traces: [],
       },
-      loadTrace: vi.fn(),
       onLoadResult: vi.fn(),
       onOpenArtifact: vi.fn(),
     }));
@@ -154,9 +150,7 @@ describe("turn artifact actions", () => {
           id: "message", role: "assistant", content: "已生成图表",
           toolCalls: [{ id: "write", name: "write_file", arguments: { file_path: "/work/collection.html" }, result: "ok" }],
         }],
-        traces: [],
       },
-      loadTrace: vi.fn(),
       onLoadResult: vi.fn(),
       onOpenArtifact: vi.fn(),
     }));
@@ -169,13 +163,13 @@ describe("turn artifact actions", () => {
   it("exposes the actual changed line alongside a Java file and in a source citation", () => {
     const path = "/work/NotifyService.java";
     const html = renderToStaticMarkup(createElement(SessionTurnResults, {
-      turn: { footerId: "message", traces: [], messages: [{
+      turn: { footerId: "message", messages: [{
         id: "message", role: "assistant", content: "已修改回调",
         toolCalls: [{ id: "patch", name: "apply_patch", result: "ok", arguments: {
           changes: [{ path, kind: "update", diff: "@@ -91,2 +91,2 @@\n context\n-old\n+new" }],
         } }],
       }] },
-      loadTrace: vi.fn(), onLoadResult: vi.fn(), onOpenArtifact: vi.fn(),
+      onLoadResult: vi.fn(), onOpenArtifact: vi.fn(),
     }));
     expect(html).toContain('aria-label="预览 NotifyService.java，第 92 行"');
     expect(html).toContain(">L92</button>");

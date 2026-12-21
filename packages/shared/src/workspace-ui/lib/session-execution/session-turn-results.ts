@@ -2,7 +2,6 @@ import { fileToolChanges, fileToolEdit, fileToolKind, fileToolPath, type FileCha
 import type { ChatMessage } from "../../stores/agentStore";
 import type { SessionToolResultBody, SessionToolResultRef } from "@agent/core";
 import { resolveWebArtifactPath } from "../../../browser/artifact-links";
-import { codexExecutionSegmentMessages, mergeCodexExecutionMessages } from "./codex-execution-trace";
 import { patchChanges, patchSummary } from "../messages/file-tool-presentation";
 import { normalizeMessageLinks, parseRichInlineTokens } from "../messages/markdown-links";
 import { parseStructuredAgentMessage } from "../messages/structured-agent-message";
@@ -11,7 +10,6 @@ import { canonicalToolName } from "../messages/tool-call-presentation";
 import { hasToolCallResult } from "../messages/tool-call-status";
 
 type ToolCall = NonNullable<ChatMessage["toolCalls"]>[number];
-type Trace = NonNullable<ChatMessage["executionTrace"]>;
 
 export interface TurnFileChange {
   path: string;
@@ -27,7 +25,6 @@ export interface SessionTurnResult {
   sourceId?: string;
   footerId: string;
   messages: ChatMessage[];
-  traces: Trace[];
 }
 
 /** Use the same boundaries as the transcript and keep steered inputs in their original run. */
@@ -40,12 +37,10 @@ export function sessionTurnResults(messages: readonly SessionExecutionMessage[],
     const question = turn.at(-1)?.askUser;
     if (!last || (question && !question.answered && !question.cancelled)) return;
     if (active && last.presentation?.agentMessagePhase !== "final_answer" && !last.presentation?.runResult) return;
-    const traces = turn.flatMap(message => message.executionTrace ? [message.executionTrace] : []);
     results.push({
       sourceId: source?.id,
       footerId: last.id,
       messages: turn.flatMap(message => message.executionGroup?.messages ?? [message]),
-      traces,
     });
   };
 
@@ -71,19 +66,12 @@ export function sessionTurnResults(messages: readonly SessionExecutionMessage[],
   return results;
 }
 
-export function missingTurnResults(traces: readonly Trace[]): Trace | undefined {
-  const indexed = new Set(traces.filter(trace => trace.fileChanges !== undefined).map(trace => trace.turnId));
-  return traces.find(trace => !indexed.has(trace.turnId) && !trace.revision.startsWith("live:")
-    && (trace.historyItemKeys === undefined || trace.historyItemKeys.some(key => key.startsWith("tool:"))));
-}
-
-export function turnResultMessages(turn: SessionTurnResult, history: ReadonlyMap<string, ChatMessage[]>): ChatMessage[] {
+export function turnResultMessages(turn: SessionTurnResult): ChatMessage[] {
   return turn.messages.flatMap(message => {
     const trace = message.executionTrace;
     if (!trace) return [message];
-    const native = history.get(trace.turnId);
     const live = trace.liveMessages ?? [];
-    if (!native && trace.fileChanges?.length) {
+    if (trace.fileChanges?.length) {
       // Only the results footer sees these summaries. They must never become
       // transcript rows or mark an execution trace as already hydrated.
       const toolCalls = trace.fileChanges.map(({ itemId, byteSize, changes }) => ({
@@ -94,8 +82,7 @@ export function turnResultMessages(turn: SessionTurnResult, history: ReadonlyMap
       }));
       return [{ ...message, toolCalls }, ...live];
     }
-    if (!native) return trace.segmentIndex && trace.historyItemKeys === undefined && !trace.revision.startsWith("live:") ? [] : live;
-    return mergeCodexExecutionMessages(codexExecutionSegmentMessages(native, trace.segmentIndex ?? 0), live);
+    return live;
   });
 }
 

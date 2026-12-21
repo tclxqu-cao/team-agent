@@ -4972,7 +4972,7 @@ export default function ChatView({
     <MessageMediaWorkspace.Provider value={sessionSummary?.cwd ?? workspacePath ?? null}>
     {desktopBot?.files && currentBotResult && createPortal(
       <SessionTurnResults key={currentBotResult.footerId} turn={currentBotResult} workspacePath={turnWorkspace}
-        loadTrace={loadCodexExecutionTrace} onLoadResult={fetchToolResult} onOpenArtifact={desktopBot.onOpenFiles} deliverablesOnly />,
+        onLoadResult={fetchToolResult} onOpenArtifact={desktopBot.onOpenFiles} deliverablesOnly />,
       desktopBot.files,
     )}
     {desktopBot?.execution && pendingQuestionMessages.length > 0 && createPortal(
@@ -5202,7 +5202,6 @@ export default function ChatView({
             key={turnResult.sourceId ?? turnResult.footerId}
             turn={turnResult}
             workspacePath={turnWorkspace}
-            loadTrace={loadCodexExecutionTrace}
             onLoadResult={fetchToolResult}
             onOpenArtifact={onOpenArtifact}
             deliverablesOnly={Boolean(mobileBot)}
