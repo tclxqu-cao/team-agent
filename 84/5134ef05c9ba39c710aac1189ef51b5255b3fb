@@ -1,0 +1,21 @@
+packages/core/src/infrastructure/persistence/sqlite/SQLiteComputerSettings.test.ts
+  s_c6c80066b5fa23::t_cddd5a73e0e8b1 20,27-33
+packages/webapp/tsconfig.json
+  s_c6c80066b5fa23::t_81c17c7934db0c 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "845134ef05c9ba39c710aac1189ef51b5255b3fb",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
