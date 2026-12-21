@@ -1,0 +1,274 @@
+packages/native-runtime/src/agent-runtime/transport/native-stdio-channel.ts
+  s_c6c80066b5fa23::t_e3671ed0a257d6 2-3,39-40,49-72,75-76,79-87,89-96,108-112,139,145-155,157,190,196-206
+rust/crates/native-services/Cargo.toml
+  s_c6c80066b5fa23::t_9df5ff199d5634 11
+  s_c6c80066b5fa23::t_80ea657ef3de2d 12
+  s_c6c80066b5fa23::t_91acfa7aec1d8c 17
+rust/crates/remote-desktop/src/relay_tests.rs
+  s_c6c80066b5fa23::t_2bd3c2916adf7e 76-95
+  s_c6c80066b5fa23::t_fc2531362ffe15 1-75
+packages/desktop-tauri/src-tauri/src/state.rs
+  s_c6c80066b5fa23::t_86842ae6e8ad06 16-19,22,49-56,58
+  s_c6c80066b5fa23::t_372f85bdf75149 2,40-45,48
+packages/desktop/tsconfig.test.ts
+  s_c6c80066b5fa23::t_5def96fa785151 13,32-36
+  s_c6c80066b5fa23::t_a7fa5e25c6a629 57
+packages/desktop-tauri/scripts/smoke-computer-relay.mjs
+  s_c6c80066b5fa23::t_64ade27eba7ad4 1-25,27-51,58-61,63,65-124,127-161,168,170-184
+  s_c6c80066b5fa23::t_d82a8bcdec1197 26,52-57,62,64,125-126,162-167,169
+scripts/stage-cli-runtime.mjs
+  s_c6c80066b5fa23::t_85f0d449255be6 9,141-142
+rust/crates/native-services/src/bin/computer-relay.rs
+  s_c6c80066b5fa23::t_fc2531362ffe15 1-5,7-8,10-12,14,17,19
+packages/desktop-tauri/src-tauri/src/lib.rs
+  s_c6c80066b5fa23::t_86842ae6e8ad06 4-7,11,13,22-23,25-37,40-42,48-49,81-89
+  s_c6c80066b5fa23::t_4e55280464702c 43-45,47
+  s_c6c80066b5fa23::t_ea613fcf163869 46,80
+packages/native-runtime/src/agent-runtime/transport/native-stdio-bridge.ts
+  s_c6c80066b5fa23::t_9aeadc9244fabe 1-43
+packages/desktop-tauri/renderer/tauri-api.ts
+  s_c6c80066b5fa23::t_16344770d80837 73-78,85,90-91,99,105-106,111-120
+  s_c6c80066b5fa23::t_beb5c76ac00c25 20,25,58,62
+rust/crates/remote-desktop/Cargo.toml
+  s_c6c80066b5fa23::t_fc2531362ffe15 12-13,23-24
+  s_c6c80066b5fa23::t_74cd0c29ad42d1 25
+packages/desktop-tauri/src-tauri/src/service/pairing.rs
+  s_c6c80066b5fa23::t_4e55280464702c 90
+  s_c6c80066b5fa23::t_09c19b922a3b90 63-71,73-75,77,79-89,91-107,109-116,118,120-123,125-129
+  s_c6c80066b5fa23::t_76c3db11e119ba 72,76,78,108,117,119,124
+rust/crates/workspace/src/lib.rs
+  s_c6c80066b5fa23::t_f528444c4f1b6c 7
+.github/workflows/cli-release.yml
+  s_c6c80066b5fa23::t_86f85ea7d41a2f 7-8,41
+packages/desktop-tauri/renderer/lite/tauri-lite.test.ts
+  s_c6c80066b5fa23::t_ddbb63afec47e9 1-66,69-80
+  s_c6c80066b5fa23::t_beb5c76ac00c25 67-68
+scripts/runtime-native-files.test.mjs
+  s_c6c80066b5fa23::t_b348aca3bcfa5a 2-4,6-8,12,26-66
+rust/crates/runtime-host/src/bin/agent-stdio-bridge.rs
+  s_c6c80066b5fa23::t_a457030b216f5f 1-128,133-192,200-228
+  s_c6c80066b5fa23::t_9aeadc9244fabe 193-199
+  s_c6c80066b5fa23::t_e0d9c7a553a131 129-132
+rust/crates/workspace/Cargo.toml
+  s_c6c80066b5fa23::t_168ed95d19f99b 10
+packages/desktop-tauri/src-tauri/src/workspace_watch.rs
+  s_c6c80066b5fa23::t_f528444c4f1b6c 1-25
+packages/desktop-tauri/src-tauri/src/lite.rs
+  s_c6c80066b5fa23::t_09c19b922a3b90 1-9,11-28,30-34,36-60,62-72,74-83,85-87,89-133,135-145,147-171,177-206,208-258
+  s_c6c80066b5fa23::t_9a7ab650a50b34 10,29,35,61,73,84,88,134,146,172-176,207
+rust/crates/voice/src/sherpa.rs
+  s_c6c80066b5fa23::t_9df5ff199d5634 128-129,143-144,257-262,293,297,315-374
+  s_c6c80066b5fa23::t_5f9cd176da276c 117-127,130-142,145,173,213,230
+packages/desktop-tauri/scripts/smoke-macos.mjs
+  s_c6c80066b5fa23::t_86842ae6e8ad06 72-73
+  s_c6c80066b5fa23::t_fe9f3b7a4793c1 14-17,26-33,38-54,56-57,86-87
+rust/crates/remote-desktop/src/lib.rs
+  s_c6c80066b5fa23::t_fc2531362ffe15 11
+packages/desktop-tauri/scripts/stage-installer.test.mjs
+  s_c6c80066b5fa23::t_3d6115130071fb 1-13
+rust/crates/voice/src/config.rs
+  s_c6c80066b5fa23::t_80ea657ef3de2d 1-168
+packages/desktop-tauri/src-tauri/src/service.rs
+  s_c6c80066b5fa23::t_86842ae6e8ad06 1976-1977
+  s_c6c80066b5fa23::t_4e55280464702c 124-125,134-139,146-152,167-168,274,285,301,317-318,449-450,620-622,662,664
+  s_c6c80066b5fa23::t_86f85ea7d41a2f 663,972-974,976-979,982-985
+  s_c6c80066b5fa23::t_df69b509cf4de9 1-2,975,980-981
+scripts/runtime-native-files.mjs
+  s_c6c80066b5fa23::t_85f0d449255be6 1-5,17,36
+scripts/audit-runtime-bridge.mjs
+  s_c6c80066b5fa23::t_85f0d449255be6 1-32
+packages/desktop-tauri/renderer/lite/tauri-lite.ts
+  s_c6c80066b5fa23::t_09c19b922a3b90 32-38
+  s_c6c80066b5fa23::t_313bb59428500c 1-8,10-31,39-72,74-77
+  s_c6c80066b5fa23::t_beb5c76ac00c25 9,73
+packages/native-runtime/scripts/build-stdio-bridge.mjs
+  s_c6c80066b5fa23::t_9aeadc9244fabe 1-8,13,17,19-20,35-37,40-47,52,54,60-61,65-68,70-72
+  s_c6c80066b5fa23::t_2d7e9f73fec2f9 9-12,14-16,18,21-34,38-39,48-51,53,55-59,62-64,69,73
+rust/crates/remote-desktop/src/relay_socket_tests.rs
+  s_c6c80066b5fa23::t_2bd3c2916adf7e 1-127,129-132,188-319
+  s_c6c80066b5fa23::t_25e824058ea9af 128,133-187
+scripts/incremental-cli-release.test.mjs
+  s_c6c80066b5fa23::t_16344770d80837 41
+  s_c6c80066b5fa23::t_784827c9e76f07 165-170
+rust/crates/remote-desktop/src/relay_unix.rs
+  s_c6c80066b5fa23::t_fc2531362ffe15 1-99
+docs/plans/2026-12-21-rust-tauri-react-agentroam-migration.md
+  s_c6c80066b5fa23::t_4be739dd7a0104 61-66,68,234,236,238-239,241-243,245
+  s_c6c80066b5fa23::t_54c54c3efa84c3 240
+packages/native-runtime/package.json
+  s_c6c80066b5fa23::t_9aeadc9244fabe 11-12,14
+  s_c6c80066b5fa23::t_2b03a44a198d32 13
+packages/desktop-tauri/src-tauri/src/computer_relay.rs
+  s_c6c80066b5fa23::t_670a58b5ef5d11 5-11,14-44,91,93,97,102,110,115,129,133-134,146-151,156-161,164-181,184-185,196,202-216,218-224,227-291,295,299,306,334,343,346,350,359,364,367
+  s_c6c80066b5fa23::t_4567359f305128 1-4,12-13,45-90,92,94-96,98-101,103-109,111-114,116-128,130-132,135-145,152-155,162-163,182-183,186-195,197-201,217,225-226,292-294,296-298,300-305,307-333,335-342,344-345,347-349,351-358,360-363,365-366,368
+rust/crates/remote-desktop/src/computer_tests.rs
+  s_c6c80066b5fa23::t_2bd3c2916adf7e 620-623
+  s_c6c80066b5fa23::t_fdc27e92e216b6 30-31,115-117,133-135,191-192,198,559-619
+packages/desktop-tauri/src-tauri/src/context_menu.rs
+  s_c6c80066b5fa23::t_fd6aa2756a83f4 344-349
+  s_c6c80066b5fa23::t_a4283ec4511f38 1-93,95-96,104-112,116-326,328-331,333-342,354-360,362-379,381-411,527-528
+  s_c6c80066b5fa23::t_c93e27b8c5d924 380,412-526
+  s_c6c80066b5fa23::t_f6a9ca004eac65 94,97-103,113-115,327,332,343,350-353,361
+rust/crates/remote-desktop/src/computer.rs
+  s_c6c80066b5fa23::t_670a58b5ef5d11 320,524-526,532-536,538-549,557,559-560,564,766,855
+  s_c6c80066b5fa23::t_18d1d9e5a07bc7 299-300,311-312,329-330,341,349-351,359,364-370,372-373,375-383,393-400,407-411,426,452,459-492,494,499,501-505,520,528,576-577,583-585,593,599,615,618,620,622,628-634,639,644-647,649-653,688-689,691-692,704,706-707,709,711,752,757,764,799,850
+  s_c6c80066b5fa23::t_f2e84c7353ef08 16,279-298,301-310,313-319,321-328,331-332,339,519,521-523,527,529-531,537,550-556,558,561-563,565-570,572,715-718,748-749,751,753-756,762-763,765,783,798,800,844-849,851-854,856-857,883
+packages/native-runtime/src/agent-runtime/session/unified-session-service.ts
+  s_c6c80066b5fa23::t_9405ac7e36157d 50-52,440,445,448-457,459,533-534
+  s_c6c80066b5fa23::t_0a9da2ef636ff7 535
+packages/desktop-tauri/src-tauri/src/commands.rs
+  s_c6c80066b5fa23::t_86842ae6e8ad06 895-897,925-926,1192-1193,1205,1211
+  s_c6c80066b5fa23::t_86f85ea7d41a2f 927-932,934
+  s_c6c80066b5fa23::t_4e55280464702c 580-585
+  s_c6c80066b5fa23::t_41981f34ae92d2 397-403,455-458,468-474,933
+packages/desktop-tauri/renderer/tauri-api.test.ts
+  s_c6c80066b5fa23::t_46c92ccb7c4aaa 71-72
+  s_c6c80066b5fa23::t_16344770d80837 51-52,58-60,64-70,73-76
+  s_c6c80066b5fa23::t_beb5c76ac00c25 53-57,61-63
+packages/desktop-tauri/scripts/stage-installer.mjs
+  s_c6c80066b5fa23::t_3d6115130071fb 1-36
+scripts/stage-native-runtime.test.mjs
+  s_c6c80066b5fa23::t_4126ca9300c044 1-103
+.github/workflows/agent-runtime-publish.yml
+  s_c6c80066b5fa23::t_3d6115130071fb 189-190,215
+  s_c6c80066b5fa23::t_86f85ea7d41a2f 240
+packages/desktop-tauri/scripts/verify-tauri-host.mjs
+  s_c6c80066b5fa23::t_fe9f3b7a4793c1 10-15,37-40,60-63,70,88,105
+.github/workflows/cli-release-verify.yml
+  s_c6c80066b5fa23::t_86f85ea7d41a2f 8-9,38
+rust/crates/voice/src/protocol.rs
+  s_c6c80066b5fa23::t_9df5ff199d5634 5,11,89,256-276
+packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts
+  s_c6c80066b5fa23::t_9405ac7e36157d 620-637
+scripts/audit-runtime-tarball.mjs
+  s_c6c80066b5fa23::t_85f0d449255be6 9-10,47-48,111,116-117,119
+rust/crates/runtime-host/Cargo.toml
+  s_c6c80066b5fa23::t_a457030b216f5f 25-27
+  s_c6c80066b5fa23::t_f2f42be3ae1230 3
+packages/desktop-tauri/README.md
+  s_c6c80066b5fa23::t_3d6115130071fb 25,34-40
+  s_c6c80066b5fa23::t_b815dbd80cc312 41
+scripts/verify-cli-install.mjs
+  s_c6c80066b5fa23::t_85f0d449255be6 9,80-81
+rust/crates/workspace/src/file_service.rs
+  s_c6c80066b5fa23::t_e47b5cc97ef8fc 362,392-396,401-405,424-427,434-436,654-658
+  s_c6c80066b5fa23::t_f528444c4f1b6c 1,35-38,47,77,90,108,152-153,170-213,240
+  s_c6c80066b5fa23::t_15bc712ddd1f5f 214,238-239,241
+rust/crates/voice/src/session.rs
+  s_c6c80066b5fa23::t_9df5ff199d5634 258-272
+rust/crates/voice/src/recognition.rs
+  s_c6c80066b5fa23::t_80ea657ef3de2d 41,44-66,74,83,92-96,100,112,124-135,141,148-155,164-167,174,272,283
+  s_c6c80066b5fa23::t_2ef7779eb3b298 177,252-271,273-282,284
+packages/native-runtime/src/agent-runtime/transport/native-stdio-bridge.test.ts
+  s_c6c80066b5fa23::t_b1e9db1dbbe7a1 2-9,11-56
+  s_c6c80066b5fa23::t_2b19a4f36d1c2b 1,10
+packages/desktop-tauri/renderer/lite/packaging.test.ts
+  s_c6c80066b5fa23::t_1ca0099ee72175 1-19
+rust/crates/native-services/src/bin/voice-service.rs
+  s_c6c80066b5fa23::t_9df5ff199d5634 609,620,674,683,686,693-694,697,701,707,711,722,733,737,739,757,761,768,770,772-774,787-788,793,796-798,803,807,809,811-812,814,816,827-828,834,836,868,870,872-873,883-884,890-891,894,901-902,904,911,918,923-944
+  s_c6c80066b5fa23::t_bd90ff7abda921 2-3,9,17,19-20,24,29-32,37-42,45-48,120,129-263,266-267,297-324,326-343,345,354-358,362-371,375,377-378,380-381,384-396,399-401,407-422,454-481,502-518,534-551,556-560,562-567,575-580,585-588,591-599,610,619,623,662,665,673,681,727,748-749,754,782-783,806,853,860,862,867,889,917,945
+  s_c6c80066b5fa23::t_7020a5637beb95 606-608,611-618,621-622,624-625,641-661,663-664,666-672,675-680,682,684-685,687-692,695-696,698-700,702-706,708-710,712-721,723-726,728-732,734-736,738,740-747,750-753,755-756,758-760,762-767,769,771,775-781,784-786,789-792,794-795,799-802,804-805,808,810,813,815,817-826,829-833,835,837-852,854-859,861,863-866,869,871,874-882,885-888,892-893,895-900,903,905-910,912-916,919-922
+packages/native-runtime/scripts/verify-stdio-bridge.mjs
+  s_c6c80066b5fa23::t_2b03a44a198d32 1-69
+rust/crates/voice/src/lib.rs
+  s_c6c80066b5fa23::t_80ea657ef3de2d 5
+  s_c6c80066b5fa23::t_100f07bdcde147 4
+scripts/stage-native-runtime.mjs
+  s_c6c80066b5fa23::t_85f0d449255be6 1-15
+rust/crates/remote-desktop/src/relay.rs
+  s_c6c80066b5fa23::t_fc2531362ffe15 1-53,55-340
+  s_c6c80066b5fa23::t_984225713ab633 54
+rust/crates/workspace/src/preview.rs
+  s_c6c80066b5fa23::t_e47b5cc97ef8fc 10-179,182-183
+  s_c6c80066b5fa23::t_d3c939cd67b599 1-9,180-181
+.gitignore
+  s_c6c80066b5fa23::t_8c01e0b66205ce 86-87
+bun.lock
+  s_c6c80066b5fa23::t_e578111b735c65 122,135,236,265-271,679-680,1717,1719,1721,1723,1725,1747-1748
+package.json
+  s_c6c80066b5fa23::t_103d45ffe02996 42,81-85
+packages/desktop-tauri/package.json
+  s_c6c80066b5fa23::t_f0bb1363f54b44 17-21,26-27
+packages/desktop-tauri/renderer/lite/LiteApp.tsx
+  s_c6c80066b5fa23::t_cc079302a658c9 3,46
+packages/desktop-tauri/renderer/lite/PermissionDialog.tsx
+  s_c6c80066b5fa23::t_d16c780814ab4b 2
+packages/desktop-tauri/renderer/lite/api.ts
+  s_c6c80066b5fa23::t_062175a48faf8a 1-2,6-8
+packages/desktop-tauri/renderer/lite/index.html
+  s_c6c80066b5fa23::t_a1ee1b31c8c23b 2
+packages/desktop-tauri/renderer/lite/main.tsx
+  s_c6c80066b5fa23::t_0ffcb7bff9e752 7-9
+packages/desktop-tauri/src-tauri/Cargo.lock
+  s_c6c80066b5fa23::t_1b381fa8dfc8bb 101,103,107,171,199,202,1037-1046,1825-1844,1986-2005,2171,2245-2272,2409-2418,2538,3351-3360,3918
+packages/desktop-tauri/src-tauri/Cargo.toml
+  s_c6c80066b5fa23::t_d46872cd260546 34,37,41-42
+packages/desktop-tauri/src-tauri/src/preview.rs
+  s_c6c80066b5fa23::t_3318716a523a00 1-165
+packages/desktop-tauri/src-tauri/src/service/lite_tests.rs
+  s_c6c80066b5fa23::t_7a5b4e84c49497 1-117
+packages/desktop-tauri/src-tauri/src/updates.rs
+  s_c6c80066b5fa23::t_242c88c1d2029d 1-356
+packages/desktop-tauri/src-tauri/tauri.conf.json
+  s_c6c80066b5fa23::t_189f395062de11 4
+packages/desktop-tauri/src-tauri/tauri.lite.conf.json
+  s_c6c80066b5fa23::t_7d3bd8fdb59f77 2-9,11-24
+packages/desktop-tauri/tsconfig.json
+  s_c6c80066b5fa23::t_a3cddf146c85c1 21
+packages/desktop-tauri/vite.lite.config.ts
+  s_c6c80066b5fa23::t_8e3caa1bc6f644 2,4-9
+packages/desktop/main/voice/voice-service-manager.test.ts
+  s_c6c80066b5fa23::t_9dde2daf641267 18,26-31,71-72,75-77,80-84
+packages/desktop/main/voice/voice-service-manager.ts
+  s_c6c80066b5fa23::t_82c23ff32304ac 2-3,14-21,23-24,29,52-53,60-61,126
+packages/desktop/package.json
+  s_c6c80066b5fa23::t_4ba208a6371467 14-17
+packages/desktop/tsconfig.preload.json
+  s_c6c80066b5fa23::t_f0ea537b43bdf3 12
+packages/shared/src/workspace-ui/App.tsx
+  s_c6c80066b5fa23::t_85abf8e7df1b9e 2030
+packages/voice-service/.env.example
+  s_c6c80066b5fa23::t_952b69fd6d5d9d 2,14-15
+packages/voice-service/README.md
+  s_c6c80066b5fa23::t_572ffa0c6fd602 3,26,29-30,32,35-41,63,70-72
+packages/voice-service/package.json
+  s_c6c80066b5fa23::t_e0d5566035b9f6 5,7-10,12-18
+rust/Cargo.lock
+  s_c6c80066b5fa23::t_20bfdec36f18bb 83,86,118,120,124,148,200,463-472,781-800,818-837,917,932-959,999-1017,1217-1225,1286-1295,1429,1590-1599,1677-1685
+rust/crates/desktop-app/src/domain.rs
+  s_c6c80066b5fa23::t_fcb527e79e3081 76-77
+rust/crates/native-services/tests/voice_service.rs
+  s_c6c80066b5fa23::t_e845deddc220c6 29-32,40,43-50,96,107-130,132-133,135-170,210-215,272-286,326-360
+rust/crates/voice/README.md
+  s_c6c80066b5fa23::t_9d90d3b401ad86 3,28,45
+rust/crates/voice/examples/prepare_macos_voice.rs
+  s_c6c80066b5fa23::t_8bae7923c630da 49
+rust/crates/voice/src/azure.rs
+  s_c6c80066b5fa23::t_1cea025d0e809e 1-155
+rust/crates/voice/src/resources.rs
+  s_c6c80066b5fa23::t_f750f836841c61 27-59,76-81,147,157-162,164,168-170,172-199,226,274-334
+rust/crates/workspace/src/watch.rs
+  s_c6c80066b5fa23::t_80da5319912b4b 1-444
+rust/crates/workspace/src/watch/snapshot.rs
+  s_c6c80066b5fa23::t_771e3ea1b27b62 1-8,10,12-17,20-99
+rust/crates/workspace/tests/workspace_watch.rs
+  s_c6c80066b5fa23::t_d1219eb650859f 1-246
+scripts/incremental-cli-release.mjs
+  s_c6c80066b5fa23::t_afd56cc7506f14 37,40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a5724460887c7d6f75cc048e1362deee5f96aa17",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
