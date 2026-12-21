@@ -1,0 +1,25 @@
+rust/crates/workspace/src/watch.rs
+  s_c6c80066b5fa23::t_206861400a2185 15,36-39,42-70,154-155,230-235,259-260,430,434,437,439,446-450,456-461,471-472,481,498-499,501,504,506-508
+  s_c6c80066b5fa23::t_5ee9d9867c723f 333-335,337-339,352-354,382,384-386
+  s_c6c80066b5fa23::t_0d59d90e0f139d 40-41,327,413-415
+rust/crates/workspace/tests/workspace_watch.rs
+  s_c6c80066b5fa23::t_fe2ababce4bbd3 154
+  s_c6c80066b5fa23::t_0d01c307eb94be 6-9,143-153,155-166,168-174
+  s_c6c80066b5fa23::t_b6670d38f7942c 167,175-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "105a93fd0d33566b6d57de6539f8504fdbf45069",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
