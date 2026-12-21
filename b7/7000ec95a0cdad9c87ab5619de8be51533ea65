@@ -1,0 +1,26 @@
+packages/shared/src/workspace-ui/lib/composer/composer-keyboard.ts
+  s_31c97352a81d0f::t_7a005aa735f500 16,31-34,39-40,43-48
+packages/shared/src/workspace-ui/components/chat/ChatComposerStyle.test.ts
+  s_31c97352a81d0f::t_84f5e9f1456077 31,35-36,38-41,44-45,47
+packages/shared/src/workspace-ui/lib/composer/composer-keyboard.test.ts
+  s_31c97352a81d0f::t_7521981ce8c3a5 2,37-62
+  s_31c97352a81d0f::t_7b03338b7942eb 63
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_31c97352a81d0f::t_98ae5d13859fb5 1999-2007,2009-2011,2013-2016,2018-2020,2043-2044,4797-4799,4840,6386,6396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b77000ec95a0cdad9c87ab5619de8be51533ea65",
+  "prompts": {},
+  "sessions": {
+    "s_31c97352a81d0f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2972e-4cbb-7211-80af-2709d7ca597c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
