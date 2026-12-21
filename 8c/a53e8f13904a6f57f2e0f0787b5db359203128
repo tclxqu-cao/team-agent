@@ -1,0 +1,251 @@
+packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts
+  s_c6c80066b5fa23::t_fca0da24b4f119 53-54,167-168,1785-1787,1789,1938-1939,1997,2070-2074,2430-2434,2488-2498,2505-2512,2516-2519,2521,2525-2526,2529-2530,2562,2565-2569
+  s_c6c80066b5fa23::t_4e88bfd600f033 204,1902-1909,1922
+rust/crates/protocol/src/acp/application.rs
+  s_c6c80066b5fa23::t_784183f57ee971 4-16,18-21,23-40
+  s_c6c80066b5fa23::t_cb8753fe373cb8 1-3,17,22,41-44
+rust/crates/protocol/src/codex.rs
+  s_c6c80066b5fa23::t_ca61c5afa5183f 1-8
+packages/native-runtime/src/agent-runtime/codex/codex-session-format.ts
+  s_c6c80066b5fa23::t_4e88bfd600f033 1-2,4
+rust/crates/protocol/src/harness/domain/message.rs
+  s_c6c80066b5fa23::t_6e9ea92015dfc6 1-178,190-209
+  s_c6c80066b5fa23::t_25bba1b2148770 179-189
+rust/crates/protocol/src/harness/tests.rs
+  s_c6c80066b5fa23::t_eeaf99dc053be2 1-139,141,147,150-151,153-154,156,160,162,166,171,174,176,179-180
+  s_c6c80066b5fa23::t_f3236d8326a0ad 140,142-146,148-149,152,155,157-159,161,163-165,167-170,172-173,175,177-178
+rust/crates/protocol/src/codex/application/history.rs
+  s_c6c80066b5fa23::t_ca61c5afa5183f 1-173
+rust/crates/desktop-app/src/domain.rs
+  s_c6c80066b5fa23::t_7f4b6db9106b9d 39,90
+scripts/incremental-cli-release.test.mjs
+  s_c6c80066b5fa23::t_7f4b6db9106b9d 173
+packages/native-runtime/src/agent-runtime/acp/acp-cli-client.ts
+  s_c6c80066b5fa23::t_5ab978c0c90db3 6,14,260,263,387,394,458
+  s_c6c80066b5fa23::t_995f4e077d9cc2 5,266-271,275,298-299
+rust/crates/protocol/src/opencode/tests.rs
+  s_c6c80066b5fa23::t_f48ae0d850b5fe 6-26,28-39,41-45,47-71,73-87,89-181,183-187,189-205,207-211,213-249,252,259,262,275
+  s_c6c80066b5fa23::t_503bf337ce807f 250,253-258,260-261,263-274
+  s_c6c80066b5fa23::t_e90702bb28f590 1-5,27,40,46,72,88,182,188,206,212,251
+rust/crates/protocol/src/acp/domain/projection.rs
+  s_c6c80066b5fa23::t_784183f57ee971 4-209
+  s_c6c80066b5fa23::t_028160c90cf6a5 1-3,210-211
+rust/crates/runtime/src/infrastructure/turn/codex.rs
+  s_c6c80066b5fa23::t_fca0da24b4f119 2,40-42
+rust/crates/protocol/src/acp.rs
+  s_c6c80066b5fa23::t_784183f57ee971 6-10
+  s_c6c80066b5fa23::t_cbe20a31d020ed 1-5
+packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts
+  s_c6c80066b5fa23::t_4e88bfd600f033 2395,2424-2431,2435-2439,2486-2492,2497,2601-2603
+rust/crates/protocol/src/acp/domain.rs
+  s_c6c80066b5fa23::t_784183f57ee971 17-21
+  s_c6c80066b5fa23::t_47fd9c70f30991 1-6,8-16,22
+  s_c6c80066b5fa23::t_2273be3153223c 7
+packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts
+  s_c6c80066b5fa23::t_0ddce2444e998e 297-305,684-701
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-session-codec.ts
+  s_c6c80066b5fa23::t_bbfe783936f8c5 1-67
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-protocol.test.ts
+  s_c6c80066b5fa23::t_56b024ea40330f 1-49
+packages/native-runtime/src/agent-runtime/codex/codex-questions.ts
+  s_c6c80066b5fa23::t_fca0da24b4f119 1-2,6,9,13,16-21,23,27-28,33-34,39-40,44
+rust/crates/protocol/src/opencode.rs
+  s_c6c80066b5fa23::t_9248e8cf3f0f02 1,3-7
+  s_c6c80066b5fa23::t_f214b43de001a6 2
+rust/crates/protocol/src/domain.rs
+  s_c6c80066b5fa23::t_7f4b6db9106b9d 17-20
+  s_c6c80066b5fa23::t_b2449ab44eee13 1-16,21-36
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-runtime-adapter.ts
+  s_c6c80066b5fa23::t_bbfe783936f8c5 16,60,215,218,243,285-287,361,364-367
+  s_c6c80066b5fa23::t_4efb5d10a47000 7
+rust/crates/protocol/src/harness.rs
+  s_c6c80066b5fa23::t_6e9ea92015dfc6 8
+  s_c6c80066b5fa23::t_eeaf99dc053be2 9-11
+  s_c6c80066b5fa23::t_1beda6ec006e28 1-7
+packages/native-runtime/src/agent-runtime/acp/acp-questions.ts
+  s_c6c80066b5fa23::t_5ab978c0c90db3 2,4,7,11,17,20-23,26-29,31-36,40-41,44-45
+packages/native-runtime/src/agent-runtime/codex/codex-composer.ts
+  s_c6c80066b5fa23::t_4e88bfd600f033 1,24,29-33,42,51,57,110
+scripts/verify-cli-install.mjs
+  s_c6c80066b5fa23::t_deb69b91cd4911 3,11,90-91
+rust/crates/protocol/src/opencode/domain/events.rs
+  s_c6c80066b5fa23::t_503bf337ce807f 1,3,7-9,11-13,17,19-51,53-78,80-92,95-96,98-104,106-114,116-119,122-132,134,136-148,151
+  s_c6c80066b5fa23::t_35f16418037a72 2,4-6,10,14-16,18,52,79,93-94,97,105,115,120-121,133,135,149-150,152-155
+packages/native-runtime/src/agent-runtime/opencode/opencode-questions.ts
+  s_c6c80066b5fa23::t_e3a2d1f2ace61e 3,33-35,39-40,44,48,52,56-58,60-61,94-99
+  s_c6c80066b5fa23::t_0ddce2444e998e 59
+rust/crates/protocol/src/codex/application/approval.rs
+  s_c6c80066b5fa23::t_ca61c5afa5183f 7-9,14-20,24,26-28,35,37,40-47,49-53,63-75,77-79,84-88,90-93
+  s_c6c80066b5fa23::t_7c36ae4c3c6417 1-6,10-13,21-23,25,29-34,36,38-39,48,54-62,76,80-83,89,94-98
+packages/native-runtime/src/agent-runtime/opencode/opencode-v2-transport.test.ts
+  s_c6c80066b5fa23::t_0ddce2444e998e 199-212,218-228,233-239
+  s_c6c80066b5fa23::t_cc1d0dd411cd2b 151,159,254-317
+  s_c6c80066b5fa23::t_cfc26cb32a235b 146-150,152-158,160
+scripts/incremental-cli-release.mjs
+  s_c6c80066b5fa23::t_7f4b6db9106b9d 37
+rust/crates/protocol/src/opencode/domain/questions.rs
+  s_c6c80066b5fa23::t_76f2450e43af28 1,3-4,6,8-20,22-26,28-33,36-42,44-45,47-49,51-53,55-62,64-67,69-76,78-92,94-99,101-106,108-129,132-147,149-151,153-160,162-175,177-184,186-189,191,193-194,196-205,207-208,210-213,215-217,219-232
+  s_c6c80066b5fa23::t_f01750b75c0110 2,5,7,21,27,34-35,43,46,50,54,63,68,77,93,100,107,130-131,148,152,161,176,185,190,192,195,206,209,214,218
+rust/crates/protocol/src/acp/tests.rs
+  s_c6c80066b5fa23::t_784183f57ee971 1-263,265,270,272,279,281,283,286-287,292-295,298-299,302-303,308-309
+  s_c6c80066b5fa23::t_a9b0b186018b9c 264,266-269,271,273-278,280,282,284-285,288-291,296-297,300-301,304-307
+rust/crates/protocol/src/infrastructure.rs
+  s_c6c80066b5fa23::t_7f4b6db9106b9d 24-49
+  s_c6c80066b5fa23::t_f20cce35ba2538 1-23,50-70
+rust/crates/protocol/src/harness/domain/session.rs
+  s_c6c80066b5fa23::t_cc1d0dd411cd2b 1-151
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-schedules.ts
+  s_c6c80066b5fa23::t_bbfe783936f8c5 1,18,21
+packages/native-runtime/src/agent-runtime/acp/acp-protocol.test.ts
+  s_c6c80066b5fa23::t_71fbb1fc347506 1-3,5-53,55-72
+  s_c6c80066b5fa23::t_995f4e077d9cc2 4,54
+rust/crates/protocol/src/opencode/domain/codec.rs
+  s_c6c80066b5fa23::t_503bf337ce807f 1-3,5-10,14,17-18,20-27,30,32-48,50-54,57-60,62-64,68,72,74-77,79-84,86-92,95,98,100,102-110,113-115,120-129,131-135,138,144-147,149-154,157,159-162
+  s_c6c80066b5fa23::t_9248e8cf3f0f02 4,11-13,15-16,19,28-29,31,49,55-56,61,65-67,69-71,73,78,85,93-94,96-97,99,101,111-112,116-119,130,136-137,139-143,148,155-156,158,163-165
+packages/native-runtime/scripts/build-broker.mjs
+  s_c6c80066b5fa23::t_deb69b91cd4911 3,23
+packages/native-runtime/scripts/probe-protocol.mjs
+  s_c6c80066b5fa23::t_deb69b91cd4911 1-35
+rust/crates/protocol/src/opencode/domain/permissions.rs
+  s_c6c80066b5fa23::t_f5a54958078ce0 4,15-16,24-27,40-45,56-57,68,76,81-83,101,124-125,133-135,164
+  s_c6c80066b5fa23::t_503bf337ce807f 1-3,5-14,17-23,28-39,46-55,58-67,69-75,77-80,84-100,102-123,126-132,136-163
+rust/crates/protocol/src/harness/domain.rs
+  s_c6c80066b5fa23::t_6e9ea92015dfc6 4
+  s_c6c80066b5fa23::t_483b94f3b4889e 3
+  s_c6c80066b5fa23::t_cc1d0dd411cd2b 5
+  s_c6c80066b5fa23::t_ef2c349db608c3 1-2,6-28
+rust/crates/protocol/src/harness/application.rs
+  s_c6c80066b5fa23::t_7c36ae4c3c6417 24
+  s_c6c80066b5fa23::t_cc1d0dd411cd2b 1-14
+  s_c6c80066b5fa23::t_6e9ea92015dfc6 15-20
+  s_c6c80066b5fa23::t_483b94f3b4889e 21-23,25-27
+  s_c6c80066b5fa23::t_5a38bba780cf34 28-44
+rust/crates/protocol/src/codex/domain/question.rs
+  s_c6c80066b5fa23::t_ca61c5afa5183f 1-132
+scripts/stage-native-runtime.test.mjs
+  s_c6c80066b5fa23::t_deb69b91cd4911 2,138
+rust/crates/protocol/src/opencode/domain.rs
+  s_c6c80066b5fa23::t_9248e8cf3f0f02 1-39
+  s_c6c80066b5fa23::t_d38ecfb039de36 40-60
+rust/crates/protocol/src/codex/domain/approval.rs
+  s_c6c80066b5fa23::t_7c36ae4c3c6417 1-5,7-16,20-24,28-63,71-130,135-137,144-150,156,163-165,170-175,181-182,184-188,190-199,216-219,227,252-254
+  s_c6c80066b5fa23::t_ca61c5afa5183f 17-19,25-27,64-70,131-134,138-143,151-155,157-162,166-169,180,183,189,200-215,220-226,228-251
+  s_c6c80066b5fa23::t_17e35a69e603eb 6,176-179
+rust/crates/runtime/src/infrastructure/turn/harness.rs
+  s_c6c80066b5fa23::t_6e9ea92015dfc6 9,11,318,345-353,379
+  s_c6c80066b5fa23::t_9e71b742410f62 10,398
+rust/crates/protocol/src/acp/domain/catalog.rs
+  s_c6c80066b5fa23::t_47fd9c70f30991 2-6,10-12,20-23,26-30,34-37,40,87-89,91,97-98,111-112,115,118-122,124-126,132-133,167,217
+  s_c6c80066b5fa23::t_784183f57ee971 1,7-9,13-19,24-25,31-33,38-39,41-86,90,92-96,99-110,113-114,116-117,123,127-131,134-166,173-175,184,210,212,216
+  s_c6c80066b5fa23::t_a028cd201174cd 168-172,176-183,185-209,211,213-215
+docs/plans/2026-12-21-rust-tauri-react-agentroam-migration.md
+  s_c6c80066b5fa23::t_46598fb6f164df 71,75,94,108-115,276,281,283,285,287,294
+  s_c6c80066b5fa23::t_b810df4f38cad1 27,280,282
+scripts/verify-rust-desktop-migration.mjs
+  s_c6c80066b5fa23::t_7f4b6db9106b9d 22
+rust/crates/protocol/src/opencode/application.rs
+  s_c6c80066b5fa23::t_82d5d5f2efbf65 8,45-46
+  s_c6c80066b5fa23::t_503bf337ce807f 4,7,10-12,15,17-44
+  s_c6c80066b5fa23::t_9b4b8a020069fc 1-3,5-6,9,13-14,16
+rust/crates/protocol/src/codex/application.rs
+  s_c6c80066b5fa23::t_ca61c5afa5183f 1-8,11-24,32-34,37-41,45-106
+  s_c6c80066b5fa23::t_10751df1209ee1 9-10,25-31,35-36,42-44
+packages/native-runtime/src/agent-runtime/opencode/opencode-v2-codec.ts
+  s_c6c80066b5fa23::t_e3a2d1f2ace61e 1,19-20,22,27-32,36,41-47,52-54,56,60-77
+packages/native-runtime/src/agent-runtime/acp/acp-session-projection.ts
+  s_c6c80066b5fa23::t_5ab978c0c90db3 3,6,37-38,45,49,53-60,64,80,82-88,105,107,110-118,120,124-129,131-144,148-152,164-185,187
+  s_c6c80066b5fa23::t_995f4e077d9cc2 67-79
+  s_c6c80066b5fa23::t_71fbb1fc347506 12-36,40-41,106,108-109,119,121-122,130,145-147
+  s_c6c80066b5fa23::t_1fce8fd79fb84f 81
+rust/crates/protocol/src/codex/domain.rs
+  s_c6c80066b5fa23::t_ca61c5afa5183f 1-11,13
+  s_c6c80066b5fa23::t_4581867b449d09 12
+rust/crates/runtime/src/infrastructure/turn/questions.rs
+  s_c6c80066b5fa23::t_fca0da24b4f119 2,30-34,182-184
+rust/crates/protocol/src/harness/domain/job.rs
+  s_c6c80066b5fa23::t_7c36ae4c3c6417 1-19,21-29,35-42,49-54,58-64,78-81,88,92-95,101-106,108-119,123-124,129-135,152,155-159,161-163,167-168,177-178
+  s_c6c80066b5fa23::t_483b94f3b4889e 20,30-34,43-48,55-57,65-77,82-87,89-91,96-100,107,120-122,125-128,136-151,153-154,160,164-166,169-176
+rust/crates/protocol/src/acp/domain/questions.rs
+  s_c6c80066b5fa23::t_67cfa52e5323e7 1-13,17-28,37,47,56-60,85-86,94-95,100-103,108-111,121,130-145,152-153,158,163-168,181-184,198-201,205-216,220-224,230-233,242,249-257,264,266-267,273-274,276,279,286,291-297,299-307,313-318,322-325,327-328,330-337,339,346-348,352-354,359-364
+  s_c6c80066b5fa23::t_47fd9c70f30991 365-369,381-388,398-400,406-410,418,422-423
+  s_c6c80066b5fa23::t_784183f57ee971 14-16,29-36,38-46,48-55,61-84,87-93,96-99,104-107,112-120,122-129,146-151,154-157,159-162,169-180,185-197,202-204,217-219,225-229,234-241,243-248,258-263,265,268-272,275,277-278,280-285,287-290,308-312,319-321,326,329,338,340-345,349-351,355-358,370-380,389-397,401-405,411-417,419-421
+  s_c6c80066b5fa23::t_3020f091f4e1d7 298
+packages/native-runtime/src/agent-runtime/opencode/opencode-questions.test.ts
+  s_c6c80066b5fa23::t_0ddce2444e998e 22-36
+packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts
+  s_c6c80066b5fa23::t_e3a2d1f2ace61e 1,694-696,1199
+  s_c6c80066b5fa23::t_503bf337ce807f 102,866-870,873,972
+packages/native-runtime/src/agent-runtime/broker/rust-broker.ts
+  s_c6c80066b5fa23::t_7f4b6db9106b9d 103-107
+  s_c6c80066b5fa23::t_0c534e3c49bb17 109-121
+packages/native-runtime/src/agent-runtime/opencode/opencode-v2-transport.ts
+  s_c6c80066b5fa23::t_0ddce2444e998e 214
+  s_c6c80066b5fa23::t_503bf337ce807f 174-177,182-183,185
+  s_c6c80066b5fa23::t_a57b68242213d9 1,104,130-135,137,146,161,166,193,212-213,215-223
+packages/desktop-tauri/src-tauri/Cargo.lock
+  s_c6c80066b5fa23::t_c338109f29ce20 100-110,136,3255-3256
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-codec.ts
+  s_c6c80066b5fa23::t_ea2a2d1ad015f3 2,6-24,27,31-43,47-62,66-67,70,72-76,78-92,94-96,99-106,112-123,125-132,138-141
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-goal-codec.ts
+  s_c6c80066b5fa23::t_b3edd1d218f69f 1,5-13
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-interaction-codec.ts
+  s_c6c80066b5fa23::t_9db56364d0ebfe 3-4,24,27,30,33-49
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-interactions.ts
+  s_c6c80066b5fa23::t_54479c34cdb52f 3,60-61,65-66,68,128,133,136,139
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-job-codec.ts
+  s_c6c80066b5fa23::t_22677a553bd497 2,5,8-13,16-29
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-job-control.ts
+  s_c6c80066b5fa23::t_a58817784544ec 1,3,7,18,21,26-27,31,35,44,64-66
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-jobs.ts
+  s_c6c80066b5fa23::t_e5dfdd9eae7af9 3,35,70-72,74,76-77
+rust/Cargo.lock
+  s_c6c80066b5fa23::t_825142cc8a7c3a 61,132-142,168,524-529,578-583,718-723,730,892-901,1443-1444
+rust/Cargo.toml
+  s_c6c80066b5fa23::t_387fd26440bba6 8
+rust/crates/broker/Cargo.toml
+  s_c6c80066b5fa23::t_25f71fd6fe42d5 17-19
+rust/crates/broker/src/infrastructure/wasm.rs
+  s_c6c80066b5fa23::t_8b95bd19a6d7b0 6,21-33,102
+rust/crates/desktop-app/tests/architecture.rs
+  s_c6c80066b5fa23::t_66c8a145f50a3d 132,142-155,184,190-194,332,334-339
+rust/crates/protocol/Cargo.toml
+  s_c6c80066b5fa23::t_a4af3d5c058e6f 1-12
+rust/crates/protocol/src/application.rs
+  s_c6c80066b5fa23::t_3ce7d2aa9f1d92 1-20
+rust/crates/protocol/src/codex/domain/composer.rs
+  s_c6c80066b5fa23::t_aecd45ec317677 1-135
+rust/crates/protocol/src/codex/domain/session.rs
+  s_c6c80066b5fa23::t_5fa38e692b64c0 1-79
+rust/crates/protocol/src/harness/domain/goal.rs
+  s_c6c80066b5fa23::t_51862531d387d6 1-74
+rust/crates/protocol/src/harness/domain/interaction.rs
+  s_c6c80066b5fa23::t_80495daa758958 1-200
+rust/crates/protocol/src/lib.rs
+  s_c6c80066b5fa23::t_4fd8beacc526fc 1-13
+rust/crates/protocol/src/opencode/infrastructure.rs
+  s_c6c80066b5fa23::t_eef24e98292163 1-32
+rust/crates/protocol/src/opencode/ports.rs
+  s_c6c80066b5fa23::t_6f80ca5fcaac19 1-9
+rust/crates/protocol/src/ports.rs
+  s_c6c80066b5fa23::t_1d7f6b953f7141 1-13
+rust/crates/runtime/Cargo.toml
+  s_c6c80066b5fa23::t_95fe84922abce9 8
+rust/crates/runtime/src/infrastructure/turn/acp.rs
+  s_c6c80066b5fa23::t_1f6e5a293dba18 2,4,40-61,72,90-103,105-127,129-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8ca53e8f13904a6f57f2e0f0787b5db359203128",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
