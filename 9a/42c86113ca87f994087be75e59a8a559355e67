@@ -1,0 +1,28 @@
+packages/shared/src/workspace-ui/components/updates/DesktopAppActions.test.tsx
+  s_c6c80066b5fa23::t_0d4a9951322ff6 30
+packages/shared/src/workspace-ui/components/sessions/SidebarReferenceStyle.test.ts
+  s_c6c80066b5fa23::t_0d4a9951322ff6 14,21-25,162-165,303-304,344,379
+packages/shared/src/workspace-ui/components/chat/ChatView.model-source.test.ts
+  s_c6c80066b5fa23::t_0d4a9951322ff6 45-48
+packages/shared/src/workspace-ui/components/chat/ChatHistoryStyle.test.ts
+  s_c6c80066b5fa23::t_0d4a9951322ff6 194-195
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.test.ts
+  s_c6c80066b5fa23::t_0d4a9951322ff6 3,29-33,37-40,49-54
+  s_c6c80066b5fa23::t_5c027e9cdca449 55-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9a42c86113ca87f994087be75e59a8a559355e67",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
