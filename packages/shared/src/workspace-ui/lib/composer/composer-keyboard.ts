@@ -13,7 +13,7 @@ interface ComposerKeyEvent {
 export function composerKeyAction(
   event: ComposerKeyEvent | KeyboardEvent,
   state: { pickerOpen: boolean; pickerOptions?: number; predictionVisible?: boolean; running: boolean },
-): "dismiss-picker" | "accept-option" | "next-option" | "previous-option" | "dismiss-prediction" | "accept-prediction" | "abort" | "send" | null {
+): "dismiss-picker" | "accept-option" | "next-option" | "previous-option" | "dismiss-prediction" | "accept-prediction" | "send-prediction" | "abort" | "send" | null {
   const native = "nativeEvent" in event ? event.nativeEvent : event;
   if (event.defaultPrevented || native.isComposing || native.keyCode === 229) return null;
   if (event.key === "Escape") {
@@ -28,19 +28,24 @@ export function composerKeyAction(
       if (event.key === "ArrowDown") return "next-option";
       if (event.key === "ArrowUp") return "previous-option";
     }
-    if (event.key === "Tab" && !event.repeat && state.predictionVisible) return "accept-prediction";
+    if (state.predictionVisible && !state.pickerOpen) {
+      if (event.key === "Tab" && !event.repeat) return "accept-prediction";
+      if (event.key === "Enter") return event.repeat ? null : "send-prediction";
+    }
   }
   return event.key === "Enter" && !event.shiftKey ? "send" : null;
 }
 
-/** Leave Tab navigation to other controls and to the textarea's own picker handler. */
-export function canAcceptPagePrediction(textarea: HTMLTextAreaElement): boolean {
+/** Enter must never replace the native activation of a focused button. */
+export function canAcceptPagePrediction(textarea: HTMLTextAreaElement, key: "Tab" | "Enter"): boolean {
   const doc = textarea.ownerDocument;
   const focused = doc.activeElement;
-  if (focused && focused !== doc.body && focused !== doc.documentElement
-    && !focused.matches('.sidebar-session-button[aria-pressed="true"]')
-    && !(textarea.closest(".chat-view")?.contains(focused)
-      && focused.matches(".chat-messages, .web-native-send-button, .composer-prediction-actions button"))) return false;
+  if (focused && focused !== doc.body && focused !== doc.documentElement) {
+    const inChat = textarea.closest(".chat-view")?.contains(focused);
+    const tabTarget = key === "Tab" && (focused.matches('.sidebar-session-button[aria-pressed="true"]')
+      || (inChat && focused.matches(".web-native-send-button, .composer-prediction-actions button")));
+    if (!tabTarget && !(inChat && focused.matches(".chat-messages"))) return false;
+  }
   if (textarea.disabled || textarea.value || !textarea.getClientRects().length
     || textarea.closest('[inert], [aria-hidden="true"], .task-pane:not(.is-active)')
     || getComputedStyle(textarea).visibility !== "visible") return false;

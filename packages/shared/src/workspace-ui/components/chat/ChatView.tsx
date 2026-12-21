@@ -1996,18 +1996,28 @@ export default function ChatView({
     return true;
   }, [takePrediction]);
 
-  useEffect(() => {
+  const sendPrediction = useCallback(() => {
+    if (creatingSessionRef.current || sendingAttachmentsRef.current || nativeGoal.pending) return false;
+    const text = takePrediction();
+    if (!text) return false;
+    void submitLatest.current(createComposerSubmission({ text }));
+    return true;
+  }, [takePrediction, nativeGoal.pending]);
+
+  useLayoutEffect(() => {
     if (!prediction.text || !desktopWorkspaceActive || sessionNavigationPending || pickerOptionCount) return;
-    const handlePageTab = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || !inputRef.current || event.target === inputRef.current) return;
+    const handlePagePrediction = (event: KeyboardEvent) => {
+      const textarea = inputRef.current;
+      if ((event.key !== "Tab" && event.key !== "Enter") || !textarea || event.target === textarea) return;
       const action = composerKeyAction(event, { pickerOpen: false, predictionVisible: true, running: false });
-      if (action === "accept-prediction" && canAcceptPagePrediction(inputRef.current) && acceptPrediction()) {
-        event.preventDefault();
-      }
+      if (action !== "accept-prediction" && action !== "send-prediction") return;
+      if (!canAcceptPagePrediction(textarea, event.key)) return;
+      const handled = action === "accept-prediction" ? acceptPrediction() : sendPrediction();
+      if (handled) event.preventDefault();
     };
-    window.addEventListener("keydown", handlePageTab);
-    return () => window.removeEventListener("keydown", handlePageTab);
-  }, [prediction.text, desktopWorkspaceActive, sessionNavigationPending, pickerOptionCount, acceptPrediction]);
+    window.addEventListener("keydown", handlePagePrediction);
+    return () => window.removeEventListener("keydown", handlePagePrediction);
+  }, [prediction.text, desktopWorkspaceActive, sessionNavigationPending, pickerOptionCount, acceptPrediction, sendPrediction]);
 
   const handleComposerKeyDown = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const action = composerKeyAction(event, {
@@ -2030,6 +2040,8 @@ export default function ChatView({
       setComposerMenuIndex((activeComposerOption + offset + pickerOptionCount) % pickerOptionCount);
     } else if (action === "accept-prediction") {
       acceptPrediction();
+    } else if (action === "send-prediction") {
+      sendPrediction();
     } else if (action === "dismiss-prediction") {
       prediction.dismiss();
     } else if (action === "abort") {
@@ -4782,10 +4794,9 @@ export default function ChatView({
     }
   };
 
-  // A running turn can finish while a recording is uploading. Use the current
-  // queue state when dispatching the completed upload.
-  const submitAfterUpload = useRef(submitChatMessage);
-  useLayoutEffect(() => { submitAfterUpload.current = submitChatMessage; });
+  // Both keyboard shortcuts and completed uploads need the current session and queue state.
+  const submitLatest = useRef(submitChatMessage);
+  useLayoutEffect(() => { submitLatest.current = submitChatMessage; });
 
   const handleSend = async () => {
     prediction.dismiss();
@@ -4826,7 +4837,7 @@ export default function ChatView({
         return;
       }
     }
-    return submitAfterUpload.current(createComposerSubmission({
+    return submitLatest.current(createComposerSubmission({
       text: input,
       agentIds: pendingAgents.map((agent) => agent.id),
       agentName: pendingAgents.length > 0
@@ -4835,12 +4846,6 @@ export default function ChatView({
       images: pendingImages,
       attachments,
     }));
-  };
-
-  const sendPrediction = () => {
-    if (creatingSessionRef.current || sendingAttachmentsRef.current || nativeGoal.pending) return;
-    const text = takePrediction();
-    if (text) void submitChatMessage(createComposerSubmission({ text }));
   };
 
   const handleSuggestionSend = (command: string) => {
@@ -6378,7 +6383,7 @@ export default function ChatView({
             }, 120)}
             onKeyDown={handleComposerKeyDown}
             aria-label="消息"
-            aria-keyshortcuts={prediction.text ? "Tab" : undefined}
+            aria-keyshortcuts={prediction.text ? "Tab Enter" : undefined}
             placeholder={prediction.text || (isParallelComposer ? "输入消息，选择接收的 Agent" : codexReleaseState === "released" ? "已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用" : isCompatibilityReadOnly ? (compatibilityStatus === "incompatible" ? "Codex 版本不兼容" : "正在验证会话兼容性") : isReadOnly ? "原客户端使用中，当前只读" : canGuideExternalSession(sessionSummary) ? "补充要求会交给桌面端原会话" : runtimeReady ? (goalMode ? "输入要持续推进的目标" : shouldQueueMessage ? "输入下一条排队消息" : isNewSessionComposer ? "描述你想做的事，第一条消息会创建会话" : "提出后续修改要求") : personalAgentModel?.profileId ? "请在 Bot 设置中重新选择模型" : "请先在设置中配置 API Key")}
             disabled={!canSubmitComposer}
           />
@@ -6388,7 +6393,7 @@ export default function ChatView({
                 onClick={acceptPrediction}>
                 <Pencil size={16} aria-hidden="true" />
               </button>
-              <button type="button" title="发送建议" aria-label={`发送建议：${prediction.text}`}
+              <button type="button" title="发送建议（Enter）" aria-label={`发送建议：${prediction.text}`}
                 onClick={sendPrediction}>
                 <Send size={16} aria-hidden="true" />
               </button>

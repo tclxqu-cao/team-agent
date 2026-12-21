@@ -28,20 +28,23 @@ describe("shared Electron and Web composer", () => {
     expect(chatView).not.toContain("React.RefObject<HTMLInputElement>");
   });
 
-  it("keeps desktop Tab and the left prediction icon edit-only, with direct send on the right", () => {
+  it("maps Tab and the pencil to editing, Enter and the send icon to direct submission", () => {
     const editor = chatView.slice(chatView.indexOf('className="composer-edit-area"'), chatView.indexOf("{/* Shared action toolbar */}"));
     expect(editor).toContain("value={skillProjection.value}");
     expect(editor).toContain("placeholder={prediction.text ||");
-    expect(editor).toContain('aria-keyshortcuts={prediction.text ? "Tab" : undefined}');
+    expect(editor).toContain('aria-keyshortcuts={prediction.text ? "Tab Enter" : undefined}');
+    expect(editor).toContain('title="发送建议（Enter）"');
     expect(chatView).toMatch(/action === "accept-prediction"\) \{\s*acceptPrediction\(\)/);
-    expect(chatView).toContain("canAcceptPagePrediction(inputRef.current) && acceptPrediction()");
-    const edit = chatView.slice(chatView.indexOf("  const acceptPrediction ="), chatView.indexOf("  const handlePageTab"));
+    expect(chatView).toMatch(/action === "send-prediction"\) \{\s*sendPrediction\(\)/);
+    expect(chatView).toContain("canAcceptPagePrediction(textarea, event.key)");
+    expect(chatView).toContain('action === "accept-prediction" ? acceptPrediction() : sendPrediction()');
+    const edit = chatView.slice(chatView.indexOf("  const acceptPrediction ="), chatView.indexOf("  const sendPrediction ="));
     expect(edit).toContain("setInput(text)");
     expect(edit).toContain("focus({ preventScroll: true })");
-    expect(edit).not.toContain("submitChatMessage");
-    const send = chatView.slice(chatView.indexOf("  const sendPrediction ="), chatView.indexOf("  const handleSuggestionSend"));
+    expect(edit).not.toContain("submit");
+    const send = chatView.slice(chatView.indexOf("  const sendPrediction ="), chatView.indexOf("  const handlePagePrediction"));
     expect(send).toContain("const text = takePrediction()");
-    expect(send).toContain("submitChatMessage(createComposerSubmission({ text }))");
+    expect(send).toContain("submitLatest.current(createComposerSubmission({ text }))");
     expect(editor).toMatch(/onClick=\{acceptPrediction\}>\s*<Pencil [^>]+\/>\s*<\/button>[\s\S]*onClick=\{sendPrediction\}>\s*<Send [^>]+\/>\s*<\/button>/);
     expect(css.match(/\.composer-prediction-actions\s*\{[^}]*\}/)?.[0]).not.toContain("position: absolute");
   });
