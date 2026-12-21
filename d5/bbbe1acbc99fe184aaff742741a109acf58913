@@ -1,0 +1,244 @@
+rust/crates/broker/src/wasm.rs
+  s_c6c80066b5fa23::t_3f8d70c76b336a 1-95
+  s_c6c80066b5fa23::t_1d5e58c30393fb 96-102
+packages/cli/src/external-fixtures.test.d.ts
+  s_c6c80066b5fa23::t_f28280e548b302 1-42
+rust/crates/broker/src/queue/payload.rs
+  s_c6c80066b5fa23::t_6622bdc124fb35 1-133
+packages/native-runtime/src/agent-runtime/broker/rust-broker.ts
+  s_c6c80066b5fa23::t_ab16e38b36485d 1-120
+scripts/incremental-cli-release.test.mjs
+  s_c6c80066b5fa23::t_f867f7c039cec2 171-175
+  s_c6c80066b5fa23::t_097022b10ce4d2 18-23
+  s_c6c80066b5fa23::t_9781ccf8ac20dc 46
+rust/crates/desktop-app/src/domain.rs
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 38,88
+rust/crates/broker/Cargo.toml
+  s_c6c80066b5fa23::t_8c2abcc3a667d3 13
+  s_c6c80066b5fa23::t_90c6691447f1ef 1-12,14-18
+rust/crates/broker/src/runs/snapshots.rs
+  s_c6c80066b5fa23::t_612e2ddddff149 1-7,11-16,21-27,36-38,53-58,62-68,70,74-77,82-86,95,97-99,106-110,115,127-130,136-137,141-142
+  s_c6c80066b5fa23::t_82b9b65a3e6c92 118-124
+  s_c6c80066b5fa23::t_bb0a51260d7980 8-10,17-20,28-35,39-52,59-61,69,71-73,78-81,87-94,96,100-105,111-114,116-117,125-126,131-135,138-140
+.github/workflows/agent-runtime-publish.yml
+  s_c6c80066b5fa23::t_28fd0aba620ab9 240
+rust/crates/broker/src/engine.rs
+  s_c6c80066b5fa23::t_097022b10ce4d2 1-104
+rust/crates/broker/src/catalog/tests.rs
+  s_c6c80066b5fa23::t_7103b7cd8a9c7d 3
+  s_c6c80066b5fa23::t_be32091fbd2a74 1-2,4-308
+scripts/stage-production-dependencies.test.mjs
+  s_c6c80066b5fa23::t_fabc5c3e0e21b4 1-29
+rust/crates/broker/src/facts.rs
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 49,53
+  s_c6c80066b5fa23::t_921c6ec3732af9 1-48,50-52,54-106
+rust/crates/broker/src/queue/domain.rs
+  s_c6c80066b5fa23::t_6622bdc124fb35 1-338
+rust/crates/broker/src/sqlite.rs
+  s_c6c80066b5fa23::t_921c6ec3732af9 1-116
+README.md
+  s_c6c80066b5fa23::t_b27c3976ba9153 132,137,142,150,154,183-185
+scripts/verify-cli-install.mjs
+  s_c6c80066b5fa23::t_f867f7c039cec2 9,51-55
+  s_c6c80066b5fa23::t_aa22bb155cd997 56
+packages/cli/src/service/desktop-authorization.test.ts
+  s_c6c80066b5fa23::t_aa8e5938d61129 14,23,135,160,164,180,210
+rust/crates/broker/src/runs/locks.rs
+  s_c6c80066b5fa23::t_612e2ddddff149 1-2,4,6-12,27-28,37-41,43-49,53-64,67-70,79,81-83,87-88,90-101
+  s_c6c80066b5fa23::t_744406e2e34bce 3,65,77
+  s_c6c80066b5fa23::t_bb0a51260d7980 5,13-26,29-36,42,50-52,66,71-76,78,80,84-86,89
+packages/cli/bin/runtime-broker.cjs
+  s_c6c80066b5fa23::t_978e200c302b1a 1,3-23,27-35,37,39-50
+  s_c6c80066b5fa23::t_fc71b84daee5d1 2,24-26
+  s_c6c80066b5fa23::t_f2b351f21749ae 36,38
+packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.test.ts
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 584
+package.json
+  s_c6c80066b5fa23::t_3f8d70c76b336a 76-77
+.github/workflows/cli-release-verify.yml
+  s_c6c80066b5fa23::t_097022b10ce4d2 44
+  s_c6c80066b5fa23::t_28fd0aba620ab9 33-34
+  s_c6c80066b5fa23::t_abe2659a348f1a 35-37
+packages/cli/src/runtime/platform-packages.ts
+  s_c6c80066b5fa23::t_978e200c302b1a 5,28,93-94,98
+.github/workflows/agent-runtime-soak.yml
+  s_c6c80066b5fa23::t_28fd0aba620ab9 121-122
+scripts/stage-cli-runtime.mjs
+  s_c6c80066b5fa23::t_fabc5c3e0e21b4 10,162
+  s_c6c80066b5fa23::t_f867f7c039cec2 9,135,144,189,191
+  s_c6c80066b5fa23::t_794d5bf483955c 163
+rust/crates/broker/src/lib.rs
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 7
+  s_c6c80066b5fa23::t_921c6ec3732af9 15-62,64-115
+  s_c6c80066b5fa23::t_8c2abcc3a667d3 9,63
+  s_c6c80066b5fa23::t_2d147b6941e353 1-6,8,10-14
+rust/crates/broker/src/engine.sql
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 1-47
+rust/crates/broker/src/runs/result/tests.rs
+  s_c6c80066b5fa23::t_f28d7edfc6e160 1-144
+packages/native-runtime/scripts/build-broker.mjs
+  s_c6c80066b5fa23::t_3f8d70c76b336a 1-30
+packages/cli/src/service/local-service-request.test.ts
+  s_c6c80066b5fa23::t_aa8e5938d61129 30
+rust/crates/broker/src/outbox/tests.rs
+  s_c6c80066b5fa23::t_c85b2d8f5da4c5 3
+  s_c6c80066b5fa23::t_1ac4f0281d10cd 1-2,4-277
+rust/crates/broker/src/catalog.rs
+  s_c6c80066b5fa23::t_7103b7cd8a9c7d 24-27
+  s_c6c80066b5fa23::t_356ff5de5eaa56 1-23,28-57
+rust/crates/broker/src/outbox.rs
+  s_c6c80066b5fa23::t_8c2abcc3a667d3 164
+  s_c6c80066b5fa23::t_90f34d027a7737 40
+  s_c6c80066b5fa23::t_c85b2d8f5da4c5 1-39,41-163
+.github/workflows/agent-runtime-candidate-check.yml
+  s_c6c80066b5fa23::t_28fd0aba620ab9 62-63,148-149,201-202
+rust/crates/broker/src/catalog/tests/recovery.rs
+  s_c6c80066b5fa23::t_fb7cb045c5a5bb 1-3,5-248
+  s_c6c80066b5fa23::t_be32091fbd2a74 4
+packages/native-runtime/package.json
+  s_c6c80066b5fa23::t_3f8d70c76b336a 11-12,14
+rust/crates/broker/src/catalog/recovery.rs
+  s_c6c80066b5fa23::t_7103b7cd8a9c7d 2-56
+  s_c6c80066b5fa23::t_0919426032c6ee 1
+.github/workflows/cli-release.yml
+  s_c6c80066b5fa23::t_097022b10ce4d2 47
+  s_c6c80066b5fa23::t_28fd0aba620ab9 34-35
+  s_c6c80066b5fa23::t_77dd7d4e9c968d 36-38
+packages/cli/bin/runtime-broker.d.cts
+  s_c6c80066b5fa23::t_978e200c302b1a 1
+packages/cli/src/installer-runtime-integrity.test.ts
+  s_c6c80066b5fa23::t_d23b45fd0c6f27 198,200-216
+  s_c6c80066b5fa23::t_fc71b84daee5d1 9-10,84-99,172-197,217-232,392-402
+  s_c6c80066b5fa23::t_658dffee42dd1a 199,403-405
+.github/workflows/agent-runtime-upgrade.yml
+  s_c6c80066b5fa23::t_28fd0aba620ab9 99-100
+rust/crates/broker/src/runs.rs
+  s_c6c80066b5fa23::t_82b9b65a3e6c92 189
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 165-171
+  s_c6c80066b5fa23::t_bb0a51260d7980 7,24-26,36-39,60-67,82-84,88-90,109-112,117-118,145-155,179-182,184-185,188,190-191,196-199,204-209,220-230
+  s_c6c80066b5fa23::t_57c8910cf47b38 99
+  s_c6c80066b5fa23::t_2e3bca898c7882 1-6,8-23,27-35,40-59,68-81,85-87,91-98,100-108,113-116,119-121,133-144,156-164,172-177,183,186-187,192-195,200-203,210-219,231-255
+  s_c6c80066b5fa23::t_744406e2e34bce 122-132,178
+packages/native-runtime/src/agent-runtime/execution/runtime-notification-outbox.test.ts
+  s_c6c80066b5fa23::t_a52f5c8d6da69a 1,5,63-147
+scripts/incremental-cli-release.mjs
+  s_c6c80066b5fa23::t_097022b10ce4d2 118-121,124-129,178
+  s_c6c80066b5fa23::t_f867f7c039cec2 38
+  s_c6c80066b5fa23::t_55bbd54318d083 37,41
+.github/workflows/agent-runtime-repair.yml
+  s_c6c80066b5fa23::t_28fd0aba620ab9 330-331
+rust/crates/broker/src/testing.rs
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 1-12
+scripts/audit-cli-tarball.test.mjs
+  s_c6c80066b5fa23::t_f2b351f21749ae 37-45,47,56
+  s_c6c80066b5fa23::t_8bf1d41dca5129 57-59,78
+  s_c6c80066b5fa23::t_d23b45fd0c6f27 1-36,46,48-49,60-77,79-87
+  s_c6c80066b5fa23::t_667fef83e6ef95 50-55
+rust/crates/broker/src/catalog/workspaces.rs
+  s_c6c80066b5fa23::t_356ff5de5eaa56 1-24,28,33-35,39,44-50,58-72,78-79,86-92
+  s_c6c80066b5fa23::t_7103b7cd8a9c7d 25-27,29-32,36-38,40-43,51-57,73-77,80-85
+packages/cli/install/install-manifest.json
+  s_c6c80066b5fa23::t_cc80c544e15a3f 11-12
+  s_c6c80066b5fa23::t_142a62385eed5f 6-7
+packages/cli/src/runtime/platform-packages.test.ts
+  s_c6c80066b5fa23::t_fc71b84daee5d1 1-2,53-85
+  s_c6c80066b5fa23::t_3c67e284b230e0 86-87
+scripts/verify-rust-desktop-migration.mjs
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 22
+rust/crates/broker/src/queue.rs
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 66
+  s_c6c80066b5fa23::t_79adcc6dde5c98 1-65,67-210
+packages/cli/src/codex/codex-windows-backend-host.test.ts
+  s_c6c80066b5fa23::t_aa8e5938d61129 14-15,19
+scripts/agent-runtime-workflow-contract.test.mjs
+  s_c6c80066b5fa23::t_28fd0aba620ab9 31,56-71
+  s_c6c80066b5fa23::t_992ed7071ddc76 72
+scripts/audit-cli-tarball.mjs
+  s_c6c80066b5fa23::t_d23b45fd0c6f27 60
+rust/crates/broker/src/catalog/codex.rs
+  s_c6c80066b5fa23::t_7103b7cd8a9c7d 40-44,59-69,71-73
+  s_c6c80066b5fa23::t_356ff5de5eaa56 1-39,45-58,70,74-95
+packages/cli/install/install-agentroam.ps1
+  s_c6c80066b5fa23::t_978e200c302b1a 185,244-248
+  s_c6c80066b5fa23::t_64e61c7ea7bd76 249
+scripts/audit-runtime-tarball.mjs
+  s_c6c80066b5fa23::t_f867f7c039cec2 10,113,118-119
+scripts/stage-native-runtime.mjs
+  s_c6c80066b5fa23::t_f867f7c039cec2 1-2,4,13,16-20
+packages/cli/src/update/update-install.test.ts
+  s_c6c80066b5fa23::t_f28280e548b302 24-33
+  s_c6c80066b5fa23::t_aa8e5938d61129 4
+README.en.md
+  s_c6c80066b5fa23::t_b27c3976ba9153 17,57,62,67,75,79,108-110
+rust/crates/broker/src/outbox/binding.rs
+  s_c6c80066b5fa23::t_c85b2d8f5da4c5 1-94
+rust/crates/broker/src/runs/events.rs
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 83-96
+  s_c6c80066b5fa23::t_57c8910cf47b38 1-12,17-20,26-55,62,66,71-77,81-82,97-99,105-132,139-144,153-159,162-172,183-191,194-202,209-216,221-224,230-240,250
+  s_c6c80066b5fa23::t_bb0a51260d7980 13-16,21-22,56-61,63-65,67-70,78-80,100-104,133-138,145-152,160-161,173-182,192-193,203-208,217-220,225-229,241-249
+  s_c6c80066b5fa23::t_579b11e5dd0867 23-25
+rust/crates/broker/src/schema.rs
+  s_c6c80066b5fa23::t_8c2abcc3a667d3 1-5,7-124
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 6
+packages/cli/install/install-agentroam.sh
+  s_c6c80066b5fa23::t_978e200c302b1a 279,338-342
+  s_c6c80066b5fa23::t_4fcb624648845a 343,422,424-426
+rust/crates/broker/src/catalog/sessions.rs
+  s_c6c80066b5fa23::t_7103b7cd8a9c7d 1-187
+packages/cli/src/update/startup-update.test.ts
+  s_c6c80066b5fa23::t_aa8e5938d61129 69-71
+docs/plans/2026-12-21-rust-tauri-react-agentroam-migration.md
+  s_c6c80066b5fa23::t_6bff3eb34b1ac2 57,61,70-77,246,248,250-252,255
+scripts/stage-production-dependencies.mjs
+  s_c6c80066b5fa23::t_fabc5c3e0e21b4 1-24
+rust/crates/broker/src/runs/result.rs
+  s_c6c80066b5fa23::t_f28d7edfc6e160 171-173
+  s_c6c80066b5fa23::t_ccf33ca3a8fecf 1-170
+rust/crates/broker/src/runs/tests.rs
+  s_c6c80066b5fa23::t_6f6b4ae92f7b63 2,4-6,351-527
+  s_c6c80066b5fa23::t_82b9b65a3e6c92 7-9,151,342
+  s_c6c80066b5fa23::t_bb0a51260d7980 1,3,10-150,152-338,340,343-347,349,529,535-537,540,542-544,546,550,554
+  s_c6c80066b5fa23::t_6b8af056193238 339,341,348,350,528,530-534,538-539,541,545,547-549,551-553
+scripts/audit-runtime-broker.mjs
+  s_c6c80066b5fa23::t_f867f7c039cec2 1-56
+packages/cli/src/install-script-contract.test.ts
+  s_c6c80066b5fa23::t_e8f76d698a2e50 77,80-82,99
+packages/native-runtime/src/agent-runtime/broker/rust-broker.test.ts
+  s_c6c80066b5fa23::t_7cace523a11e13 1-78
+packages/native-runtime/src/agent-runtime/broker/sqlite-state.ts
+  s_c6c80066b5fa23::t_11d749a9cbbc1d 4,44-45,47-51,69,74,80,85-95,106-107,115,123,132,136,140,144,148,152,156,160,164,168,172,176,180,184,188,192,196,200,204,208,212,216,220,224,228,232,236,240,249,253,257,261,265,269,273,277,281,285,296,300,304,308,311-312,316,318,320,324,328,332,336,340,344,348,352,356,360,364,368,372,376,380-385,387-389
+packages/native-runtime/src/agent-runtime/execution/runtime-notification-outbox.ts
+  s_c6c80066b5fa23::t_1c0f02d81d7f84 2-3,5-18,23-29,31,33,35,37,39,41,43,45-48,51-52,56-62,64,67-69,72,74-75,77,80-82,84-91,93-100
+rust/Cargo.lock
+  s_c6c80066b5fa23::t_9bc6047d80b793 57-68,218-239,507-518,664,667-685,929-939,1135-1140,1247-1275,1290-1303,1710-1715
+rust/Cargo.toml
+  s_c6c80066b5fa23::t_ecc5dabae0c62d 7
+rust/crates/broker/examples/verify_shared_state.rs
+  s_c6c80066b5fa23::t_11c77682c61101 1-49
+rust/crates/broker/src/queue/receipts.rs
+  s_c6c80066b5fa23::t_f5a0a22d2d50bf 1-168
+rust/crates/broker/src/queue/tests.rs
+  s_c6c80066b5fa23::t_33f41528a8a7c4 1-544
+rust/crates/broker/src/schema.sql
+  s_c6c80066b5fa23::t_420c862c72683d 1-131
+scripts/audit-runtime-broker.test.mjs
+  s_c6c80066b5fa23::t_c1a881b57c2648 1-58
+scripts/stage-native-runtime.test.mjs
+  s_c6c80066b5fa23::t_af081d2c87310b 10-11,35,37-38,52-54,59-63,66-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d5bbbe1acbc99fe184aaff742741a109acf58913",
+  "prompts": {},
+  "sessions": {
+    "s_c6c80066b5fa23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29664-bc08-7772-a124-4a87683f4606",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
