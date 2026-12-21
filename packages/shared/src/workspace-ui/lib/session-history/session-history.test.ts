@@ -14,6 +14,7 @@ import {
   restoreLatestSessionHistoryWindow,
   retainAnsweredSessionQuestions,
   shouldDeferLiveHistoryRefresh,
+  ensureCodexExecutionTraceCarrier,
   type SessionHistoryDetail,
 } from "./session-history";
 
@@ -285,6 +286,17 @@ describe("native live/history ownership", () => {
     });
     expect(restored[1].id).toBe("input");
     expect(restored[2].executionTrace?.turnId).toBe("turn");
+  });
+
+  it("seeds a carrier for a Codex turn that is active outside the renderer", () => {
+    const current = [
+      { ...message("history", "之前的回复"), role: "assistant" as const },
+      { ...message("queued", "排队消息"), isQueued: true },
+    ];
+    const seeded = ensureCodexExecutionTraceCarrier(current, "active-turn", "revision");
+    expect(seeded.map(entry => entry.id)).toEqual(["history", "codex-execution-trace:active-turn", "queued"]);
+    expect(seeded[1].executionTrace).toMatchObject({ turnId: "active-turn", revision: "revision", segmentIndex: 0 });
+    expect(ensureCodexExecutionTraceCarrier(seeded, "active-turn", "revision")).toHaveLength(3);
   });
 
   it("merges a newly persisted compaction into an open Codex session without duplicating its live marker", () => {

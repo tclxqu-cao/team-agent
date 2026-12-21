@@ -611,6 +611,30 @@ export function restoreCodexExecutionTrace(detail: SessionHistoryDetail | null):
   return restoreSessionMessages(detail).filter(isCodexExecutionCarrier);
 }
 
+/**
+ * A native Codex turn can remain active while its input is still only in the
+ * core history projection. Add a trace carrier so a restored live trace has a
+ * place in the transcript after a renderer restart or session re-selection.
+ */
+export function ensureCodexExecutionTraceCarrier(
+  current: readonly ChatMessage[],
+  turnId: string,
+  revision: string,
+): ChatMessage[] {
+  if (current.some(message => message.executionTrace?.turnId === turnId)) return [...current];
+  const insertionIndex = current.findIndex(message => message.isQueued);
+  const index = insertionIndex < 0 ? current.length : insertionIndex;
+  const timestamp = current.at(-1)?.timestamp ?? Date.now();
+  const carrier: ChatMessage = {
+    id: `codex-execution-trace:${turnId}`,
+    role: "assistant",
+    content: "",
+    timestamp,
+    executionTrace: { turnId, revision, segmentIndex: 0 },
+  };
+  return [...current.slice(0, index), carrier, ...current.slice(index)];
+}
+
 function restoreSessionMessages(
   detail: SessionHistoryDetail | null,
   recoverEventTools = true,

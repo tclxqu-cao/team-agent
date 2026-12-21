@@ -98,6 +98,7 @@ import {
   restoreLatestSessionHistoryWindow,
   retainAnsweredSessionQuestions,
   shouldDeferLiveHistoryRefresh,
+  ensureCodexExecutionTraceCarrier,
   type SessionHistoryDetail,
   type SessionHistorySeed,
 } from "../../lib/session-history/session-history";
@@ -1485,7 +1486,11 @@ export default function ChatView({
       const restoredTrace = restoreCodexExecutionTrace(detail);
       const tracePlan = sessionPlanSnapshot(restoredTrace);
       if (tracePlan) rememberSessionPlan(targetSid, tracePlan);
-      const current = getMessagesForSession(targetSid);
+      const current = ensureCodexExecutionTraceCarrier(
+        getMessagesForSession(targetSid),
+        trace.turnId,
+        loaded.revision,
+      );
       const recovered = loaded.core && historyWindowModeRef.current === "latest"
         ? recoverCodexTraceInputs(current, trace.turnId, loaded.core)
         : current;
@@ -1503,6 +1508,25 @@ export default function ChatView({
     }).catch(() => undefined);
     return pending;
   }, [getMessagesForSession, prefetchOlderHistory, rememberSessionPlan, setMessages, syncToolResultScope]);
+
+  const hydrateActiveCodexRun = useCallback((targetSid: string, detail: SessionHistoryDetail | null | undefined) => {
+    if (detail?.agentType !== "codex"
+      || detail.snapshotRunStatus !== "active"
+      || !detail.snapshotTurnId
+      || !detail.history?.revision) return;
+    const current = getMessagesForSession(targetSid);
+    if (current.some(message => message.executionTrace?.turnId === detail.snapshotTurnId)) return;
+    const seeded = ensureCodexExecutionTraceCarrier(current, detail.snapshotTurnId, detail.history.revision);
+    setMessages(seeded, targetSid);
+    void loadCodexExecutionTrace({
+      turnId: detail.snapshotTurnId,
+      revision: detail.history.revision,
+      segmentIndex: 0,
+    }).catch(error => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      console.warn("[chat] failed to restore active Codex trace", { sessionId: targetSid, error });
+    });
+  }, [getMessagesForSession, loadCodexExecutionTrace, setMessages]);
 
   useEffect(() => {
     toolResultScopeRef.current = null;
@@ -2257,6 +2281,7 @@ export default function ChatView({
               historyCursorRef.current = restoredWindow.window.olderCursor;
               nextAutoScrollRef.current = "instant";
               setMessages(nextMessages, targetSid, restoredWindow.window);
+              hydrateActiveCodexRun(targetSid, detail);
               // Prefetch one core page in the background even when the latest
               // completed trace stays collapsed and is never opened.
               prefetchOlderHistory(targetSid, restoredWindow.window.olderCursor);
@@ -2319,7 +2344,7 @@ export default function ChatView({
       loadController.abort();
       historyPrefetchRef.current?.invalidate();
     };
-  }, [activeAgentType, getMessagesForSession, getSessionHistoryWindow, historyAgentType, initialSessionHistory, isWorkspaceWelcome, observeNativeRun, prefetchOlderHistory, selectedSessionId, sessionReloadGeneration, setContextUsage, setHistoryMode, setMessages, setSessionId, syncToolResultScope, updateAgentActivity]);
+  }, [activeAgentType, getMessagesForSession, getSessionHistoryWindow, historyAgentType, hydrateActiveCodexRun, initialSessionHistory, isWorkspaceWelcome, observeNativeRun, prefetchOlderHistory, selectedSessionId, sessionReloadGeneration, setContextUsage, setHistoryMode, setMessages, setSessionId, syncToolResultScope, updateAgentActivity]);
 
   const loadSessionQueryIndex = useCallback(async (targetSid: string) => {
     const agentApi = window.agentApi;
@@ -2455,6 +2480,7 @@ export default function ChatView({
               || container.scrollHeight - container.scrollTop - container.clientHeight < 80;
             nextAutoScrollRef.current = isNearBottom ? null : "skip";
             setMessages(merged, targetSid, restoredWindow.window);
+            hydrateActiveCodexRun(targetSid, detail);
             syncToolResultScope(targetSid, detail?.history?.revision);
             setNativePermissions(detail?.nativePermissions);
             if (detail?.goalState) setGoalState(projectSessionGoals(detail.goalState) as SessionGoalState);
@@ -2515,7 +2541,7 @@ export default function ChatView({
         historyRefreshInFlightRef.current = false;
       }
     }
-  }, [getMessagesForSession, getSessionHistoryWindow, historyAgentType, loadSessionQueryIndex, observeNativeRun, prefetchOlderHistory, scheduleCodexTraceRefresh, setContextUsage, setMessages, syncToolResultScope, updateAgentActivity]);
+  }, [getMessagesForSession, getSessionHistoryWindow, historyAgentType, hydrateActiveCodexRun, loadSessionQueryIndex, observeNativeRun, prefetchOlderHistory, scheduleCodexTraceRefresh, setContextUsage, setMessages, syncToolResultScope, updateAgentActivity]);
 
   useEffect(() => {
     const targetSid = selectedSessionId;
