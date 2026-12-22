@@ -10,6 +10,41 @@
 .has-agent-navigation > .sidebar-project-toolbar { grid-area: toolbar; }
 .has-agent-navigation > .app-sidebar-scroll { grid-area: sessions; min-width: 0; min-height: 0; }
 .has-agent-navigation > .sidebar-bottom-action { grid-area: footer; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .sidebar-new-session-primary {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  .sidebar-new-session-primary:enabled:is(:hover, :focus-visible) > svg {
+    animation: sidebar-new-session-turn 245ms cubic-bezier(.21, .85, .36, 1);
+  }
+
+  .sidebar-new-session-primary:enabled:is(:hover, :focus-visible)::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 0;
+    width: 42%;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 26%), transparent);
+    animation: sidebar-new-session-sweep 510ms cubic-bezier(.2, .65, .28, 1) both;
+  }
+
+  @keyframes sidebar-new-session-turn {
+    from { transform: rotate(0deg); }
+    55% { transform: rotate(59deg) scale(1.1); }
+    to { transform: rotate(90deg); }
+  }
+
+  @keyframes sidebar-new-session-sweep {
+    from { transform: translateX(-120%) skewX(-20deg); }
+    to { transform: translateX(270%) skewX(-20deg); }
+  }
+}
+
 [data-desktop-workspace-tabs] {
   --workspace-title-row-height: 48px;
 }
