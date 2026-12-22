@@ -7,7 +7,7 @@ export function supportsContextFork(agentType: AgentType): boolean {
 }
 
 /** Only the final persisted assistant response in a completed turn is a cutoff. */
-export function contextForkPoints(messages: Message[], running: boolean): Message[] {
+export function contextForkPoints(messages: Message[], running: boolean, agentType: AgentType): Message[] {
   let haveBoundary = !running;
   const marked = messages.slice();
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -23,11 +23,13 @@ export function contextForkPoints(messages: Message[], running: boolean): Messag
     if (message.content.trim() || message.toolCalls?.length || message.presentation?.question
       || message.presentation?.reasoning?.length) haveBoundary = false;
     if (!canFork && !message.presentation?.forkPoint) continue;
+    // ZCode's live done event and its restored reply must identify the same prediction.
+    const nativeId = agentType === "zcode" ? message.historyId : undefined;
     marked[index] = {
       ...message,
       presentation: {
         ...message.presentation,
-        forkPoint: canFork ? { messageId: sessionHistoryMessageId(index, message) } : undefined,
+        forkPoint: canFork ? { messageId: nativeId || sessionHistoryMessageId(index, message) } : undefined,
       },
     };
   }

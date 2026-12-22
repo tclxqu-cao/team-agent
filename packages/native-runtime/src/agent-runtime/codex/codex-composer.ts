@@ -1,17 +1,9 @@
 import { isAbsolute, win32 } from "node:path";
 import type { CodexAppServerClient } from "./codex-app-server-client.js";
 import type { NativeComposerCatalog } from "../types.js";
+import { ComposerPredictions, PREDICTION_PROMPT, PREDICTION_TIMEOUT_MS } from "../execution/composer-predictions.js";
 
-const PREDICTION_TIMEOUT_MS = 29_000;
-const PREDICTION_PROMPT = [
-  "Predict a single short message the user is most likely to type next in this conversation.",
-  "Write in the user's language and voice. Output only that message, without quotes, labels or Markdown.",
-  "Do not respond as the assistant, call tools, or carry out any action.",
-  "Do not invent approvals, commitments or permission for sensitive actions.",
-  "If there is no clear follow-up, output exactly NO_SUGGESTION.",
-].join(" ");
 const CATALOG_TIMEOUT_MS = 5_000;
-const MAX_RECENT_THREADS = 64;
 
 interface CodexSkill {
   name: string;
@@ -68,40 +60,27 @@ export function parseCodexReviewTarget(input: string): ReviewTarget | null {
   return base ? { type: "baseBranch", branch: base[1] } : { type: "custom", instructions: argument };
 }
 
-interface CompletedTurn {
-  turnId: string;
-  result?: Promise<string | null>;
-}
-
-/** Only turns completed on this connection are eligible. The suggestion is transient. */
 export class CodexComposerPredictions {
-  private readonly recent = new Map<string, CompletedTurn>();
+  private readonly recent = new ComposerPredictions();
   private unsupported = false;
 
   constructor(private readonly client: Pick<CodexAppServerClient, "request" | "onExit">) {
     client.onExit(() => {
-      this.recent.clear();
+      this.recent.reset();
       this.unsupported = false;
     });
   }
 
   completed(threadId: string, turnId: string): void {
-    if (this.recent.get(threadId)?.turnId === turnId) return;
-    this.recent.delete(threadId);
-    if (this.recent.size >= MAX_RECENT_THREADS) this.recent.delete(this.recent.keys().next().value!);
-    this.recent.set(threadId, { turnId });
+    this.recent.completed(threadId, turnId, () => this.collect(threadId, turnId));
   }
 
   clear(threadId: string): void {
-    this.recent.delete(threadId);
+    this.recent.clear(threadId);
   }
 
   async request(threadId: string, turnId: string): Promise<string | null> {
-    const current = this.recent.get(threadId);
-    if (this.unsupported || current?.turnId !== turnId) return null;
-    current.result ??= this.collect(threadId, turnId);
-    const suggestion = await current.result;
-    return this.recent.get(threadId) === current ? suggestion : null;
+    return this.unsupported ? null : this.recent.request(threadId, turnId);
   }
 
   private async collect(threadId: string, turnId: string): Promise<string | null> {
@@ -118,9 +97,7 @@ export class CodexComposerPredictions {
         interruptOnCancel: true,
         effort: "low",
       }, PREDICTION_TIMEOUT_MS);
-      if (result.sourceTurnId !== turnId || typeof result.text !== "string") return null;
-      const text = result.text.trim();
-      return text && text.length <= 600 && text !== "NO_SUGGESTION" ? text : null;
+      return result.sourceTurnId === turnId ? result.text : null;
     } catch (error) {
       if (error instanceof Error && /not implemented|method not found|unknown method/i.test(error.message)) {
         this.unsupported = true;

@@ -9,14 +9,14 @@ const statusLabels: Record<RuntimeBackgroundJob["status"], string> = {
   running: "运行中", stopping: "正在停止", completed: "已完成", killed: "已终止", failed: "失败",
 };
 
-function JobOutput({ sessionId, jobId }: { sessionId: string; jobId: string }) {
+function JobOutput({ sessionId, jobId, snapshot }: { sessionId: string; jobId: string; snapshot: boolean }) {
   const [value, setValue] = useState<RuntimeBackgroundJobOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let disposed = false;
     let inFlight = false;
     const poll = async () => {
-      if (disposed || inFlight || !isPageActive()) return;
+      if (disposed || inFlight || (!snapshot && !isPageActive())) return;
       inFlight = true;
       try {
         const api = window.agentApi;
@@ -28,20 +28,26 @@ function JobOutput({ sessionId, jobId }: { sessionId: string; jobId: string }) {
       } finally { inFlight = false; }
     };
     void poll();
+    if (snapshot) return () => { disposed = true; };
     const timer = window.setInterval(() => { void poll(); }, 3_000);
     document.addEventListener("visibilitychange", poll);
     return () => { disposed = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
-  }, [sessionId, jobId]);
+  }, [sessionId, jobId, snapshot]);
+  const empty = snapshot ? "任务没有输出。" : "暂无输出，任务可能正在等待或未输出进度。";
   return <div className="background-jobs__output">
     {error && <p className="background-jobs__error" role="alert">{error}</p>}
-    {value?.truncated && <p>仅展示最近的输出</p>}
-    <pre aria-label="任务实时输出">{value ? value.output || "暂无输出，任务可能正在等待或未输出进度。" : error ? "暂时无法读取输出" : "正在读取输出…"}</pre>
+    {value?.truncated && <p>{snapshot ? "OpenCode 已截断任务输出" : "仅展示最近的输出"}</p>}
+    <pre aria-label={snapshot ? "任务输出" : "任务实时输出"}>{value ? value.output || empty : error ? "暂时无法读取输出" : "正在读取输出…"}</pre>
   </div>;
 }
 
-export default function SessionBackgroundJobs({ sessionId }: { sessionId: string }) {
-  const state = useSessionBackgroundJobs(sessionId);
+export default function SessionBackgroundJobs({ sessionId, agentType }: {
+  sessionId: string; agentType: "opencode" | "deepseek-harness";
+}) {
   const [open, setOpen] = useState(false);
+  const isOpenCode = agentType === "opencode";
+  const observe = !isOpenCode || open;
+  const state = useSessionBackgroundJobs(sessionId, observe);
   const [expanded, setExpanded] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -58,14 +64,16 @@ export default function SessionBackgroundJobs({ sessionId }: { sessionId: string
     <button ref={triggerRef} type="button" className="background-jobs__trigger"
       onClick={() => { if (open) close(); else setOpen(true); }} aria-expanded={open} aria-controls={panelId}>
       <Terminal size={14} aria-hidden="true" />后台任务
-      <span aria-live="polite">{state.error ? "连接异常" : state.loading ? "读取中" : active ? `${active} 个运行中` : `${state.jobs.length} 个任务`}</span>
+      {observe && <span aria-live="polite">{state.error ? "连接异常" : state.loading ? "读取中" : active ? `${active} 个运行中` : `${state.jobs.length} 个任务`}</span>}
     </button>
     {open && <section id={panelId} className="background-jobs__panel" aria-labelledby={titleId}>
         <header><h2 id={titleId}>后台任务</h2>
           <button type="button" aria-label="刷新后台任务" title="刷新" onClick={() => { void state.refresh(); }}><RefreshCw size={17} /></button>
           <button type="button" aria-label="关闭后台任务" onClick={close}><X size={20} /></button>
         </header>
-        <p className="background-jobs__hint">当前会话可见的任务。终止单个任务后，DeepSeek 会收到任务结束通知。</p>
+        <p className="background-jobs__hint">{isOpenCode
+          ? "OpenCode 后台任务结束后，可在这里查看输出。"
+          : "当前会话可见的任务。终止单个任务后，DeepSeek 会收到任务结束通知。"}</p>
         <div className="background-jobs__list">
           {(state.error || state.actionError) && <p className="background-jobs__error" role="alert">{state.actionError || state.error}</p>}
           {!state.jobs.length && !state.error && <p className="background-jobs__empty">{state.loading ? "正在读取后台任务…" : "当前没有后台任务"}</p>}
@@ -84,9 +92,11 @@ export default function SessionBackgroundJobs({ sessionId }: { sessionId: string
             </div>
             <p className="background-jobs__command">{job.label}</p>
             {job.detail && <p className="background-jobs__detail">{job.detail}</p>}
-            <button type="button" className="background-jobs__output-toggle" aria-expanded={expanded === job.id}
-              onClick={() => setExpanded(expanded === job.id ? null : job.id)}>{expanded === job.id ? "收起输出" : "查看输出"}</button>
-            {expanded === job.id && <JobOutput key={`${sessionId}:${job.id}`} sessionId={sessionId} jobId={job.id} />}
+            {(!isOpenCode || job.status !== "running") && <>
+              <button type="button" className="background-jobs__output-toggle" aria-expanded={expanded === job.id}
+                onClick={() => setExpanded(expanded === job.id ? null : job.id)}>{expanded === job.id ? "收起输出" : "查看输出"}</button>
+              {expanded === job.id && <JobOutput key={`${sessionId}:${job.id}`} sessionId={sessionId} jobId={job.id} snapshot={isOpenCode} />}
+            </>}
           </article>)}
         </div>
     </section>}

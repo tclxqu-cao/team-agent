@@ -36,6 +36,7 @@ import type {
   WorkspaceQuery,
   WorkspaceSessionQuery,
 } from "../types.js";
+import { RuntimeHealthChecks } from "./runtime-health-checks.js";
 import { RuntimeSessionError } from "../types.js";
 
 interface ProjectLike {
@@ -47,7 +48,7 @@ export class UnifiedSessionService {
   private readonly adapters = new Map<AgentType, AgentRuntimeAdapter>();
   private readonly workspaceIndex: AgentWorkspaceIndexService;
   private readonly activeSessionIds = new Set<string>();
-  private healthCache: RuntimeHealth[] = [];
+  private readonly healthChecks = new RuntimeHealthChecks();
   private discoveryPromise: Promise<UnifiedSessionSummary[]> | null = null;
   private readonly liveCatalog = new Map<AgentType, {
     sessions?: UnifiedSessionSummary[];
@@ -89,25 +90,8 @@ export class UnifiedSessionService {
     return this.workspaceIndex.importWorkspace(agentType, path, name);
   }
 
-  async health(): Promise<RuntimeHealth[]> {
-    const results = await Promise.all([...this.adapters.values()].map(async (adapter) => {
-      try {
-        const result = await adapter.health();
-        if (!result.available) return result;
-        const adapterCapabilities = await adapter.getCapabilities?.().catch(() => undefined);
-        if (!adapter.setNativePermissionPreset && !adapterCapabilities) return result;
-        return { ...result, capabilities: { ...(adapter.setNativePermissionPreset ? { nativePermissionPresets: true } : {}), ...adapterCapabilities, ...result.capabilities } };
-      } catch (error) {
-        return {
-          agentType: adapter.agentType,
-          available: false,
-          label: adapter.agentType,
-          error: error instanceof Error ? error.message : String(error),
-        } satisfies RuntimeHealth;
-      }
-    }));
-    this.healthCache = results;
-    return results;
+  health(): Promise<RuntimeHealth[]> {
+    return Promise.all([...this.adapters.values()].map(adapter => this.healthChecks.check(adapter)));
   }
 
   async assertPromptFileAttachments(agentType: AgentType): Promise<void> {
@@ -118,7 +102,7 @@ export class UnifiedSessionService {
   }
 
   getCachedHealth(): RuntimeHealth[] {
-    return this.healthCache;
+    return this.healthChecks.results();
   }
 
   /** Models offered by one runtime's own connection (codex account, opencode providers, …). */
@@ -139,7 +123,6 @@ export class UnifiedSessionService {
 
   async requestComposerPrediction(id: string, turnId: string): Promise<string | null> {
     const { adapter, nativeSessionId } = this.resolveAdapter(id);
-    if (adapter.agentType !== "codex") return null;
     return await adapter.requestComposerPrediction?.(nativeSessionId, turnId) ?? null;
   }
 
@@ -211,7 +194,7 @@ export class UnifiedSessionService {
       current.expiresAt = Date.now() + 2_000;
       return current.sessions;
     }).catch(error => {
-      this.recordFailure(adapter.agentType, error);
+      this.healthChecks.recordFailure(adapter.agentType, error);
       current.expiresAt = Date.now() + 15_000;
       return current.sessions ?? [];
     }).finally(() => { if (current.pending === request) current.pending = undefined; });
@@ -562,17 +545,6 @@ export class UnifiedSessionService {
       throw new RuntimeSessionError(`Runtime is unavailable: ${decoded.agentType}`, "RUNTIME_UNAVAILABLE");
     }
     return { adapter, nativeSessionId: decoded.nativeSessionId };
-  }
-
-  private recordFailure(agentType: AgentType, error: unknown): void {
-    const current = this.healthCache.find((entry) => entry.agentType === agentType);
-    const failed: RuntimeHealth = {
-      agentType,
-      available: false,
-      label: current?.label ?? agentType,
-      error: error instanceof Error ? error.message : String(error),
-    };
-    this.healthCache = [...this.healthCache.filter((entry) => entry.agentType !== agentType), failed];
   }
 
   private cacheDetail(id: string, detail: UnifiedSessionDetail): void {

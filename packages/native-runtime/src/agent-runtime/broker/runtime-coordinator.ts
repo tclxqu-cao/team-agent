@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import {
   type SessionForkPoint,
   paginateSessionHistory,
+  sessionHistoryMessageId,
   sessionQueueItemKind,
   EngineSwitchDelivery,
   renderContextHandoff,
@@ -348,7 +349,10 @@ export class RuntimeCoordinator {
     for (; end >= 0; end--) {
       const message = source.messages[end];
       const candidate = message.presentation?.forkPoint?.messageId;
-      if (candidate && (!point || (messageId && (messageId === candidate || messageId === message.historyId)))) break;
+      if (!candidate) continue;
+      if (!point || messageId === candidate || (messageId && messageId === message.historyId)) break;
+      // Clients opened before ZCode began preserving native IDs still hold synthetic fork points.
+      if (agentType === "zcode" && messageId === sessionHistoryMessageId(end, message)) break;
     }
     if (end < 0) throw new RuntimeSessionError("该轮次不存在或尚未完成，请刷新会话后重试", "INVALID_SESSION_ID");
     if (!source.cwd) throw new RuntimeSessionError("源会话没有本地工作目录", "OPERATION_NOT_SUPPORTED");
@@ -750,9 +754,10 @@ export class RuntimeCoordinator {
     if (state.history.some(goal => goal.id === goalId && goal.lastReason === "steered")) return { steered: true, state };
     const goal = state.queued.find(item => item.id === goalId && sessionQueueItemKind(item) === "goal");
     const run = this.state.activeRun(sessionId);
-    if (!goal || !run) return { steered: false, state };
+    // A ZCode guide is ordinary text. Only startQueueItem can run a verified native goal.
+    if (!goal || !run || run.agentType === "zcode") return { steered: false, state };
     const promise = Promise.resolve().then(async () => {
-      const messageId = run.agentType === "zcode" || run.agentType === "copilot" ? goal.id : undefined;
+      const messageId = run.agentType === "copilot" ? goal.id : undefined;
       const steered = await this.runtime.steer(sessionId, goal.objective, messageId);
       return { steered, state: steered
         ? this.state.completeSteeredGoal(sessionId, goal, run) : this.state.getGoalState(sessionId) };

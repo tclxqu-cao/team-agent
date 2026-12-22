@@ -672,7 +672,7 @@ export function projectSessionDetail(
     ...detail,
     ...summary,
     messages: canForkWithHistory
-      ? contextForkPoints([...(fork?.forkHistory ?? []), ...messages], summary.status === "running")
+      ? contextForkPoints([...(fork?.forkHistory ?? []), ...messages], summary.status === "running", detail.agentType)
       : messages,
     events: detail.agentType === "copilot"
       ? [...(mergeProjection ? projection.events.flatMap(({ event }) =>

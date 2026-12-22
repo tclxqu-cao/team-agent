@@ -70,16 +70,21 @@ interface OrdinaryRunRecovery {
 
 const TRANSPORT_FAILURE = /^(?:load failed|failed to fetch|network request failed|networkerror when attempting to fetch resource\.?|the network connection was lost\.?|fetch failed)$/i;
 const CODEX_COMMENTARY_FRAME_MS = 50;
+const CODEX_COLD_REPLAY_LIMIT = 512;
 const ORDINARY_RUN_RECOVERY_INTERVAL_MS = 1_000;
 const NATIVE_RUN_RECOVERY_INTERVAL_MS = 2_000;
 const NATIVE_TEXT_RUN_TIMEOUT_MS = 8_000;
+// A timed-out POST may still be waiting in the desktop bridge or broker.
+// Only retry reads. Bound the entire confirmation window to 52 seconds.
+const ADMISSION_CHECK_DELAYS_MS = [0, 1_000, 3_000, 6_000, 10_000];
 const GIT_HEAD_CACHE_TTL_MS = 2_000;
 const MAX_GIT_HEAD_CACHE_SIZE = 64;
 
 function isTransportFailure(error: unknown): boolean {
   return error instanceof RequestTimeoutError || error instanceof Error
     && error.name !== "AbortError"
-    && TRANSPORT_FAILURE.test(error.message.trim());
+    && (TRANSPORT_FAILURE.test(error.message.trim())
+      || /^(?:Error invoking remote method 'service:request': )?TimeoutError: The operation was aborted due to timeout$/i.test(error.message));
 }
 
 /** Subset of the port the web gateway intentionally leaves to browser fallbacks. */
@@ -117,6 +122,8 @@ export class AgentHttpGateway {
   private readonly streams = new Map<string, EventSource>();
   private readonly gitHeads = new Map<string, { result: Promise<WorkspaceGitHead>; expiresAt: number }>();
   private readonly nativeStreamCursors = new Map<string, NativeStreamCursor>();
+  // Core snapshots identify the previous run without advancing its SSE cursor.
+  private readonly nativeSnapshotRunIds = new Map<string, string | null>();
   private readonly nativeFinalAnswerSnapshots = new Map<string, NativeFinalAnswerSnapshot>();
   private readonly pendingRuns = new Map<string, () => void>();
   private readonly listeners = new Set<EventListener>();
@@ -302,7 +309,10 @@ export class AgentHttpGateway {
     const hadStream = this.streams.has(sessionId);
     const hadPendingRun = this.pendingRuns.has(sessionId);
     const nativeCursorBeforeRun = this.nativeStreamCursors.get(sessionId);
-    if (isNativeSession && !hadPendingRun) this.beginNativeRunRecovery(sessionId, undefined, true);
+    const previousSnapshotId = this.nativeSnapshotRunIds.get(sessionId);
+    const admission = isNativeSession && !hadPendingRun
+      ? this.beginNativeRunRecovery(sessionId, undefined, true)
+      : undefined;
     let pendingResolve: (() => void) | null = null;
     let finished: Promise<void> | null = null;
     try {
@@ -361,12 +371,14 @@ export class AgentHttpGateway {
       }
       if (finished) await finished;
     } catch (err) {
-      const recoveredCursor = !hadPendingRun && isNativeSession && isTransportFailure(err)
-        ? await this.recoverNativeAdmission(sessionId, nativeCursorBeforeRun)
+      const unconfirmed = isNativeSession && isTransportFailure(err);
+      const recoveredCursor = admission && unconfirmed
+        ? await this.recoverNativeAdmission(sessionId, admission, nativeCursorBeforeRun, previousSnapshotId)
         : null;
-      if (
-        recoveredCursor
-      ) {
+      // Stop or a successor can take ownership during confirmation.
+      if (admission && this.nativeRunRecoveries.get(sessionId) !== admission) return [];
+      if (recoveredCursor) {
+        this.dispatchRecoveredAdmission(sessionId, recoveredCursor);
         const recovery = this.nativeRunRecoveries.get(sessionId);
         if (recovery) {
           recovery.awaitingAdmission = false;
@@ -400,9 +412,10 @@ export class AgentHttpGateway {
         this.startNativeRunRecovery(sessionId, this.nativeStreamCursors.get(sessionId)?.runId);
       }
       this.dispatch(sessionId, {
-        type: "error",
-        message: isTransportFailure(err)
-          ? "网络连接中断，消息未确认发送，请重试"
+        type: unconfirmed ? "run_unconfirmed" : "error",
+        message: unconfirmed
+          ? "发送状态待确认，请先查看会话记录，避免重复发送"
+          : isTransportFailure(err) ? "网络连接中断，消息未确认发送，请重试"
           : err instanceof Error ? err.message : "无法启动运行",
         ...(code ? { code } : {}),
         ...(preserveActiveRun ? { _preserveActiveRun: true } : {}),
@@ -424,32 +437,43 @@ export class AgentHttpGateway {
 
   private async recoverNativeAdmission(
     sessionId: string,
-    previousCursor?: NativeStreamCursor,
+    admission: NativeRunRecovery,
+    previousCursor: NativeStreamCursor | undefined,
+    previousSnapshotId: string | null | undefined,
   ): Promise<NativeStreamCursor | null> {
-    const observedCursor = this.nativeStreamCursors.get(sessionId);
-    if (observedCursor?.runId && observedCursor.runId !== previousCursor?.runId) {
-      this.dispatchRecoveredAdmission(sessionId, observedCursor);
-      return observedCursor;
+    const isNew = (id: string) => id !== previousCursor?.runId && id !== previousSnapshotId
+      && !this.nativeRunIdentities.get(sessionId)?.retired.has(id);
+    const observed = () => {
+      const cursor = this.nativeStreamCursors.get(sessionId);
+      return cursor?.runId && isNew(cursor.runId) ? cursor : null;
+    };
+    for (const delay of ADMISSION_CHECK_DELAYS_MS) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      if (this.nativeRunRecoveries.get(sessionId) !== admission) return null;
+      const cursor = observed();
+      if (cursor) return cursor;
+      try {
+        const detail = await this.http.get<{
+          status?: string;
+          snapshotRunId?: string | null;
+          snapshotRunStatus?: string;
+          occupancy?: string;
+        }>(`/api/sessions/${encodeURIComponent(sessionId)}?limit=1&view=core`, { timeoutMs: delay ? 7_000 : 4_000 });
+        const runId = detail.snapshotRunId;
+        // An idle snapshot can be a previous answer. Only recover a completed
+        // run when a pre-send snapshot or stream establishes a baseline.
+        const knownBaseline = previousSnapshotId !== undefined || !!previousCursor?.runId;
+        const active = detail.status === "running" && detail.snapshotRunStatus !== "terminal";
+        if (runId && isNew(runId) && detail.occupancy !== "owned-externally" && (knownBaseline || active)) {
+          return { runId, sequence: 0 };
+        }
+      } catch (error) {
+        if (!isTransportFailure(error)) break;
+      }
+      const streamed = observed();
+      if (streamed) return streamed;
     }
-    try {
-      const detail = await this.http.get<{
-        status?: string;
-        snapshotRevision?: number;
-        snapshotRunId?: string | null;
-      }>(`/api/sessions/${encodeURIComponent(sessionId)}?limit=1&view=core`, { timeoutMs: 4_000 });
-      const runId = typeof detail.snapshotRunId === "string" ? detail.snapshotRunId : undefined;
-      const sequence = typeof detail.snapshotRevision === "number" ? detail.snapshotRevision : 0;
-      const isNewRun = Boolean(runId && previousCursor?.runId && runId !== previousCursor.runId);
-      const isFirstObservedActiveRun = Boolean(
-        runId && !previousCursor?.runId && detail.status === "running",
-      );
-      if (!isNewRun && !isFirstObservedActiveRun) return null;
-
-      this.dispatchRecoveredAdmission(sessionId, { runId, sequence });
-      return { runId: runId!, sequence: 0 };
-    } catch {
-      return null;
-    }
+    return null;
   }
 
   private dispatchRecoveredAdmission(sessionId: string, cursor: NativeStreamCursor): void {
@@ -610,7 +634,8 @@ export class AgentHttpGateway {
           ? session.snapshotRunId
           : undefined;
         if (snapshotRunId && this.nativeRunIdentities.get(id)?.retired.has(snapshotRunId)) return session;
-        const history = session.history as { delivery?: unknown } | undefined;
+        if (snapshotRunId || session.snapshotRunId === null) this.nativeSnapshotRunIds.set(id, snapshotRunId ?? null);
+        const history = session.history as { delivery?: unknown; revision?: string } | undefined;
         const progressive = history?.delivery === "core" || history?.delivery === "trace";
         const snapshotMatchesTurn = this.snapshotRunMatchesHistoryTurn(session);
         if (
@@ -629,6 +654,18 @@ export class AgentHttpGateway {
         // finishes. A terminal run cannot supply that turn's live event stream.
         if (session.status === "running" && session.snapshotRunStatus !== "terminal" && session.occupancy !== "owned-externally"
           && (!progressive || snapshotMatchesTurn)) {
+          // One broker run may span many Codex turns. The active turn's trace
+          // contains its persisted items, without the raw tool result bodies.
+          // Pin the stream to the snapshot before the UI starts that read.
+          // Never jump an attached stream or a locally submitted turn forward.
+          if (session.agentType === "codex" && session.snapshotRunStatus === "active"
+            && snapshotRunId && session.snapshotTurnId && history?.delivery === "core" && history.revision
+            && !options.lifecycleOnly && !this.streams.has(id) && !this.pendingRuns.has(id)
+            && Number.isSafeInteger(session.snapshotRevision)
+            && session.snapshotRevision > CODEX_COLD_REPLAY_LIMIT
+            && this.nativeStreamCursors.get(id)?.runId !== snapshotRunId) {
+            this.rememberNativeStreamCursor(id, session.snapshotRevision, snapshotRunId);
+          }
           const rememberedCursor = this.nativeStreamCursors.get(id);
           const cursor = progressive && snapshotRunId && rememberedCursor?.runId !== snapshotRunId
             ? { sequence: 0, runId: snapshotRunId }

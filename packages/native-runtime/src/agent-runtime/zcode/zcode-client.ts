@@ -21,6 +21,9 @@ import {
   type ZCodeQuestionHistoryOptions,
 } from "./zcode-questions.js";
 import { ZCodeSteering } from "./zcode-steering.js";
+import { ZCodeGoal } from "./zcode-goal.js";
+import { predictZCodeInput } from "./zcode-prediction.js";
+import { ComposerPredictions } from "../execution/composer-predictions.js";
 import { ZCodeDesktopBridge, type ZCodeDesktopGuide } from "./zcode-desktop-bridge.js";
 import type { NativeJsonPacket } from "../transport/native-stdio-channel.js";
 import type { NativeProtocolSession, NativeSessionProtocol } from "../transport/stdio-native-runtime-adapter.js";
@@ -28,6 +31,8 @@ import type { NativeTodoMcpConfiguration } from "../execution/runtime-tool-injec
 import { RuntimeSessionError, type CreateRuntimeSessionOptions, type NativeReasoningEffort, type RuntimeModelInfo, type RuntimeQuestionAnswer, type RuntimeRunOptions } from "../types.js";
 
 interface Run {
+  goal?: ZCodeGoal;
+  goalAdmission?: Promise<void>;
   queue: AsyncEventQueue<AgentEvent>;
   text: string;
   finalMessageId?: string;
@@ -138,7 +143,8 @@ export class ZCodeClient implements NativeSessionProtocol {
   private readonly historyReads = new Map<string, Promise<{ session: NativeProtocolSession; messages: Message[] }>>();
   private readonly historyCache = new Map<string, { messages: NativeJsonPacket[]; reconciledAt: number }>();
   private readonly runs = new Map<string, Run>();
-  private readonly pendingTodoRuns = new Map<string, AbortController>();
+  private readonly predictions = new ComposerPredictions();
+  private readonly pendingPreparations = new Map<string, AbortController>();
   private readonly questions = new Map<string, Question>();
   private readonly pendingQuestions = new Map<string, PendingQuestion>();
   private readonly pendingQuestionReads = new Map<string, PendingQuestionRead>();
@@ -158,6 +164,7 @@ export class ZCodeClient implements NativeSessionProtocol {
     this.steering = new ZCodeSteering(rpc);
     rpc.onRequest((method, params) => this.callback(method, params));
     this.unsubscribe = [rpc.onNotification((method, params) => this.notification(method, params)), rpc.onFailure(error => {
+      this.predictions.reset();
       this.loaded.clear(); this.resumes.clear(); this.historyCache.clear(); this.models = []; this.modelDefaults.clear();
       this.pendingQuestionReads.clear(); this.pendingQuestions.clear();
       for (const [id, run] of this.runs) this.finish(id, run.aborted ? { type: "turn_aborted" } : { type: "error", message: error.message, code: error.code });
@@ -549,21 +556,23 @@ export class ZCodeClient implements NativeSessionProtocol {
   }
 
   async *run(id: string, input: string, images?: string[], options?: RuntimeRunOptions): AsyncIterable<AgentEvent> {
-    if (this.pendingTodoRuns.has(id)) throw new RuntimeSessionError("ZCode session is already running", "SESSION_ALREADY_RUNNING");
-    const preparation = options?.todoMcp !== undefined ? new AbortController() : undefined;
-    if (preparation) this.pendingTodoRuns.set(id, preparation);
+    if (this.pendingPreparations.has(id)) throw new RuntimeSessionError("ZCode session is already running", "SESSION_ALREADY_RUNNING");
+    this.predictions.clear(id);
+    const preparation = options?.todoMcp !== undefined || options?.goal !== undefined ? new AbortController() : undefined;
+    if (preparation) this.pendingPreparations.set(id, preparation);
     try {
       yield* this.runPrepared(id, input, images, options, preparation?.signal);
     } catch (error) {
       if (!preparation?.signal.aborted) throw error;
       yield { type: "turn_aborted" };
     } finally {
-      if (this.pendingTodoRuns.get(id) === preparation) this.pendingTodoRuns.delete(id);
+      if (this.pendingPreparations.get(id) === preparation) this.pendingPreparations.delete(id);
     }
   }
 
   private async *runPrepared(id: string, input: string, images?: string[], options?: RuntimeRunOptions, signal?: AbortSignal): AsyncIterable<AgentEvent> {
     const parsedImages = parseImageDataUrls(images);
+    if (options?.goal && parsedImages.length) throw new RuntimeSessionError("ZCode 目标不支持图片，请先单独发送图片", "OPERATION_NOT_SUPPORTED");
     if (options?.model && !options.model.providerID) throw new RuntimeSessionError("ZCode model selection requires a native provider ID", "NATIVE_PROTOCOL_ERROR");
     if (options?.reasoningEffort && !options.model) throw new RuntimeSessionError("ZCode reasoning effort requires an explicit native model", "OPERATION_NOT_SUPPORTED");
     // Reject external desktop ownership before resume can materialize a second resident.
@@ -600,23 +609,35 @@ export class ZCodeClient implements NativeSessionProtocol {
     const attachments = await persistZCodeImageAttachments(parsedImages, this.imageStorageRoot);
     signal?.throwIfAborted();
     const run: Run = {
+      goal: options?.goal ? new ZCodeGoal(this.rpc, id, input.trim()) : undefined,
       queue: new AsyncEventQueue(), text: "", aborted: false, finished: false,
       lastSeq: typeof subscribed.eventSeq === "number" ? subscribed.eventSeq : 0,
       toolIds: new Set(), handledQuestionToolIds: new Set(), reasoningId: randomUUID(),
     };
     this.runs.set(id, run);
-    if (this.pendingTodoRuns.get(id)?.signal === signal) this.pendingTodoRuns.delete(id);
+    if (this.pendingPreparations.get(id)?.signal === signal) this.pendingPreparations.delete(id);
     try {
       // The broker run ID is stable for the lifetime of one admitted turn. ZCode
       // uses inputId as its durable command identity, so reusing it lets a
       // transport retry be acknowledged without creating another history row.
       const inputId = options?.brokerRunId ?? randomUUID();
-      const accepted = await this.rpc.request("session/send", { sessionId: id, inputId, content: input,
-        ...(attachments.length ? { attachments } : {}),
-        ...(options?.model ? { modelSelection: { providerId: options.model.providerID, modelId: options.model.id,
-          ...(effort ? { options: { reasoningLevel: effort } } : {}) } } : {}),
-      });
-      if (accepted.accepted !== true) throw new RuntimeSessionError("ZCode did not accept the native turn", "NATIVE_PROTOCOL_ERROR");
+      const modelSelection = options?.model ? { providerId: options.model.providerID, modelId: options.model.id,
+        ...(effort ? { options: { reasoningLevel: effort } } : {}) } : undefined;
+      if (run.goal) {
+        try {
+          run.goalAdmission = run.goal.submit(inputId, this.drafts.has(id), modelSelection);
+          await run.goalAdmission;
+        } catch (error) {
+          // Never stop another owner's turn on a refused command, or resend as plain text.
+          if (run.aborted) this.finish(id, { type: "turn_aborted" });
+          else { run.finished = true; throw error; }
+        }
+      } else {
+        const accepted = await this.rpc.request("session/send", { sessionId: id, inputId, content: input,
+          ...(attachments.length ? { attachments } : {}), ...(modelSelection ? { modelSelection } : {}),
+        });
+        if (accepted.accepted !== true) throw new RuntimeSessionError("ZCode did not accept the native turn", "NATIVE_PROTOCOL_ERROR");
+      }
       yield* run.queue;
     } finally {
       if (!run.finished) await this.abort(id);
@@ -638,20 +659,52 @@ export class ZCodeClient implements NativeSessionProtocol {
     }
   }
 
+  requestComposerPrediction(id: string, turnId: string): Promise<string | null> {
+    return this.predictions.request(id, turnId);
+  }
+
   private finish(id: string, event: AgentEvent): void {
     const run = this.runs.get(id);
     if (!run || run.finished) return;
-    if (event.type === "done") this.drafts.delete(id);
+    if (event.type === "done") {
+      this.drafts.delete(id);
+      const messageId = event.forkPoint?.messageId;
+      if (messageId && event.finalText.trim()) {
+        this.predictions.completed(id, messageId, signal => predictZCodeInput(this.rpc, id, messageId, signal));
+      }
+    }
     this.pendingQuestionReads.delete(id);
     this.rememberPendingQuestions(id, []);
     this.cancelQuestions(id); run.finished = true; run.queue.push(event); run.queue.close();
     const session = this.sessions.get(id); if (session) session.running = false;
   }
 
+  private complete(id: string, run: Run, durationMs?: number): void {
+    if (this.runs.get(id) !== run || run.aborted) return;
+    this.finish(id, { type: "done", finalText: run.text,
+      ...(durationMs === undefined ? {} : { durationMs }),
+      ...(run.finalMessageId ? { forkPoint: { messageId: run.finalMessageId } } : {}),
+    });
+  }
+
   private notification(method: string, params: NativeJsonPacket): void {
-    if (method !== "session/event" || typeof params.sessionId !== "string") return;
+    if (typeof params.sessionId !== "string") return;
     const run = this.runs.get(params.sessionId);
     if (!run || run.finished) return;
+    if (method === "state.updated" && run.goal && !run.aborted) {
+      const id = params.sessionId;
+      if (params.reason === "goal_continuation_completed") {
+        void run.goal.confirmCompletion().then(duration => {
+          if (duration !== undefined) this.complete(id, run, duration);
+        }).catch(error => {
+          if (this.runs.get(id) === run && !run.aborted) this.finish(id, { type: "error", message: error.message });
+        });
+      } else if (params.reason === "goal_continuation_failed") {
+        this.finish(id, { type: "error", message: "ZCode 目标执行失败，尚未完成" });
+      }
+      return;
+    }
+    if (method !== "session/event") return;
     if (typeof params.seq === "number") { if (params.seq <= run.lastSeq) return; run.lastSeq = params.seq; }
     const payload = nativeRecord(params.payload);
     if (params.type === "permission.resolved" && typeof payload.toolCallId === "string") {
@@ -663,16 +716,18 @@ export class ZCodeClient implements NativeSessionProtocol {
         if (requestId) this.clearPendingInteraction(params.sessionId, requestId);
       }
     } else if (params.type === "session.updated") {
-      const progress = zcodeModelProgress(payload);
+      const progress = run.goal?.observeTarget(payload) ?? zcodeModelProgress(payload);
       if (progress) run.queue.push(progress);
     } else if (params.type === "model.streaming") {
       if (payload.kind === "text_delta" && typeof payload.delta === "string") {
-        run.text += payload.delta;
+        const delta = run.goal?.separateReply && run.text ? "\n\n" + payload.delta : payload.delta;
+        if (run.goal) run.goal.separateReply = false;
+        run.text += delta;
         if (payload.delta.trim()) {
           run.finalMessageId = typeof payload.assistantMessageId === "string" && payload.assistantMessageId.trim()
             ? payload.assistantMessageId : undefined;
         }
-        run.queue.push({ type: "text_chunk", text: payload.delta, turnId: typeof params.turnId === "string" ? params.turnId : undefined });
+        run.queue.push({ type: "text_chunk", text: delta, turnId: typeof params.turnId === "string" ? params.turnId : undefined });
       }
       else if (payload.kind === "reasoning_delta" && typeof payload.delta === "string") run.queue.push({ type: "reasoning_summary_delta", itemId: String(payload.partId ?? params.turnId ?? run.reasoningId), sectionIndex: 0, delta: payload.delta });
       else if (payload.kind === "tool_call" && typeof payload.toolCallId === "string" && !run.toolIds.has(payload.toolCallId)) {
@@ -689,14 +744,13 @@ export class ZCodeClient implements NativeSessionProtocol {
     } else if (params.type === "turn.completed") {
       const durationMs = typeof payload.duration === "number" && Number.isFinite(payload.duration) && payload.duration >= 0
         ? payload.duration : undefined;
-      this.finish(params.sessionId, run.aborted || payload.resultType === "cancelled" ? {
-        type: "turn_aborted", ...(durationMs === undefined ? {} : { durationMs }),
-      } : {
-        type: "done",
-        finalText: run.text,
-        ...(durationMs === undefined ? {} : { durationMs }),
-        ...(run.finalMessageId ? { forkPoint: { messageId: run.finalMessageId } } : {}),
-      });
+      if (run.goal && run.aborted) return;
+      if (run.aborted || payload.resultType === "cancelled") {
+        this.finish(params.sessionId, { type: "turn_aborted", ...(durationMs === undefined ? {} : { durationMs }) });
+      } else if (run.goal) {
+        // The first turn only records the goal. Later turns can still be rejected by the verifier.
+        run.goal.separateReply = true;
+      } else this.complete(params.sessionId, run, durationMs);
     } else if (params.type === "turn.failed") {
       const error = nativeRecord(payload.error);
       this.finish(params.sessionId, run.aborted ? { type: "turn_aborted" } : { type: "error", code: typeof error.code === "string" ? error.code : undefined, message: typeof error.message === "string" ? error.message : "ZCode turn failed" });
@@ -835,12 +889,17 @@ export class ZCodeClient implements NativeSessionProtocol {
   }
 
   async abort(id: string): Promise<void> {
-    this.pendingTodoRuns.get(id)?.abort();
+    this.pendingPreparations.get(id)?.abort();
     const run = this.runs.get(id);
     if (!run || run.finished) return;
     run.aborted = true; this.cancelQuestions(id);
+    // A stop sent before admission can be a no-op while the native target starts later.
+    if (run.goalAdmission) {
+      try { await run.goalAdmission; } catch { return; }
+      if (this.runs.get(id) !== run) return;
+    }
     await this.rpc.request("session/stop", { sessionId: id });
-    this.finish(id, { type: "turn_aborted" });
+    if (this.runs.get(id) === run) this.finish(id, { type: "turn_aborted" });
   }
 
   async steer(id: string, input: string, messageId?: string): Promise<boolean> {
@@ -855,8 +914,9 @@ export class ZCodeClient implements NativeSessionProtocol {
   }
 
   async dispose(): Promise<void> {
-    for (const preparation of this.pendingTodoRuns.values()) preparation.abort();
-    this.pendingTodoRuns.clear();
+    this.predictions.reset();
+    for (const preparation of this.pendingPreparations.values()) preparation.abort();
+    this.pendingPreparations.clear();
     for (const id of this.runs.keys()) { this.cancelQuestions(id); this.steering.clearSession(id); }
     this.interactions.clear();
     this.pendingQuestionReads.clear();

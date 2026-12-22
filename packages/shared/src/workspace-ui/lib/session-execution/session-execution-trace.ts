@@ -18,7 +18,7 @@ export type ExecutionBoundary = "steer" | "next-turn";
 // A resolved card replaces the user's reply in the transcript, often retaining
 // the assistant role. Pending questions do not interrupt the running clock.
 function isAcceptedInput(message: ChatMessage): boolean {
-  return !message.isQueued && !message.isCompactionSummary && message.sendState !== "failed"
+  return !message.isQueued && !message.isCompactionSummary && message.sendState !== "failed" && message.sendState !== "unconfirmed"
     && (message.askUser ? !!message.askUser.answered : message.role === "user");
 }
 

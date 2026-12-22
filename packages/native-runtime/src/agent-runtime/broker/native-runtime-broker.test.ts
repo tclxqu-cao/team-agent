@@ -748,6 +748,42 @@ describe("NativeRuntimeBrokerHost", () => {
     }
   });
 
+  it("limits concurrent health callers to one socket and recovers after a stalled broker", async () => {
+    const path = await directory();
+    const runtime = new FakeNativeRuntime();
+    let entered!: () => void;
+    const probing = new Promise<void>(resolve => { entered = resolve; });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const health = vi.spyOn(runtime, "health").mockImplementationOnce(async () => {
+      entered();
+      await gate;
+      return [];
+    });
+    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    const client = new NativeRuntimeBrokerClient({ directory: path });
+    await host.start();
+    try {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const stalled = Promise.allSettled([client.health(), client.health()]);
+      await probing;
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(await stalled).toMatchObject([
+        { status: "rejected", reason: { code: "RUNTIME_UNAVAILABLE" } },
+        { status: "rejected", reason: { code: "RUNTIME_UNAVAILABLE" } },
+      ]);
+      expect(health).toHaveBeenCalledOnce();
+      vi.useRealTimers();
+      release();
+      expect(await client.health()).toMatchObject([{ agentType: "codex", available: true }]);
+      expect(health).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      release();
+      await host.stop();
+    }
+  });
+
   it("reports independent host startup failure instead of silently using the Web process", async () => {
     const runtimeFactory = vi.fn(() => { throw new Error("must not own native processes"); });
     const client = new NativeRuntimeBrokerClient({
@@ -2079,11 +2115,31 @@ describe("NativeRuntimeBrokerHost", () => {
     }
   });
 
-  it("consumes a queued ZCode goal only after the insertion is acknowledged", async () => {
+  it("keeps ZCode goals queued even if the runtime accepts ordinary text guides", async () => {
     const path = await directory();
-    const id = encodeUnifiedSessionId("zcode", "steer-queued-goal");
+    const id = encodeUnifiedSessionId("zcode", "native-goals");
     const runtime = new FakeNativeRuntime();
-    runtime.get = async () => ({ ...summary(), id, agentType: "zcode", nativeSessionId: "steer-queued-goal", messages: [], events: [] });
+    runtime.get = async () => ({ ...summary(), id, agentType: "zcode", nativeSessionId: "native-goals", messages: [], events: [] });
+    runtime.steer = vi.fn(async () => true);
+    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    try {
+      await host.start();
+      const client = new NativeRuntimeBrokerClient({ directory: path });
+      await client.enqueueGoal(id, "active task", "active-source");
+      const queued = await client.enqueueGoal(id, "next task", "next-source");
+      const goalId = queued.state.queued[0].id;
+      await expect(client.steerMessage(id, goalId, "goal")).resolves.toMatchObject({
+        steered: false, state: { queued: [{ id: goalId }], history: [] },
+      });
+      expect(runtime.steer).not.toHaveBeenCalled();
+    } finally { await host.stop(); }
+  });
+
+  it("consumes a queued Copilot goal only after the insertion is acknowledged", async () => {
+    const path = await directory();
+    const id = encodeUnifiedSessionId("copilot", "steer-queued-goal");
+    const runtime = new FakeNativeRuntime();
+    runtime.get = async () => ({ ...summary(), id, agentType: "copilot", nativeSessionId: "steer-queued-goal", messages: [], events: [] });
     const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
     const client = new NativeRuntimeBrokerClient({ directory: path });
     let acknowledge: ((accepted: boolean) => void) | undefined;
@@ -3279,12 +3335,18 @@ describe("NativeRuntimeBrokerHost", () => {
       try {
         const client = new NativeRuntimeBrokerClient({ directory: path });
         const detail = await client.get(id, { limit: 20 });
-        const point = detail.messages.find(message => message.content === "keep the first answer")?.presentation?.forkPoint;
+        const answer = detail.messages.find(message => message.content === "keep the first answer");
+        const point = answer?.presentation?.forkPoint;
         expect(point).toHaveProperty("messageId");
+        if (agentType === "zcode") {
+          expect(point).toEqual(livePoint);
+          expect(answer?.historyId).toMatch(/^history-message\./);
+        }
         await expect(client.fork(id, { messageId: "stale" })).rejects.toMatchObject({ code: "INVALID_SESSION_ID" });
         expect(runtime.create).not.toHaveBeenCalled();
 
-        await expect(client.fork(id, agentType === "zcode" ? livePoint : point!)).resolves.toMatchObject({ id: childId, agentType });
+        const legacyPoint = { messageId: answer!.historyId! };
+        await expect(client.fork(id, agentType === "zcode" ? legacyPoint : point!)).resolves.toMatchObject({ id: childId, agentType });
         expect(runtime.runInputs).toHaveLength(0);
         expect(runtime.forkCalls).toBe(0);
         expect((await client.get(id)).messages).toHaveLength(4);

@@ -104,7 +104,8 @@ export default function SessionTaskPanel({ id, sessionId, workspacePath, visible
   const complete = todos.filter(todo => todo.status === "completed").length;
   const current = todos.find(todo => todo.status === "in-progress") ?? todos.find(todo => todo.status === "pending");
   const completedTitles = new Set(todos.filter(todo => todo.status === "completed").map(todo => todo.title.toLowerCase()));
-  const name = workspacePath?.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "当前会话";
+  const workspace = workspacePath?.replaceAll("\\", "/").replace(/\/+$/, "");
+  const name = workspace?.split("/").pop() || "当前会话";
   const added = changes.reduce((sum, change) => sum + (change.stats?.added ?? 0), 0);
   const removed = changes.reduce((sum, change) => sum + (change.stats?.removed ?? 0), 0);
   const hasCounts = changes.some(change => change.stats);
@@ -185,10 +186,15 @@ export default function SessionTaskPanel({ id, sessionId, workspacePath, visible
             {[...files].map(([path, entries]) => {
               const displayPath = path.replaceAll("\\", "/");
               const split = displayPath.lastIndexOf("/");
+              const prefix = workspace && displayPath.startsWith(workspace + "/") ? workspace + "/" : "";
+              const directory = displayPath.slice(prefix.length, split);
               return <li key={path}><TurnResultDisclosure title={path} summaryClassName="session-task-panel__file" label={<>
                 <span className="session-task-panel__filename">
                   <span className="session-task-panel__basename">{displayPath.slice(split + 1)}</span>
-                  {split > 0 && <span className="session-task-panel__directory">{displayPath.slice(0, split)}</span>}
+                  {split > 0 && <span className="session-task-panel__directory">
+                    {prefix && <span className="session-task-panel__workspace-prefix">{directory ? prefix : workspace}</span>}
+                    {directory}
+                  </span>}
                 </span>
                 <span className="session-task-panel__file-status">{entries.length} 次改动</span>
               </>}><TurnChangeDetails changes={entries} onLoadResult={onLoadResult} onOpenArtifact={onOpenArtifact} /></TurnResultDisclosure></li>;

@@ -49,6 +49,16 @@ describe("shared Electron and Web composer", () => {
     expect(css.match(/\.composer-prediction-actions\s*\{[^}]*\}/)?.[0]).not.toContain("position: absolute");
   });
 
+  it("retains predictions during draft edits and consumes them on submission", () => {
+    const draftChange = chatView.slice(chatView.indexOf("  const handleComposerChange ="), chatView.indexOf("  const editComposerText ="));
+    const predictionEdit = chatView.slice(chatView.indexOf("  const takePrediction ="), chatView.indexOf("  const sendPrediction ="));
+    const submit = chatView.slice(chatView.indexOf("  const submitChatMessage ="), chatView.indexOf("  const submitLatest ="));
+    expect(draftChange).toContain("setInput(value)");
+    expect(draftChange).not.toContain("prediction.dismiss()");
+    expect(predictionEdit).not.toContain("prediction.dismiss()");
+    expect(submit).toContain("prediction.dismiss()");
+  });
+
   it("keeps the composer area open to the message canvas", () => {
     const start = chatView.indexOf('className="chat-input-area"');
     const end = chatView.indexOf("{isReadOnly && (", start);
@@ -137,7 +147,9 @@ describe("shared Electron and Web composer", () => {
     expect(globalCss).toMatch(/\.queued-message-list\s*\{[\s\S]*?border:\s*1px solid var\(--border-subtle\);/);
     expect(globalCss).toMatch(/\.queued-message-list\s*\{[\s\S]*?margin-bottom:\s*0;/);
     expect(globalCss).toMatch(/\.queued-message-list\s*\{[\s\S]*?border-bottom:\s*0;/);
-    expect(globalCss).toContain(".queued-message-list + .composer-anchor .composer-shell");
+    const join = globalCss.match(/\.queued-message-list \+ \.composer-anchor > \.composer-shell:first-child\s*\{([^}]+)\}/)?.[1];
+    expect(join).toContain("border-top-left-radius: 0 !important;");
+    expect(join).toContain("border-top-right-radius: 0 !important;");
     expect(globalCss).toMatch(/\.queued-message-row\s*\{[\s\S]*?border:\s*0;/);
   });
 

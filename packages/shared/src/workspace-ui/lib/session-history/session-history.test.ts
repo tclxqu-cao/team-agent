@@ -1020,7 +1020,7 @@ describe("mergeRefreshedSessionHistory", () => {
     expect(mergeRefreshedSessionHistory(current, [])).toBe(current);
   });
 
-  it.each(["pending", "failed"] as const)("keeps a %s optimistic turn when a stale refresh ends before it", (sendState) => {
+  it.each(["pending", "unconfirmed", "failed"] as const)("keeps a %s optimistic turn when a stale refresh ends before it", (sendState) => {
     const current = [
       message("old-user", "earlier"),
       assistant("old-assistant", "earlier answer"),
@@ -1049,7 +1049,7 @@ describe("mergeRefreshedSessionHistory", () => {
     expect(merged[3].presentation?.reasoning?.[0].text).toBe("Inspecting");
   });
 
-  it.each(["pending", "failed"] as const)("confirms a %s message once persisted history contains the input and reply", (sendState) => {
+  it.each(["pending", "unconfirmed", "failed"] as const)("confirms a %s message once persisted history contains the input and reply", (sendState) => {
     const current = [
       message("old-user", "earlier"),
       assistant("old-assistant", "earlier answer"),
@@ -1071,7 +1071,7 @@ describe("mergeRefreshedSessionHistory", () => {
     expect(merged.at(-1)?.content).toBe("completed");
   });
 
-  it.each(["pending", "failed"] as const)("keeps a repeated %s message when history only confirms the earlier input", (sendState) => {
+  it.each(["pending", "unconfirmed", "failed"] as const)("keeps a repeated %s message when history only confirms the earlier input", (sendState) => {
     const current = [
       message("old-user", "repeat"),
       assistant("old-assistant", "first answer"),
@@ -1630,7 +1630,7 @@ describe("mergeProgressiveSessionHistoryPage", () => {
     expect(merged[1].presentation).toEqual(answer.presentation);
   });
 
-  it.each(["pending", "failed"] as const)("clears a confirmed %s send during a Codex core refresh and retains live tools", (sendState) => {
+  it.each(["pending", "unconfirmed", "failed"] as const)("clears a confirmed %s send during a Codex core refresh and retains live tools", (sendState) => {
     const user = { ...message("live-user", "completed?"), sendState, images: ["data:image/png;base64,attachment"] };
     const tool = assistant("live-tool", "", [{ id: "call-1", name: "shell", arguments: {}, result: "ok" }]);
     const merged = mergeProgressiveSessionHistoryPage(

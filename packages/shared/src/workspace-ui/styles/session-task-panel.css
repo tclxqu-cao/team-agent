@@ -59,6 +59,9 @@
 .session-task-panel__filename {
   flex: 1; min-width: 0; display: grid; grid-template-columns: max-content; font-size: 12px;
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+  /* A long, horizontally scrollable path can trigger mobile text inflation for both lines. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 .session-task-panel__basename, .session-task-panel__directory { white-space: nowrap; }
 .session-task-panel__directory { color: var(--text-secondary); font-size: 10px; }
@@ -79,9 +82,13 @@
   .session-task-panel__header { min-height: 44px; }
   .session-task-panel__toggle, .session-task-panel__hide { width: 34px; height: 36px; }
   .session-task-panel__summary, .session-task-panel__current { min-height: 40px; }
-  .session-task-panel__file, .session-task-panel__refresh { min-height: 40px; }
   .session-task-panel__files { max-height: none; overflow: visible; padding-right: 0; }
-  .session-task-panel__refresh { width: 40px; }
+  .session-task-panel__file { min-height: 44px; }
+  .session-task-panel__filename { line-height: 1.4; scrollbar-width: none; }
+  .session-task-panel__basename { font-size: 12px; font-weight: 500; }
+  .session-task-panel__directory { font-size: 11px; }
+  .session-task-panel__files details:not([open]) .session-task-panel__workspace-prefix { display: none; }
+  .session-task-panel__refresh { width: 40px; min-height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

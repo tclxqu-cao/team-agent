@@ -1,6 +1,8 @@
 import { isOpenCodeQuestionId } from "./opencode-questions.js";
+import { recordBackgroundResult, recordBackgroundShell, type OpenCodeBackgroundJobs } from "./opencode-background-jobs.js";
 import type { SessionForkPoint } from "@agent/core";
 import { completedForkMessageIndex } from "../session/session-fork-point.js";
+import { ComposerPredictions } from "../execution/composer-predictions.js";
 import { logGlobal } from "@agent/core";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -108,6 +110,8 @@ interface OpenCodePagerState {
   fingerprint: string;
   messages: Message[];
   inputs: Map<string, Message>;
+  jobs: OpenCodeBackgroundJobs;
+  updated?: number;
 }
 
 export interface OpenCodeServerPort {
@@ -138,6 +142,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
   private readonly onApprovalResolved?: (questionId: string) => void;
   private readonly dataRoot: string;
   private readonly activeRuns = new Map<string, ActiveRun>();
+  private readonly predictions = new ComposerPredictions();
   private readonly ownedSessions = new Set<string>();
   private readonly sessionDirectories = new Map<string, string>();
   private readonly pendingPermissions = new Map<string, PendingPermission>();
@@ -338,7 +343,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       this.sessionDirectories.set(session.id, session.directory);
       return {
         ...openCodeSessionToSummary(session, statuses[session.id], this.ownedSessions.has(session.id)),
-        messages: this.convertHistory(nativeSessionId, messages).messages,
+        messages: this.convertHistory(nativeSessionId, messages, session.time.updated).messages,
         events: [...openCodeHistoryErrors(messages, statuses[nativeSessionId]), ...questions],
       };
     } catch (error) {
@@ -373,7 +378,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     }
     this.sessionDirectories.set(session.id, session.directory);
     const summary = openCodeSessionToSummary(session, statuses[session.id], this.ownedSessions.has(session.id));
-    const { messages, inputs } = this.convertHistory(nativeSessionId, history);
+    const { messages, inputs } = this.convertHistory(nativeSessionId, history, session.time.updated);
     const revision = computeSessionHistoryRevision(messages);
     const skeleton = nativeHistorySkeleton(messages);
     const skeletonMessages = skeleton.map((index) => messages[index]);
@@ -411,16 +416,52 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     return buildSessionQueryIndex(encodeUnifiedSessionId(this.agentType, nativeSessionId), messages);
   }
 
+  async listBackgroundJobs(nativeSessionId: string) {
+    const jobs = await this.backgroundJobs(nativeSessionId);
+    return Array.from(jobs.values(), ({ job }) => job).sort((a, b) =>
+      Number(b.status === "running") - Number(a.status === "running") || b.startedAt - a.startedAt);
+  }
+
+  async getBackgroundJobOutput(nativeSessionId: string, jobId: string) {
+    const jobs = await this.backgroundJobs(nativeSessionId);
+    const result = jobs.get(jobId);
+    if (!result) throw new RuntimeSessionError("后台任务不存在或不属于当前会话", "BACKGROUND_JOB_NOT_FOUND");
+    return result;
+  }
+
+  private async backgroundJobs(nativeSessionId: string): Promise<OpenCodeBackgroundJobs> {
+    const fromTodo = await this.readFromTodoHost(nativeSessionId, host => host.backgroundJobs(nativeSessionId));
+    if (fromTodo) return fromTodo;
+    const client = await this.getClient();
+    const directory = await this.resolveDirectory(nativeSessionId);
+    const request = { path: { id: nativeSessionId }, query: { directory }, throwOnError: true } as const;
+    try {
+      // Listing and expanding jobs reuse the same snapshot as paged history.
+      const { data: session } = await client.session.get(request);
+      const cached = this.pagerStates.get(nativeSessionId);
+      if (cached && cached.updated === session.time.updated) return cached.jobs;
+      const { data: history } = await client.session.messages(request);
+      return this.convertHistory(nativeSessionId, history, session.time.updated).jobs;
+    } catch (error) {
+      throw normalizeOpenCodeError(error, nativeSessionId);
+    }
+  }
+
   private convertHistory(
     nativeSessionId: string,
     history: Array<{ info: OpenCodeMessage; parts: Part[] }>,
+    updated?: number,
   ): OpenCodePagerState {
     // The last message mutates while tools wait for an answer or finish.
     const fingerprint = JSON.stringify(history);
     const cached = this.pagerStates.get(nativeSessionId);
-    if (cached && cached.fingerprint === fingerprint) return cached;
+    if (cached && cached.fingerprint === fingerprint) {
+      if (updated !== undefined) cached.updated = updated;
+      return cached;
+    }
     const inputs = new Map<string, Message>();
-    const state = { fingerprint, messages: openCodeHistoryToMessages(history, inputs), inputs };
+    const jobs: OpenCodeBackgroundJobs = new Map();
+    const state = { fingerprint, messages: openCodeHistoryToMessages(history, inputs, jobs), inputs, jobs, updated };
     this.pagerStates.set(nativeSessionId, state);
     while (this.pagerStates.size > 32) {
       const oldest = this.pagerStates.keys().next().value as string | undefined;
@@ -472,6 +513,10 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     return openCodeSessionToSummary(session, { type: "idle" });
   }
 
+  requestComposerPrediction(nativeSessionId: string, turnId: string): Promise<string | null> {
+    return this.predictions.request(nativeSessionId, turnId);
+  }
+
   async *run(
     nativeSessionId: string,
     input: string,
@@ -487,8 +532,20 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     }
     const admission = { controller: new AbortController(), adapter: undefined as OpenCodeRuntimeAdapter | undefined };
     this.runAdmissions.set(nativeSessionId, admission);
+    this.predictions.clear(nativeSessionId);
     try {
-      yield* this.runAdmitted(nativeSessionId, input, images, _agentIds, _agentName, options, admission);
+      // The per-turn Todo host is disposed at the end of a run. Always sample
+      // through the long-lived host, which shares the same OpenCode history.
+      for await (const event of this.runAdmitted(nativeSessionId, input, images, _agentIds, _agentName, options, admission)) {
+        const messageId = event.type === "done" && event.finalText.trim() && event.forkPoint?.messageId;
+        if (messageId && !admission.controller.signal.aborted) {
+          this.predictions.completed(nativeSessionId, messageId, async signal => {
+            const client = await this.getClient();
+            return await client.predictNextPrompt?.(nativeSessionId, messageId, signal) ?? null;
+          });
+        }
+        yield event;
+      }
     } catch (error) {
       if (admission.controller.signal.aborted) yield { type: "turn_aborted" };
       else throw error;
@@ -742,6 +799,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
   async dispose(): Promise<void> {
     if (this.disposePromise) return this.disposePromise;
     this.disposed = true;
+    this.predictions.reset();
     this.disposePromise = (async () => {
       for (const admission of this.runAdmissions.values()) admission.controller.abort();
       for (const run of this.activeRuns.values()) { run.queue.push({ type: "turn_aborted" }); run.queue.close(); }
@@ -1119,6 +1177,7 @@ function openCodeHistoryErrors(
 export function openCodeHistoryToMessages(
   history: Array<{ info: OpenCodeMessage; parts: Part[] }>,
   inputs?: Map<string, Message>,
+  jobs: OpenCodeBackgroundJobs = new Map(),
 ): Message[] {
   const messages: Message[] = [];
   for (const entry of history) {
@@ -1126,6 +1185,7 @@ export function openCodeHistoryToMessages(
       .filter((part): part is Extract<Part, { type: "text" }> => part.type === "text" && !part.ignored)
       .map((part) => part.text)
       .join("");
+    if (recordBackgroundResult(jobs, entry.info, text)) continue;
     const files = entry.parts.filter((part): part is Extract<Part, { type: "file" }> => part.type === "file");
     const imageFiles = files.filter((part) => part.mime.startsWith("image/"));
     const attachments: MessageAttachment[] = imageFiles.map((part) => ({
@@ -1140,6 +1200,7 @@ export function openCodeHistoryToMessages(
     const questionCards = new Map<string, Message[]>();
     const tools = entry.parts.filter((part): part is ToolPart => {
       if (part.type !== "tool") return false;
+      recordBackgroundShell(jobs, part);
       if (part.tool !== "question") return true;
       if (part.state.status !== "completed" && part.state.status !== "error") return false;
       const cards = openCodeQuestionHistory(part);

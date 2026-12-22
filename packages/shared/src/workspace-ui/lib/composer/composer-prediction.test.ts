@@ -1,6 +1,35 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../stores/agentStore";
-import { followUpFromReply, latestPredictionTurn } from "./composer-prediction";
+import { completedPrediction, followUpFromReply, latestPredictionTurn } from "./composer-prediction";
+
+describe("composer predictions across runtimes", () => {
+  const answer = { id: "answer", role: "assistant", timestamp: 1, content: "完成了" } as const;
+
+  it.each([{ turnId: "turn" }, { messageId: "msg" }])("uses the same identity live and from history for %j", forkPoint => {
+    const turn = completedPrediction({ type: "done", forkPoint, finalText: "完成了" });
+    expect(turn).toEqual({ turnId: forkPoint.turnId ?? forkPoint.messageId, reply: "完成了", localOnly: false });
+    expect(latestPredictionTurn([{ ...answer, presentation: { forkPoint } }])).toBe(turn?.turnId);
+  });
+
+  it("uses only the completed reply locally for agents without a native sample API", () => {
+    const reply = "如果你需要，我可以检查一下接口耗时。";
+    const turn = completedPrediction({ type: "done", _nativeRunId: "run", finalText: reply });
+    expect(turn).toEqual({ turnId: "run", reply, localOnly: true });
+    expect(followUpFromReply(turn!.reply)).toBe("请检查一下接口耗时。");
+    expect(completedPrediction({ type: "done", finalText: "" }, answer)?.turnId).toBe("answer");
+    expect(completedPrediction({ type: "done", finalText: " " })).toBeUndefined();
+  });
+
+  it("does not propose actions from failures, replayed snapshots, or in-progress messages", () => {
+    for (const flags of [{ _preserveActiveRun: true }, { _nativeRecoveredFromSnapshot: true }, { _ordinaryRecoveredFromSnapshot: true }]) {
+      expect(completedPrediction({ type: "done", ...flags }, answer)).toBeUndefined();
+    }
+    expect(completedPrediction({ type: "error" }, answer)).toBeUndefined();
+    const failed = { status: "failed", reason: "provider_error", durationMs: 10 } as const;
+    expect(completedPrediction({ type: "done", result: failed }, answer)).toBeUndefined();
+    expect(latestPredictionTurn([{ ...answer, presentation: { forkPoint: { messageId: "a" }, runResult: failed } }])).toBeUndefined();
+  });
+});
 
 describe("follow-up from the completed reply", () => {
   it("uses the stated next step and leaves extra context out of the draft", () => {

@@ -165,6 +165,7 @@ export class NativeRuntimeBrokerHost extends RuntimeCoordinator {
 /** Broker client used by the Web server and Electron main process. */
 export class NativeRuntimeBrokerClient {
   private ensurePromise: Promise<void> | null = null;
+  private pendingHealth?: Promise<RuntimeHealth[]>;
 
   constructor(private readonly options: NativeRuntimeBrokerOptions = {}) {}
 
@@ -177,8 +178,24 @@ export class NativeRuntimeBrokerClient {
     return connectHostedCa(resolveNativeRuntimeSocketPath(this.directory), scope, handler);
   }
 
-  async health(): Promise<RuntimeHealth[]> {
-    return this.request<RuntimeHealth[]>("health", {});
+  health(): Promise<RuntimeHealth[]> {
+    if (this.pendingHealth) return this.pendingHealth;
+    // This deadline runs in the caller even if the broker event loop is blocked.
+    // Never abort the shared startup/ping or treat a timeout as a dead host.
+    const controller = new AbortController();
+    const timeout = new RuntimeSessionError("运行时健康检查超时", "RUNTIME_UNAVAILABLE");
+    const timer = setTimeout(() => controller.abort(timeout), 4_000);
+    this.pendingHealth = new Promise<RuntimeHealth[]>((resolve, reject) => {
+      controller.signal.addEventListener("abort", () => reject(timeout), { once: true });
+      this.ensureHost().then(() => {
+        controller.signal.throwIfAborted();
+        return this.requestRaw<RuntimeHealth[]>("health", {}, controller.signal);
+      }).then(resolve, reject);
+    }).finally(() => {
+      clearTimeout(timer);
+      this.pendingHealth = undefined;
+    });
+    return this.pendingHealth;
   }
 
   async list(projectId?: string): Promise<UnifiedSessionSummary[]> {
@@ -524,7 +541,7 @@ export class NativeRuntimeBrokerClient {
     return this.ensurePromise;
   }
 
-  private async requestRaw<T>(method: string, params: Record<string, unknown>): Promise<T> {
+  private async requestRaw<T>(method: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
     const socket = await openBrokerSocket(resolveNativeRuntimeSocketPath(this.directory));
     const requestId = randomUUID();
     return new Promise<T>((resolve, reject) => {
@@ -533,10 +550,14 @@ export class NativeRuntimeBrokerClient {
       const finish = (error?: Error, value?: T) => {
         if (settled) return;
         settled = true;
+        signal?.removeEventListener("abort", onAbort);
         socket.destroy();
         if (error) reject(error);
         else resolve(value as T);
       };
+      const onAbort = () => finish(signal?.reason);
+      if (signal?.aborted) return onAbort();
+      signal?.addEventListener("abort", onAbort, { once: true });
       onBrokerLine(socket, (line) => {
         try {
           const response = JSON.parse(line) as BrokerResponse;

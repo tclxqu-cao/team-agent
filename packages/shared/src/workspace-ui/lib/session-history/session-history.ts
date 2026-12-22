@@ -919,7 +919,7 @@ export function mergeRefreshedSessionHistory(
     if (message.isQueued) return;
     if (message.role === "user" && !message.isCompactionSummary) {
       retainTurn = index >= replacementStart
-        && Boolean(message.awaitingHistory || message.sendState === "pending" || message.sendState === "failed")
+        && Boolean(message.awaitingHistory || message.sendState)
         && !refreshedHistoryConfirmsOptimisticUser(current, stableRefreshed, replacementStart, index);
     }
     if (retainTurn) optimisticTurn.push(message);

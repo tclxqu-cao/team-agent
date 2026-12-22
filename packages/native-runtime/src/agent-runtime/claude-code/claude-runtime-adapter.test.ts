@@ -581,6 +581,7 @@ describe("ClaudeRuntimeAdapter", () => {
       available: true,
       label: "Claude Code",
       version: "claude 2.1.250",
+      capabilities: { promptFileAttachments: true },
     });
 
     state.versionFails = true;
@@ -835,6 +836,30 @@ describe("ClaudeRuntimeAdapter", () => {
     });
 
     await first.return?.();
+  });
+
+  it("reads the SDK suggestion after result without emitting it as output or another user turn", async () => {
+    state.sessions = [sdkSession("cc-1")];
+    state.stream = [
+      { type: "assistant", uuid: "a1", message: { content: [{ type: "text", text: "done" }] } },
+      { type: "result", subtype: "success", is_error: false, result: "done" },
+      { type: "prompt_suggestion", session_id: "cc-2", suggestion: "wrong session" },
+      { type: "prompt_suggestion", session_id: "cc-1", suggestion: "  再跑下测试  " },
+    ];
+    const adapter = new ClaudeRuntimeAdapter({ occupancyTtlMs: 0, sessionRoot: "/tmp/claude-projects" });
+    const events = await drain(adapter.run("cc-1", "hi"));
+    expect(state.queryCalls[0].options.promptSuggestions).toBe(true);
+    expect(events).toEqual([
+      { type: "text_chunk", text: "done" },
+      { type: "done", finalText: "done", forkPoint: { messageId: "a1" } },
+    ]);
+    await expect(adapter.requestComposerPrediction("cc-1", "a1")).resolves.toBe("再跑下测试");
+    await expect(adapter.requestComposerPrediction("cc-1", "a2")).resolves.toBeNull();
+    expect(state.inputMessages).toHaveLength(1);
+    expect(state.closedQueries).toBe(1);
+    state.stream = [{ type: "result", subtype: "success", is_error: false, result: "new" }];
+    await drain(adapter.run("cc-1", "next"));
+    await expect(adapter.requestComposerPrediction("cc-1", "a1")).resolves.toBeNull();
   });
 
   it("streams text deltas and finishes with the result text", async () => {

@@ -2,7 +2,7 @@ import { isPageActive } from "../connection/page-activity";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RuntimeBackgroundJob } from "../../../contracts/agent-api";
 
-export function useSessionBackgroundJobs(sessionId: string) {
+export function useSessionBackgroundJobs(sessionId: string, enabled = true) {
   const [jobs, setJobs] = useState<RuntimeBackgroundJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +33,7 @@ export function useSessionBackgroundJobs(sessionId: string) {
   }, [sessionId]);
 
   useEffect(() => {
+    if (!enabled) return;
     selectedRef.current = sessionId;
     let disposed = false;
     let inFlight = false;
@@ -50,7 +51,7 @@ export function useSessionBackgroundJobs(sessionId: string) {
       disposed = true; ++revisionRef.current; selectedRef.current = "";
       window.clearInterval(timer); document.removeEventListener("visibilitychange", poll);
     };
-  }, [sessionId, refresh]);
+  }, [sessionId, refresh, enabled]);
 
   const stop = useCallback(async (jobId: string) => {
     if (pendingRef.current.has(jobId)) return;

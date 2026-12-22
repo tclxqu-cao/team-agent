@@ -2,8 +2,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { array, record, v2Message, v2Session, OpenCodeV2EventCodec } from "./opencode-v2-codec.js";
 import { createOpencodeClient, type GlobalEvent, type OpencodeClient } from "@opencode-ai/sdk";
 import { createOpenCodeQuestionClient, type OpenCodeQuestionClient } from "./opencode-questions.js";
+import { PREDICTION_PROMPT, PREDICTION_TIMEOUT_MS } from "../execution/composer-predictions.js";
 
-export type OpenCodeRuntimeClient = OpencodeClient & { questions?: OpenCodeQuestionClient };
+export type OpenCodeRuntimeClient = OpencodeClient & {
+  questions?: OpenCodeQuestionClient;
+  predictNextPrompt?(sessionId: string, messageId: string, signal: AbortSignal): Promise<string | null>;
+};
 
 const MODEL_CATALOG_STARTUP_WAIT_MS = 5_000;
 const MODEL_CATALOG_POLL_MS = 200;
@@ -15,7 +19,30 @@ export function createOpenCodeV2Client(baseUrl: string, authorization: string, r
   client.global.event = async (options) => ({
     stream: readEvents(await transport(`${baseUrl}/global/event`, { signal: options?.signal })),
   });
-  return Object.assign(client, { questions: createOpenCodeQuestionClient(baseUrl, "form", authorization, request) });
+  // session.generate is transient and has no expectedMessageID parameter.
+  // Check both sides of generation in case another client advances the session.
+  const predictNextPrompt = async (sessionId: string, messageId: string, cancel: AbortSignal) => {
+    const signal = AbortSignal.any([cancel, AbortSignal.timeout(PREDICTION_TIMEOUT_MS)]);
+    const path = `/api/session/${encodeURIComponent(sessionId)}`;
+    const headers = { Authorization: authorization, Accept: "application/json" };
+    const isCurrent = async () => {
+      const response = await request(new URL(`${path}/message?limit=2&order=desc`, baseUrl), { signal, headers });
+      if (!response.ok) return false;
+      // OpenCode 2.6 appends an idle marker after the final assistant message.
+      const [last, previous] = array(record(await response.json()).data).map(record);
+      const reply = last?.type === "idle" && last.outcome === "succeeded" ? previous : last;
+      return reply?.type === "assistant" && reply.id === messageId && !reply.error;
+    };
+    if (!await isCurrent()) return null;
+    const response = await request(new URL(`${path}/generate`, baseUrl), {
+      method: "POST", signal, headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: PREDICTION_PROMPT }),
+    });
+    if (!response.ok) return null;
+    const text = record(record(await response.json()).data).text;
+    return typeof text === "string" && await isCurrent() ? text : null;
+  };
+  return Object.assign(client, { questions: createOpenCodeQuestionClient(baseUrl, "form", authorization, request), predictNextPrompt });
 }
 
 async function* readEvents(response: Response): AsyncGenerator<GlobalEvent> {
@@ -36,6 +63,34 @@ async function* readEvents(response: Response): AsyncGenerator<GlobalEvent> {
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
+  }
+}
+
+// A cold location can list built-ins for tens of seconds before plugin activation.
+// Empty results are retryable. A partial list would invalidate the saved model.
+async function readModelCatalog(read: (path: string) => Promise<unknown>, signal: AbortSignal) {
+  const deadline = performance.now() + MODEL_CATALOG_STARTUP_WAIT_MS;
+  let plugins: unknown[] = [];
+  while (true) {
+    signal.throwIfAborted();
+    if (!plugins.length) plugins = array(record(await read("/api/plugin")).data);
+    if (plugins.length) {
+      const expectsMagpie = plugins.some(value => {
+        const plugin = record(value);
+        return plugin.id === "magpie.models" && record(plugin.state).status === "active";
+      });
+      const models = array(record(await read("/api/model")).data).map(record);
+      const providers = models.length === 0 ? [] : array(record(await read("/api/provider")).data).map(value => {
+        const provider = record(value);
+        return { id: provider.id, name: provider.name, models: Object.fromEntries(models
+          .filter(model => model.providerID === provider.id).map(model => [String(model.id), { name: model.name }])) };
+      });
+      if (providers.some(provider => (!expectsMagpie || provider.id === "magpie")
+        && Object.keys(provider.models).length > 0)) return { providers };
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return { providers: [] };
+    await delay(Math.min(MODEL_CATALOG_POLL_MS, remaining), undefined, { signal });
   }
 }
 
@@ -112,29 +167,15 @@ export function createOpenCodeV2Fetch(baseUrl: string, authorization: string, re
       const active = record(record(await json("/api/session/active")).data);
       result = Object.fromEntries(Object.keys(active).map((id) => [id, { type: "busy" }]));
     } else if (url.pathname === "/config/providers") {
-      // Both endpoints can return HTTP 200 with empty snapshots during plugin startup.
-      const deadline = performance.now() + MODEL_CATALOG_STARTUP_WAIT_MS;
-      const signal = AbortSignal.any([original.signal, AbortSignal.timeout(MODEL_CATALOG_STARTUP_WAIT_MS + 2_000)]);
-      // Match the native CLI's readiness check. A nonempty model snapshot can
-      // still precede plugins that replace or supplement the built-in providers.
-      while (performance.now() < deadline) {
-        const plugins = array(record(await json("/api/plugin", "GET", undefined, signal)).data);
-        const remaining = deadline - performance.now();
-        if (plugins.length > 0 || remaining <= 0) break;
-        await delay(Math.min(MODEL_CATALOG_POLL_MS, remaining), undefined, { signal });
-      }
-      while (true) {
-        signal.throwIfAborted();
-        const models = array(record(await json("/api/model", "GET", undefined, signal)).data).map(record);
-        const providers = models.length === 0 ? [] : array(record(await json("/api/provider", "GET", undefined, signal)).data).map(value => {
-          const provider = record(value);
-          return { id: provider.id, name: provider.name, models: Object.fromEntries(models
-            .filter(model => model.providerID === provider.id).map(model => [String(model.id), { name: model.name }])) };
-        });
-        result = { providers };
-        const remaining = deadline - performance.now();
-        if (providers.some(provider => Object.keys(provider.models).length > 0) || remaining <= 0) break;
-        await delay(Math.min(MODEL_CATALOG_POLL_MS, remaining), undefined, { signal });
+      const timeout = AbortSignal.timeout(MODEL_CATALOG_STARTUP_WAIT_MS + 2_000);
+      const signal = AbortSignal.any([original.signal, timeout]);
+      try {
+        result = await readModelCatalog(path => json(path, "GET", undefined, signal), signal);
+      } catch (error) {
+        // Activation can briefly block /api/plugin itself. Retry our deadline
+        // only. Caller cancellation and real connection failures must propagate.
+        if (original.signal.aborted || !timeout.aborted) throw error;
+        result = { providers: [] };
       }
     } else if (url.pathname === "/session" && original.method === "GET") {
       const directory = url.searchParams.get("directory");

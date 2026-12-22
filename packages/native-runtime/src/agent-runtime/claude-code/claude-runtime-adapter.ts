@@ -1,5 +1,6 @@
 import type { SessionForkPoint } from "@agent/core";
 import { completedForkMessageIndex } from "../session/session-fork-point.js";
+import { ComposerPredictions } from "../execution/composer-predictions.js";
 import { logGlobal } from "@agent/core";
 import { execFile } from "node:child_process";
 import { open, readFile, readdir, stat, type FileHandle } from "node:fs/promises";
@@ -309,6 +310,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
   private readonly workspaces = new Map<string, AgentWorkspace>();
   private readonly ownedSessions = new Set<string>();
   private readonly activeQueries = new Map<string, Query>();
+  private readonly predictions = new ComposerPredictions();
   private readonly activeInputs = new Map<string, AsyncEventQueue<SDKUserMessage>>();
   private readonly pendingPermissions = new Map<string, PendingPermission>();
   private readonly abortedSessions = new Set<string>();
@@ -591,6 +593,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     if (this.activeQueries.has(nativeSessionId)) {
       throw new RuntimeSessionError("Claude Code session is currently running", "SESSION_OCCUPIED");
     }
+    this.predictions.clear(nativeSessionId);
     const dirOptions = await this.sessionDirOptions(nativeSessionId);
     try {
       await deleteClaudeSession(nativeSessionId, dirOptions);
@@ -640,6 +643,10 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     this.drafts.set(summary.nativeSessionId, { ...summary });
   }
 
+  requestComposerPrediction(nativeSessionId: string, turnId: string): Promise<string | null> {
+    return this.predictions.request(nativeSessionId, turnId);
+  }
+
   async *run(
     nativeSessionId: string,
     input: string,
@@ -651,6 +658,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     if (this.activeQueries.has(nativeSessionId)) {
       throw new RuntimeSessionError("Claude Code session is already running", "SESSION_ALREADY_RUNNING");
     }
+    this.predictions.clear(nativeSessionId);
     const detail = await this.getSession(nativeSessionId);
     if (detail.occupancy === "owned-externally") {
       throw new RuntimeSessionError("Claude Code session is open in another client", "SESSION_OCCUPIED");
@@ -685,6 +693,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
         ...(todoMcp ? { mcpServers: { "agentroam-todo": todoMcp } } : {}),
         ...(isDraft ? { sessionId: nativeSessionId } : { resume: nativeSessionId }),
         includePartialMessages: true,
+        promptSuggestions: true,
         forwardSubagentText: true,
         agentProgressSummaries: true,
         ...(runOptions?.model?.id ? { model: runOptions.model.id } : {}),
@@ -705,6 +714,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
 
     let streamedText = "";
     let finalMessageId: string | undefined;
+    let readingSuggestion = false;
     let streamedReasoning = false;
     const subagents = new ClaudeSubagentTracker();
     let mainResult: Extract<SDKMessage, { type: "result" }> | null = null;
@@ -793,6 +803,17 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
         }
         if (mainResult && !subagents.hasActiveBackgroundTasks()) {
           const terminal = claudeResultToEvent(mainResult, streamedText);
+          if (terminal.type === "done" && finalMessageId && terminal.finalText.trim()) {
+            // The SDK emits prompt_suggestion *after* result. Release the run
+            // immediately while the bounded reader owns the rest of the stream.
+            this.predictions.completed(nativeSessionId, finalMessageId, signal =>
+              readClaudeSuggestion(nativeSessionId, sdkIterator, sdkNext, signal));
+            readingSuggestion = true;
+            void this.predictions.request(nativeSessionId, finalMessageId).finally(() => {
+              inputQueue.close();
+              activeQuery.close();
+            });
+          }
           yield terminal.type === "done" && finalMessageId
             ? { ...terminal, forkPoint: { messageId: finalMessageId } }
             : terminal;
@@ -814,13 +835,13 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     } finally {
       this.rejectPermissionsForSession(nativeSessionId, "Claude Code run ended");
       permissionQueue.close();
-      inputQueue.close();
+      if (!readingSuggestion) inputQueue.close();
       this.permissionEvents.delete(nativeSessionId);
       this.activeQueries.delete(nativeSessionId);
       this.activeInputs.delete(nativeSessionId);
       this.ownedSessions.delete(nativeSessionId);
       this.abortedSessions.delete(nativeSessionId);
-      activeQuery.close();
+      if (!readingSuggestion) activeQuery.close();
     }
   }
 
@@ -868,6 +889,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async dispose(): Promise<void> {
+    this.predictions.reset();
     for (const inputQueue of this.activeInputs.values()) inputQueue.close();
     this.activeInputs.clear();
     for (const activeQuery of this.activeQueries.values()) activeQuery.close();
@@ -1781,6 +1803,28 @@ function claudeResultToEvent(
       ? message.errors.join("\n")
       : "Claude Code run failed";
   return { type: "error", message: text || "Claude Code run failed", ...metadata };
+}
+
+async function readClaudeSuggestion(
+  sessionId: string,
+  iterator: AsyncIterator<SDKMessage>,
+  pending: Promise<IteratorResult<SDKMessage>>,
+  cancel: AbortSignal,
+): Promise<string | null> {
+  // The SDK can also suppress suggestions (e.g. first turn or usage limit).
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(6_000)]);
+  const stopped = new Promise<null>(resolve => signal.addEventListener("abort", () => resolve(null), { once: true }));
+  while (!signal.aborted) {
+    const next = await Promise.race([pending, stopped]);
+    if (!next || next.done) break;
+    const message = next.value;
+    if (message.type === "prompt_suggestion" && message.session_id === sessionId && !parentToolUseId(message)) {
+      return message.suggestion;
+    }
+    if (message.type === "user" || message.type === "assistant" || message.type === "result") break;
+    pending = iterator.next();
+  }
+  return null;
 }
 
 function parentToolUseId(message: SDKMessage): string | null {

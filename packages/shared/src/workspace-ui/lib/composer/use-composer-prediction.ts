@@ -5,6 +5,7 @@ interface PredictionTurn {
   sessionId: string;
   turnId: string;
   reply: string;
+  localOnly?: boolean;
 }
 
 export function useComposerPrediction(sessionId: string | null, eligible: boolean, latestTurnId?: string) {
@@ -13,7 +14,7 @@ export function useComposerPrediction(sessionId: string | null, eligible: boolea
   const dismissed = useRef(new Map<string, string>());
   // A re-opened chat may have missed the live done event. Only ask the
   // broker for that exact turn. Do not infer suggestions from old text.
-  const restored = useMemo(() => sessionId && latestTurnId
+  const restored = useMemo<PredictionTurn | null>(() => sessionId && latestTurnId
     ? { sessionId, turnId: latestTurnId, reply: "" } : null, [sessionId, latestTurnId]);
   const turn = live?.sessionId === sessionId && (!restored || restored.turnId === live.turnId) ? live : restored;
 
@@ -24,7 +25,8 @@ export function useComposerPrediction(sessionId: string | null, eligible: boolea
   useEffect(() => {
     if (!turn || !eligible || result?.turn === turn || dismissed.current.get(turn.sessionId) === turn.turnId) return;
     const controller = new AbortController();
-    const prediction = window.agentApi?.requestComposerPrediction?.(turn.sessionId, turn.turnId, controller.signal);
+    const prediction = turn.localOnly ? null
+      : window.agentApi?.requestComposerPrediction?.(turn.sessionId, turn.turnId, controller.signal);
     void Promise.resolve(prediction).catch(() => null).then(text => {
       if (controller.signal.aborted || dismissed.current.get(turn.sessionId) === turn.turnId) return;
       setResult({ turn, text: text || followUpFromReply(turn.reply) });

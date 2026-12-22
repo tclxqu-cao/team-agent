@@ -7,7 +7,7 @@ export interface QueuedMessageLike {
 
 export interface UserMessageLike extends QueuedMessageLike {
   role: string;
-  sendState?: "pending" | "failed";
+  sendState?: "pending" | "unconfirmed" | "failed";
 }
 
 export interface DurableQueueItemLike {

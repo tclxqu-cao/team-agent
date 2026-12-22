@@ -21,7 +21,7 @@ export interface NativeProtocolSession {
   nativePermissions?: NativeSessionPermissions;
 }
 
-export interface NativeSessionProtocol {
+export interface NativeSessionProtocol extends Pick<AgentRuntimeAdapter, "requestComposerPrediction"> {
   available(): Promise<void>;
   getCapabilities?(): Promise<RuntimeCapabilities>;
   list(): Promise<NativeProtocolSession[]>;
@@ -45,6 +45,10 @@ export class StdioNativeRuntimeAdapter implements AgentRuntimeAdapter {
 
   async getCapabilities(): Promise<RuntimeCapabilities> {
     return await this.client.getCapabilities?.() ?? {};
+  }
+
+  requestComposerPrediction(id: string, turnId: string): Promise<string | null> {
+    return this.client.requestComposerPrediction?.(id, turnId) ?? Promise.resolve(null);
   }
 
   async health(): Promise<RuntimeHealth> {

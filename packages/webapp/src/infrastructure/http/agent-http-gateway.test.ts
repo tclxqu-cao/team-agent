@@ -86,8 +86,10 @@ describe("AgentHttpGateway", () => {
     gateway.onEvent(event => events.push(event as Record<string, unknown>));
     const run = gateway.run("user command", "runtime:codex:unreachable-confirmation");
     await vi.advanceTimersByTimeAsync(12_000);
+    expect(events).toEqual([]);
+    await vi.advanceTimersByTimeAsync(48_000);
     await run;
-    expect(events).toContainEqual(expect.objectContaining({ type: "error" }));
+    expect(events).toEqual([expect.objectContaining({ type: "run_unconfirmed" })]);
     expect(transport.mock.calls.filter(([url]) => url === "/api/agent/run")).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -111,8 +113,9 @@ describe("AgentHttpGateway", () => {
       expect(events).toContainEqual(expect.objectContaining({ type: "run_admitted", _nativeRunId: "run-accepted" }));
       emit(ObservableEventSource.instances[0], { type: "done", _nativeRunId: "run-accepted", _nativeSequence: 2 });
     } else {
-      expect(events).toContainEqual(expect.objectContaining({ type: "error" }));
-      expect(events.some(event => event.type === "run_admitted")).toBe(false);
+      expect(events).toEqual([]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(events).toEqual([expect.objectContaining({ type: "run_unconfirmed" })]);
       expect(ObservableEventSource.instances).toHaveLength(0);
     }
     await run;
@@ -120,6 +123,77 @@ describe("AgentHttpGateway", () => {
     expect(transport.mock.calls.some(([url]) => url.includes("view=core"))).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
+  it.each(["running", "idle"])("recovers a delayed %s run after timeout and stale core history", async status => {
+    vi.useFakeTimers();
+    globalThis.EventSource = ObservableEventSource as unknown as typeof EventSource;
+    let reads = 0;
+    const transport = vi.fn(async (url: string) => {
+      if (url === "/api/agent/run") return new Promise<Response>(() => {});
+      reads++;
+      if (reads === 2 || reads === 3) return new Promise<Response>(() => {});
+      return Response.json({
+        history: { delivery: "core" }, snapshotRevision: 12, messages: [],
+        snapshotRunId: reads < 5 ? "previous" : "new", status: reads < 5 ? "idle" : status,
+      });
+    });
+    const gateway = new AgentHttpGateway(new HttpClient(transport as typeof fetch), {} as never);
+    const events: unknown[] = [];
+    gateway.onEvent(event => events.push(event));
+    const id = "runtime:codex:slow";
+    await gateway.getSession(id, { view: "core" });
+    const run = gateway.run("once", id);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(events).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(events).toEqual([expect.objectContaining({ type: "run_admitted", _nativeRunId: "new" })]);
+    expect(transport.mock.calls.filter(([url]) => url === "/api/agent/run")).toHaveLength(1);
+    emit(ObservableEventSource.instances[0], { type: "done", _nativeRunId: "new", _nativeSequence: 12 });
+    await run;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not claim an existing active snapshot or another client's run after losing the POST", async () => {
+    vi.useFakeTimers();
+    globalThis.EventSource = ObservableEventSource as unknown as typeof EventSource;
+    const old = { snapshotRunId: "previous", status: "idle", history: { delivery: "core" }, snapshotRevision: 8 };
+    const http = {
+      post: vi.fn().mockRejectedValue(new TypeError("Load failed")),
+      get: vi.fn().mockResolvedValueOnce(old).mockResolvedValueOnce({ ...old, status: "running" })
+        .mockResolvedValue({ status: "running", occupancy: "owned-externally", snapshotRunId: "foreign" }),
+    };
+    const gateway = new AgentHttpGateway(http as never, {} as never);
+    const events: unknown[] = [];
+    gateway.onEvent(event => events.push(event));
+    const id = "runtime:codex:stale";
+    await gateway.getSession(id, { view: "core" });
+    const run = gateway.run("repeat", id);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await run;
+    expect(events).toEqual([expect.objectContaining({ type: "run_unconfirmed" })]);
+    expect(http.post).toHaveBeenCalledOnce();
+    expect(ObservableEventSource.instances).toHaveLength(0);
+  });
+
+  it("rechecks a desktop IPC timeout but reports an explicit rejection immediately", async () => {
+    globalThis.EventSource = ObservableEventSource as unknown as typeof EventSource;
+    const http = {
+      post: vi.fn().mockRejectedValueOnce(new Error("Error invoking remote method 'service:request': TimeoutError: The operation was aborted due to timeout"))
+        .mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "DENIED" })),
+      get: vi.fn().mockResolvedValue({ status: "running", snapshotRunId: "new" }),
+    };
+    const gateway = new AgentHttpGateway(http as never, {} as never);
+    const events: unknown[] = [];
+    gateway.onEvent(event => events.push(event));
+    const run = gateway.run("once", "runtime:codex:ipc");
+    await vi.waitFor(() => expect(ObservableEventSource.instances).toHaveLength(1));
+    emit(ObservableEventSource.instances[0], { type: "done", _nativeRunId: "new", _nativeSequence: 1 });
+    await run;
+    await gateway.run("next", "runtime:codex:ipc");
+    expect(events).toContainEqual(expect.objectContaining({ type: "run_admitted", _nativeRunId: "new" }));
+    expect(events.at(-1)).toMatchObject({ type: "error", code: "DENIED" });
+    expect(http.get).toHaveBeenCalledOnce();
+  });
+
   it("connects message media requests to the shell and rejects unrelated file operations", async () => {
     const bridge = { request: vi.fn().mockResolvedValue({ ticketId: "preview", url: "/api/preview" }) };
     const gateway = new AgentHttpGateway({} as never, {} as never, bridge);
@@ -1330,13 +1404,15 @@ describe("AgentHttpGateway", () => {
     const events: unknown[] = [];
     gateway.onEvent((event) => events.push(event));
 
+    vi.useFakeTimers();
     const run = gateway.run("inspect image", "runtime:codex:c291cmNl");
+    await vi.advanceTimersByTimeAsync(20_000);
     await run;
 
     expect(http.post).toHaveBeenCalledOnce();
     expect(events).toContainEqual({
-      type: "error",
-      message: "网络连接中断，消息未确认发送，请重试",
+      type: "run_unconfirmed",
+      message: "发送状态待确认，请先查看会话记录，避免重复发送",
       _sid: "runtime:codex:c291cmNl",
     });
     expect(ObservableEventSource.instances).toHaveLength(0);

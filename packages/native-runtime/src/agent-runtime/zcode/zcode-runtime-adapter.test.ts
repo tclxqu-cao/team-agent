@@ -63,6 +63,210 @@ class ZCodeFixture implements NativeRpcConnection {
 }
 async function collect(source: AsyncIterable<AgentEvent>) { const events: AgentEvent[] = []; for await (const event of source) events.push(event); return events; }
 
+describe("ZCode native goal lifecycle", () => {
+  const id = "sess_native";
+  const objective = "迁完所有模块";
+  const options = { brokerRunId: "run-goal", goal: { id: "queued-goal", objective } };
+
+  function fixture() {
+    const rpc = new ZCodeFixture();
+    const client = new ZCodeClient(rpc, { readMany: async () => new Map() });
+    const target = { targetId: "native-target", objective, status: "complete" };
+    const settled = (reason = "goal_continuation_completed") => rpc.listener("state.updated", { sessionId: id, reason });
+    const text = (delta: string, assistantMessageId: string) =>
+      rpc.emit("model.streaming", { kind: "text_delta", delta, assistantMessageId });
+    const start = () => {
+      rpc.emit("turn.completed", { duration: 0, response: "", inputId: options.brokerRunId });
+      rpc.emit("session.updated", { action: "set", target: { targetID: "native-target", objective, status: "active" } });
+    };
+    const request = rpc.request.bind(rpc);
+    rpc.request = async (method, params) => {
+      const result = await request(method, params);
+      if (method === "session/read") return { session: { ...rpc.session, target } };
+      if (method === "session/goal") { start(); return { startedTurn: true }; }
+      return result;
+    };
+    rpc.command = async params => { start(); return { commandId: params.commandId, status: "accepted" }; };
+    const run = () => collect(client.run(id, objective, undefined, options));
+    return { client, rpc, target, settled, text, run };
+  }
+
+  it("waits through the control turn and a failed verification, then confirms the same persisted target", async () => {
+    const { run, rpc, text, settled } = fixture();
+    const result = run();
+    await vi.waitFor(() => expect(rpc.calls.some(c => c.method === "v4/command")).toBe(true));
+    text("还剩两个模块", "m1");
+    rpc.emit("turn.completed", { resultType: "success" });
+    rpc.emit("session.updated", { verificationId: "v1", targetId: "native-target", status: "started" });
+    rpc.emit("session.updated", { verificationId: "v1", targetId: "native-target", verification: { passed: false, nextAction: "继续迁移" }, status: "completed" });
+    expect(rpc.calls.filter(c => c.method === "v4/command")).toEqual([{ method: "v4/command", params: {
+      commandId: "run-goal", clientId: "agentroam", sessionId: id, issuedAt: expect.any(Number),
+      type: "sendGoalCommand", payload: { text: objective, displayText: objective, planEnabled: false },
+    } }]);
+    text("迁移完毕", "m2");
+    rpc.emit("turn.completed", { resultType: "success" });
+    rpc.emit("session.updated", { verification: { passed: true }, status: "completed" });
+    expect(rpc.calls.some(c => c.method === "session/read")).toBe(false);
+    settled(); settled();
+    const events = await result;
+    expect(events).toContainEqual(expect.objectContaining({ type: "runtime_progress", detail: "继续迁移" }));
+    expect(events.filter(e => e.type === "done")).toEqual([expect.objectContaining({
+      finalText: "还剩两个模块\n\n迁移完毕", forkPoint: { messageId: "m2" },
+    })]);
+    expect(rpc.calls.filter(c => c.method === "session/read")).toHaveLength(1);
+    expect(rpc.calls.some(c => c.method === "session/send")).toBe(false);
+  });
+
+  it("uses native goal creation for a memory-only first input, then v4 for the next goal", async () => {
+    const { client, rpc, run, settled } = fixture();
+    await client.create({ cwd: "/native/zcode", title: "Draft" });
+    const first = run();
+    await vi.waitFor(() => expect(rpc.calls).toContainEqual({
+      method: "session/goal", params: { sessionId: id, action: "set", inputId: "run-goal", objective },
+    }));
+    settled();
+    expect((await first).at(-1)?.type).toBe("done");
+    const second = collect(client.run(id, objective, undefined, { ...options, brokerRunId: "next" }));
+    await vi.waitFor(() => expect(rpc.calls.some(c => c.method === "v4/command")).toBe(true));
+    settled();
+    expect((await second).at(-1)?.type).toBe("done");
+    expect(rpc.calls.some(c => c.method === "session/send")).toBe(false);
+  });
+
+  it.each(["paused", "budget_limited", "active", "replaced", "failed"])("never reports %s as completed", async status => {
+    const { rpc, run, settled, target } = fixture();
+    if (status === "replaced") target.targetId = "other";
+    else target.status = status;
+    const result = run();
+    await vi.waitFor(() => expect(rpc.calls.some(c => c.method === "v4/command")).toBe(true));
+    settled(status === "failed" ? "goal_continuation_failed" : undefined);
+    expect(await result).toEqual([expect.objectContaining({ type: "error" })]);
+  });
+
+  it("stops a goal during verification without restarting or accepting a late completion", async () => {
+    const { client, rpc, run, settled } = fixture();
+    const result = run();
+    await vi.waitFor(() => expect(rpc.calls.some(c => c.method === "v4/command")).toBe(true));
+    rpc.emit("turn.completed", { resultType: "success" });
+    await client.abort(id);
+    settled();
+    expect(await result).toEqual([{ type: "turn_aborted" }]);
+    expect(rpc.calls.filter(c => c.method === "session/stop")).toHaveLength(1);
+    expect(rpc.calls.filter(c => c.method === "v4/command")).toHaveLength(1);
+  });
+
+  it("does not send ordinary text or stop an unrelated turn on a goal refusal", async () => {
+    const { rpc, run } = fixture();
+    rpc.command = async params => ({ commandId: params.commandId, status: "rejected", message: "模型不可用" });
+    await expect(run()).rejects.toThrow("模型不可用");
+    expect(rpc.calls.some(c => ["session/send", "session/stop"].includes(c.method))).toBe(false);
+  });
+
+  it("orders a stop after delayed admission so the goal cannot start after cancellation", async () => {
+    const { rpc, run, client } = fixture();
+    let accept!: () => void;
+    rpc.command = params => new Promise(resolve => {
+      accept = () => resolve({ status: "accepted", commandId: params.commandId });
+    });
+    const result = run();
+    await vi.waitFor(() => expect(accept).toBeDefined());
+    const stop = client.abort(id);
+    expect(rpc.calls.some(c => c.method === "session/stop")).toBe(false);
+    rpc.emit("turn.completed", { response: "" });
+    accept();
+    await stop;
+    expect(rpc.calls.filter(c => c.method === "session/stop")).toHaveLength(1);
+    expect(await result).toEqual([{ type: "turn_aborted" }]);
+  });
+});
+
+describe("ZCode next input prediction", () => {
+  const sid = encodeUnifiedSessionId("zcode", "sess_native");
+  const method = "v4/conversation/inputPrediction";
+  const show = { decision: "show", topConfidence: 0.8, candidates: [{ text: "再补两个测试用例", confidence: 0.8 }] };
+  afterEach(() => vi.unstubAllEnvs());
+
+  function fixture() {
+    vi.stubEnv("ZCODE_REMOTE_INPUT_PREDICTION", "1");
+    const rpc = new ZCodeFixture();
+    const snapshot = {
+      runtime: { stateRevision: 7, eventSeq: 42, pendingRequestIds: [] } as NativeJsonPacket,
+      messages: [{ info: { role: "assistant", messageId: "final" } }],
+    };
+    const sample = vi.fn(async (params: NativeJsonPacket): Promise<NativeJsonPacket> => ({ ...show, requestId: params.requestId }));
+    const request = rpc.request.bind(rpc);
+    rpc.request = async (name, params) => {
+      if (name === method) return sample(params);
+      const result = await request(name, params);
+      return name === "session/read" ? { ...result, ...snapshot } : result;
+    };
+    rpc.prompt = async () => {
+      rpc.emit("model.streaming", { kind: "text_delta", delta: "完成", assistantMessageId: "final" });
+      rpc.emit("turn.completed", {});
+    };
+    const client = new ZCodeClient(rpc, { readMany: async () => new Map() });
+    const service = new UnifiedSessionService([new ZCodeRuntimeAdapter(client)], async () => []);
+    const predict = (id = "final") => service.requestComposerPrediction(sid, id);
+    const run = () => collect(service.run(sid, "检查测试"));
+    return { rpc, client, snapshot, sample, predict, run };
+  }
+
+  it("shares one empty-input request for a known completed reply and never sends another turn", async () => {
+    const { rpc, sample, predict, run } = fixture();
+    expect(await predict()).toBeNull();
+    expect(rpc.calls).toEqual([]);
+    expect((await run()).at(-1)).toMatchObject({ type: "done", forkPoint: { messageId: "final" } });
+    expect(await predict("older")).toBeNull();
+    expect(sample).not.toHaveBeenCalled();
+    const start = rpc.calls.length;
+    expect(await Promise.all([predict(), predict()])).toEqual(["再补两个测试用例", "再补两个测试用例"]);
+    expect(sample).toHaveBeenCalledTimes(1);
+    expect(sample.mock.calls[0][0]).toEqual({ sessionId: "sess_native", revision: 7, requestId: expect.any(String) });
+    expect(rpc.calls.slice(start)).toEqual(Array(2).fill({ method: "session/read", params: { sessionId: "sess_native", messageLimit: 1 } }));
+  });
+
+  it.each([
+    { decision: "suppress_no_context" }, { decision: "suppress_below_threshold" }, { decision: "cancelled" },
+    { requestId: "stale" }, { topConfidence: 0.79 }, { candidates: [{ text: "low", confidence: 0.6 }] },
+    { candidates: [{ text: "line\nbreak", confidence: 0.9 }] }, { candidates: [{ text: "a".repeat(41), confidence: 1 }] },
+    { candidates: [] },
+  ])("drops a suppressed or invalid reply %j", async patch => {
+    const { sample, predict, run } = fixture();
+    sample.mockImplementationOnce(async params => ({ ...show, requestId: params.requestId, ...patch }));
+    await run();
+    expect(await predict()).toBeNull();
+    expect(sample).toHaveBeenCalledOnce();
+  });
+
+  it.each(["disabled", "pending", "busy", "different message", "missing revision"] as const)(
+    "skips sampling when %s", async reason => {
+      const { snapshot, sample, predict, run } = fixture();
+      await run();
+      if (reason === "disabled") vi.stubEnv("ZCODE_REMOTE_INPUT_PREDICTION", "0");
+      if (reason === "pending") snapshot.runtime.pendingRequestIds = ["approval"];
+      if (reason === "busy") snapshot.runtime.activeTurnId = "running";
+      if (reason === "different message") snapshot.messages[0].info.messageId = "new";
+      if (reason === "missing revision") delete snapshot.runtime.stateRevision;
+      expect(await predict()).toBeNull();
+      expect(sample).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["revision", "next input", "dispose", "unsupported"] as const)("discards stale or unavailable predictions on %s", async reason => {
+    const { client, snapshot, sample, predict, run } = fixture();
+    await run();
+    sample.mockImplementationOnce(async params => {
+      if (reason === "revision") snapshot.runtime.stateRevision = 8;
+      if (reason === "next input") await run();
+      if (reason === "dispose") await client.dispose();
+      if (reason === "unsupported") throw new NativeRpcError("Method not found", -32601);
+      return { ...show, requestId: params.requestId };
+    });
+    expect(await predict()).toBeNull();
+    expect(sample).toHaveBeenCalledOnce();
+  });
+});
+
 describe("ZCode catalog with empty resident sessions", () => {
   it("keeps empty residents, persisted sessions and their children when one parent is not persisted yet", async () => {
     const rpc = new ZCodeFixture();

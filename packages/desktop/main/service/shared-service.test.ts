@@ -1,5 +1,7 @@
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from "node:http";
-import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { WebSocketServer } from "ws";
@@ -29,6 +31,52 @@ async function fixture(request?: typeof fetch) {
   return { root, client, start };
 }
 describe("desktop shared service", () => {
+  it("removes exited instances before probing a reused port and leaves unrelated files alone", async () => {
+    const request = vi.fn(fetch);
+    const { root, start, client } = await fixture(request);
+    await start("current");
+    const registry = join(root, "services");
+    const [live] = await readdir(registry);
+    const descriptor = JSON.parse(await readFile(join(registry, live), "utf8"));
+    const pid = Number(execFileSync(process.execPath, ["-p", "process.pid"], { encoding: "utf8" }));
+    const stale = { ...descriptor, pid, token: "0".repeat(64) };
+    for (let i = 0; i < 31; i++) {
+      const instanceId = randomUUID();
+      await writeFile(join(registry, instanceId + ".json"), JSON.stringify({ ...stale, instanceId }));
+    }
+    await writeFile(join(registry, "copy.json"), JSON.stringify(stale));
+    await writeFile(join(registry, "invalid.json"), "{");
+
+    expect((await client.status()).selected?.instanceId).toBe(descriptor.instanceId);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect((await readdir(registry)).sort()).toEqual([live, "copy.json", "invalid.json"].sort());
+  });
+
+  it("shares concurrent checks but probes again on the next poll", async () => {
+    const request = vi.fn(fetch);
+    const { start, client } = await fixture(request);
+    await start("current");
+    const results = await Promise.all(Array.from({ length: 32 }, () => client.status()));
+    expect(results.every(result => result.connected)).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    await client.status();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("still verifies the service when the OS denies the process check", async () => {
+    const { start, client } = await fixture();
+    await start("current");
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => {
+      throw Object.assign(new Error("permission denied"), { code: "EPERM" });
+    });
+    try {
+      expect((await client.status()).connected).toBe(true);
+      expect(kill).toHaveBeenCalledWith(process.pid, 0);
+    } finally {
+      kill.mockRestore();
+    }
+  });
+
   it("forwards binary slices only to the attachment route", async () => {
     const { client, start } = await fixture();
     await start("files", async (request, response) => {
@@ -54,6 +102,26 @@ describe("desktop shared service", () => {
     finish({ phase: "ready", message: "", serviceDataDir: join(root, "new") });
     expect(JSON.parse((await request).body)).toEqual({ name: "new" });
     expect(JSON.parse(await readFile(join(root, "selection.json"), "utf8"))).toEqual({ dataDir: join(root, "new") });
+  });
+
+  it("rechecks a shared probe if an upgrade begins while it is in flight", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const request = vi.fn(fetch).mockImplementationOnce(async (...args) => {
+      await gate;
+      return fetch(...args);
+    });
+    const { client, start, root } = await fixture(request);
+    await start("old");
+    const pending = client.status();
+    await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+    await start("new");
+    client.waitForStartup(Promise.resolve({ phase: "ready", message: "", serviceDataDir: join(root, "new") }));
+    const next = client.status();
+    release();
+    for (const result of await Promise.all([pending, next])) {
+      expect(result.selected?.dataDir).toBe(join(root, "new"));
+    }
   });
 
   it("keeps the old service disconnected after an unsuccessful upgrade", async () => {
@@ -160,6 +228,7 @@ describe("desktop shared service", () => {
 
     expect((await client.status()).connected).toBe(false);
     expect(request).toHaveBeenCalledTimes(2);
+    expect((await client.status()).connected).toBe(true);
   });
   it("disconnects when both identity probes for the selected service time out", async () => {
     const request = vi.fn(fetch);
@@ -171,6 +240,7 @@ describe("desktop shared service", () => {
 
     expect((await client.status()).connected).toBe(false);
     expect(request).toHaveBeenCalledTimes(3);
+    expect((await client.status()).connected).toBe(true);
   });
   it("requires choosing between multiple services", async () => {
     const { client, start } = await fixture(); await start("one"); await start("two");

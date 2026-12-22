@@ -35,13 +35,14 @@ describe("ChatView model source boundaries", () => {
     expect(notice?.[1]).toContain('composerAgentType === "agy"');
     expect(chatView).toContain("onRetry={nativeModelCatalog.retry}");
     expect(modelCatalog).toContain("requestNativeModelCatalog(scope, agentType");
-    expect(modelCatalog).toContain("[agentType, enabled, scope, revision]");
+    expect(modelCatalog).toContain("[agentType, enabled, scope, revision, openCode]");
   });
 
   it("keeps the CA profile picker and profile-based run options", () => {
     expect(chatView.includes("value={activeProfileId}")).toBe(true);
     expect(chatView.includes("switchActiveProfile(value)")).toBe(true);
     expect(chatView.includes("profiles.map(profile")).toBe(true);
-    expect(chatView.includes("activeProfileId ? { profileId: activeProfileId } : undefined")).toBe(true);
+    expect(chatView).toContain("const profileId = !personalAgentModel && activeProfileId;");
+    expect(chatView).toContain("...(profileId ? { profileId } : {})");
   });
 });

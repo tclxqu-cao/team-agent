@@ -126,6 +126,56 @@ describe("native replay turn identity", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it.each(["sse", "polling"] as const)("resumes a long Codex turn at its snapshot without skipping live deltas (%s)", async historyObservation => {
+    vi.useFakeTimers();
+    globalThis.EventSource = ObservedEventSource as unknown as typeof EventSource;
+    const detail = {
+      agentType: "codex", status: "running", snapshotRunStatus: "active",
+      snapshotRunId: "long-run", snapshotTurnId: "current-turn", snapshotRevision: 18017,
+      history: { delivery: "core", revision: "rev" },
+      messages: [{ role: "assistant", content: '{"summary":"上下文已压缩"}' }], events: [],
+    };
+    const http = { get: vi.fn(async () => ({ ...detail })), post: vi.fn().mockResolvedValue({}) };
+    const gateway = new AgentHttpGateway(http as never, {} as never, undefined, undefined, undefined, { historyObservation });
+    const events: unknown[] = [];
+    gateway.onEvent(event => events.push(event));
+    await gateway.getSession(sessionId, { view: "core", limit: 1 });
+    const source = ObservedEventSource.instances[0];
+    expect(source.url).toContain("afterSequence=18017&afterRunId=long-run");
+    detail.snapshotRevision += 50;
+    await gateway.getSession(sessionId, { view: "core", limit: 1 });
+    for (const sequence of [18017, 18018, 18018]) {
+      source.onmessage?.(new MessageEvent("message", { data: JSON.stringify({
+        type: "text_chunk", text: "live", _nativeRunId: "long-run", _nativeSequence: sequence,
+      }) }));
+    }
+    expect(events).toEqual([expect.objectContaining({ text: "live", _nativeSequence: 18018 })]);
+    await gateway.abort(sessionId);
+    await gateway.getSession(sessionId, { view: "core", limit: 1 });
+    expect(ObservedEventSource.instances[1].url).toContain("afterSequence=18018&afterRunId=long-run");
+    await gateway.abort(sessionId);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ["short turn", { snapshotRevision: 512 }],
+    ["missing turn", { snapshotTurnId: null }],
+    ["missing trace revision", { history: { delivery: "core" } }],
+    ["other runtime", { agentType: "opencode" }],
+  ] as const)("keeps full cold replay for %s", async (_, patch) => {
+    vi.useFakeTimers();
+    globalThis.EventSource = ObservedEventSource as unknown as typeof EventSource;
+    const http = { post: vi.fn().mockResolvedValue({}), get: vi.fn().mockResolvedValue({
+      status: "running", agentType: "codex", snapshotRunStatus: "active",
+      snapshotRunId: "run", snapshotTurnId: "turn", snapshotRevision: 18017,
+      history: { delivery: "core", revision: "rev" }, messages: [], events: [], ...patch,
+    }) };
+    const gateway = new AgentHttpGateway(http as never, {} as never);
+    await gateway.getSession(sessionId, { view: "core" });
+    expect(ObservedEventSource.instances[0].url).toContain("afterSequence=0&afterRunId=run");
+    await gateway.abort(sessionId);
+  });
+
   it("replays unhydrated events for the matching active native turn", async () => {
     vi.useFakeTimers();
     globalThis.EventSource = ObservedEventSource as unknown as typeof EventSource;

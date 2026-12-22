@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "无效的会话或轮次" }, { status: 400 });
   }
   try {
-    if (decodeUnifiedSessionId(body.sessionId).agentType !== "codex") return NextResponse.json({ text: null });
+    decodeUnifiedSessionId(body.sessionId);
     const text = await getNativeRuntimeService().requestComposerPrediction(body.sessionId, body.turnId);
     return NextResponse.json({ text });
   } catch (error) {

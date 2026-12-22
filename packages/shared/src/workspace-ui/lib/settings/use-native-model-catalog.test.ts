@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeModelInfo } from "../../../contracts/agent-api";
 import { resolveNativeRunPref } from "../composer/native-agent-run-prefs";
-import { isNativeModelCatalogReady, nativeModelCatalogScope, requestNativeModelCatalog, type NativeModelCatalogState } from "./use-native-model-catalog";
+import { isNativeModelCatalogReady, nativeModelCatalogScope, openCodeCatalogFor, requestNativeModelCatalog, type NativeModelCatalogState } from "./use-native-model-catalog";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -18,6 +18,104 @@ function observer() {
 async function flush() { await new Promise(resolve => setImmediate(resolve)); }
 
 const models: RuntimeModelInfo[] = [{ id: "native-model", displayName: "Native model" }];
+
+describe("OpenCode composer catalog", () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it("shares pending and ready results across sessions without leaking across connections", async () => {
+    const first = deferred<{ models: RuntimeModelInfo[] }>();
+    const api = { listAgentModels: vi.fn(() => first.promise) };
+    const catalog = openCodeCatalogFor(api);
+    const notify = vi.fn();
+    const unsubscribe = catalog.subscribe(notify);
+    catalog.refresh();
+    unsubscribe();
+    const previousCalls = notify.mock.calls.length;
+    const reopened = openCodeCatalogFor(api);
+    reopened.refresh();
+    const providers = ["magpie", "opencode"].map(providerID => ({ providerID, id: "same" }));
+    first.resolve({ models: providers });
+    await flush();
+    expect(notify).toHaveBeenCalledTimes(previousCalls);
+    expect(reopened.snapshot()).toMatchObject({ status: "ready", models: providers });
+    openCodeCatalogFor(api).refresh();
+    await flush();
+    expect(api.listAgentModels).toHaveBeenCalledTimes(1);
+    expect(openCodeCatalogFor({ ...api }).snapshot().status).toBe("loading");
+  });
+
+  it("leaves the picker ready during a background refresh and discards old entries on expiry", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    const next = deferred<{ models: RuntimeModelInfo[] }>();
+    const load = vi.fn().mockResolvedValueOnce({ models }).mockReturnValueOnce(next.promise).mockResolvedValue({ models });
+    const catalog = openCodeCatalogFor({ listAgentModels: load });
+    catalog.refresh();
+    await flush();
+    clock.mockReturnValue(61_000);
+    catalog.refresh();
+    catalog.refresh();
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(catalog.snapshot()).toMatchObject({ status: "ready", models });
+    next.resolve({ models: [{ id: "new" }] });
+    await flush();
+    expect(catalog.snapshot().models).toEqual([{ id: "new" }]);
+    clock.mockReturnValue(362_000);
+    catalog.refresh();
+    expect(catalog.snapshot().status).toBe("loading");
+    await flush();
+    expect(catalog.snapshot().models).toEqual(models);
+  });
+
+  it("retries unavailable results and keeps preferences until a nonempty plugin catalog arrives", async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ models, supported: false }).mockResolvedValueOnce({ models });
+    const catalog = openCodeCatalogFor({ listAgentModels: load });
+    for (const status of ["error", "unsupported", "ready"]) {
+      catalog.refresh();
+      await flush();
+      expect(catalog.snapshot().status).toBe(status);
+      expect(isNativeModelCatalogReady("opencode", catalog.snapshot())).toBe(status === "ready");
+    }
+  });
+
+  it("automatically completes the first load after slow plugin activation without losing the saved model", async () => {
+    vi.useFakeTimers();
+    const pref = { model: { providerID: "magpie", id: "group/free-model" } };
+    const load = vi.fn().mockResolvedValueOnce({ models: [] }).mockResolvedValueOnce({ models: [] })
+      .mockResolvedValue({ models: [pref.model] });
+    const catalog = openCodeCatalogFor({ listAgentModels: load });
+    const states: string[] = [];
+    catalog.subscribe(() => states.push(catalog.snapshot().status));
+    catalog.refresh();
+    await vi.advanceTimersByTimeAsync(1500);
+    catalog.refresh();
+    const pending = catalog.snapshot();
+    expect(resolveNativeRunPref(pref, pending.models, isNativeModelCatalogReady("opencode", pending))).toBe(pref);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(states).toEqual(["loading", "ready"]);
+    expect(catalog.snapshot().models).toEqual([pref.model]);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it("bounds startup retries, respects cleanup and allows retry after expiry", async () => {
+    vi.useFakeTimers();
+    const load = vi.fn().mockResolvedValue({ models: [] });
+    const stop = requestNativeModelCatalog("scope", "opencode", load, vi.fn());
+    await vi.advanceTimersByTimeAsync(10);
+    stop();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(load).toHaveBeenCalledTimes(1);
+    const catalog = openCodeCatalogFor({ listAgentModels: load });
+    catalog.refresh();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(catalog.snapshot().status).toBe("empty");
+    load.mockResolvedValueOnce({ models });
+    catalog.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(catalog.snapshot().status).toBe("ready");
+  });
+});
 
 describe("native model catalog requests", () => {
   it.each(["qoder", "zcode", "agy"] as const)("reloads a %s catalog after the first session is created instead of retaining an empty result", async agentType => {

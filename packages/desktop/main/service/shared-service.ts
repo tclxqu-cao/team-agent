@@ -1,4 +1,4 @@
-import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, mkdir, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ServiceSocketMode, TerminalSocketFrame } from "@agent/shared/contracts/desktop-connection";
@@ -36,8 +36,17 @@ export function isTerminalSocketInput(data: unknown, mode: ServiceSocketMode = "
 export function validDescriptor(value: unknown): value is ServiceDescriptor {
   if (!value || typeof value !== "object") return false;
   const d = value as ServiceDescriptor;
-  if (d.protocol !== 1 || typeof d.instanceId !== "string" || typeof d.dataDir !== "string" || !Number.isSafeInteger(d.pid) || d.pid <= 0 || !/^[a-f0-9]{64}$/.test(d.token)) return false;
+  if (d.protocol !== 1 || typeof d.instanceId !== "string" || !d.instanceId || typeof d.dataDir !== "string" || !Number.isSafeInteger(d.pid) || d.pid <= 0 || typeof d.token !== "string" || !/^[a-f0-9]{64}$/.test(d.token)) return false;
   try { const url = new URL(d.url); return url.protocol === "http:" && url.hostname === "127.0.0.1" && !!url.port && url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash; } catch { return false; }
+}
+
+function processHasExited(pid: number): boolean {
+  try {
+    process.kill(pid, 0); // Check existence without sending a signal.
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
 }
 
 export function serviceApiUrl(origin: string, path: unknown): string {
@@ -52,6 +61,7 @@ export class SharedServiceConnection {
   private selected: ServiceDescriptor | null = null;
   private preferredDataDir: string | null = null;
   private startup?: Promise<RuntimeBootstrapStatus>;
+  private pendingStatus?: ReturnType<SharedServiceConnection["refreshStatus"]>;
   private readonly streams = new Map<string, AbortController>();
   private readonly terminalSockets = new Map<string, { controller: AbortController; socket?: WebSocket; mode: ServiceSocketMode }>();
   constructor(
@@ -97,19 +107,41 @@ export class SharedServiceConnection {
 
   private async discover(retryInstanceId?: string): Promise<ServiceDescriptor[]> {
     await this.checkStartup();
-    const names = await readdir(this.registry).catch((error) => { if (error.code === "ENOENT") return []; throw error; });
-    const results = await Promise.all(names.filter((name) => name.endsWith(".json")).map(async (name) => {
+    const entries = await readdir(this.registry, { withFileTypes: true }).catch((error) => { if (error.code === "ENOENT") return []; throw error; });
+    const results = await Promise.all(entries.map(async entry => {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) return null;
+      const file = join(this.registry, entry.name);
       try {
-        const value: unknown = JSON.parse(await readFile(join(this.registry, name), "utf8"));
-        if (validDescriptor(value) && await this.verify(value, value.instanceId === retryInstanceId)) return value;
-      } catch {}
+        const raw = await readFile(file, "utf8");
+        const value: unknown = JSON.parse(raw);
+        if (!validDescriptor(value)) return null;
+        if (processHasExited(value.pid)) {
+          // Each launch publishes a unique file. Never prune by URL or failed HTTP verification.
+          if (entry.name === value.instanceId + ".json" && await readFile(file, "utf8") === raw) {
+            await unlink(file);
+          }
+          return null;
+        }
+        if (await this.verify(value, value.instanceId === retryInstanceId)) return value;
+      } catch { /* An unreadable entry or concurrent cleanup must not hide other services. */ }
       return null;
     }));
     return results.filter((d): d is ServiceDescriptor => d !== null);
   }
 
-  async status() {
-    const found = await this.discover(this.selected?.instanceId);
+  status() {
+    this.pendingStatus ??= this.refreshStatus().finally(() => { this.pendingStatus = undefined; });
+    return this.pendingStatus;
+  }
+
+  private async refreshStatus() {
+    // A CLI upgrade can replace the service while callers are sharing a probe.
+    let startup: typeof this.startup;
+    let found: ServiceDescriptor[];
+    do {
+      startup = this.startup;
+      found = await this.discover(this.selected?.instanceId);
+    } while (startup !== this.startup);
     if (this.selected && !found.some((d) => d.instanceId === this.selected!.instanceId)) {
       this.closeStreams(); this.selected = null;
     }

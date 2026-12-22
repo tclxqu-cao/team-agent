@@ -8,6 +8,41 @@ const session = { id: "ses_1", projectID: "p1", location: { directory: "/repo" }
 const response = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
 
 describe("OpenCode 2 API transport", () => {
+  it("samples transiently at the exact completed message, ignoring the v2 success marker", async () => {
+    const current = { type: "assistant", id: "msg_last" };
+    const idle = { type: "idle", outcome: "succeeded" };
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response({ data: [idle, current] }))
+      .mockResolvedValueOnce(response({ data: { text: "跑下回归测试", tokens: {}, cost: 0 } }))
+      .mockResolvedValueOnce(response({ data: [current] }));
+    const client = createOpenCodeV2Client(base, "Basic test", request);
+    await expect(client.predictNextPrompt!("ses_1", "msg_last", new AbortController().signal)).resolves.toBe("跑下回归测试");
+    expect(request.mock.calls.map(([url]) => String(url))).toEqual([
+      `${base}/api/session/ses_1/message?limit=2&order=desc`,
+      `${base}/api/session/ses_1/generate`,
+      `${base}/api/session/ses_1/message?limit=2&order=desc`,
+    ]);
+    expect(request.mock.calls[1][1]).toMatchObject({
+      method: "POST", headers: { Authorization: "Basic test" }, body: expect.stringContaining("NO_SUGGESTION"),
+    });
+  });
+
+  it("skips a stale turn before sampling and rejects a result if an external client advances mid-sample", async () => {
+    const current = { type: "assistant", id: "msg_last" };
+    const user = { type: "user", id: "msg_next" };
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response({ data: [user, current] }))
+      .mockResolvedValueOnce(response({ data: [{ type: "idle", outcome: "failed" }, current] }))
+      .mockResolvedValueOnce(response({ data: [current] }))
+      .mockResolvedValueOnce(response({ data: { text: "stale" } }))
+      .mockResolvedValueOnce(response({ data: [user, current] }));
+    const client = createOpenCodeV2Client(base, "Basic test", request);
+    for (let i = 0; i < 3; i++) {
+      await expect(client.predictNextPrompt!("ses_1", "msg_last", new AbortController().signal)).resolves.toBeNull();
+    }
+    expect(request.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1);
+  });
+
   it("waits for cold model and provider snapshots before publishing the catalog", async () => {
     const plugins = [[], [{ id: "custom-plugin", state: { status: "active" } }]];
     const models = [[], [{ id: "chat", providerID: "custom", name: "Chat" }]];
@@ -37,6 +72,53 @@ describe("OpenCode 2 API transport", () => {
     const transport = createOpenCodeV2Fetch(base, "Basic private", request);
     await expect(transport(`${base}/config/providers`, { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
     expect(request).toHaveBeenCalledOnce();
+  });
+
+  it("never publishes the pre-plugin provider list when the startup deadline expires", async () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const request = vi.fn<typeof fetch>(async url => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/api/plugin") {
+        clock.mockReturnValue(5100);
+        return response({ data: [] });
+      }
+      return response({ data: [{ id: "opencode", providerID: "opencode" }] });
+    });
+    try {
+      const client = createOpenCodeV2Client(base, "Basic test", request);
+      expect((await client.config.providers()).data).toEqual({ providers: [] });
+      expect(request).toHaveBeenCalledOnce();
+    } finally { clock.mockRestore(); }
+  });
+
+  it("waits for active Magpie models even when built-in models appear first", async () => {
+    let polls = 0;
+    const request = vi.fn<typeof fetch>(async url => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/api/plugin") return response({ data: [{ id: "magpie.models", state: { status: "active" } }] });
+      if (path === "/api/provider") return response({ data: [{ id: "opencode" }, { id: "magpie" }] });
+      const data = [{ providerID: "opencode", id: "old", name: "Old" }];
+      if (++polls > 1) data.push({ providerID: "magpie", id: "group/free-model", name: "Free" });
+      return response({ data });
+    });
+    const client = createOpenCodeV2Client(base, "Basic test", request);
+    expect((await client.config.providers()).data?.providers[1]?.models).toHaveProperty("group/free-model");
+    expect(polls).toBe(2);
+  });
+
+  it("keeps a blocked plugin read retryable but does not swallow connection errors", async () => {
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+    try {
+      const request = vi.fn<typeof fetch>(async () => {
+        deadline.abort(new DOMException("slow activation", "TimeoutError"));
+        throw deadline.signal.reason;
+      });
+      const transport = createOpenCodeV2Fetch(base, "Basic test", request);
+      expect(await (await transport(base + "/config/providers")).json()).toEqual({ providers: [] });
+    } finally { timeout.mockRestore(); }
+    const disconnected = createOpenCodeV2Fetch(base, "Basic test", async () => { throw new Error("offline"); });
+    await expect(disconnected(base + "/config/providers")).rejects.toThrow("offline");
   });
 
   it("authenticates and maps projects, session envelopes, and active status through the existing SDK", async () => {

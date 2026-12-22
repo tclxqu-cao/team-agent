@@ -26,6 +26,7 @@ const session: Session = {
 function mockServer() {
   let listener: ((event: OpenCodeServerEvent) => void) | undefined;
   const client = {
+    predictNextPrompt: vi.fn(async () => "  继续验证一下  "),
     questions: {
       list: vi.fn(async (): Promise<OpenCodeQuestionRequest[]> => []),
       reply: vi.fn(async (): Promise<void> => undefined),
@@ -67,6 +68,81 @@ const questionRequest = openCodeFormQuestion({
     { key: "q1", type: "string", description: "其他要求？", options: [] },
   ],
 })!;
+
+describe("OpenCode background jobs", () => {
+  const command = 'grep "a|b" file 2>/dev/null\necho "ok"';
+  const output = "第一行\n<untrusted>字面值</untrusted>\n" + "x".repeat(50_000);
+  const text = `<background-result kind="shell" id="sh_1" state="completed" command="${command}">\n${output}\n</background-result>`;
+  const running = v2Message({ type: "assistant", id: "call", time: { created: 10 }, content: [
+    { type: "tool", id: "tool", name: "shell", time: { ran: 11, completed: 20 }, state: {
+      status: "completed", input: { command }, metadata: { status: "running", shellID: "sh_1" }, content: [],
+    } },
+  ] }, session.id);
+  const result = v2Message({ type: "synthetic", id: "result", text, time: { created: 40 },
+    metadata: { source: "shell", shellID: "sh_1", state: "completed", exit: 0, truncated: true } }, session.id);
+
+  it("keeps notifications out of chat, paging and user navigation, and reads output only from the owning session", async () => {
+    const fixture = mockServer();
+    const history = [
+      v2Message({ type: "user", id: "prompt", text: "check", time: { created: 1 } }, session.id),
+      running, result,
+      v2Message({ type: "assistant", id: "answer", time: { created: 45 }, content: [{ type: "text", text: "done" }] }, session.id),
+    ];
+    const messages = vi.fn(async ({ path }: { path: { id: string } }) => ({ data: path.id === session.id ? history : [] }));
+    Object.assign(fixture.client.session, { messages });
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    const page = await adapter.getSessionPaged(session.id, { limit: 1 });
+    // The latest page expands to the start of the original turn, even with limit 1.
+    expect(page.history?.totalItems).toBe(3);
+    expect(page.messages.map(row => row.content).filter(Boolean)).toEqual(["check", "done"]);
+    const jobs = await adapter.listBackgroundJobs(session.id);
+    expect(jobs).toEqual([expect.objectContaining({ id: "sh_1", kind: "shell", label: command, status: "completed",
+      canStop: false, startedAt: 11, finishedAt: 40, outputBytes: Buffer.byteLength(output) })]);
+    expect(jobs[0]).not.toHaveProperty("output");
+    expect(await adapter.getBackgroundJobOutput(session.id, "sh_1")).toEqual({ job: jobs[0], output, truncated: true });
+    expect(messages).toHaveBeenCalledOnce();
+    expect((await adapter.getSession(session.id)).messages.filter(row => row.role === "user").map(row => row.content)).toEqual(["check"]);
+    expect((await adapter.getQueryIndex(session.id))?.totalQueries).toBe(1);
+    await expect(adapter.getBackgroundJobOutput("ses_other", "sh_1")).rejects.toMatchObject({ code: "BACKGROUND_JOB_NOT_FOUND" });
+  });
+
+  it("replaces running shells when the session changes and handles failed subagents and legacy shells", async () => {
+    const fixture = mockServer();
+    const history = [running];
+    let updated = 1;
+    Object.assign(fixture.client.session, {
+      get: async () => ({ data: { ...session, time: { ...session.time, updated } } }),
+      messages: async () => ({ data: history }),
+    });
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    expect(await adapter.listBackgroundJobs(session.id)).toMatchObject([{ id: "sh_1", status: "running", canStop: false }]);
+    history.push(result, v2Message({ id: "child", type: "synthetic", time: { created: 50 },
+      text: '<background-result kind="subagent" sessionID="ses_2" state="error" description="inspect">\nerror\n</background-result>',
+    }, session.id), v2Message({ id: "old", type: "synthetic", time: { created: 60 },
+      text: '<shell id="sh_old" state="completed" command="false">\n\n</shell>', metadata: { exit: 1 },
+    }, session.id));
+    updated++;
+    expect(await adapter.listBackgroundJobs(session.id)).toMatchObject([
+      { id: "sh_old", status: "failed" }, { id: "ses_2", kind: "subagent", label: "inspect", status: "failed" },
+      { id: "sh_1", status: "completed" },
+    ]);
+    expect((await adapter.getBackgroundJobOutput(session.id, "ses_2")).output).toBe("error");
+    expect((await adapter.getSession(session.id)).messages.filter(row => row.role === "user")).toEqual([]);
+  });
+
+  it("preserves pasted markup, unrelated synthetic messages and assistant text", async () => {
+    const fixture = mockServer();
+    const history = [
+      v2Message({ type: "user", id: "paste", time: { created: 1 }, text }, session.id),
+      v2Message({ type: "synthetic", id: "notice", time: { created: 2 }, text: "other notification" }, session.id),
+      v2Message({ type: "assistant", id: "reply", time: { created: 3 }, content: [{ type: "text", text }] }, session.id),
+    ];
+    Object.assign(fixture.client.session, { messages: async () => ({ data: history }) });
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    expect((await adapter.getSession(session.id)).messages.map(row => row.content)).toEqual([text, "other notification", text]);
+    expect(await adapter.listBackgroundJobs(session.id)).toEqual([]);
+  });
+});
 
 describe("OpenCode persisted execution failures", () => {
   const providerError = { type: "provider.internal", status: 200,
@@ -506,7 +582,7 @@ describe("OpenCodeRuntimeAdapter", () => {
     });
   });
 
-  it("streams assistant deltas once and terminates on idle", async () => {
+  it("streams assistant deltas once and shares one on-demand prediction after idle", async () => {
     const fixture = mockServer();
     const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
     const result = drain(adapter.run("ses_1", "hello"));
@@ -532,6 +608,18 @@ describe("OpenCodeRuntimeAdapter", () => {
       { type: "text_done" },
       { type: "done", finalText: "hello world", forkPoint: { messageId: "assistant_1" } },
     ]);
+    await expect(adapter.requestComposerPrediction("ses_1", "user_1")).resolves.toBeNull();
+    expect(fixture.client.predictNextPrompt).not.toHaveBeenCalled();
+    const suggestion = () => adapter.requestComposerPrediction("ses_1", "assistant_1");
+    await expect(Promise.all([suggestion(), suggestion()])).resolves.toEqual(["继续验证一下", "继续验证一下"]);
+    expect(fixture.client.predictNextPrompt).toHaveBeenCalledTimes(1);
+    expect(fixture.client.session.promptAsync).toHaveBeenCalledTimes(1);
+    const retry = drain(adapter.run("ses_1", "again"));
+    await expect(suggestion()).resolves.toBeNull();
+    await vi.waitFor(() => expect(fixture.client.session.promptAsync).toHaveBeenCalledTimes(2));
+    fixture.emit({ type: "session.idle", properties: { sessionID: "ses_1" } });
+    await retry;
+    await adapter.dispose();
   });
 
   it("retains task calls and outputs in live and paged history without mixing child-session text", async () => {

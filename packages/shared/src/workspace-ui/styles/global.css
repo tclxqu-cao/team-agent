@@ -1760,7 +1760,8 @@ body[data-web-shell="1"] .sidebar-status-dot.is-error {
   background: var(--bg-surface);
 }
 
-.queued-message-list + .composer-anchor .composer-shell {
+/* Join only a shell that touches the queue, above the unified and mobile radius rules. */
+.queued-message-list + .composer-anchor > .composer-shell:first-child {
   border-top-left-radius: 0 !important;
   border-top-right-radius: 0 !important;
 }

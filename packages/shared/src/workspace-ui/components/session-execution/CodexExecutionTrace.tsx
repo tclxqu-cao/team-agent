@@ -28,6 +28,7 @@ interface CodexExecutionTraceProps {
   workspacePath?: string | null;
   onOpenArtifact?: (path: string) => void;
   refreshSignal?: number;
+  onActiveTraceLoaded?: () => void;
   autoLoad?: boolean;
   isRunning?: boolean;
   active?: boolean;
@@ -46,6 +47,7 @@ export default function CodexExecutionTrace({
   workspacePath,
   onOpenArtifact,
   refreshSignal = 0,
+  onActiveTraceLoaded,
   autoLoad = false,
   isRunning = false,
   active = isRunning,
@@ -65,6 +67,13 @@ export default function CodexExecutionTrace({
   const [loadedToolResults, setLoadedToolResults] = useState<Record<string, SessionToolResultBody>>({});
   const [error, setError] = useState<string | null>(null);
   const { expanded, setExpanded } = useExecutionTraceDisclosure(scope, isRunning);
+
+  // A restored turn can fill the transcript after the parent has already
+  // positioned the core messages. Notify it once the extra rows are mounted.
+  const hasHistory = messages !== null;
+  useEffect(() => {
+    if (hasHistory && autoLoad && isRunning && expanded) onActiveTraceLoaded?.();
+  }, [hasHistory, autoLoad, isRunning, expanded, onActiveTraceLoaded]);
 
   useEffect(() => {
     scopeRef.current = scope;

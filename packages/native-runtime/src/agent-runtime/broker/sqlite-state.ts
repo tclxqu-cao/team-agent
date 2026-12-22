@@ -60,6 +60,7 @@ import type {
   StoredTurnCompletionRow,
 } from "./session-projection.js";
 import { BROKER_RESTART_MESSAGE, parsePendingSession, parseAgentEvent, isTerminalEvent } from "./session-state.js";
+import { RunEventCache } from "./run-event-cache.js";
 import type { BrokerState } from "./state.js";
 
 const EXTERNAL_OBSERVATION_DEBOUNCE_MS = 5_000;
@@ -88,11 +89,6 @@ interface StoredRunRow {
   goal_id?: string | null;
 }
 
-interface StoredEventRow {
-  run_id: string;
-  sequence: number;
-  payload: string;
-}
 interface StoredImportedWorkspaceRow {
   workspace_id: string;
   agent_type: NativeAgentType;
@@ -139,6 +135,7 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
   private readonly database: SQLiteDatabase;
   private readonly latestCompletion: ReturnType<SQLiteDatabase["db"]["prepare"]>;
   private closed = false;
+  private readonly runEvents = new RunEventCache();
   readonly engineSwitch: SQLiteEngineSwitchRepository;
 
   constructor(
@@ -323,6 +320,7 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
     this.todoOutbox.close();
     if (this.closed) return;
     this.closed = true;
+    this.runEvents.clear();
     this.database.close();
   }
 
@@ -943,10 +941,10 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
         `).run(recordedEvent.questionId, run.sessionId, run.input, JSON.stringify(recordedEvent), eventAt);
       }
       if (isTerminalEvent(recordedEvent)) {
+        // Only read the committed prefix. The terminal row can still roll back.
         const finalText = recordedEvent.type === "done" ? recordedEvent.finalText
-          : (this.database.db.prepare("SELECT payload FROM native_runtime_event WHERE run_id = ? ORDER BY sequence ASC")
-            .all(runId) as Array<{ payload: string }>).map(({ payload }) => parseAgentEvent(payload))
-            .flatMap(entry => entry?.type === "text_chunk" ? [entry.text] : []).join("");
+          : this.readRunEvents(runId, run.nextSequence, 0)
+            .flatMap(({ event }) => event.type === "text_chunk" ? [event.text] : []).join("");
         this.database.db.prepare(`
           INSERT OR IGNORE INTO native_runtime_turn_completion(
             run_id, session_id, input, final_text, duration_ms, completed_at, result, final_message_id
@@ -1002,16 +1000,9 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
       ?? (receipt ? { ...JSON.parse(receipt.item), status: receipt.status } as import("@agent/core").SessionGoal : null);
     const itemId = item?.id ?? queueItemId;
     const row = itemId ? this.database.db.prepare(
-      "SELECT run_id, status FROM native_runtime_run WHERE session_id=? AND goal_id=? ORDER BY created_at DESC LIMIT 1"
-    ).get(sessionId, itemId) as { run_id: string; status: string } | undefined : undefined;
-    const rows = row ? this.database.db.prepare(
-      "SELECT run_id, sequence, payload FROM native_runtime_event WHERE run_id=? AND sequence>? ORDER BY sequence ASC"
-    ).all(row.run_id, afterSequence) as StoredEventRow[] : [];
-    const events = rows.flatMap((entry): BrokerRunEvent[] => {
-      const event = parseAgentEvent(entry.payload);
-      if (!event || event.type === "ask_user" && !this.isApprovalVisible(event.questionId)) return [];
-      return [{ runId: entry.run_id, sequence: entry.sequence, event }];
-    });
+      "SELECT run_id, status, next_sequence FROM native_runtime_run WHERE session_id=? AND goal_id=? ORDER BY created_at DESC LIMIT 1"
+    ).get(sessionId, itemId) as Pick<StoredRunRow, "run_id" | "status" | "next_sequence"> | undefined : undefined;
+    const events = row ? this.readRunEvents(row.run_id, row.next_sequence, afterSequence) : [];
     if (receipt?.terminal_event && receipt.run_id && receipt.terminal_sequence && receipt.terminal_sequence > afterSequence
       && !events.some(event => event.sequence === receipt.terminal_sequence)) {
       const terminal = parseAgentEvent(receipt.terminal_event);
@@ -1030,16 +1021,15 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
   projection(sessionId: string, afterSequence = 0): SnapshotProjection {
     const run = this.getLatestRetainedRun(sessionId);
     if (!run) return { run: null, events: [] };
-    const rows = this.database.db.prepare(`
-      SELECT run_id, sequence, payload FROM native_runtime_event
-      WHERE run_id = ? AND sequence > ? ORDER BY sequence ASC
-    `).all(run.runId, afterSequence) as StoredEventRow[];
-    const events = rows.flatMap((row): BrokerRunEvent[] => {
-      const event = parseAgentEvent(row.payload);
-      if (!event || (event.type === "ask_user" && !this.isApprovalVisible(event.questionId))) return [];
-      return [{ runId: row.run_id, sequence: row.sequence, event }];
-    });
-    return { run, events };
+    return { run, events: this.readRunEvents(run.runId, run.nextSequence, afterSequence) };
+  }
+
+  private readRunEvents(runId: string, through: number, after: number): BrokerRunEvent[] {
+    const events = this.runEvents.read(runId, after, through, cursor => this.database.db.prepare(`
+      SELECT sequence, payload FROM native_runtime_event
+      WHERE run_id = ? AND sequence > ? AND sequence <= ? ORDER BY sequence ASC
+    `).iterate(runId, cursor, through) as Iterable<{ sequence: number; payload: string }>);
+    return events.filter(({ event }) => event.type !== "ask_user" || this.isApprovalVisible(event.questionId));
   }
 
   claimApproval(questionId: string): BrokerRunRecord | null {
@@ -1308,6 +1298,7 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
       }
     });
     prune();
+    for (const row of oldRuns) this.runEvents.delete(row.run_id);
   }
 }
 

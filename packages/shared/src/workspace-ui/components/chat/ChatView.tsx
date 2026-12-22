@@ -158,7 +158,7 @@ import {
 } from "../../lib/composer/composer-skill-labels";
 import { hasMessageSkillCommand, indexComposerSkills } from "../../lib/composer/message-skills";
 import { useCodexComposerCatalog } from "../../lib/composer/use-codex-composer-catalog";
-import { latestPredictionTurn } from "../../lib/composer/composer-prediction";
+import { completedPrediction, latestPredictionTurn } from "../../lib/composer/composer-prediction";
 import { useComposerPrediction } from "../../lib/composer/use-composer-prediction";
 import { useComposerPopoverPosition } from "../../lib/composer/use-composer-popover-position";
 import { applyCopilotLiveMessage } from "../../lib/chat/copilot-live-message";
@@ -951,12 +951,18 @@ export default function ChatView({
   // own connection via /api/agent/models.
   const nativeModelCatalog = useNativeModelCatalog(composerAgentType, isNativeRuntime, viewSessionId);
   const nativeModels = nativeModelCatalog.models;
+  const [prefAgent, setPrefAgent] = useState(composerAgentType);
   const [nativePref, setNativePref] = useState<NativeAgentRunPref>(() => loadNativeRunPref(composerAgentType));
+  // A cached catalog can be ready on the first render. Never validate or save
+  // the outgoing Agent's preference against the incoming Agent's catalog.
+  if (prefAgent !== composerAgentType) {
+    setPrefAgent(composerAgentType);
+    setNativePref(loadNativeRunPref(composerAgentType));
+  }
   const [nativeEffortMenuOpen, setNativeEffortMenuOpen] = useState(false);
   const nativeEffortMenuRef = useRef<HTMLDivElement>(null);
   const modelPickerRef = useRef<ComposerModelPickerHandle>(null);
   useEffect(() => {
-    setNativePref(loadNativeRunPref(composerAgentType));
     setNativeEffortMenuOpen(false);
   }, [composerAgentType]);
   useEffect(() => {
@@ -1100,7 +1106,8 @@ export default function ChatView({
   const isRunning = parallel.group ? parallel.isRunning(viewSessionId)
     : isNativeRunVisible(sessionSummary, viewSessionId, isLocallyRunning, nativeRunObservation);
   const canInsertQueuedGoal = !!viewSessionId && canCompose && composerOccupancy !== "owned-externally";
-  const canSteerQueuedGoals = canInsertQueuedGoal && canSteerQueuedMessages && shouldQueueMessage;
+  const canSteerQueuedGoals = canInsertQueuedGoal && canSteerQueuedMessages && shouldQueueMessage
+    && sessionSummary?.agentType !== "zcode";
   const desktopToolRunId = isRunning && viewSessionId ? desktopToolRuns.get(viewSessionId) : undefined;
   const sessionDesktop = useSessionDesktopProjection(desktopTaskPane || !pageActive || !sessionDesktopEnabled ? null : viewSessionId,
     observedRunId && observedRunId !== desktopToolRunId ? undefined : desktopToolRunId);
@@ -1354,7 +1361,7 @@ export default function ChatView({
   const [atQuery, setAtQuery] = useState<string | null>(null);
   const [slashToken, setSlashToken] = useState<ComposerSlashToken | null>(null);
   const [composerMenuIndex, setComposerMenuIndex] = useState(0);
-  const predictionReady = composerAgentType === "codex" && canSubmitComposer && !isParallelComposer
+  const predictionReady = canSubmitComposer && !isParallelComposer && !displayedError && !shouldQueueMessage
     && !sessionNavigationPending && !creatingSession && !isRunning && !goalMode && codexMode !== "plan" && !pendingQuestionMessages.length && historyWindowMode === "latest"
     && !input && !attachedFiles.length && !pendingImages.length && !pendingImageReads && !pendingAgents.length;
   const latestTurnId = useMemo(() => latestPredictionTurn(visibleMessages), [visibleMessages]);
@@ -1643,6 +1650,13 @@ export default function ChatView({
     if (historyScrollTimerRef.current !== null) {
       window.clearTimeout(historyScrollTimerRef.current);
     }
+  }, []);
+
+  const followRestoredTrace = useCallback(() => {
+    if (historyWindowModeRef.current !== "latest" || nextAutoScrollRef.current === "skip"
+      || !autoFollowRef.current.isFollowing()) return;
+    const container = messagesScrollRef.current;
+    if (container) container.scrollTop = container.scrollHeight;
   }, []);
 
   const scrollToLatestMessages = useCallback(() => {
@@ -1939,7 +1953,6 @@ export default function ChatView({
   };
 
   const handleComposerChange = (value: string, caret = value.length, selectionEnd = caret, labels: readonly ComposerSkillLabel[] = []) => {
-    prediction.dismiss();
     setComposerMenuIndex(0);
     setInput(value);
     const token = updateSlashToken(value, caret, selectionEnd, labels);
@@ -1984,9 +1997,8 @@ export default function ChatView({
   const takePrediction = useCallback(() => {
     const textarea = inputRef.current;
     if (!prediction.text || !textarea || textarea.value || composerDraftRef.current.text) return null;
-    prediction.dismiss();
     return prediction.text;
-  }, [prediction.text, prediction.dismiss]);
+  }, [prediction.text]);
 
   const acceptPrediction = useCallback(() => {
     const text = takePrediction();
@@ -2960,7 +2972,7 @@ export default function ChatView({
     queuedRunDrainTimersRef.current.set(targetSessionId, timer);
   };
 
-  const updatePendingSendState = (targetSessionId: string, sendState?: "pending" | "failed") => {
+  const updatePendingSendState = (targetSessionId: string, sendState?: ChatMessage["sendState"]) => {
     const sessionMessages = useAgentStore.getState().getMessagesForSession(targetSessionId);
     const pendingMessageId = findLatestPendingUserMessageId(sessionMessages);
     if (!pendingMessageId) return;
@@ -3016,12 +3028,30 @@ export default function ChatView({
       setDesktopToolRuns(current => updateSessionDesktopToolActivity(current, eventSid, event));
     }
     const isAnchoredView = isViewed && historyWindowModeRef.current === "anchored";
-    const shouldReconcileFailedSend = eventSid?.startsWith("runtime:")
+    if (eventSid && event.type === "run_unconfirmed") {
+      // No receipt is not a terminal event. Release local stream ownership so
+      // the history refresh can reconcile the original input even on Codex.
+      updatePendingSendState(eventSid, "unconfirmed");
+      pendingNativeSendPayloadRef.current.delete(eventSid);
+      managedRunSessionsRef.current.delete(eventSid);
+      if (preserveNativeImageDraftSessionRef.current === eventSid) {
+        preserveNativeImageDraftSessionRef.current = null;
+      }
+      if (event._preserveActiveRun) {
+        preserveNativeConflictRef.current.add(eventSid);
+      } else {
+        clearRuntimeProgress(eventSid);
+        if (isViewed) updateAgentActivity("idle");
+      }
+      if (isViewed && !isAnchoredView) void refreshLatestHistory(eventSid);
+      return;
+    }
+    const shouldReconcileSend = eventSid?.startsWith("runtime:")
       && (event.type === "run_admitted" || event.type === "done")
       && getMessagesForSession(eventSid).some((message) => (
-        message.role === "user" && !message.isQueued && message.sendState === "failed"
+        message.role === "user" && !message.isQueued && (message.sendState === "failed" || message.sendState === "unconfirmed")
       ));
-    if (eventSid && isViewed && (event._nativeRecoveredFromSnapshot || event._ordinaryRecoveredFromSnapshot || shouldReconcileFailedSend)) {
+    if (eventSid && isViewed && (event._nativeRecoveredFromSnapshot || event._ordinaryRecoveredFromSnapshot || shouldReconcileSend)) {
       // A lost admission response can mark an accepted input as failed.
       // Confirm the specific input against persisted history before clearing it.
       void refreshLatestHistory(eventSid);
@@ -3429,13 +3459,6 @@ export default function ChatView({
         break;
       case "done":
         if (isViewed) {
-          if (eventSid && !isAnchoredView && !event._nativeRecoveredFromSnapshot && !event._preserveActiveRun
-            && historyAgentType(eventSid) === "codex" && event.forkPoint?.turnId && event.finalText
-            && !composerDraftRef.current.text && !composerDraftRef.current.images.length
-            && !attachedFiles.length && !pendingAgents.length && !goalMode && codexMode !== "plan"
-            && !getMessagesForSession(eventSid).some(message => message.isQueued)) {
-            prediction.offer({ sessionId: eventSid, turnId: event.forkPoint.turnId, reply: event.finalText });
-          }
           const failure = runTerminal ? terminalRunError(runTerminal) : null;
           setRestoredRunError(failure && eventSid ? { sessionId: eventSid, message: failure } : null);
           if (!failure) setError(null);
@@ -3446,18 +3469,23 @@ export default function ChatView({
         }
         if (eventSid && !isAnchoredView) {
           const durationMs = validCompletionDurationMs(event.durationMs);
-          if (durationMs !== undefined || event.forkPoint) {
-            const completedMessage = runResultTargetMessage(getMessagesForSession(eventSid), eventRunId(event));
-            if (completedMessage) {
-              updateMessage(completedMessage.id, (message) => ({
-                ...message,
-                presentation: {
-                  ...message.presentation,
-                  ...(durationMs !== undefined ? { completionDurationMs: durationMs } : {}),
-                  ...(event.forkPoint ? { forkPoint: event.forkPoint } : {}),
-                },
-              }), eventSid);
-            }
+          const messages = getMessagesForSession(eventSid);
+          const completedMessage = runResultTargetMessage(messages, eventRunId(event));
+          if (isViewed && !isParallelComposer && !composerDraftRef.current.text && !composerDraftRef.current.images.length
+            && !attachedFiles.length && !pendingAgents.length && !goalMode && codexMode !== "plan"
+            && !messages.some(message => message.isQueued)) {
+            const offer = completedPrediction(event, completedMessage);
+            if (offer) prediction.offer({ sessionId: eventSid, ...offer });
+          }
+          if (completedMessage && (durationMs !== undefined || event.forkPoint)) {
+            updateMessage(completedMessage.id, (message) => ({
+              ...message,
+              presentation: {
+                ...message.presentation,
+                ...(durationMs !== undefined ? { completionDurationMs: durationMs } : {}),
+                ...(event.forkPoint ? { forkPoint: event.forkPoint } : {}),
+              },
+            }), eventSid);
           }
         }
         clearRuntimeProgress(eventSid);
@@ -4295,6 +4323,14 @@ export default function ChatView({
     if (!viewSessionId && sessionCreationPending) return;
     const nativeGoalCommand = composerAgentType === "deepseek-harness" && /^\/goal(?:\s|$)/i.test(submission.text);
     if (creatingSessionRef.current || !submission.text || !(canSubmitComposer || (canComposeNativeGoal && nativeGoalCommand)) || pendingImageReads > 0) return;
+    // Do not silently send with the default model during plugin activation.
+    if (!isParallelComposer && composerAgentType === "opencode" && supportsNativeModelSelection
+      && effectiveNativePref.model?.providerID && !nativeModelCatalogReady) {
+      setError(nativeModelCatalog.status === "loading"
+        ? "OpenCode 正在加载已选模型，请稍后再发送。"
+        : "无法确认 OpenCode 已选模型，请重试加载模型列表。");
+      return;
+    }
 
     if (historyWindowModeRef.current === "anchored") {
       const restoredLatest = await returnToLatestHistory();
@@ -4366,9 +4402,19 @@ export default function ChatView({
       return;
     }
 
+    const userMsg = submission.text;
+    const explicitGoal = userMsg.match(/^\/goal(?:\s+([\s\S]+))?$/i);
+    const goalObjective = explicitGoal
+      ? explicitGoal[1]?.trim() ?? ""
+      : submission.applyGoalMode && goalMode ? userMsg : null;
+    if (goalObjective === "") {
+      setError("请输入目标内容");
+      return;
+    }
+
+    prediction.dismiss();
     if (!cancellationTimeoutSessionId || cancellationTimeoutSessionId !== viewSessionId) setError(null);
 
-    const userMsg = submission.text;
     const clearSubmittedComposer = () => {
       if (!submission.clearComposer) return;
       composerDraftRef.current = { text: "", images: [] };
@@ -4538,15 +4584,7 @@ export default function ChatView({
 
     // Preserve slash skill syntax. Each runtime adapter maps it to its native
     // invocation format (Customer Agent `/name`, Claude `/name`, Codex `$name`).
-    const finalMsg = submission.text;
-    const explicitGoal = finalMsg.match(/^\/goal(?:\s+([\s\S]+))?$/i);
-    const goalObjective = explicitGoal
-      ? explicitGoal[1]?.trim() ?? ""
-      : submission.applyGoalMode && goalMode ? finalMsg : null;
-    if (goalObjective === "") {
-      setError("请输入目标内容");
-      return;
-    }
+    const finalMsg = userMsg;
     if (explicitGoal && supportsNativeGoal) {
       const initialScope = composerScopeRef.current;
       let targetSessionId = viewSessionId;
@@ -4799,7 +4837,6 @@ export default function ChatView({
   useLayoutEffect(() => { submitLatest.current = submitChatMessage; });
 
   const handleSend = async () => {
-    prediction.dismiss();
     if (sendingAttachmentsRef.current) return;
     const scope = composerScopeRef.current;
     let attachments: NativeRunOptions["attachments"];
@@ -5260,6 +5297,7 @@ export default function ChatView({
                 trace={chatMsg.executionTrace}
                 boundary={boundary}
                 loadTrace={loadCodexExecutionTrace}
+                onActiveTraceLoaded={followRestoredTrace}
                 loadToolResult={fetchToolResult}
                 renderContent={renderMessageContent}
                 runtimeProgress={runtimeProgress}
@@ -5572,9 +5610,11 @@ export default function ChatView({
                     role="status"
                     aria-label={chatMsg.sendState === "pending"
                       ? "正在发送"
-                      : chatMsg.sendState === "failed"
-                        ? "发送失败"
-                        : chatMsg.name === "__native_steering_pending" ? "等待 Copilot 读取" : "已引导"}
+                      : chatMsg.sendState === "unconfirmed"
+                        ? "发送状态待确认"
+                        : chatMsg.sendState === "failed"
+                          ? "发送失败"
+                          : chatMsg.name === "__native_steering_pending" ? "等待 Copilot 读取" : "已引导"}
                   >
                     {chatMsg.sendState === "pending" && (
                       <span className="msg-send-status__dots" aria-hidden="true">
@@ -5582,6 +5622,9 @@ export default function ChatView({
                         <span />
                         <span />
                       </span>
+                    )}
+                    {chatMsg.sendState === "unconfirmed" && (
+                      <span>发送状态待确认，请先查看会话记录，避免重复发送</span>
                     )}
                     {chatMsg.sendState === "failed" && (
                       <span title="发送失败" style={{ color: "var(--danger)" }}>
@@ -6105,8 +6148,8 @@ export default function ChatView({
           );
         })()}
 
-        {composerAgentType === "deepseek-harness" && viewSessionId && window.agentApi?.listSessionBackgroundJobs && (
-          <SessionBackgroundJobs key={`background-jobs:${viewSessionId}`} sessionId={viewSessionId} />
+        {(composerAgentType === "deepseek-harness" || composerAgentType === "opencode") && viewSessionId && window.agentApi?.listSessionBackgroundJobs && (
+          <SessionBackgroundJobs key={`background-jobs:${viewSessionId}`} sessionId={viewSessionId} agentType={composerAgentType} />
         )}
         <SessionGoalQueue key={`goal-queue:${viewSessionId}`} queued={goalState.queued}
           onEdit={editGoal}

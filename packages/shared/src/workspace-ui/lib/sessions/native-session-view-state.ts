@@ -5,6 +5,7 @@ export interface NativeSessionViewState {
   occupancy?: "available" | "owned-by-customer-agent" | "owned-externally";
   occupancyRevision?: number;
   snapshotRunId?: string | null;
+  snapshotTurnId?: string | null;
   snapshotRunStatus?: "active" | "terminal" | null;
 }
 

@@ -10,6 +10,20 @@ import type {
 import { RuntimeSessionError } from "../types.js";
 import { UnifiedSessionService } from "./unified-session-service.js";
 
+describe("composer predictions", () => {
+  it("delegates by session to any capable adapter, without falling back to a different engine", async () => {
+    const openCode = adapter("opencode", []);
+    const codex = adapter("codex", []);
+    openCode.requestComposerPrediction = vi.fn(async () => "下一句");
+    codex.requestComposerPrediction = vi.fn(async () => "other");
+    const service = new UnifiedSessionService([openCode, codex, adapter("grok", [])], async () => []);
+    await expect(service.requestComposerPrediction(encodeUnifiedSessionId("opencode", "ses_1"), "msg")).resolves.toBe("下一句");
+    expect(openCode.requestComposerPrediction).toHaveBeenCalledWith("ses_1", "msg");
+    await expect(service.requestComposerPrediction(encodeUnifiedSessionId("grok", "other"), "msg")).resolves.toBeNull();
+    expect(codex.requestComposerPrediction).not.toHaveBeenCalled();
+  });
+});
+
 describe("independent live discovery", () => {
   it("publishes fast Agents while a slow Agent is still pending, and coalesces refreshes", async () => {
     const codex = adapter("codex", [summary("codex", "new", "/repo", "2026-11-17", { status: "running" })]);
@@ -776,5 +790,79 @@ describe("UnifiedSessionService paged history routing", () => {
     const fallback = new UnifiedSessionService([plain], async () => []);
     await expect(fallback.getQueryIndex(encodeUnifiedSessionId("codex", "cx-1"))).resolves.toHaveProperty("sessionId");
     expect(plain.getSession).toHaveBeenCalled();
+  });
+});
+
+describe("runtime health probes", () => {
+  it("shares concurrent probes, caches successes and retries failures independently", async () => {
+    vi.useFakeTimers();
+    try {
+      const fast = adapter("codex", []);
+      const failed = adapter("workbuddy", []);
+      vi.mocked(failed.health).mockRejectedValueOnce(new Error("signed out"));
+      const service = new UnifiedSessionService([fast, failed], async () => []);
+      const replies = await Promise.all(Array.from({ length: 32 }, () => service.health()));
+      expect(replies[0].map(row => row.available)).toEqual([true, false]);
+      expect(fast.health).toHaveBeenCalledOnce();
+      expect(failed.health).toHaveBeenCalledOnce();
+      await service.health();
+      expect(failed.health).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect((await service.health()).map(row => row.available)).toEqual([true, true]);
+      expect(failed.health).toHaveBeenCalledTimes(2);
+      expect(fast.health).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(55_000);
+      await service.health();
+      expect(fast.health).toHaveBeenCalledTimes(2);
+      expect(failed.health).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("bounds both health and capability checks without stacking slow CLI launches", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = adapter("workbuddy", []);
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      vi.mocked(slow.health).mockImplementationOnce(async () => {
+        await gate;
+        return { agentType: "workbuddy", available: true, label: "WorkBuddy" };
+      });
+      const stalled = adapter("qoder", []);
+      stalled.getCapabilities = vi.fn(() => new Promise<never>(() => {}));
+      const service = new UnifiedSessionService([slow, adapter("codex", []), stalled], async () => []);
+      const check = service.health();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await check).toMatchObject([
+        { available: false, error: expect.stringContaining("超时") },
+        { available: true },
+        { available: false, error: expect.stringContaining("超时") },
+      ]);
+      await service.health();
+      expect(slow.health).toHaveBeenCalledOnce();
+      expect(stalled.health).toHaveBeenCalledOnce();
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await service.health())[0].available).toBe(true);
+      expect(slow.health).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("recovers from a stalled probe and ignores its obsolete late response", async () => {
+    vi.useFakeTimers();
+    try {
+      const agent = adapter("workbuddy", []);
+      let reject!: (error: Error) => void;
+      vi.mocked(agent.health).mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+      const service = new UnifiedSessionService([agent], async () => []);
+      const first = service.health();
+      await vi.advanceTimersByTimeAsync(32_000);
+      expect((await first)[0].available).toBe(false);
+      expect((await service.health())[0].available).toBe(true);
+      reject(new Error("old failure"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(service.getCachedHealth()[0].available).toBe(true);
+    } finally { vi.useRealTimers(); }
   });
 });

@@ -3,6 +3,41 @@ import type { AgentApi } from "../../../contracts/agent-api";
 import { createSharedAgentApi, ServiceEventSource, type SharedServiceApi } from "./shared-service";
 afterEach(() => vi.useRealTimers());
 describe("desktop SSE transport", () => {
+  it("resumes a long Codex run over IPC at the core snapshot and receives subsequent events once", async () => {
+    vi.useFakeTimers();
+    let frame: (value: { id: string; type: string; data?: string }) => void = () => {};
+    const stream = vi.fn(async (_id: string, _path: string, _lastId: string) => {});
+    const stop = vi.fn(async () => {});
+    const service = {
+      request: vi.fn(async () => ({ status: 200, body: JSON.stringify({
+        agentType: "codex", status: "running", snapshotRunStatus: "active",
+        snapshotRunId: "long-run", snapshotTurnId: "turn", snapshotRevision: 19477,
+        history: { delivery: "core", revision: "rev" }, messages: [], events: [],
+      }) })),
+      onFrame: (listener: typeof frame) => { frame = listener; return () => {}; },
+      stream, stop,
+    };
+    const api = createSharedAgentApi(service as unknown as SharedServiceApi, {} as AgentApi);
+    const events: unknown[] = [];
+    const unsubscribe = api.onEvent(event => events.push(event));
+    await api.getSession("runtime:codex:desktop", { view: "core", limit: 1 });
+    const [id, path, lastId] = stream.mock.calls[0];
+    expect(path).toBe("/api/agent/stream?sessionId=runtime%3Acodex%3Adesktop&afterSequence=19477&afterRunId=long-run");
+    expect(lastId).toBe("");
+    frame({ id, type: "open" });
+    for (const sequence of [19477, 19478, 19478, 19479]) {
+      const event = { type: sequence === 19479 ? "done" : "thinking", _nativeRunId: "long-run", _nativeSequence: sequence };
+      frame({ id, type: "data", data: `id: long-run:${sequence}\ndata: ${JSON.stringify(event)}\n\n` });
+    }
+    expect(events).toEqual([
+      expect.objectContaining({ type: "thinking", _nativeSequence: 19478 }),
+      expect.objectContaining({ type: "done", _nativeSequence: 19479 }),
+    ]);
+    expect(stop).toHaveBeenCalledWith(id);
+    unsubscribe();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("passes file slices as binary bytes through the authenticated IPC bridge", async () => {
     const uploadId = "a".repeat(32);
     const request = vi.fn(async () => ({ status: 200, body: JSON.stringify({ uploadId, offset: 3 }) }));

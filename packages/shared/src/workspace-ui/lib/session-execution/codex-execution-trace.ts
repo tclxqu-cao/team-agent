@@ -405,7 +405,7 @@ export function applyCodexLiveExecutionEvent(
   // no queue steering flag, but new items still belong after that input.
   const input = messages[latestUserIndex];
   const continuesTurn = latestTraceIndex >= 0 && latestTraceIndex < latestUserIndex
-    && input.awaitingHistory && !input.isGoal && input.sendState !== "failed"
+    && input.awaitingHistory && !input.isGoal && input.sendState !== "failed" && input.sendState !== "unconfirmed"
     && messages[latestTraceIndex - 1]?.presentation?.completionDurationMs === undefined
     && !messages.slice(latestTraceIndex + 1, latestUserIndex).some(row => (
       row.executionTrace || row.presentation?.forkPoint || row.presentation?.agentMessagePhase === "final_answer"

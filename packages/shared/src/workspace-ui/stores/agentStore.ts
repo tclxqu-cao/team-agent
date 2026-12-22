@@ -165,7 +165,7 @@ export interface ChatMessage {
   /** Original queue identity retained when native history assigns a new row ID. */
   sourceMessageId?: string;
   /** Transient client-side state while the server accepts a newly sent message. */
-  sendState?: "pending" | "failed";
+  sendState?: "pending" | "unconfirmed" | "failed";
   /** Admission does not confirm that a history snapshot already contains this input. */
   awaitingHistory?: boolean;
   /** Identifies a goal-mode user message and links it to the durable goal queue. */
