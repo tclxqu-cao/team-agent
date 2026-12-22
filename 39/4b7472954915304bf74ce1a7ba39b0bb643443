@@ -1,0 +1,24 @@
+packages/website/src/website.test.mjs
+  s_1cbe7fcd6f80c9::t_3f0dc7f3470478 96
+  s_1cbe7fcd6f80c9::t_9f8245625e2c3c 137
+packages/website/src/pages.mjs
+  s_1cbe7fcd6f80c9::t_ff4c9c68318b59 27
+packages/website/public/release-snapshot.js
+  s_1cbe7fcd6f80c9::t_4e7444b2ccfc2d 3-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "394b7472954915304bf74ce1a7ba39b0bb643443",
+  "prompts": {},
+  "sessions": {
+    "s_1cbe7fcd6f80c9": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61e04fefffej693Xr0aztm30d",
+        "model": "zhipu/glm-5.4"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
