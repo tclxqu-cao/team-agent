@@ -1,0 +1,19 @@
+scripts/audit-runtime-tarball.mjs
+  s_1cbe7fcd6f80c9::t_7b3bfde20b8621 36,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3d7d5c0746b83b9416f5546f3910f9517db6c887",
+  "prompts": {},
+  "sessions": {
+    "s_1cbe7fcd6f80c9": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61e04fefffej693Xr0aztm30d",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
