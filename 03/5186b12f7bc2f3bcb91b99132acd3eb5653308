@@ -1,0 +1,446 @@
+packages/core/src/domain/session/SessionQueryIndex.ts
+  s_5697645a056bc1::t_55b19daf1e665d 104
+packages/shared/src/workspace-ui/lib/sessions/all-sessions.test.ts
+  s_5697645a056bc1::t_254fdd13089cf8 4-5,12-37
+packages/shared/src/workspace-ui/stores/uiStore.ts
+  s_5697645a056bc1::t_fe8f3b9b939894 48-49,64-65,89-90,113-114,126-127
+packages/core/src/domain/session/index.ts
+  s_5697645a056bc1::t_55b19daf1e665d 16,21
+packages/ca-agent/src/infrastructure/tools/builtin/SessionHistoryTool.ts
+  s_5697645a056bc1::t_b3752a87d4cf73 1-32,34-35,37-50
+  s_5697645a056bc1::t_7c5a7e0f1f074d 33,36
+packages/server/lib/session-search/sources.mjs
+  s_5697645a056bc1::t_3f8fd300e86994 28
+packages/shared/src/workspace-ui/styles/personal-agent.css
+  s_6a791b86c1aca9::t_9695c0b3b6c7a4 300,658-661
+  s_5697645a056bc1::t_dea0efa21641a1 488,490
+  s_6a791b86c1aca9::t_1f20c507d06a26 223-252,375-391,393-396
+  s_6a791b86c1aca9::t_b242dbddd6c861 392
+  s_5697645a056bc1::t_4ea73c5f61f1bf 473
+packages/server/lib/sessions/session-catalog.ts
+  s_5697645a056bc1::t_2b58662474de5d 7-8,175,192,236-243
+packages/ca-agent/src/infrastructure/models/AnthropicProvider.ts
+  s_5697645a056bc1::t_9cf0b53485031c 73-74,88,232
+packages/ca-agent/src/application/run/ContextCompactor.ts
+  s_5697645a056bc1::t_d15db4a7504429 62-71
+  s_5697645a056bc1::t_314b73c951f318 3,23-42,55,169,178-181,184-186
+  s_5697645a056bc1::t_d378147539048e 4,8-15,21,49-54,56-61,72-94,108-127,163-164,166-167,188-192,197,205,225-226
+  s_5697645a056bc1::t_4465f4edfe8b16 22
+  s_5697645a056bc1::t_f428f50305215c 168
+packages/native-runtime/src/agent-runtime/customer-agent/ca-runtime-adapter.test.ts
+  s_5697645a056bc1::t_e56ec832f819e4 6-16
+packages/shared/src/workspace-ui/components/calendar/CalendarView.tsx
+  s_6a791b86c1aca9::t_1ba50ffe23ab89 433,435
+scripts/harness/quality-analysis.ts
+  s_8c5d466c593260::t_c99d923d05df22 37-38
+packages/server/lib/personal-agent/bot-local-tools.ts
+  s_5697645a056bc1::t_5ed0e179b25f15 3,21-22,27-31,38-44,47-50,52,54-63,81
+  s_5697645a056bc1::t_c97c88c52a823b 1-2,4-20,24,26,32-34,45-46,51,53,64-80,82-101
+  s_5697645a056bc1::t_bb38a596c8f5b1 23,25,35-37
+packages/core/src/browser.ts
+  s_5697645a056bc1::t_55b19daf1e665d 3
+packages/server/lib/personal-agent/personal-agent-tools.ts
+  s_6a791b86c1aca9::t_8d8568882d30ec 3,71-72
+  s_5697645a056bc1::t_5ed0e179b25f15 13,61,76
+  s_5697645a056bc1::t_43d0ec18ab327c 5,53-56,60,62-66,68-70
+packages/shared/src/workspace-ui/components/agents/BotGlobalSettings.tsx
+  s_5697645a056bc1::t_0e40a78052ff1a 3,6-7,23,28-29,79,88-93,95-103,115,117,119-120,122-123,125,132-139,141-142
+  s_5697645a056bc1::t_7ec574d4e66413 21-22,94,106-109,111-114
+  s_5697645a056bc1::t_754235275b3af8 104-105,110
+packages/server/lib/session-search/observe.test.ts
+  s_5697645a056bc1::t_df10957381e5f2 1-34
+packages/core/src/domain/tool/index.ts
+  s_5697645a056bc1::t_7c5a7e0f1f074d 37
+packages/ca-agent/src/application/run/ContextCompactor.test.ts
+  s_5697645a056bc1::t_a8200c50bcfaad 2,58-143
+  s_5697645a056bc1::t_278bc8420e440b 31
+  s_5697645a056bc1::t_4570cfef4e19cf 144
+packages/server/lib/todo/todo-http.ts
+  s_6a791b86c1aca9::t_83cfdc936893ad 30,32
+packages/ca-agent/src/domain/context/ContextAssembler.ts
+  s_5697645a056bc1::t_7b8ee382dbe4c5 84
+packages/shared/src/workspace-ui/components/sessions/SidebarSessionRow.tsx
+  s_5697645a056bc1::t_01a0b19d359be1 46,55-58,61,70-73,75,77-81,83-85
+  s_5697645a056bc1::t_17dee358a59d31 54,74,82
+  s_5697645a056bc1::t_61b81e3c1f1552 36,76
+packages/server/app/api/agent-host.test.ts
+  s_6a791b86c1aca9::t_b9ada32fb9397a 83,985-1012
+  s_6a791b86c1aca9::t_6677b9d3322384 5,80-82,84,938-940,942-984,1013-1042
+  s_5697645a056bc1::t_3cda8887f30547 1,732-736,738-801
+  s_5697645a056bc1::t_c97c88c52a823b 663
+  s_5697645a056bc1::t_10b43e4b921703 409,425-428
+  s_6a791b86c1aca9::t_6cd283f1ec41e4 35,700,737,851,941
+  s_5697645a056bc1::t_05a396bc66f9cd 802
+  s_6a791b86c1aca9::t_5fafac2147b615 1043
+packages/ca-agent/src/domain/session/conversation-history.ts
+  s_5697645a056bc1::t_7c5a7e0f1f074d 1,10-19,24,32-37,53,55-59
+  s_5697645a056bc1::t_f8d185726b2a34 61-62
+  s_5697645a056bc1::t_314b73c951f318 63-65
+  s_5697645a056bc1::t_b3752a87d4cf73 2-9,20-23,25-31,38-52,54,60,66-72
+packages/ca-agent/src/infrastructure/models/__tests__/OpenAIProvider.test.ts
+  s_5697645a056bc1::t_d15db4a7504429 23-31
+packages/server/app/api/collaboration/route.ts
+  s_5697645a056bc1::t_3f8fd300e86994 62
+packages/native-runtime/src/agent-runtime/broker/runtime-coordinator.ts
+  s_6a791b86c1aca9::t_8d8568882d30ec 1043
+packages/ca-agent/src/application/run/composer-prediction.test.ts
+  s_5697645a056bc1::t_10b43e4b921703 1-58
+packages/shared/src/workspace-ui/components/calendar/TodoScheduleEditor.tsx
+  s_6a791b86c1aca9::t_6cd283f1ec41e4 27,33
+  s_6a791b86c1aca9::t_83cfdc936893ad 65
+  s_6a791b86c1aca9::t_1ba50ffe23ab89 5,60
+packages/server/lib/personal-agent/personal-agent.ts
+  s_5697645a056bc1::t_60dd0730c0537e 16,88,93
+packages/shared/src/workspace-ui/styles/calendar.css
+  s_6a791b86c1aca9::t_1ba50ffe23ab89 112
+packages/core/src/domain/tool/permissions.ts
+  s_5697645a056bc1::t_55b19daf1e665d 55
+packages/shared/src/workspace-ui/components/agents/PersonalAgentPanel.tsx
+  s_5697645a056bc1::t_12bcbeb7c36ee2 11-12,41-42,111-115,117-120,122,126,139,141,146,148,198
+  s_5697645a056bc1::t_cb4064d00c70cc 40,140,152,157,159,173-174
+  s_5697645a056bc1::t_df6e9630507e5a 3-4,6-10,143-144,160-172,175-197
+  s_5697645a056bc1::t_26ba977c72729a 199
+packages/shared/src/workspace-ui/lib/sessions/session-list-display.ts
+  s_5697645a056bc1::t_e529781c589603 1-32
+packages/shared/src/workspace-ui/lib/sessions/all-sessions-cache.test.ts
+  s_5697645a056bc1::t_254fdd13089cf8 10-16
+packages/ca-agent/src/interfaces/app-server/http.test.ts
+  s_5697645a056bc1::t_c7a5666d069512 282-308
+  s_5697645a056bc1::t_e56ec832f819e4 8,117,146-174
+  s_5697645a056bc1::t_2182da4bd5d393 175
+packages/ca-agent/src/domain/tool/ToolPermissionGate.ts
+  s_5697645a056bc1::t_f25067f696bca6 14,46
+  s_5697645a056bc1::t_5ed0e179b25f15 15,47
+packages/server/lib/native-runtime/native-runtime-service.test.ts
+  s_6a791b86c1aca9::t_b9ada32fb9397a 137-144
+packages/core/src/application/agent-run/composer-predictions.ts
+  s_5697645a056bc1::t_75cdf5c6c391c8 1-60
+packages/server/lib/personal-agent/personal-agent.test.ts
+  s_6a791b86c1aca9::t_f0edd5fae45830 13,96-97
+  s_6a791b86c1aca9::t_b0792b3ae6fcf8 27-29,35-36,61,71-95,100-107,127-169
+  s_6a791b86c1aca9::t_792bb5752e6eb8 255
+  s_5697645a056bc1::t_9e2f094f699875 755-770
+  s_6a791b86c1aca9::t_886284283f45a5 98-99,108-126
+  s_5697645a056bc1::t_b11f772ed69cf6 170
+packages/shared/src/workspace-ui/components/calendar/CalendarView.test.tsx
+  s_6a791b86c1aca9::t_886284283f45a5 34-49,52,54,57
+  s_6a791b86c1aca9::t_6cd283f1ec41e4 5,50-51,53,55-56
+  s_6a791b86c1aca9::t_9119219eb85da7 95-96
+  s_5697645a056bc1::t_abc743e7936a4c 58
+packages/shared/src/workspace-ui/components/chat/ChatView.goal-mode.test.ts
+  s_5697645a056bc1::t_2fa9069f2cbb1a 11-12
+packages/shared/src/workspace-ui/lib/session-execution/native-runtime-progress.ts
+  s_6a791b86c1aca9::t_b242dbddd6c861 31
+packages/native-runtime/src/todo-mcp/todo-mcp-server.test.ts
+  s_6a791b86c1aca9::t_792bb5752e6eb8 34,62-63,67-68,73-75
+packages/server/lib/personal-agent/bot-local-tools.test.ts
+  s_5697645a056bc1::t_fc0e4a6c8a4418 1,10-24
+  s_5697645a056bc1::t_9e2f094f699875 2-9,25-61
+packages/core/src/application/todo/TodoApplicationService.ts
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 102-103,123
+  s_6a791b86c1aca9::t_f3c0791fe0684d 104-106,117-122,124-126
+packages/server/app/api/agent/composer/route.test.ts
+  s_5697645a056bc1::t_e56ec832f819e4 19,26-29
+  s_5697645a056bc1::t_f2e782400217ec 30-31
+packages/shared/src/workspace-ui/lib/session-execution/use-session-activity.ts
+  s_6a791b86c1aca9::t_b242dbddd6c861 1,10,20-26,28
+  s_6a791b86c1aca9::t_eb3f5e978906e2 2,14-19,27,29
+  s_6a791b86c1aca9::t_c0be47a79bcdbb 30
+packages/shared/src/workspace-ui/styles/bot-settings.css
+  s_5697645a056bc1::t_754235275b3af8 88-89,141-142,162,183,247
+  s_5697645a056bc1::t_e65df0faa74b98 2-3,7,13-14,71,74-85,90-140,143-149,151-161,163-164,166,168-180,182,219-220,227-228,255
+  s_5697645a056bc1::t_df6e9630507e5a 187-188
+  s_5697645a056bc1::t_5a0dd2f1e40615 1,4-6,8-12,15-70,72-73,86-87,150,165,167,181,184-186,189-218,221-226,229-246,248-254,256
+packages/shared/src/workspace-ui/styles/settings-dialog.css
+  s_5697645a056bc1::t_1eb67efb46e297 7-10,39,44,75,133-143,365,382,387,389-404,406,408-428,430-432,485,494-502,505,509-518,520,522-527,529,532,534-555
+  s_5697645a056bc1::t_db0b6cd2b2cfe8 23-26,34,38,70-74,76-80,83-89,91-92,95-96,98-104,110,112-114,117-119,121,123,126,128-129,132,388,508
+  s_5697645a056bc1::t_754235275b3af8 90,93-94,97,105,405,407,450-484
+  s_5697645a056bc1::t_a5aa00b576132e 486
+packages/ca-agent/src/interfaces/app-server/http.ts
+  s_5697645a056bc1::t_8b6e54245d1545 86,131
+packages/shared/src/workspace-ui/components/agents/BotRunFeedback.tsx
+  s_6a791b86c1aca9::t_8c5a4008622dd2 1-3,5-7,15-16,18-40
+  s_6a791b86c1aca9::t_dbfa6e0d885baf 4,8-14
+  s_6a791b86c1aca9::t_b242dbddd6c861 17
+packages/shared/src/workspace-ui/components/chat/CompactionBanner.test.tsx
+  s_5697645a056bc1::t_2660275ff7d632 1-29
+packages/core/src/domain/collaboration/types.ts
+  s_5697645a056bc1::t_3f8fd300e86994 160
+packages/core/src/domain/model/entities.ts
+  s_5697645a056bc1::t_75cdf5c6c391c8 81-82
+packages/shared/src/workspace-ui/lib/session-history/session-history.ts
+  s_5697645a056bc1::t_11a97f2f77df9e 1170,1172-1176,1184
+packages/shared/src/workspace-ui/lib/calendar/calendar-view.ts
+  s_6a791b86c1aca9::t_9119219eb85da7 46-48,52
+  s_6a791b86c1aca9::t_1ba50ffe23ab89 4,44-45,49-51,53-54,81-83
+packages/core/src/ca-runtime.ts
+  s_5697645a056bc1::t_55b19daf1e665d 28-29
+  s_5697645a056bc1::t_7c5a7e0f1f074d 30
+  s_5697645a056bc1::t_75cdf5c6c391c8 4
+packages/shared/src/workspace-ui/lib/session-history/session-history.test.ts
+  s_5697645a056bc1::t_2660275ff7d632 1861-1869
+packages/server/lib/personal-agent/personal-agent-store.ts
+  s_6a791b86c1aca9::t_ba14099081290b 242-247,428
+  s_5697645a056bc1::t_f25067f696bca6 48-56,77
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 22,361-363
+packages/ca-agent/src/infrastructure/tools/policy-executor.test.ts
+  s_5697645a056bc1::t_3bcdc1aeae3723 56-62
+  s_5697645a056bc1::t_fc0e4a6c8a4418 103-115
+packages/shared/src/workspace-ui/lib/composer/composer-prediction.test.ts
+  s_5697645a056bc1::t_e56ec832f819e4 14-24
+packages/shared/src/workspace-ui/components/settings/SettingsDialog.test.tsx
+  s_5697645a056bc1::t_1c49b6f0f63e62 1,6,8-9,24,30-34
+packages/core/src/domain/calendar/reconcile.test.ts
+  s_6a791b86c1aca9::t_9119219eb85da7 9-14
+packages/shared/src/workspace-ui/components/chat/ChatHistoryStyle.test.ts
+  s_6a791b86c1aca9::t_c061f12ab4182c 204-206
+packages/core/src/infrastructure/bot-tools.ts
+  s_6a791b86c1aca9::t_f3c0791fe0684d 7-8,31-40
+packages/shared/src/workspace-ui/styles/settings-wave.svg
+  s_5697645a056bc1::t_754235275b3af8 11
+  s_5697645a056bc1::t_1568465cf3fb27 1-10
+packages/server/lib/personal-agent/bot-schedules.ts
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 5,40,43-44,48-66,84,122
+  s_6a791b86c1aca9::t_ba14099081290b 67-82
+  s_6a791b86c1aca9::t_935d47d9d9ec83 1-4,6-39,41-42,45-47,83,85-121,123-148
+packages/server/lib/session-search/observe.ts
+  s_5697645a056bc1::t_9b235a9f9c2171 4-7,9,15,28,50-52
+  s_5697645a056bc1::t_9e4ea36256f529 8
+  s_5697645a056bc1::t_abda69d5572ec6 10-14
+packages/server/lib/session-search/index.d.mts
+  s_5697645a056bc1::t_3f8fd300e86994 2
+packages/ca-agent/src/infrastructure/tools/policy-executor.ts
+  s_5697645a056bc1::t_3bcdc1aeae3723 3,328-334,336-345
+  s_5697645a056bc1::t_fc0e4a6c8a4418 8,27,55,137-140
+packages/shared/src/workspace-ui/components/agents/BotRunFeedback.test.tsx
+  s_6a791b86c1aca9::t_dbfa6e0d885baf 3,16-17,23-43
+  s_6a791b86c1aca9::t_1cd3b83ddbb711 1-2,4-15,18-22,44-80
+packages/shared/src/workspace-ui/lib/session-execution/native-runtime-progress.test.ts
+  s_6a791b86c1aca9::t_b242dbddd6c861 48-55
+packages/shared/src/workspace-ui/components/sessions/AllSessionsSidebar.tsx
+  s_5697645a056bc1::t_9e4ea36256f529 102
+  s_5697645a056bc1::t_118b8e20bc45f3 1,3,21-22,53-54,59-60,70,92-93,128,145-149,151,192-212,239,258-263,265-268,279,286-287,289-300
+  s_5697645a056bc1::t_abda69d5572ec6 55,100-101,103,111,122,264,288
+  s_5697645a056bc1::t_61b81e3c1f1552 238
+packages/ca-agent/src/application/run/service.ts
+  s_5697645a056bc1::t_8b6e54245d1545 3,8,20,30,38,110,120,200-203,223
+packages/core/src/index.ts
+  s_5697645a056bc1::t_75cdf5c6c391c8 33
+  s_6a791b86c1aca9::t_f3c0791fe0684d 107
+packages/server/lib/settings/shared-run-config.ts
+  s_6a791b86c1aca9::t_b3bae800a1a651 29-30
+packages/server/lib/todo/scheduled-todo-runner.ts
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 39
+  s_6a791b86c1aca9::t_b3bae800a1a651 40-48
+packages/server/app/api/sessions/[id]/route.ts
+  s_5697645a056bc1::t_9b235a9f9c2171 58
+packages/shared/src/workspace-ui/lib/sessions/all-sessions-cache.ts
+  s_5697645a056bc1::t_2b58662474de5d 28-29
+packages/native-runtime/src/agent-runtime/execution/runtime-tool-injection.ts
+  s_6a791b86c1aca9::t_8d8568882d30ec 22-23,50
+packages/shared/src/workspace-ui/components/settings/SettingsDialog.tsx
+  s_5697645a056bc1::t_b8711bc28bdc18 3,5,7,26,33-34,36,39-41,43,55-59,73-76,81,90-91,93,96,98-99,102-104
+  s_5697645a056bc1::t_6fb0fb0fec14a9 35,92,95
+packages/shared/src/workspace-ui/lib/composer/composer-prediction.ts
+  s_5697645a056bc1::t_34fbe8e86fc165 23-24,33
+packages/server/lib/calendar/todo-reminder-source.ts
+  s_6a791b86c1aca9::t_1ba50ffe23ab89 16-19,35,54,62
+packages/native-runtime/src/agent-runtime/broker/protocol.test.ts
+  s_6a791b86c1aca9::t_6cd283f1ec41e4 5-6
+packages/shared/src/workspace-ui/styles/controls.css
+  s_5697645a056bc1::t_c1f2306fa1d507 182,184-185,187,191-192,198
+  s_5697645a056bc1::t_a89d12058b113c 183,186,188-190,193-197,199
+  s_5697645a056bc1::t_1d9a91a0ddb043 37,49,212,217
+packages/server/lib/personal-agent/bot-schedule-runner.ts
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 7,59
+  s_6a791b86c1aca9::t_3223854d2f41e9 1-6,8-58,60-68
+packages/native-runtime/src/agent-runtime/broker/protocol.ts
+  s_6a791b86c1aca9::t_8d8568882d30ec 123
+packages/shared/src/workspace-ui/components/agents/PersonalAgentAvatar.tsx
+  s_6a791b86c1aca9::t_eb3f5e978906e2 3,6-9,11
+packages/shared/src/workspace-ui/components/agents/PersonalAgentSettings.tsx
+  s_5697645a056bc1::t_df6e9630507e5a 1-234
+packages/server/lib/session-search/session-search.test.mjs
+  s_5697645a056bc1::t_83d40b86a54989 171-208
+  s_5697645a056bc1::t_69a7cd95d5eb77 9,43-76,253-255,261-264
+packages/core/src/domain/calendar/entities.ts
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 46-47
+packages/shared/src/workspace-ui/components/sessions/SidebarSessionRow.test.tsx
+  s_5697645a056bc1::t_61b81e3c1f1552 15
+  s_5697645a056bc1::t_254fdd13089cf8 11-14,16-22
+packages/server/lib/sessions/session-catalog.test.ts
+  s_5697645a056bc1::t_69a7cd95d5eb77 3,7,28-45
+packages/native-runtime/src/todo-mcp/command-bridge.test.ts
+  s_6a791b86c1aca9::t_6cd283f1ec41e4 39-43
+packages/ca-agent/src/application/run/AgentLoop.test.ts
+  s_5697645a056bc1::t_5b63f749e504ab 1910-1941
+  s_5697645a056bc1::t_278bc8420e440b 748
+  s_5697645a056bc1::t_a8200c50bcfaad 374,1875-1909
+packages/server/app/api/agent/steer/route.ts
+  s_5697645a056bc1::t_9b235a9f9c2171 3,41
+packages/server/lib/session-search/worker.mjs
+  s_5697645a056bc1::t_abda69d5572ec6 244-249
+  s_5697645a056bc1::t_9b235a9f9c2171 72-74,79-84,109-110,137-138,141-149,189,243,250-251
+  s_5697645a056bc1::t_61b81e3c1f1552 172-174,231
+packages/core/src/domain/agent/entities.ts
+  s_5697645a056bc1::t_75cdf5c6c391c8 95
+  s_5697645a056bc1::t_55b19daf1e665d 92
+packages/shared/src/workspace-ui/lib/sessions/all-sessions.ts
+  s_5697645a056bc1::t_fe8f3b9b939894 62
+packages/core/src/domain/calendar/reconcile.ts
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 22-23
+packages/server/app/api/agent/run/route.ts
+  s_5697645a056bc1::t_9b235a9f9c2171 2,99,198
+packages/shared/src/contracts/personal-agent.ts
+  s_5697645a056bc1::t_c97c88c52a823b 23
+  s_5697645a056bc1::t_f25067f696bca6 13-22,24-25,36-37
+packages/ca-agent/src/bootstrap/AgentBuilder.ts
+  s_5697645a056bc1::t_7b8ee382dbe4c5 35,209
+  s_5697645a056bc1::t_fc0e4a6c8a4418 482
+packages/shared/src/workspace-ui/components/chat/CompactionBanner.tsx
+  s_6a791b86c1aca9::t_01074f258f5dd3 12-13,23,27-41
+  s_5697645a056bc1::t_6bbf1cadd31006 1-11,14-18,21-22,24,42
+packages/native-runtime/src/agent-runtime/customer-agent/ca-runtime-adapter.ts
+  s_5697645a056bc1::t_8b6e54245d1545 91-96
+packages/server/lib/personal-agent/bot-session-tools.ts
+  s_5697645a056bc1::t_c97c88c52a823b 101
+  s_6a791b86c1aca9::t_83cfdc936893ad 5,66-67,69,73-75,134-135
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 68
+  s_6a791b86c1aca9::t_792bb5752e6eb8 137
+packages/native-runtime/src/agent-runtime/execution/composer-predictions.ts
+  s_5697645a056bc1::t_f656559bc86e73 1
+packages/native-runtime/src/agent-runtime/types.ts
+  s_6a791b86c1aca9::t_8d8568882d30ec 252
+packages/server/lib/session-search/index.mjs
+  s_5697645a056bc1::t_3f8fd300e86994 3-31,58-60,72-78,80-81,100-103,105,115-117,140,157
+packages/server/lib/sessions/hosted-ca/run-history.ts
+  s_5697645a056bc1::t_34fbe8e86fc165 104-107,110,113-114
+packages/server/lib/sessions/hosted-ca/execution.ts
+  s_6a791b86c1aca9::t_8d8568882d30ec 148-150
+  s_6a791b86c1aca9::t_b3bae800a1a651 169-170,262
+  s_6a791b86c1aca9::t_792bb5752e6eb8 17,158
+  s_5697645a056bc1::t_5ed0e179b25f15 160,274
+  s_5697645a056bc1::t_60dd0730c0537e 18,143-144,147,153-155,273,275-276
+packages/core/src/domain/supervision/types.ts
+  s_5697645a056bc1::t_3f8fd300e86994 5-6
+packages/server/lib/personal-agent/bot-conversation-engine.ts
+  s_6a791b86c1aca9::t_b3bae800a1a651 7,53,98
+  s_5697645a056bc1::t_c97c88c52a823b 93
+  s_6a791b86c1aca9::t_8d8568882d30ec 1,15-16,69-70,102
+  s_5697645a056bc1::t_f25067f696bca6 17-18,103
+packages/ca-agent/src/application/run/composer-prediction.ts
+  s_5697645a056bc1::t_8b6e54245d1545 1-31
+packages/shared/src/workspace-ui/components/settings/useSettingsViewport.ts
+  s_5697645a056bc1::t_c7a2903b0d32b4 1-39
+packages/native-runtime/src/agent-runtime/execution/runtime-tool-injection.test.ts
+  s_6a791b86c1aca9::t_6cd283f1ec41e4 7,25-35
+packages/shared/src/workspace-ui/stores/agentStore.ts
+  s_5697645a056bc1::t_34fbe8e86fc165 50
+  s_5697645a056bc1::t_11a97f2f77df9e 60,144
+packages/shared/src/workspace-ui/components/agents/PersonalAgentWorkspace.tsx
+  s_6a791b86c1aca9::t_55025304993dc6 27,395,437,474,491,508,531
+  s_6a791b86c1aca9::t_b242dbddd6c861 50,58
+packages/server/lib/todo/runtime-todo-context.ts
+  s_6a791b86c1aca9::t_8d8568882d30ec 67-68
+packages/core/src/domain/session/compaction-summary.ts
+  s_5697645a056bc1::t_314b73c951f318 5-6
+  s_5697645a056bc1::t_55b19daf1e665d 1-4,7-9
+packages/shared/src/workspace-ui/lib/session-execution/session-activity.ts
+  s_6a791b86c1aca9::t_b242dbddd6c861 60-64,131
+  s_5697645a056bc1::t_2b58662474de5d 21-23
+  s_6a791b86c1aca9::t_0be77703182f14 51,120-121,128-130,140,149
+packages/native-runtime/src/todo-mcp/session-tools.ts
+  s_6a791b86c1aca9::t_8d8568882d30ec 32,35-36,46-47
+packages/ca-agent/src/infrastructure/models/DeepSeekProvider.ts
+  s_5697645a056bc1::t_282a58cdb922a9 66-67,79,208
+  s_5697645a056bc1::t_d15db4a7504429 137,157-162
+packages/shared/src/workspace-ui/components/agents/BotSettingsFrame.tsx
+  s_5697645a056bc1::t_cd666e769f2356 2,13,38,40,43-46
+  s_5697645a056bc1::t_dea0efa21641a1 51
+  s_5697645a056bc1::t_df6e9630507e5a 47
+  s_5697645a056bc1::t_5db7e01c2ac19c 1,3-12,14-37,39,41-42,48-50,52-53
+packages/shared/src/workspace-ui/components/agents/PersonalAgentSettings.test.tsx
+  s_5697645a056bc1::t_ba1ef468c6cc55 35
+  s_5697645a056bc1::t_c594eb27c82f94 1-34,36-41,43-52
+  s_5697645a056bc1::t_1568465cf3fb27 42
+packages/core/src/application/todo/contracts.ts
+  s_6a791b86c1aca9::t_f3c0791fe0684d 2-6
+packages/ca-agent/src/bootstrap/runtime.ts
+  s_5697645a056bc1::t_8b6e54245d1545 60
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_6a791b86c1aca9::t_b242dbddd6c861 3008-3015,3152,3384
+  s_6a791b86c1aca9::t_e15dcc05dd35f5 64,1129,1315-1318,5311,5344-5351,5784-5787,5789-5792,5796
+  s_5697645a056bc1::t_34fbe8e86fc165 3489,3496
+  s_5697645a056bc1::t_11a97f2f77df9e 3389,5352-5357
+  s_6a791b86c1aca9::t_dbfa6e0d885baf 5793-5795
+packages/ca-agent/src/application/run/AgentLoop.ts
+  s_5697645a056bc1::t_314b73c951f318 17,518,584-585,1034
+  s_5697645a056bc1::t_d15db4a7504429 18,456,561,577-578,580-581,586-587,589-597
+  s_5697645a056bc1::t_7b8ee382dbe4c5 19,337,341,391,601,1050
+  s_5697645a056bc1::t_46c0d723f4fc90 111-117
+  s_5697645a056bc1::t_278bc8420e440b 348,579,582-583,588,598
+  s_5697645a056bc1::t_60dd0730c0537e 869-872
+scripts/harness/quality.test.ts
+  s_8c5d466c593260::t_6492c4c75cbbc9 485-488,578-585,587,593
+packages/ca-agent/src/interfaces/sdk/index.ts
+  s_5697645a056bc1::t_8b6e54245d1545 117-120
+packages/ca-agent/src/infrastructure/tools/builtin/SessionHistoryTool.test.ts
+  s_5697645a056bc1::t_2660275ff7d632 1-50
+packages/shared/src/workspace-ui/components/session-execution/CodexExecutionTrace.tsx
+  s_6a791b86c1aca9::t_967d31e5111e68 19,22,42,116,120-129,200-202
+  s_6a791b86c1aca9::t_b242dbddd6c861 204,267
+packages/ca-agent/src/interfaces/app-server/host-run.ts
+  s_5697645a056bc1::t_8b6e54245d1545 4-5,13,19,127-130
+packages/server/lib/native-runtime/native-runtime-service.ts
+  s_6a791b86c1aca9::t_f0edd5fae45830 297-298
+  s_6a791b86c1aca9::t_8d8568882d30ec 294
+packages/shared/src/workspace-ui/lib/session-execution/session-activity.test.ts
+  s_5697645a056bc1::t_254fdd13089cf8 13-18
+  s_6a791b86c1aca9::t_39cbea82da03cd 19-45
+packages/server/lib/sessions/hosted-ca/agent-host.ts
+  s_6a791b86c1aca9::t_83cfdc936893ad 132-135
+packages/core/src/domain/todo/entities.ts
+  s_6a791b86c1aca9::t_f3c0791fe0684d 19
+  s_6a791b86c1aca9::t_5d4b0f5d6a5a2a 18,20
+packages/shared/src/workspace-ui/components/settings/SettingsPanel.tsx
+  s_5697645a056bc1::t_754235275b3af8 251-265
+  s_5697645a056bc1::t_1e82443b1cc9c9 2-4,42-46,164-168,248-250,266-272,274-278
+packages/shared/src/workspace-ui/styles/global.css
+  s_5697645a056bc1::t_c456bd00569363 3252-3313
+packages/shared/src/workspace-ui/styles/all-sessions.css
+  s_5697645a056bc1::t_a89d12058b113c 116,119,121,124
+  s_5697645a056bc1::t_17dee358a59d31 86,118,123,125
+  s_5697645a056bc1::t_1d9a91a0ddb043 31-85,87-115,117,120,122,126-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "035186b12f7bc2f3bcb91b99132acd3eb5653308",
+  "prompts": {},
+  "sessions": {
+    "s_5697645a056bc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bcf-1747-7aa2-9991-526468e7d0f5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_6a791b86c1aca9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29717-422a-74b3-a9e8-3ef2641dabec",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_8c5d466c593260": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29da2-baf8-7550-a71f-2bb2fe43f4be",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
