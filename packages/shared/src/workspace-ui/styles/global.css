@@ -776,7 +776,7 @@ select:focus {
   visibility: hidden;
   transition: transform .24s var(--ease-out), opacity .24s ease, visibility .24s;
 }
-.has-workspace-tabs .sidebar-agent-rail { top: 52px; padding-top: 12px; }
+.has-workspace-tabs .sidebar-agent-rail { top: var(--workspace-tab-bar-height, 52px); padding-top: 12px; }
 .is-sidebar-collapsed .sidebar-agent-rail { transform: translateX(0); opacity: 1; visibility: visible; }
 .agent-workspace-switcher.is-vertical { margin: 0; display: flex; flex-direction: column; }
 .agent-workspace-switcher.is-vertical .agent-workspace-track {

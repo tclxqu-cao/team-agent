@@ -227,14 +227,17 @@
 .personal-agent-workspace-scrim { display: none; }
 
 .personal-agent-workspace-chat { position: relative; flex: 1; min-width: 0; min-height: 0; }
-.personal-agent-workspace-empty-header { display: flex; align-items: center; padding: 0 14px; height: 52px; }
+.personal-agent-workspace-empty-header { display: flex; align-items: center; padding: 0 14px; height: var(--workspace-title-row-height, 52px); }
 .personal-agent-workspace:has(> .desktop-file-workspace.has-drawer) { --file-drawer-default-width: min(320px, 35%); }
 .personal-agent-workspace > .desktop-file-workspace { flex: 0 0 var(--file-drawer-column-width); min-width: 0; }
 .personal-agent-workspace:has(> .desktop-file-workspace.has-preview) { --file-preview-max-share: .5; }
 .personal-agent-workspace > .desktop-file-workspace.has-preview { flex-basis: var(--file-preview-column-width); }
 
 .personal-agent-workspace--desktop .personal-agent-workspace-sidebar { background: var(--bg-sidebar, var(--bg-deep)); }
-.personal-agent-workspace--desktop .personal-agent-workspace-header { padding: 8px 16px; min-height: 60px; }
+.personal-agent-workspace--desktop :is(.personal-agent-workspace-header, .chat-top-bar, .personal-agent-inspector-header) {
+  min-height: var(--workspace-title-row-height, 60px);
+}
+.personal-agent-workspace--desktop .personal-agent-workspace-header { padding: 4px 16px; }
 .personal-agent-workspace--desktop .personal-agent-search { margin: 0 16px 12px; background: var(--bg-surface); }
 .personal-agent-workspace--desktop .personal-agent-search input { min-height: 36px; }
 .personal-agent-workspace--desktop .personal-agent-workspace-list { padding: 0 12px 12px; overflow-y: auto; }
@@ -298,7 +301,6 @@
   border-top: 1px solid var(--border-subtle);
 }
 .personal-agent-defaults > span { flex: 1; }
-.personal-agent-workspace--desktop .chat-top-bar { min-height: 60px; }
 .personal-agent-chat-title { display: grid; gap: 4px; flex: 1; min-width: 0; line-height: 1.25; color: var(--text-primary); }
 .personal-agent-chat-title > strong,
 .personal-agent-chat-title > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -320,7 +322,6 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  min-height: 60px;
   padding: 0 16px;
   border-bottom: 1px solid var(--border-subtle);
 }

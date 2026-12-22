@@ -6,6 +6,12 @@ const web = readFileSync(new URL("../../../../../webapp/src/presentation/web.css
 const navigation = shared.slice(shared.indexOf("/* Shared workspace navigation;"));
 
 describe("shared workspace navigation across phone, tablet and desktop", () => {
+  it("starts tab overlays and the collapsed rail at the bottom of the workspace tabs", () => {
+    const collaboration = readFileSync(new URL("../collaboration/collaboration.css", import.meta.url), "utf8");
+    expect(collaboration).toMatch(/\.collab-desktop-overlay\s*\{[^}]*inset: var\(--workspace-tab-bar-height, 52px\) 0 0;/);
+    expect(shared).toMatch(/\.has-workspace-tabs \.sidebar-agent-rail\s*\{[^}]*top: var\(--workspace-tab-bar-height, 52px\);/);
+  });
+
   it("slides the whole selection behind Agent icons in both orientations", () => {
     const css = readFileSync(new URL("../../styles/sidebar-navigation.css", import.meta.url), "utf8");
     const fill = css.match(/\.agent-workspace-track > button\[aria-selected="true"\]::after \{([^}]+)\}/)?.[1];
