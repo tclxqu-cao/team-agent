@@ -1,0 +1,49 @@
+packages/shared/src/workspace-ui/lib/workspaces/dashboard-session-navigation.test.ts
+  s_31c97352a81d0f::t_6e7cbd93988e2d 29-43
+packages/shared/src/workspace-ui/components/session-execution/SessionExecutionTrace.tsx
+  s_31c97352a81d0f::t_dcff12beee5763 12,22-24
+packages/shared/src/workspace-ui/components/session-execution/ExecutionTrace.tsx
+  s_31c97352a81d0f::t_dcff12beee5763 12-14,17-18
+packages/shared/src/workspace-ui/lib/session-history/session-history.ts
+  s_31c97352a81d0f::t_dcff12beee5763 586-588,590-591
+packages/shared/src/workspace-ui/components/session-execution/SessionExecutionTrace.test.tsx
+  s_31c97352a81d0f::t_77c3a47011ad16 35-48
+packages/shared/src/workspace-ui/components/agents/PersonalAgentWorkspace.tsx
+  s_31c97352a81d0f::t_2cb45c7495b7a4 133-135,539
+packages/shared/src/workspace-ui/App.tsx
+  s_31c97352a81d0f::t_2cb45c7495b7a4 2760
+packages/shared/src/workspace-ui/lib/workspaces/dashboard-session-navigation.ts
+  s_31c97352a81d0f::t_2cb45c7495b7a4 47
+packages/shared/src/workspace-ui/components/session-execution/CodexExecutionTrace.tsx
+  s_31c97352a81d0f::t_1684829bd9b34e 37,58,74
+packages/shared/src/workspace-ui/lib/session-history/session-history.test.ts
+  s_31c97352a81d0f::t_77c3a47011ad16 4,276-295
+  s_5697645a056bc1::t_9adee0a3cbeb39 296-297
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_31c97352a81d0f::t_1684829bd9b34e 775,5277,5299
+  s_31c97352a81d0f::t_2cb45c7495b7a4 2060,2067,2132-2140,2142-2143,5022,6780,6783,6786,6818
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f546294389b0bc61baf6c1fdf8722b9cc093bd80",
+  "prompts": {},
+  "sessions": {
+    "s_31c97352a81d0f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2972e-4cbb-7211-80af-2709d7ca597c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_5697645a056bc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bcf-1747-7aa2-9991-526468e7d0f5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
