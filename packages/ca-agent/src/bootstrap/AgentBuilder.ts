@@ -66,7 +66,6 @@ export class AgentBuilder {
   private contextLoader: IContextLoader = new ContextLoader();
   private memoryStore: AgentConfig["memoryStore"] | null = null;
   private memoryScopes: MemoryScopeRef[] = [];
-  private maxIterations = 10;
   private maxTokens = 100_000;
   private maxOutputTokens: number | undefined;
   private systemPrompt: string | undefined;
@@ -124,10 +123,6 @@ export class AgentBuilder {
     return this;
   }
 
-  withMaxIterations(n: number): this {
-    this.maxIterations = n;
-    return this;
-  }
 
   withMaxTokens(n: number): this {
     this.maxTokens = n;
@@ -370,7 +365,6 @@ export class AgentBuilder {
       memoryScopes: this.resolveMemoryScopes(),
       sessionStore: this.sessionStore,
       workingDirectory: this.workingDirectory,
-      maxIterations: this.maxIterations,
       maxTokens: this.maxTokens,
       maxOutputTokens: this.maxOutputTokens,
       systemPrompt: this.systemPromptWithRemoteTools(remoteToolStore, projectId),
@@ -441,7 +435,6 @@ export class AgentBuilder {
       memoryScopes: this.resolveMemoryScopes(),
       sessionStore: this.sessionStore,
       workingDirectory: this.workingDirectory,
-      maxIterations: this.maxIterations,
       maxTokens: this.maxTokens,
       maxOutputTokens: this.maxOutputTokens,
       systemPrompt: this.systemPromptWithRemoteTools(remoteToolStore, projectId),

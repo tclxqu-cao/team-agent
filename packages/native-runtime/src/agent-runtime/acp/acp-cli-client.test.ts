@@ -61,6 +61,20 @@ function fixture(embeddedContext = true) {
 }
 
 describe("ACP CLI sessions", () => {
+  it.each(["grok", "agy"] as const)("mounts AgentRoam interactive tools for %s on new and resumed sessions", async type => {
+    const { rpc, request } = fixture();
+    const client = new AcpCliClient(type, rpc);
+    const config = { command: "node", args: ["tools.js"], env: { AGENTROAM_SESSION_TOOLS: "1" } };
+    try {
+      await client.create({ cwd: directory, title: "tools", todoMcp: config });
+      const mounted = [{ name: "agentroam", command: "node", args: ["tools.js"], env: [{ name: "AGENTROAM_SESSION_TOOLS", value: "1" }] }];
+      expect(request).toHaveBeenCalledWith("session/new", { cwd: directory, mcpServers: mounted }, expect.any(Number));
+      for await (const _event of client.run(sessionId, "resume")) { /* Drain the turn. */ }
+      for await (const _event of client.run(sessionId, "review", undefined, { todoMcp: config })) { /* Drain the turn. */ }
+      expect(request).toHaveBeenCalledWith("session/load", { sessionId, cwd: directory, mcpServers: mounted }, expect.any(Number));
+    } finally { await client.dispose(); }
+  });
+
   it("uses negotiated capabilities for health and attachment admission", async () => {
     const { rpc } = fixture(false);
     const runtime = new UnifiedSessionService([

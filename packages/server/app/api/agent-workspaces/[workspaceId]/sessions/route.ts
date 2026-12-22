@@ -4,6 +4,7 @@ import { paginateByOffset, type WorkspaceSessionQuery } from "@agent/native-runt
 import { agentHost } from "../../../agent-host";
 import { getNativeRuntimeService, runtimeErrorStatus } from "../../../../../lib/native-runtime/native-runtime-service";
 import { collaborationSessionIds } from "../../../../../lib/collaboration/visibility";
+import { getEngineSwitchRepository } from "../../../../../lib/engine-switch/state";
 import {
   CUSTOMER_AGENT_RECENT_WORKSPACE_ID,
   readAgentType,
@@ -27,10 +28,11 @@ export async function GET(
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid query" }, { status: 400 });
   }
   try {
+    const superseded = getEngineSwitchRepository().supersededSessions();
     if (agentType !== "customer-agent") {
       const page = await getNativeRuntimeService().listWorkspaceSessions(agentType, context.params.workspaceId, query);
       const hidden = collaborationSessionIds();
-      return NextResponse.json({...page, data: page.data.filter(session => !hidden.has(session.id))});
+      return NextResponse.json({...page, data: page.data.filter(session => !hidden.has(session.id) && !superseded.has(session.id))});
     }
     let cwd = "";
     let fallbackWatermark: string | null = null;
@@ -60,7 +62,7 @@ export async function GET(
       sessions = await agentHost.getSessionStore().list(project.id);
     }
     const summaries = sessions
-      .filter(session => !session.metadata.collaborationGroupId)
+      .filter(session => !session.metadata.collaborationGroupId && !superseded.has(session.id))
       .map(({ messages: _messages, events: _events, ...session }) => ({
         ...session,
         projectId: context.params.workspaceId,

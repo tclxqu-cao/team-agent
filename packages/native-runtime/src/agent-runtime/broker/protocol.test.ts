@@ -1,6 +1,10 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { onBrokerLine } from "./protocol.js";
+import { onBrokerLine, runOverridesParam } from "./protocol.js";
+
+it("carries the native Bot delegation-only tool scope through admission", () => {
+  expect(runOverridesParam({ runOverrides: { allowBotTools: "delegate" } })).toEqual({ allowBotTools: "delegate" });
+});
 
 describe("broker line framing", () => {
   it("preserves split UTF-8 characters, ignores blank lines and waits for the final newline", () => {

@@ -123,11 +123,11 @@ describe("safe run result summary", () => {
       .toBe("已完成");
   });
 
-  it("keeps safe reasons, interruption and limit outcomes", () => {
+  it("keeps safe reasons, interruption and cycle outcomes", () => {
     expect(formatRunResultSummary(failed)).toBe("运行失败：额度不足");
     expect(formatRunResultSummary({ ...failed, status: "cancelled", reason: "user_cancelled" })).toContain("已停止");
     expect(formatRunResultSummary({ ...failed, status: "interrupted", reason: "runtime_interrupted" })).toContain("已中断：运行环境中断");
-    expect(formatRunResultSummary({ ...success, reason: "iteration_limit" })).toContain("已结束：已达到执行轮数限制");
+    expect(formatRunResultSummary({ ...success, reason: "tool_cycle" })).toContain("已结束：已停止重复的工具调用");
     expect(formatRunResultSummary({ ...failed, reason: "RAW_SECRET" as RunResult["reason"] })).not.toContain("RAW_SECRET");
   });
 });

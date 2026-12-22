@@ -103,6 +103,7 @@ export type { ReasoningEffort } from './domain/model/entities.js';
 export { TodoServiceClient, todoServiceRegistrationReplaced, type TodoClientOptions } from './infrastructure/todo-client/todo-service-client.js';
 export { TODO_EXECUTION_INSTRUCTIONS, TODO_TOOLS, TODO_TOOL_INSTRUCTIONS, todoToolOperation } from './infrastructure/todo-client/tool-definitions.js';
 export { provisionedTodoTools } from './infrastructure/todo-client/provisioned-todo-tools.js';
+export { BOT_TOOLS, isBotDelegationTool, isBotTool } from './infrastructure/bot-tools.js';
 
 export * from "./domain/file/artifact-preview-types.js";
 export * from "./application/notification/notification-presentation.js";

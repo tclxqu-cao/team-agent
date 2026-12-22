@@ -35,7 +35,7 @@ import {
 } from "@agent/core/browser";
 import { readSessionDashboardIntent } from "../browser/session-dashboard-bridge";
 import { SESSION_DASHBOARD_NAVIGATE, SESSION_DASHBOARD_CHAT_READY, SESSION_DASHBOARD_APPLIED, type SessionDashboardIntent } from "../contracts/session-dashboard-navigation";
-import { fetchEngineThreadIndex, activeThreadSession, foldEngineThreadSessions, type EngineThreadIndex } from "./lib/sessions/engine-thread-index";
+import { fetchEngineThreadIndex, activeThreadSession, foldEngineThreadSessions, switchEngineThreadEntry, type EngineThreadIndex } from "./lib/sessions/engine-thread-index";
 import DesktopWorkspaceTabs from "./components/collaboration/DesktopWorkspaceTabs";
 import WorkspaceShell from "../workspace/WorkspaceShell";
 import type { BrowserWorkspace } from "../workspace/BrowserWorkspace";
@@ -339,6 +339,9 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const engineThreadIndexRef = useRef<EngineThreadIndex | null>(null);
   const engineThreadRequestRef = useRef(0);
   engineThreadIndexRef.current = engineThreadIndex;
+  const supersededSessionIds = useMemo(() => new Set(
+    [...(engineThreadIndex ?? [])].filter(([id, thread]) => thread.currentSessionId !== id).map(([id]) => id),
+  ), [engineThreadIndex]);
   const refreshEngineThreadIndex = useCallback(async () => {
     const requestId = ++engineThreadRequestRef.current;
     try {
@@ -930,12 +933,12 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     activeAgent,
   ).map(session => ({ ...session, projectId: session.projectId ?? projects.find(project => project.description === session.cwd)?.id }));
   const orderedVisibleSessions = sortPinnedSessionsFirst(
-    searchSessions.filter((session) => !isPersonalAgentSessionId(session.id)),
+    searchSessions.filter((session) => !isPersonalAgentSessionId(session.id) && !supersededSessionIds.has(session.id)),
     (session) => pinnedSessionIdSet.has(session.id),
   );
   const collectedPinnedRootSessions = Object.entries(sessionsByProject).flatMap(
     ([projectId, sessions]) => sessions
-      .filter((session) => !isPersonalAgentSessionId(session.id) && pinnedSessionIdSet.has(session.id))
+      .filter((session) => !isPersonalAgentSessionId(session.id) && !supersededSessionIds.has(session.id) && pinnedSessionIdSet.has(session.id))
       .map((session) => ({ projectId, session, created: session.created })),
   );
   const orderedPinnedRootSessions = orderSessionsForAgent(collectedPinnedRootSessions, activeAgent);
@@ -1882,6 +1885,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       }
       setNotice({ message: "会话删除成功", type: "success" });
       setSessionDeleteRequest(null);
+      void refreshEngineThreadIndex();
       setAllSessionsRevision(revision => revision + 1);
       if (ownerProjectId && agentType === activeAgentRef.current) void loadSessions(ownerProjectId, { refresh: true, background: true });
     } catch (err) {
@@ -2243,6 +2247,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
 
         {allSessionsLayout ? <AllSessionsSidebar
           deletedSessionIds={deletedSessionIds}
+          supersededSessionIds={supersededSessionIds}
           selectedSessionId={selectedSessionId}
           pendingSession={createdSessionReceipt}
           runningSessionId={runningSessionId}
@@ -2869,11 +2874,18 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
             onSubSessionCreated={async (parentSessionId) => {
               await loadChildSessions(parentSessionId);
             }}
-            onSelectSession={(sessionId, summary) => {
+            onSelectSession={(sessionId, summary, engineSwitch) => {
               // Engine switch hands over a receipt so the freshly created (or
               // resumed) target session resolves before the next discovery pass.
               if (summary) setCreatedSessionReceipt(summary as unknown as Session);
+              if (summary && engineSwitch) {
+                const next = switchEngineThreadEntry(engineThreadIndexRef.current, engineSwitch.threadKey, engineSwitch.sourceId, summary);
+                engineThreadRequestRef.current++;
+                engineThreadIndexRef.current = next;
+                setEngineThreadIndex(next);
+              }
               setSelectedSessionId(sessionId);
+              setAllSessionsRevision(revision => revision + 1);
               void refreshEngineThreadIndex();
             }}
             onParallelSessionSelected={session => {

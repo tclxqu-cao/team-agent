@@ -25,7 +25,6 @@ try {
       baseUrl: process.env.AGENT_BASE_URL,
     })
     .withRunCheckpointStore(new FileRunCheckpointStore(join(runDirectory, 'checkpoint.json')))
-    .withMaxIterations(task.maxIterations)
     .withSemanticSkillMatching(false);
   const agent = await builder.build();
   process.on('SIGTERM', () => { agent.abort(); process.exit(143); });
@@ -36,7 +35,7 @@ try {
     if (event.type === 'done') {
       completed = true;
       const cp = await new FileRunCheckpointStore(join(runDirectory, 'checkpoint.json')).load();
-      if (cp?.phase !== 'completed') failed = true; // max iterations is not success
+      if (cp?.phase !== 'completed') failed = true; // Require a durable completion checkpoint.
       if (!failed) await writeJson(join(runDirectory, 'result.json'), { finalText: event.finalText });
     }
   }

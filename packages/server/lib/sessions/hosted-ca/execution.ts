@@ -25,6 +25,7 @@ import type { HostedCaEvents } from "./events";
 import type { HostedCaQuestions } from "./questions";
 import { decorateTerminal, sentImagePresentation, type HostedCaRunHistory } from "./run-history";
 import { registerCustomerTools } from "./tools";
+import { customerBotSessionTools } from "../../personal-agent/bot-session-tools";
 import type { HostedCaWorkspaces } from "./workspaces";
 
 export interface ActiveCustomerAgentRun {
@@ -138,10 +139,11 @@ export async function executeHostedCaRun(
     const stored = await sessionStore.get(sessionId);
     if (stored) await sessionStore.update(sessionId, { metadata: { ...stored.metadata, [BOT_RUNTIME_MARKER]: undefined } });
   }
-  const personalTools = personal && !nativeBotEngine ? personalAgentTools(runId, sessionId, request => questions.createQuestion(request, sessionId), {
+  const personalTools = personal && !nativeBotEngine ? personalAgentTools(runId, sessionId, request => questions.createQuestion(request, sessionId), session.metadata.delegatedByPersonalAgentSession ? undefined : {
     start: (task, targetSessionId) => control.startDelegatedRun(task, targetSessionId),
     phase: targetSessionId => control.delegatedPhase(targetSessionId),
   }) : [];
+  if (personal && !nativeBotEngine && options.allowBotTools !== false) personalTools.push(...customerBotSessionTools(sessionId));
   const computerEnabled = !personal || personalAgentComputerEnabled(personal);
   const allowedPersonalTools = personal ? [
     "ask_user", "skill_load", "skill_discover", ...personalTools.map(tool => tool.name), ...(computerEnabled ? ["computer", "desktop_lock", "desktop_unlock"] : []),
@@ -220,7 +222,7 @@ export async function executeHostedCaRun(
     sessionStore,
     sharedSettings().store,
     catalog.memory,
-    (builder, id) => registerCustomerTools(builder, id, emitChild, (request, id) => questions.createQuestion(request, id)),
+    (builder, id) => registerCustomerTools(builder, id, emitChild, (request, id) => questions.createQuestion(request, id), undefined, options.allowBotTools !== false),
     emitChild,
     toolPermissionGate,
     dynamicTeam,
@@ -268,7 +270,7 @@ export async function executeHostedCaRun(
         await resources.applySkills();
         if (computerEnabled) registerCustomerComputerSkill(plan);
         else plan.getSkillRegistry().unregister(COMPUTER_USE_SKILL_NAME);
-        if (!personal) registerCustomerTools(plan, sessionId, emitChild, (request, id) => questions.createQuestion(request, id), dispatcher);
+        if (!personal) registerCustomerTools(plan, sessionId, emitChild, (request, id) => questions.createQuestion(request, id), dispatcher, options.allowBotTools !== false);
         if (computerEnabled) await registerCustomerComputerTool(plan, { run: { sessionId, runId, title: session.title } });
         if (personal) {
           const registry = plan.getToolRegistry();

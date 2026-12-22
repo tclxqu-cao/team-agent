@@ -1,3 +1,4 @@
+/// <reference lib="esnext.array" />
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { chmod, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -209,4 +210,62 @@ server.listen(0,'127.0.0.1',()=>console.log('dsh web: http://127.0.0.1:'+server.
       await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow());
     } finally { await client.dispose(); await rm(directory, { recursive: true, force: true }); }
   });
+});
+
+it("follows the same writer after a real WebSocket drop and returns its offline completion", async () => {
+  const { DeepSeekHarnessRuntimeAdapter } = await import("./deepseek-harness-runtime-adapter.js");
+  let drop: (() => void) | undefined;
+  let prompts = 0;
+  let interactions = 0;
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const { rpcId, method } = JSON.parse(Buffer.concat(chunks).toString());
+    const value = method === "session/list" ? { items: [{ sessionId: "native" }] } : { accepted: true };
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ type: "server-response", rpcId, result: { ok: true, value } }));
+    if (method === "session/prompt") { prompts++; drop?.(); }
+  });
+  const sockets = new WebSocketServer({ server, path: "/api/remote.mux" });
+  let follows = 0;
+  sockets.on("connection", socket => socket.on("message", raw => {
+    const { endpoint, streamId } = JSON.parse(raw.toString());
+    const send = (value: unknown) => socket.send(JSON.stringify({ type: "item", streamId, value }));
+    if (endpoint === "$events") {
+      interactions++;
+      return send({ type: "ready", clientId: "observer" });
+    }
+    if (endpoint === "job/list") return send({ type: "rows", jobs: [] });
+    expect(endpoint).toBe("session/follow");
+    const header = { id: "native" };
+    if (++follows === 1) {
+      drop = () => { for (const connection of sockets.clients) connection.terminate(); };
+      send({ type: "snapshot", cursor: -1, header, records: [] });
+    } else {
+      send({ type: "snapshot", cursor: 2, header, records: [
+        { type: "event", event: { type: "turn/start", seq: 0, data: { turn: 1 } } },
+        { type: "event", event: { type: "assistant/message", seq: 1, data: { turn: 1, step: 1,
+          message: { role: "assistant", content: "saved" } } } },
+        { type: "event", event: { type: "turn/end", seq: 2, data: { turn: 1, reason: "completed" } } },
+      ] });
+    }
+  }));
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const discoverEndpoint = vi.fn(async () => ({ origin, cookie: "fixture" }));
+  const adapter = new DeepSeekHarnessRuntimeAdapter(new DeepSeekHarnessClient({ discoverEndpoint }));
+  try {
+    const events = await Array.fromAsync(adapter.run("native", "fixture"));
+    expect(events.at(-1)).toEqual({ type: "done", finalText: "saved" });
+    expect(discoverEndpoint).toHaveBeenCalledOnce();
+    expect(prompts).toBe(1);
+    expect(follows).toBe(2);
+    expect(interactions).toBe(2);
+  } finally {
+    await adapter.dispose();
+    for (const socket of sockets.clients) socket.terminate();
+    sockets.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
 });

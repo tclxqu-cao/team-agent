@@ -150,7 +150,6 @@ export class SQLiteDatabase {
         system_prompt TEXT NOT NULL DEFAULT '',
         context_placeholders TEXT NOT NULL DEFAULT '[]',
         capabilities TEXT NOT NULL DEFAULT '{"profileId":"","enabledTools":[],"enabledSkills":[],"enabledMCPServers":[]}',
-        max_iterations INTEGER NOT NULL DEFAULT 0,
         is_default INTEGER NOT NULL DEFAULT 0,
         created TEXT NOT NULL,
         updated TEXT NOT NULL

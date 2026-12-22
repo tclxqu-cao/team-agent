@@ -13,7 +13,6 @@ interface SettingsState {
   modelId: string;
   apiKey: string;
   baseUrl: string;
-  maxIterations: number;
   /** Context window in K tokens */
   contextWindow: number;
   workingDirectory: string;
@@ -42,7 +41,7 @@ interface SettingsState {
 }
 
 const PERSISTED_SETTING_KEYS = [
-  "modelProvider", "modelId", "apiKey", "baseUrl", "maxIterations", "contextWindow",
+  "modelProvider", "modelId", "apiKey", "baseUrl", "contextWindow",
   "workingDirectory", "isConfigured", "profiles", "activeProfileId", "reasoningEffort",
   "taskNotifications",
   "autoCreateWorktree",
@@ -94,7 +93,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   modelId: "claude-sonnet-4-6",
   apiKey: "",
   baseUrl: "",
-  maxIterations: 10,
   contextWindow: 100,
   workingDirectory: "/",
   isConfigured: false,
@@ -127,7 +125,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         modelId: active?.modelId ?? s.modelId ?? "claude-sonnet-4-6",
         apiKey: active?.apiKey ?? s.apiKey ?? "",
         baseUrl: active?.baseUrl ?? s.baseUrl ?? "",
-        maxIterations: s.maxIterations ?? 10,
         contextWindow: s.contextWindow ?? 100,
         workingDirectory: s.workingDirectory ?? "/",
         isConfigured: (active?.provider ?? s.modelProvider) === "aihub"

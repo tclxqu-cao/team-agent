@@ -35,6 +35,7 @@ import {
   type TokenUsage,
 } from "@agent/core";
 import { materializePromptFile } from "../attachments/prompt-uploads.js";
+import { RunEventRecovery, eventDisconnect } from "../transport/run-event-recovery.js";
 import { AsyncEventQueue } from "../transport/async-event-queue.js";
 import {
   CodexAppServerClient,
@@ -258,6 +259,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
   }>();
   /** Final responses observed on disk before Codex publishes task_complete. */
   private readonly finalizingAnswers = new Map<string, CodexRolloutFinalAnswer>();
+  private readonly subscriptions = new Map<string, { recovery: RunEventRecovery; restoring: boolean }>();
   private readonly activeQueues = new Map<string, AsyncEventQueue<AgentEvent>>();
   private readonly pendingTodoRuns = new Map<string, AbortController>();
   private readonly activeTurnIds = new Map<string, string>();
@@ -352,10 +354,15 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     this.now = options.now ?? Date.now;
     this.client.onNotification((message) => this.handleNotification(message));
     this.client.setServerRequestHandler((message) => this.handleServerRequest(message));
-    this.client.onExit((error) => {
+    this.client.onExit((error, mode) => {
       this.freshTodoThreads.clear();
       for (const [id, queue] of this.activeQueues) {
         if (this.desktopContinuations.has(id)) continue;
+        const turnId = this.activeTurnIds.get(id);
+        if (turnId && (mode === "shared" || mode === "desktop") && !this.activeGoalThreads.has(id)) {
+          this.restoreTurn(id, turnId, mode, queue);
+          continue;
+        }
         queue.push({ type: "error", code: "NATIVE_PROTOCOL_ERROR", message: error.message, ...this.runUsageMetadata(id) });
         queue.close();
       }
@@ -372,6 +379,32 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       );
       this.sessionCompatibility.start();
     }
+  }
+
+  private restoreTurn(threadId: string, turnId: string, mode: "desktop" | "shared", queue: AsyncEventQueue<AgentEvent>) {
+    const subscription = this.subscriptions.get(threadId) ?? {
+      recovery: new RunEventRecovery("Codex", event => queue.push(event)), restoring: false,
+    };
+    if (subscription.restoring) return;
+    this.subscriptions.set(threadId, subscription);
+    subscription.restoring = true;
+    const current = () => this.activeQueues.get(threadId) === queue && this.activeTurnIds.get(threadId) === turnId;
+    void subscription.recovery.restore(async signal => {
+      if (!current()) return;
+      const { thread } = await this.client.rejoin<{ thread: CodexThread }>(mode, threadId, turnId, signal);
+      signal.throwIfAborted();
+      if (!current()) return;
+      const turn = thread?.id === threadId && thread.turns.find(item => item.id === turnId);
+      if (!turn) throw eventDisconnect("Codex");
+      if (turn.status === "inProgress" && thread.status?.type === "active") return;
+      if (!["completed", "failed", "interrupted"].includes(turn.status)) throw eventDisconnect("Codex");
+      this.handleNotification({ method: "turn/completed", params: { threadId, turn } });
+    }).catch(error => {
+      if (!current() || subscription.recovery.stopped) return;
+      queue.push({ type: "error", code: "RUNTIME_UNAVAILABLE", message: error instanceof Error ? error.message : eventDisconnect("Codex").message,
+        ...this.runUsageMetadata(threadId) });
+      queue.close();
+    }).finally(() => { subscription.restoring = false; });
   }
 
   private readonly onApprovalResolved?: (questionId: string) => void;
@@ -1669,6 +1702,8 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       this.runUsages.delete(nativeSessionId);
       this.clearLocalInterruptionTimer(nativeSessionId);
       this.locallyInterruptedTurnIds.delete(nativeSessionId);
+      this.subscriptions.get(nativeSessionId)?.recovery.stop();
+      this.subscriptions.delete(nativeSessionId);
       this.activeQueues.delete(nativeSessionId);
       this.activePermissionModes.delete(nativeSessionId);
       this.ownedThreads.delete(nativeSessionId);
@@ -1847,6 +1882,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async dispose(): Promise<void> {
+    for (const { recovery } of this.subscriptions.values()) recovery.stop();
     this.turnFileIndexes.clear();
     this.sessionCompatibility?.dispose();
     for (const preparation of this.pendingTodoRuns.values()) preparation.abort();
@@ -2000,6 +2036,8 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       && notificationTurnId === this.unconfirmedInterruptedTurnIds.get(threadId)) {
       this.unconfirmedInterruptedTurnIds.delete(threadId);
     }
+    const subscription = this.subscriptions.get(threadId);
+    if (subscription && notificationTurnId && notificationTurnId === this.activeTurnIds.get(threadId)) subscription.recovery.progress();
     const runUsage = this.runUsages.get(threadId);
     if (runUsage?.pendingNotifications) {
       runUsage.pendingNotifications.push(message);

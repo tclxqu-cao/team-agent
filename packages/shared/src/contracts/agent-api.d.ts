@@ -106,7 +106,6 @@ export interface AgentDefinition {
   systemPrompt: string;
   contextPlaceholders: ContextPlaceholder[];
   capabilities: AgentCapabilities;
-  maxIterations: number;
   isDefault: boolean;
   created: string;
   updated: string;
@@ -351,7 +350,6 @@ export interface AgentApi {
     modelId: string;
     apiKey: string;
     baseUrl: string;
-    maxIterations: number;
     contextWindow: number;
     workingDirectory: string;
     profiles: ModelProfile[];

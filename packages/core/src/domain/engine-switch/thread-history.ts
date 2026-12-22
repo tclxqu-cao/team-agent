@@ -117,10 +117,11 @@ export function engineThreadPhases(
 export function threadDisplayMessages(phases: readonly EngineThreadPhase[]): Message[] {
   const messages: Message[] = [];
   for (const [index, phase] of phases.entries()) {
-    if (!phase.messages.length) continue;
-    if (messages.length) messages.push({ role: "assistant", name: "__thread_switch__",
+    const previous = phases[index - 1];
+    if (previous) messages.push({ role: "assistant", name: "__thread_switch__",
       historyId: `thread-switch:${index}:${phase.sessionId}`,
-      content: `⟲ 已切换引擎 → ${phase.agentType}` });
+      content: `${previous.agentType} → ${phase.agentType}` });
+    if (!phase.messages.length) continue;
     if (phase.boundaryUncertain) messages.push({ role: "assistant", name: "__thread_switch__",
       historyId: `thread-legacy:${index}:${phase.sessionId}`,
       content: "此段来自旧版切换记录，原记录未保存精确边界。" });

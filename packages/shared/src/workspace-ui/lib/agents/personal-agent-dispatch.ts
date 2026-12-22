@@ -10,9 +10,13 @@ type ToolCall = NonNullable<ChatMessage["toolCalls"]>[number];
 type DispatchReceipt = Pick<PersonalAgentJob, "id" | "projectId" | "deviceId"> & { sessionId: string };
 
 export function readPersonalAgentDelegationReceipt(tool: ToolCall): { botId: string; botName: string; sessionId: string } | null {
-  if (tool.name !== "personal_agent_delegate" || tool.isError || !tool.result) return null;
+  if (!["personal_agent_delegate", "bot_delegate", "agentroam-todo:bot_delegate", "agentroam:bot_delegate", "agentroam-todo_bot_delegate"].includes(tool.name)
+    || tool.isError || !tool.result) return null;
   try {
-    const { botId, botName, sessionId } = JSON.parse(tool.result);
+    const result = JSON.parse(tool.result);
+    if (result?.isError) return null;
+    const text = Array.isArray(result?.content) && result.content.find((item: { type?: unknown } | null) => item?.type === "text")?.text;
+    const { botId, botName, sessionId } = typeof text === "string" ? JSON.parse(text) : result;
     if (typeof botId === "string" && botId.length > 0 && botId.length <= 200
       && typeof botName === "string" && botName.length > 0 && botName.length <= 80
       && typeof sessionId === "string" && /^personal-agent:delegated-[0-9a-f]{64}$/.test(sessionId)) {

@@ -1,17 +1,17 @@
-import { languageQuery, sessionScope, sessionTools, sessionToolSchemas } from "./session-tools.js";
+import { languageQuery, scopedSessionToolSchemas, sessionScope, sessionTools, sessionToolSchemas } from "./session-tools.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { TodoServiceClient } from "@agent/core";
 import { TODO_EXECUTION_INSTRUCTIONS, TODO_TOOLS, TODO_TOOL_INSTRUCTIONS, todoToolOperation } from "@agent/core";
-export function createTodoMcpServer(client: Pick<TodoServiceClient, "call">, scope: string, session?: ReturnType<typeof sessionTools>) {
+export function createTodoMcpServer(client: Pick<TodoServiceClient, "call">, scope: string, session?: ReturnType<typeof sessionTools>, schemas = sessionToolSchemas) {
   const bridge = scope === "manage" ? session : undefined;
   const allowed = scope === "execution" ? TODO_TOOLS.filter(t => ["todo_get", "todo_report_execution"].includes(t.name)) : TODO_TOOLS.filter(t => t.name !== "todo_report_execution");
   const server = new Server({ name: "agentroam-todo", version: "1.0.0" }, { capabilities: { tools: {} }, instructions: scope === "execution" ? TODO_EXECUTION_INSTRUCTIONS : TODO_TOOL_INSTRUCTIONS });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: bridge ? [...allowed, ...sessionToolSchemas] : allowed }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: bridge ? [...allowed, ...schemas] : allowed }));
   server.setRequestHandler(CallToolRequestSchema, async request => {
     try {
-      if (bridge && sessionToolSchemas.some(t => t.name === request.params.name)) {
+      if (bridge && schemas.some(t => t.name === request.params.name)) {
         const result = await bridge(request.params.name, request.params.arguments ?? {});
         return { content: [{ type: "text", text: JSON.stringify(result ?? null) }] };
       }
@@ -36,12 +36,13 @@ export async function runTodoMcpStdio(options: { serviceId: string; descriptorPa
   // before the session-tools flag existed. Direct stdio callers stay opt-in.
   const interactiveLaunch = process.env.AGENTROAM_SESSION_TOOLS === "1"
     || (process.env.AGENTROAM_SESSION_TOOLS === undefined && !options.descriptorPath && !!process.env.AGENTROAM_TODO_DESCRIPTOR);
+  const interactiveScope = interactiveLaunch ? sessionScope(process.env) : {};
   const session = scope === "manage" && interactiveLaunch
     ? sessionTools(descriptorPath, async () => {
       const identity = await client.call("identity");
       return identity.scope === "manage" && identity.serviceId === options.serviceId;
-    }, sessionScope(process.env)) : undefined;
-  await createTodoMcpServer(client, scope, session).connect(new StdioServerTransport());
+    }, interactiveScope, client) : undefined;
+  await createTodoMcpServer(client, scope, session, scopedSessionToolSchemas(interactiveScope)).connect(new StdioServerTransport());
 }
 
 /** A manually exported LSP snapshot exposes only language queries. No gateway

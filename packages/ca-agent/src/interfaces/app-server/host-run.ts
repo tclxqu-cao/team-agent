@@ -66,7 +66,6 @@ export async function serveHostRun(
       .withSystemPrompt(options.systemPrompt)
       .withMaxOutputTokens(options.maxOutputTokens)
       .withToolExecutionPolicy(options.toolExecutionPolicy);
-    if (options.maxIterations !== undefined) builder.withMaxIterations(options.maxIterations);
     if (options.maxTokens !== undefined) builder.withMaxTokens(options.maxTokens);
     if (options.reasoningEffort !== undefined) builder.withReasoningEffort(options.reasoningEffort);
     if (options.skillsDirectory) builder.withSkillsDirectory(options.skillsDirectory);

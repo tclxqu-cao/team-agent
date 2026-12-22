@@ -28,6 +28,7 @@ interface Props {
   revision: number;
   pendingSession?: CatalogSessionReceipt | null;
   deletedSessionIds?: readonly string[];
+  supersededSessionIds?: ReadonlySet<string>;
   desktop?: boolean;
   searchAction?: ReactNode;
   onSelect(session: CatalogSession): void;
@@ -177,7 +178,7 @@ export default function AllSessionsSidebar(props: Props) {
   const ordered = orderAllSessions(merged, props.pinnedIds, activeIds);
   const normalized = query.trim().toLocaleLowerCase();
   const deleted = useMemo(() => new Set(props.deletedSessionIds), [props.deletedSessionIds]);
-  const visible = ordered.filter(session => !deleted.has(session.id) && !isPersonalAgentSessionId(session.id));
+  const visible = ordered.filter(session => !deleted.has(session.id) && !props.supersededSessionIds?.has(session.id) && !isPersonalAgentSessionId(session.id));
   const filterActive = props.desktop && activeOnly;
   const activeMatches = filterActive ? visible.filter(session => session.status === "running" || activeIds.includes(session.id)) : [];
   const tree = buildSessionTree(filterActive ? includeSessionAncestors(activeMatches, visible) : visible);

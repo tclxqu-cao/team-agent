@@ -1,9 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDatabase, SQLiteProjectStore, SQLiteSessionStore, sessionHistoryMessageId } from "@agent/core";
 import { GET, POST } from "../../app/api/personal-agent/route";
+import { POST as callSessionMcp } from "../../app/api/internal/todo-mcp/route";
+import { callBotSessionTool, customerBotSessionTools } from "./bot-session-tools";
+import { issueTodoCredential } from "../todo/todo-mcp-credentials";
 import { forkCustomerSession } from "../sessions/session-fork-service";
 import { personalAgentTools } from "./personal-agent-tools";
 import { todoServices } from "../todo/todo-service";
@@ -20,11 +23,13 @@ const fixtures = vi.hoisted(() => {
   return {
     dir: "",
     isSessionRunning: vi.fn(),
+    start: vi.fn(),
     runtime: { create: vi.fn(), get: vi.fn(), health: vi.fn(), listWorkspaces: vi.fn(), setPermissionMode: vi.fn(), enqueueMessage: vi.fn(), messageSnapshot: vi.fn() },
   };
 });
 vi.mock("../host/server-data-dir", () => ({ getServerBaseDir: () => fixtures.dir }));
-vi.mock("../../app/api/agent-host", () => ({ agentHost: { isSessionRunning: fixtures.isSessionRunning } }));
+vi.mock("../../app/api/agent-host", () => ({ agentHost: { isSessionRunning: fixtures.isSessionRunning, startRun: fixtures.start, pendingQuestionIds: () => new Set() } }));
+vi.mock("../web-auth/anonymous", () => ({ anonymousPrincipal: () => ({ userId: "owner" }) }));
 vi.mock("../settings/business-catalog", () => ({ businessCatalog: () => ({ call: async () => [{ name: "review" }] }) }));
 vi.mock("../collaboration/visibility", () => ({ collaborationSessionIds: () => new Set(["runtime:codex:internal"]) }));
 vi.mock("../native-runtime/native-runtime-service", () => ({
@@ -58,6 +63,109 @@ afterEach(() => {
 afterAll(() => { for (const dir of directories) rmSync(dir, { recursive: true, force: true }); });
 
 describe("personal agent", () => {
+  it("shares the same scoped Bot management between CA, native MCP, and the My Bots API", async () => {
+    const source = "runtime:opencode:source";
+    const old = readPersonalAgentProfile();
+    const defaultBotId = "personal-agent";
+    const create = { requestId: "create-report", name: "日报 Bot", instructions: "整理日报" };
+    await expect(callBotSessionTool("bot_create", create, source)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect((await post({ action: "configure", botId: defaultBotId, previous: old,
+      profile: { ...old, allowAgentBotCreation: true } })).status).toBe(200);
+
+    const db = getDatabase(fixtures.dir).db;
+    db.prepare("INSERT INTO settings(key,value) VALUES (?, ?)").run("todo.serviceId", JSON.stringify("fixture"));
+    const nativeCall = async (scope: "manage" | "execution", operation: string, args: unknown, ownerId = "owner") => {
+      const cred = issueTodoCredential({ ownerId, scope, sessionId: source });
+      const { token } = JSON.parse(readFileSync(cred.path, "utf8"));
+      return callSessionMcp(new Request("http://localhost/api/internal/todo-mcp", {
+        method: "POST", headers: { "content-type": "application/json", "x-agentroam-service-id": "fixture", "x-agentroam-todo-credential": token },
+        body: JSON.stringify({ operation, args }),
+      }));
+    };
+    expect((await nativeCall("execution", "bot_tool", { name: "bot_create", input: create })).status).toBe(403);
+    expect((await nativeCall("manage", "bot_tool", { name: "bot_list", input: {} }, "another-owner")).status).toBe(403);
+    const created = await nativeCall("manage", "bot_tool", { name: "bot_create", input: create });
+    expect(created.status).toBe(200);
+    const bot = await created.json();
+    expect(bot).toMatchObject({ name: "日报 Bot", canManage: true, canDelegate: false });
+    expect(await callBotSessionTool("bot_create", create, source)).toEqual(bot);
+    expect((await (await get("?view=directory")).json()).bots.map((item: { id: string }) => item.id)).toEqual([defaultBotId, bot.botId]);
+    const update = customerBotSessionTools("regular-ca").find(tool => tool.name === "bot_update")!;
+    const change = { botId: bot.botId, version: bot.version, name: "日报助手" };
+    const result = await update.execute(change, { sessionId: "regular-ca", workingDirectory: fixtures.dir });
+    expect(result.isError).not.toBe(true);
+    const updated = JSON.parse(result.content);
+    expect(updated.name).toBe("日报助手");
+    await expect(callBotSessionTool("bot_delete", { botId: bot.botId, version: bot.version }, source)).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+    await expect(callBotSessionTool("bot_delete", { botId: bot.botId, version: updated.version }, source)).resolves.toMatchObject({ deleted: true });
+    expect((await (await get("?view=directory")).json()).bots.map((item: { id: string }) => item.id)).toEqual([defaultBotId]);
+  });
+
+  it("dispatches to opted-in Bots once and limits result reads to the sending session", async () => {
+    const { bot } = await (await post({ action: "create-bot", profile })).json();
+    const source = "runtime:codex:source";
+    const input = { botId: bot.id, requestId: "dispatch-once", task: "整理日报" };
+    await expect(callBotSessionTool("bot_delegate", input, source)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const before = readPersonalAgentProfile(bot.id);
+    expect(await savePersonalAgentProfile({ ...before, allowAgentDelegation: true }, before, bot.id)).toBe(true);
+    fixtures.start.mockReturnValue({ completion: Promise.resolve() });
+    fixtures.isSessionRunning.mockReturnValue(true);
+    const first = await callBotSessionTool("bot_delegate", input, source);
+    expect(first).toMatchObject({ status: "running", botId: bot.id });
+    expect(first).toHaveProperty("sessionId");
+    const { sessionId } = first as { sessionId: string };
+    expect(await callBotSessionTool("bot_delegate", input, source)).toMatchObject({ sessionId });
+    expect(fixtures.start).toHaveBeenCalledTimes(1);
+    await expect(callBotSessionTool("bot_delegate_status", { sessionId }, "other-session")).rejects.toThrow("未找到");
+    await new SQLiteSessionStore(fixtures.dir).addEvent(sessionId, { type: "done", finalText: "日报已生成" });
+    expect(await callBotSessionTool("bot_delegate_status", { sessionId }, source))
+      .toMatchObject({ status: "completed", result: "日报已生成" });
+  });
+
+  it("lets Bots delegate in either direction across CA and native sessions and rejects cycles", async () => {
+    const bots = await Promise.all(["甲", "乙", "丙"].map(async name => {
+      const { bot } = await (await post({ action: "create-bot", profile: { ...profile, name, allowAgentDelegation: true } })).json();
+      const { id } = await (await post({ action: "open", botId: bot.id })).json();
+      return { id: bot.id as string, session: id as string };
+    }));
+    const [a, b, c] = bots as [typeof bots[number], typeof bots[number], typeof bots[number]];
+    const { bot: privateBot } = await (await post({ action: "create-bot", profile: { ...profile, name: "未授权 Bot" } })).json();
+    fixtures.start.mockReturnValue({ completion: Promise.resolve() });
+    fixtures.isSessionRunning.mockReturnValue(true);
+    const store = new SQLiteSessionStore(fixtures.dir);
+    const bSession = (await store.get(b.session))!;
+    const nativeB = "runtime:opencode:bot-b";
+    const retired = "runtime:codex:old-bot-b";
+    await store.update(b.session, { metadata: { ...bSession.metadata,
+      personalAgentRuntime: { id: nativeB, engine: "opencode" }, personalAgentRuntimeIds: [retired, nativeB],
+    } });
+    const list = await callBotSessionTool("bot_list", {}, a.session) as { bots: Array<{ botId: string }>; canCreate: boolean };
+    expect(list.canCreate).toBe(false);
+    expect(list.bots.map(bot => bot.botId).sort()).toEqual([b.id, c.id].sort());
+    const task = (target: string) => ({ botId: target, requestId: "handoff", task: "验证交办" });
+    await expect(callBotSessionTool("bot_delegate", task(privateBot.id), a.session)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(callBotSessionTool("bot_delegate", task(a.id), a.session)).rejects.toThrow("当前或上游");
+    const tools = customerBotSessionTools(a.session);
+    expect(tools.map(tool => tool.name)).toEqual(["bot_list", "bot_delegate", "bot_delegate_status"]);
+    const context = { sessionId: a.session, workingDirectory: fixtures.dir };
+    const forwarded = await tools.find(tool => tool.name === "bot_delegate")!.execute(task(b.id), context);
+    expect(forwarded.isError).not.toBe(true);
+    const aToB = JSON.parse(forwarded.content);
+    const bToA = await callBotSessionTool("bot_delegate", task(a.id), nativeB);
+    expect(bToA).toMatchObject({ botId: a.id, status: "running" });
+    await expect(callBotSessionTool("bot_delegate", task(c.id), retired)).rejects.toThrow("已停用");
+    await expect(callBotSessionTool("bot_create", { requestId: "create", name: "越权" }, nativeB)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(callBotSessionTool("bot_delegate", task(a.id), aToB.sessionId)).rejects.toThrow("当前或上游");
+    const { sessionId: cTask } = await callBotSessionTool("bot_delegate", task(c.id), aToB.sessionId) as { sessionId: string };
+    await expect(callBotSessionTool("bot_delegate", task(a.id), cTask)).rejects.toThrow("当前或上游");
+    await expect(callBotSessionTool("bot_delegate_status", { sessionId: cTask }, a.session)).rejects.toThrow("未找到");
+    await store.addEvent(cTask, { type: "done", finalText: "丙已回复" });
+    await expect(callBotSessionTool("bot_delegate_status", { sessionId: cTask }, aToB.sessionId)).resolves.toMatchObject({
+      status: "completed", result: "丙已回复",
+    });
+    expect(fixtures.start).toHaveBeenCalledTimes(3);
+  });
+
   it("pages only the selected Bot's sessions, even if the cursor session has been removed", async () => {
     const overview = await (await get()).json();
     const botId = overview.bot.id;

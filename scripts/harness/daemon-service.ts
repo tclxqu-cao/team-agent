@@ -67,7 +67,7 @@ export class HarnessCompanion {
       if (this.runs.size >= 32 || typeof message.input !== 'string' || message.input.length > 100_000 ||
           typeof message.sessionId !== 'string' || typeof message.workingDirectory !== 'string') return;
       this.runs.set(id, { task: { input: message.input, sessionId: message.sessionId,
-        workingDirectory: message.workingDirectory, maxIterations: 30 }, lastProgress: Date.now(), waiting: false,
+        workingDirectory: message.workingDirectory }, lastProgress: Date.now(), waiting: false,
         blockingCallDeadlines: new Map(), trace: [], reported: false, savedAt: 0,
         quality: this.store ? { daemonPid: process.pid, id, sessionId: message.sessionId, owner: String(message.owner ?? 'unknown'), startedAt: Date.now(), updatedAt: Date.now(),
           outcome: 'running', runtimeVersion: String(message.runtimeVersion ?? 'unknown'), sourceVersion: sourceVersion(this.config.sourceRoot),
@@ -196,7 +196,7 @@ export class HarnessCompanion {
     const evidence = this.store.evidence(key, records, q.id);
     if (key.startsWith('periodic-review')) evidence.representatives = records.filter(record => record.endedAt).slice(0, 3).map(record => ({ ...record, observations: record.observations.slice(-30), evidenceTruncated: true }));
     this.queue.push({ task: { input: 'Diagnose the supplied cross-session Harness evidence; do not execute sampled user tasks.',
-      sessionId: randomUUID(), workingDirectory: this.config.sourceRoot, maxIterations: 30 },
+      sessionId: randomUUID(), workingDirectory: this.config.sourceRoot },
       message: this.store.serializeEvidence(evidence), claim });
     if (!this.busy) this.draining = this.drain();
   }

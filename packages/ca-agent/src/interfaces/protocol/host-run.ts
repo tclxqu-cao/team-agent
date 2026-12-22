@@ -14,7 +14,6 @@ export interface HostRun {
   cwd: string;
   model?: CaModelSettings & { timeoutMs?: number };
   systemPrompt?: string;
-  maxIterations?: number;
   maxTokens?: number;
   maxOutputTokens?: number;
   reasoningEffort?: ReasoningEffort;

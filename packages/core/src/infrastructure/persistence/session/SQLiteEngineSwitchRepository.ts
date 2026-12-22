@@ -108,6 +108,59 @@ export class SQLiteEngineSwitchRepository implements EngineSwitchRepository {
     })();
   }
 
+  /** Former engine sessions remain usable as history sources. */
+  supersededSessions(): Map<string, string> {
+    const rows = this.db.prepare(`
+      SELECT m.session_id, t.current_session_id
+      FROM (
+        SELECT thread_key, from_session AS session_id FROM engine_switch_records
+        UNION
+        SELECT thread_key, to_session AS session_id FROM engine_switch_records
+      ) m JOIN engine_switch_threads t USING (thread_key)
+      WHERE m.session_id != t.current_session_id
+    `).all() as { session_id: string; current_session_id: string }[];
+    return new Map(rows.map(row => [row.session_id, row.current_session_id]));
+  }
+
+  deletedThreadHeads(): string[] {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'native_runtime_hidden_session'").get()) return [];
+    const rows = this.db.prepare(`
+      SELECT t.current_session_id FROM engine_switch_threads t
+      JOIN native_runtime_hidden_session h ON h.session_id = t.current_session_id
+      WHERE EXISTS (SELECT 1 FROM engine_switch_records r WHERE r.thread_key = t.thread_key)
+    `).all() as { current_session_id: string }[];
+    return rows.map(row => row.current_session_id);
+  }
+
+  rewindAfterDeletion(input: {
+    threadKey: string; owner: string; deletedSessionId: string; firstRemovedRecordId: string;
+    restored?: { id: string; agentType: AgentType };
+  }): void {
+    this.db.transaction(() => {
+      const lock = this.db.prepare("SELECT owner FROM engine_switch_locks WHERE thread_key = ?")
+        .get(input.threadKey) as { owner: string } | undefined;
+      const current = this.threads.get(input.threadKey);
+      if (lock?.owner !== input.owner || current?.currentSessionId !== input.deletedSessionId) {
+        throw new Error("Thread changed while deleting its current session");
+      }
+      const boundary = this.db.prepare("SELECT rowid AS ordinal FROM engine_switch_records WHERE thread_key = ? AND id = ?")
+        .get(input.threadKey, input.firstRemovedRecordId) as { ordinal: number } | undefined;
+      if (!boundary) throw new Error("Engine switch deletion boundary is missing");
+      this.handoffs.supersedePendingForThread(input.threadKey, new Date().toISOString());
+      this.db.prepare("DELETE FROM engine_switch_records WHERE thread_key = ? AND rowid >= ?")
+        .run(input.threadKey, boundary.ordinal);
+      if (!input.restored) return;
+      this.threads.setSession(input.threadKey, input.restored.id, input.restored.agentType);
+      // Restoring a target that had never accepted its handoff may make that
+      // transfer pending again. Consumed handoffs are never replayed.
+      this.db.prepare(`
+        UPDATE context_handoffs SET status = 'pending', consumed_at = NULL
+        WHERE id = (SELECT handoff_id FROM engine_switch_records WHERE thread_key = ? ORDER BY rowid DESC LIMIT 1)
+          AND to_session = ? AND status = 'superseded'
+      `).run(input.threadKey, input.restored.id);
+    }).immediate();
+  }
+
   readonly threads = {
     ensure: (thread: EngineSwitchThread): void => {
       this.db.prepare(`

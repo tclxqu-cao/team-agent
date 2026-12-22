@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../stores/agentStore";
 import { applyCodexLiveExecutionEvent, reconcileCodexExecutionSegments } from "../session-execution/codex-execution-trace";
 import {
+  activeCodexExecutionTrace,
   loadCodexExecutionTracePage,
   loadProgressiveSessionHistoryPage,
   mergeProgressiveSessionHistoryPage,
@@ -499,6 +500,50 @@ describe("resolveOlderHistoryCursor", () => {
 });
 
 describe("loadCodexExecutionTracePage", () => {
+  const trace = { turnId: "new", revision: "same-revision" };
+  const snapshot = { agentType: "codex", snapshotRunStatus: "active", snapshotTurnId: trace.turnId } as const;
+  const oldSteps = [
+    { role: "assistant", content: "previous progress", presentation: { agentMessagePhase: "commentary" as const } },
+    { role: "assistant", content: "", toolCalls: [{ id: "old-call", name: "shell", arguments: {} }] },
+    { role: "tool", content: "old output", toolCallId: "old-call" },
+  ];
+
+  it.each([undefined, "legacy-full"] as const)("keeps inline history out of a newly started turn (delivery %s)", async delivery => {
+    const history = { revision: trace.revision, delivery };
+    const fallback = { ...snapshot, history, messages: [...oldSteps, { role: "user", content: "new input" }] };
+    expect(activeCodexExecutionTrace(fallback)).toBeNull();
+    const getSession = vi.fn(async () => fallback);
+    const loaded = await loadCodexExecutionTracePage({ getSession }, "session", trace);
+    expect(loaded.detail).toBeNull();
+    expect(restoreCodexExecutionTrace(fallback)).toEqual([]);
+    expect(restoreSessionHistoryPage(fallback).map(row => row.content)).toEqual(["previous progress", "", "new input"]);
+    expect(getSession).toHaveBeenCalledOnce();
+  });
+
+  it("accepts the active native trace but rejects another turn even with the same revision", async () => {
+    expect(activeCodexExecutionTrace({ ...snapshot, history: { delivery: "core", revision: trace.revision } }))
+      .toEqual({ ...trace, segmentIndex: 0 });
+    const page = (turnId: string) => ({
+      history: { delivery: "trace", revision: trace.revision },
+      messages: [{ ...oldSteps[0], presentation: { agentMessagePhase: "commentary", executionTrace: { turnId } } }],
+    });
+    const getSession = vi.fn().mockResolvedValueOnce(page("old")).mockResolvedValueOnce(page("new"));
+    expect((await loadCodexExecutionTracePage({ getSession }, "session", trace)).detail).toBeNull();
+    const loaded = await loadCodexExecutionTracePage({ getSession }, "session", trace);
+    expect(restoreCodexExecutionTrace(loaded.detail)).toHaveLength(1);
+  });
+
+  it("skips unsupported traces and stops stale recovery if native paging became unavailable", async () => {
+    const getSession = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error("unsupported"), { code: "OPERATION_NOT_SUPPORTED" }))
+      .mockRejectedValueOnce(Object.assign(new Error("stale"), { code: "STALE_SESSION_ANCHOR" }))
+      .mockResolvedValueOnce({ history: { revision: "legacy" }, messages: oldSteps });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await loadCodexExecutionTracePage({ getSession }, "session", trace)).detail).toBeNull();
+    }
+    expect(getSession).toHaveBeenCalledTimes(3);
+  });
+
   it("uses the recovered input boundaries without replaying live text or pulling in a different turn", async () => {
     const turnId = "shared";
     const input = (segmentIndex: number) => ({

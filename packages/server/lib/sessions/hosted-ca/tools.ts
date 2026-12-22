@@ -7,8 +7,9 @@ import {
 } from "ca-agent/host";
 import { sharedCron } from "../../calendar/shared-cron";
 import { customerTodoTools } from "../../todo/customer-todo-tools";
+import { customerBotSessionTools } from "../../personal-agent/bot-session-tools";
 
-export function registerCustomerTools(builder: CaRunPlan, sessionId: string, emit: (event: AgentEvent, id?: string) => void, askUser: (request: AskUserRequest, sessionId: string) => Promise<AskUserResponse>, dispatcher?: SubAgentDispatcher): void {
+export function registerCustomerTools(builder: CaRunPlan, sessionId: string, emit: (event: AgentEvent, id?: string) => void, askUser: (request: AskUserRequest, sessionId: string) => Promise<AskUserResponse>, dispatcher?: SubAgentDispatcher, allowBotTools = true): void {
   const registry = builder.getToolRegistry();
   let todos: TodoItem[] = [];
   const update = (next: TodoItem[]) => { todos = next; emit({ type: "todo_update", todos: [...next] }, sessionId); };
@@ -16,6 +17,7 @@ export function registerCustomerTools(builder: CaRunPlan, sessionId: string, emi
     registry.register({ name: `session_plan_${legacy.name.replace(/^todo_/, "")}`, description: `会话临时计划（不是个人待办）：${legacy.description}`, parameters: legacy.parameters, schema: legacy.schema, execute: legacy.execute.bind(legacy) });
   }
   for (const tool of customerTodoTools()) registry.register(tool);
+  if (allowBotTools) for (const tool of customerBotSessionTools(sessionId)) registry.register(tool);
   if (dispatcher) {
     registry.register(new DispatchAgentTool((name, task, id) => dispatcher.dispatch(name, task, id)));
     if (dispatcher.dynamicTeamEnabled()) {

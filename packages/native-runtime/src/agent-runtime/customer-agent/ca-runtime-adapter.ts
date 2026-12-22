@@ -2,6 +2,8 @@ import {
   CaAgentClient, CaRpcError, type CaSessionSummary, type CaSession,
 } from "ca-agent/sdk";
 import { StaleSessionAnchorError, type AgentEvent, type Message, type SessionHistoryQuery } from "@agent/core";
+import { RunEventRecovery, isEventDisconnect, eventDisconnect } from "../transport/run-event-recovery.js";
+import { isTerminalEvent } from "../broker/session-state.js";
 import { stageCaFiles } from "../attachments/prompt-file-attachments.js";
 import { readPromptAttachments } from "@agent/core";
 import { hostedCaUnavailable, parseHostedCaId, type HostedCaRequest } from "./hosted-ca-protocol.js";
@@ -10,6 +12,7 @@ import { encodeUnifiedSessionId } from "../session/session-id.js";
 import { RuntimeSessionError, type AgentRuntimeAdapter, type CreateRuntimeSessionOptions, type RuntimeQuestionAnswer, type RuntimeRunOptions, type UnifiedSessionDetail } from "../types.js";
 
 function convertError(error: unknown): never {
+  if (error instanceof RuntimeSessionError) throw error;
   if (error instanceof CaRpcError) {
     if (error.code === "STALE_SESSION_ANCHOR") throw new StaleSessionAnchorError();
     if (error.code === "SESSION_NOT_FOUND" || error.code === "SESSION_ALREADY_RUNNING" || error.code === "OPERATION_NOT_SUPPORTED") {
@@ -184,11 +187,48 @@ export class CaRuntimeAdapter implements AgentRuntimeAdapter {
       });
       admitted = true;
       this.ownedRuns.add(id);
-      for await (const { event } of this.client.events(id, runId)) yield event as AgentEvent;
+      yield* this.followRun(id, runId);
     } catch (error) {
       return convertError(error);
     } finally {
       if (admitted) this.ownedRuns.delete(id);
+    }
+  }
+
+  private async *followRun(id: string, runId: string): AsyncIterable<AgentEvent> {
+    const recovery = new RunEventRecovery("CA Agent");
+    let cursor = 0;
+    const open = (signal?: AbortSignal) => this.client.events(id, runId, cursor, signal)[Symbol.asyncIterator]();
+    let iterator = open();
+    try {
+      while (true) {
+        let next;
+        try {
+          next = await iterator.next();
+          if (next.done) throw eventDisconnect("CA Agent");
+        } catch (error) {
+          if (!isEventDisconnect(error)) throw error;
+          yield recovery.notice();
+          next = await recovery.restore(async signal => {
+            iterator = open(signal);
+            const first = await iterator.next();
+            if (first.done) throw eventDisconnect("CA Agent");
+            return first;
+          });
+        }
+        const { event, sequence } = next.value;
+        if (sequence <= cursor) continue;
+        if (sequence !== cursor + 1 || (event.turnId && event.turnId !== runId)) {
+          throw new RuntimeSessionError("CA Agent 原任务的事件序号或轮次不匹配", "NATIVE_PROTOCOL_ERROR");
+        }
+        cursor = sequence;
+        recovery.progress();
+        yield event as AgentEvent;
+        if (isTerminalEvent(event as AgentEvent)) return;
+      }
+    } finally {
+      recovery.stop();
+      await iterator.return?.();
     }
   }
 }

@@ -27,14 +27,14 @@ export class HarnessInteractions {
 
   constructor(private readonly client: HarnessConnection) {}
 
-  async start(): Promise<void> {
+  async start(openOnWriter?: () => Promise<HarnessStream>): Promise<void> {
     if (this.disposed || !this.client.open || this.stream) return;
-    if (!this.opening) this.opening = this.connect().finally(() => { this.opening = null; });
+    if (!this.opening) this.opening = this.connect(openOnWriter).finally(() => { this.opening = null; });
     await this.opening;
   }
 
-  private async connect(): Promise<void> {
-    const stream = await this.client.open!("$events", {});
+  private async connect(openOnWriter?: () => Promise<HarnessStream>): Promise<void> {
+    const stream = await (openOnWriter?.() ?? this.client.open!("$events", {}));
     const iterator = stream.values[Symbol.asyncIterator]();
     try {
       const opening = await iterator.next();

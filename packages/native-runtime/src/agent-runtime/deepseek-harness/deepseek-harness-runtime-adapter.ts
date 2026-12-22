@@ -9,6 +9,8 @@ import { HarnessInteractions } from "./deepseek-harness-interactions.js";
 import { harnessQuestionProjection, parseHarnessQuestionId } from "./deepseek-harness-interaction-codec.js";
 import { AsyncEventQueue } from "../transport/async-event-queue.js";
 import { filePromptParts, stagePromptFiles } from "../attachments/prompt-file-attachments.js";
+import { resumeHarnessFollow } from "./deepseek-harness-recovery.js";
+import { RunEventRecovery, isEventDisconnect, eventDisconnect } from "../transport/run-event-recovery.js";
 import { HarnessJobs } from "./deepseek-harness-jobs.js";
 import { HarnessJobControl } from "./deepseek-harness-job-control.js";
 import { parseNativeGoalMutation, type NativeGoalMutation, type NativeSessionGoal } from "../execution/native-session-goal.js";
@@ -22,7 +24,7 @@ import { RuntimeSessionError, type AgentRuntimeAdapter, type AgentWorkspace, typ
 type HarnessSessionAddress =
   | { kind: "session"; sessionId: string }
   | { kind: "subagent"; parentSessionId: string; childSessionId: string; mode: "one-shot" | "continuable" | "unknown" };
-interface HarnessRunAdmission { cancelled: boolean; started: boolean; sending?: Promise<unknown> }
+interface HarnessRunAdmission { cancelled: boolean; started: boolean; sending?: Promise<unknown>; recovery?: RunEventRecovery }
 
 function harnessSessionAddress(row: HarnessRecord): HarnessSessionAddress {
   const sessionId = String(row.sessionId);
@@ -319,30 +321,36 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
     if (admission.cancelled) { yield { type: "turn_aborted" }; return; }
     this.running.add(nativeSessionId);
     if (todoBridge) this.todoBridges.set(nativeSessionId, todoBridge);
-    const stream = await this.client.follow({ address, maxMessages: 1, assistantStream: true }).catch(error => { this.running.delete(nativeSessionId); this.todoBridges.delete(nativeSessionId); throw error; });
+    const follow = { address, maxMessages: 1, assistantStream: true };
+    let stream = await this.client.follow(follow).catch(error => { this.running.delete(nativeSessionId); this.todoBridges.delete(nativeSessionId); throw error; });
     let streamClosed = false;
     const closeStream = () => { if (!streamClosed) { streamClosed = true; stream.close(); } };
     try {
       await this.interactions.start();
       if (admission.cancelled) { yield { type: "turn_aborted" }; return; }
-      const iterator = stream.values[Symbol.asyncIterator]();
+      let iterator = stream.values[Symbol.asyncIterator]();
       const opening = await iterator.next();
       if (admission.cancelled) { yield { type: "turn_aborted" }; return; }
       if (opening.done || opening.value.type !== "snapshot") throw new RuntimeSessionError("DeepSeek Harness 没有返回执行快照", "NATIVE_PROTOCOL_ERROR");
       const queue = new AsyncEventQueue<{ frame?: HarnessRecord; interaction?: AgentEvent; error?: unknown }>();
+      const recovery = new RunEventRecovery("DeepSeek Harness");
+      admission.recovery = recovery;
+      let cursor = opening.value.cursor;
+      let turn: number | undefined;
       const unsubscribe = this.interactions.subscribe(nativeSessionId, interaction => queue.push({ interaction }));
       const jobs = new HarnessJobs(this.client, nativeSessionId, interaction => queue.push({ interaction }));
       const watchingJobs = jobs.watch();
       let stopFrames = false;
-      const frames = (async () => {
+      const pump = async () => {
         try {
           while (!stopFrames) {
             const next = await iterator.next();
-            if (next.done) { if (!stopFrames) queue.push({ error: new RuntimeSessionError("DeepSeek Harness 执行连接提前结束", "RUNTIME_UNAVAILABLE") }); break; }
+            if (next.done) { if (!stopFrames) queue.push({ error: eventDisconnect("DeepSeek Harness") }); break; }
             queue.push({ frame: next.value });
           }
         } catch (error) { if (!stopFrames) queue.push({ error }); }
-      })();
+      };
+      let frames = pump();
       try {
         if (options?.model) await this.client.request("session/selectModel", { request: { sessionId: nativeSessionId, provider: options.model.providerID || "deepseek-official", model: options.model.id, ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}) } });
         if (admission.cancelled) { yield { type: "turn_aborted" }; return; }
@@ -367,7 +375,25 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
         const streamed = new Map<string, { text: string; reasoning: string }>();
         let finalText = "";
         for await (const item of queue) {
-          if (item.error) throw item.error;
+          if (item.error) {
+            if (!isEventDisconnect(item.error) || !Number.isSafeInteger(cursor) || admission.cancelled) throw item.error;
+            closeStream();
+            yield recovery.notice();
+            const resumed = await recovery.restore(async signal => {
+              await this.interactions.start(stream.openInteractions);
+              signal.throwIfAborted();
+              return resumeHarnessFollow(this.client, stream, follow, nativeSessionId, Number(cursor), signal);
+            });
+            stream = resumed.stream;
+            streamClosed = false;
+            iterator = resumed.iterator;
+            // An attempt spanning the gap may have missing deltas. Keep its emitted prefix,
+            // then reconcile with the durable message. Fresh start frames resume streaming.
+            attempts.clear();
+            for (const frame of resumed.missing) queue.push({ frame });
+            frames = pump();
+            continue;
+          }
           if (item.interaction) { yield item.interaction; continue; }
           if (!item.frame) continue;
           const frame = item.frame;
@@ -377,12 +403,10 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
             if (live.type === "start") attempts.set(attemptId, { key: `${live.turn}:${live.step}`, text: "", reasoning: "" });
             const event = harnessChunkEvent(live);
             const attempt = attempts.get(attemptId);
-            if (event) {
-              if (attempt) {
-                if (event.type === "text_chunk") attempt.text += event.text;
-                if (event.type === "reasoning_summary_delta") attempt.reasoning += event.delta;
-                streamed.set(attempt.key, attempt);
-              }
+            if (event && attempt) {
+              if (event.type === "text_chunk") attempt.text += event.text;
+              if (event.type === "reasoning_summary_delta") attempt.reasoning += event.delta;
+              streamed.set(attempt.key, attempt);
               yield event;
             }
             if (live.type === "end") {
@@ -392,6 +416,17 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
             }
           } else if (frame.type === "event") {
             const event = harnessRecord(frame.event), data = harnessRecord(event.data);
+            if (Number.isSafeInteger(cursor)) {
+              if (!Number.isSafeInteger(event.seq)) throw new RuntimeSessionError("DeepSeek Harness 事件缺少序号", "NATIVE_PROTOCOL_ERROR");
+              if (Number(event.seq) <= Number(cursor)) continue;
+              if (event.seq !== Number(cursor) + 1) throw new RuntimeSessionError("DeepSeek Harness 事件序号不连续", "NATIVE_PROTOCOL_ERROR");
+            }
+            cursor = event.seq;
+            recovery.progress();
+            if (event.type === "turn/start" && Number.isSafeInteger(data.turn)) turn ??= Number(data.turn);
+            if (turn !== undefined && Number.isSafeInteger(data.turn) && data.turn !== turn) {
+              throw new RuntimeSessionError("DeepSeek Harness 原轮次与事件不匹配", "NATIVE_PROTOCOL_ERROR");
+            }
             if (event.type === "assistant/message") {
               const message = harnessMessage(event);
               finalText = message?.content ?? "";
@@ -413,12 +448,12 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
               else if (reason.kind !== "completed") {
                 const error = reason.error ? harnessRecord(reason.error) : {};
                 yield { type: "error", message: typeof error.message === "string" ? error.message : `DeepSeek Harness 执行结束：${String(reason.kind)}` };
-              }
-              yield { type: "done", finalText }; return;
+              } else yield { type: "done", finalText };
+              return;
             }
           }
         }
-      } finally { stopFrames = true; unsubscribe(); await jobs.close(); await watchingJobs; queue.close(); closeStream(); await frames; }
+      } finally { stopFrames = true; recovery.stop(); unsubscribe(); await jobs.close(); await watchingJobs; queue.close(); closeStream(); await frames; }
     } finally { this.running.delete(nativeSessionId); this.todoBridges.delete(nativeSessionId); closeStream(); }
   }
 
@@ -470,6 +505,7 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
     } else {
       await this.client.request("session/cancel", { request: { sessionId: nativeSessionId } });
     }
+    admission?.recovery?.stop();
   }
   async answerQuestion(questionId: string, answer: RuntimeQuestionAnswer): Promise<boolean> {
     return this.interactions.answer(questionId, answer, id => this.withLiveSession(id, () => this.readQuestionProjections(id)));
@@ -481,5 +517,5 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
     return catalog.groups.flatMap(raw => { const group = harnessRecord(raw); return Array.isArray(group.models) ? group.models.map(rawModel => { const model = harnessRecord(rawModel); const reasoning = model.reasoning ? harnessRecord(model.reasoning) : {}; return { id: String(model.id), displayName: String(model.name), providerID: String(group.id), providerDisplayName: String(group.name), description: typeof model.description === "string" ? model.description : undefined, reasoningEfforts: Array.isArray(reasoning.efforts) ? reasoning.efforts.map(rawEffort => String(harnessRecord(rawEffort).id)).filter((id): id is "low" | "high" | "max" => ["low", "high", "max"].includes(id)) : undefined }; }) : []; });
   }
 
-  dispose(): Promise<void> { for (const admission of this.admissions.values()) admission.cancelled = true; this.interactions.dispose(); return this.client.dispose(); }
+  dispose(): Promise<void> { for (const admission of this.admissions.values()) { admission.cancelled = true; admission.recovery?.stop(); } this.interactions.dispose(); return this.client.dispose(); }
 }

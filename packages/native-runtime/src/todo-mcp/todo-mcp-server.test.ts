@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect, vi } from "vitest";
@@ -24,12 +24,62 @@ async function localTodoServiceFixture(work: (fixture: {
     await work({ serviceId, descriptorPath, token });
   } finally {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.mocked(StdioServerTransport).mockReset();
     await rm(root, { recursive: true, force: true });
   }
 }
 
 describe("Todo MCP protocol", () => {
+  it.each(["1", "0", "delegate"])("applies the interactive Bot tool grant (%s)", async allowBotTools => {
+    await localTodoServiceFixture(async ({ serviceId, descriptorPath, token }) => {
+      const root = join(descriptorPath, "..");
+      const data = join(root, ".agent-data");
+      const credentials = join(data, "todo-credentials");
+      await mkdir(credentials, { recursive: true });
+      await writeFile(join(data, "agent.db"), "");
+      const scoped = join(credentials, "bot-test.json");
+      await writeFile(scoped, JSON.stringify({ serviceId, token, scope: "manage", discoveryDirectory: root }), { mode: 0o600 });
+      vi.stubEnv("AGENTROAM_SESSION_TOOLS", "1");
+      vi.stubEnv("AGENTROAM_ROLE_IDS", "[]");
+      vi.stubEnv("AGENTROAM_BOT_TOOLS", allowBotTools);
+      const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+        expect(new Headers(init.headers).get("x-agentroam-todo-credential")).toBe(token);
+        const { operation, args } = JSON.parse(init.body as string);
+        if (operation === "identity") return Response.json({ serviceId, scope: "manage" });
+        return Response.json({ operation, args });
+      });
+      vi.stubGlobal("fetch", fetch);
+      const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
+      vi.mocked(StdioServerTransport).mockImplementationOnce(function () {
+        return serverTransport as unknown as StdioServerTransport;
+      });
+      const client = new Client({ name: "test", version: "1" });
+      try {
+        await runTodoMcpStdio({ serviceId, descriptorPath: scoped, deferServiceCheck: true });
+        await client.connect(clientTransport);
+        expect((await client.listTools()).tools.filter(tool => tool.name.startsWith("bot_")).map(tool => tool.name))
+          .toEqual(allowBotTools === "0" ? [] : allowBotTools === "delegate"
+            ? ["bot_list", "bot_delegate", "bot_delegate_status"]
+            : ["bot_list", "bot_get", "bot_create", "bot_update", "bot_delete", "bot_delegate", "bot_delegate_status"]);
+        const args = { botId: "review", requestId: "once", task: "审查变更" };
+        const result = await client.callTool({ name: "bot_delegate", arguments: args });
+        expect(result.isError === true).toBe(allowBotTools === "0");
+        if (allowBotTools !== "0") {
+          expect(result.content).toEqual([{ type: "text", text: JSON.stringify({ operation: "bot_tool", args: { name: "bot_delegate", input: args } }) }]);
+        } else {
+          expect(fetch).not.toHaveBeenCalled();
+        }
+        if (allowBotTools === "delegate") {
+          expect((await client.callTool({ name: "bot_create", arguments: { name: "Blocked", requestId: "once" } })).isError).toBe(true);
+        }
+      } finally {
+        await client.close();
+        await serverTransport.close();
+      }
+    });
+  });
+
   it("lists deferred tools while the service is offline and verifies identity on use after recovery", async () => {
     await localTodoServiceFixture(async ({ serviceId, descriptorPath, token }) => {
       let serviceAvailable = false;
@@ -98,6 +148,7 @@ describe("Todo MCP protocol", () => {
       expect(client.getInstructions()).not.toContain("todo_complete");
       expect((await client.listTools()).tools.map(t => t.name)).toEqual(["todo_get", "todo_report_execution"]);
       expect((await client.callTool({ name: "agentroam_mcp_list", arguments: {} })).isError).toBe(true);
+      expect((await client.callTool({ name: "bot_create", arguments: {} })).isError).toBe(true);
       expect((await client.callTool({ name: "todo_complete", arguments: {} })).isError).toBe(true);
     }
     finally { await client.close(); await server.close(); }

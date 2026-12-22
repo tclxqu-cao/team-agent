@@ -26,7 +26,6 @@ function settings(): SharedSettings {
     modelId: "server-model",
     apiKey: "server-key",
     baseUrl: "",
-    maxIterations: 10,
     contextWindow: 100,
     workingDirectory: "/tmp",
     isConfigured: true,

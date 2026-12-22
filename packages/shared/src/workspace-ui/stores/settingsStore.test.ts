@@ -7,7 +7,6 @@ const settings = (overrides: Record<string, unknown> = {}) => ({
   modelId: "step-5-preview",
   apiKey: "stored",
   baseUrl: "https://example.com/v1",
-  maxIterations: 10,
   contextWindow: 100,
   workingDirectory: "/workspace",
   isConfigured: true,
@@ -48,10 +47,9 @@ describe("settings revision merge", () => {
 
   it("replays only fields changed by the current editor", () => {
     const baseline = settings();
-    const current = settings({ maxIterations: 20, contextWindow: 128 });
+    const current = settings({ contextWindow: 128 });
 
     expect(changedSettingsPatch(baseline, current)).toEqual({
-      maxIterations: 20,
       contextWindow: 128,
     });
   });

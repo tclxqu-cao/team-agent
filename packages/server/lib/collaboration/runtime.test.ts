@@ -52,6 +52,19 @@ describe("collaboration runtime adapters", () => {
     await new ServerCollaborationRuntime().execute(execution, () => {});
     expect(sessionId === "builtin" ? mocks.host.startRun.mock.calls[0][2] : mocks.native.startRun.mock.calls[0][2]).toEqual(execution.images);
   });
+  it("pins the admitted run and releases the wait if event recovery is exhausted", async () => {
+    const stop = vi.fn();
+    mocks.native.startRun.mockResolvedValue({ runId: "original" });
+    mocks.native.subscribe.mockImplementation(async (_id, _cursor, _listener, options) => {
+      expect(options).toMatchObject({ pinned: true, afterRunId: "original" });
+      options.onDisconnect();
+      return stop;
+    });
+    await expect(new ServerCollaborationRuntime().execute(input(), () => {})).rejects.toThrow("未自动重发");
+    expect(mocks.native.startRun).toHaveBeenCalledOnce();
+    expect(mocks.native.abort).not.toHaveBeenCalled();
+    expect(stop).toHaveBeenCalledOnce();
+  });
   it("uses the selected native model, delivers approvals and cleans up a synchronous terminal replay", async () => {
     const stop = vi.fn(),
       events: unknown[] = [];

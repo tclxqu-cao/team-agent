@@ -249,7 +249,7 @@ export interface RuntimeRunOptions {
   };
 }
 
-export type NativeRunOverrides = { roleIds?: string[] } & Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode" | "hostedCaRunToken" | "profileId">;
+export type NativeRunOverrides = { roleIds?: string[]; allowBotTools?: false | "delegate" } & Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode" | "hostedCaRunToken" | "profileId">;
 
 export interface NativeComposerCatalog {
   skills: Array<{ name: string; description: string; displayName?: string }>;

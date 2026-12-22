@@ -43,7 +43,6 @@ export interface SettingsData {
   modelId: string;
   apiKey: string;
   baseUrl: string;
-  maxIterations: number;
   /** Context window size in K tokens (e.g. 100 = 100 000 tokens). Default 100. */
   contextWindow: number;
   workingDirectory: string;

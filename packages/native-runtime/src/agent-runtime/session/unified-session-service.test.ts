@@ -760,6 +760,22 @@ describe("UnifiedSessionService paged history routing", () => {
     expect(detail.messages).toEqual([]);
   });
 
+  it("never substitutes a transcript page for an unsupported Codex turn trace", async () => {
+    const codex = adapter("codex", [summary("codex", "cx-1", "/repo", "2026-01-02T00:00:00.000Z")]);
+    const service = new UnifiedSessionService([codex], async () => []);
+    const id = encodeUnifiedSessionId("codex", "cx-1");
+    const query = { view: "trace", turnId: "new", revision: "rev" } as const;
+    await expect(service.get(id, query)).rejects.toMatchObject({ code: "OPERATION_NOT_SUPPORTED" });
+    codex.getSessionPaged = vi.fn(async () => {
+      throw new RuntimeSessionError("catalog session", "OPERATION_NOT_SUPPORTED");
+    });
+    await expect(service.getPagedDetail(id, query)).rejects.toMatchObject({ code: "OPERATION_NOT_SUPPORTED" });
+    expect(codex.getSession).not.toHaveBeenCalled();
+    for (const view of ["core", "trace"] as const) {
+      expect((await service.get(id, { view, limit: 1 })).history?.delivery).toBe("legacy-full");
+    }
+  });
+
   it("routes one lazy tool-result locator to the owning adapter", async () => {
     const codex = pagedAdapter();
     const result = {

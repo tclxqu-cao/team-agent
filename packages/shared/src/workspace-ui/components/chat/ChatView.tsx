@@ -21,6 +21,7 @@ import {
   WEB_SHELL_OPEN_BROWSER_LIVE_TYPE,
 } from "@agent/core/browser";
 import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Send, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
+import EngineSwitchDivider from "./EngineSwitchDivider";
 import { SkillText, UserMessageText } from "./SkillText";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
 import SessionLoading from "../sessions/SessionLoading";
@@ -86,6 +87,7 @@ import { ownsTaskPaneEvent } from "../../lib/workspaces/desktop-task-layout";
 import { AgentStoreProvider } from "../../stores/AgentStoreContext";
 import { useUIStore } from "../../stores/uiStore";
 import {
+  activeCodexExecutionTrace,
   mergePaginatedSessionHistory,
   loadCodexExecutionTracePage,
   loadProgressiveSessionHistoryPage,
@@ -483,7 +485,7 @@ export interface ChatViewProps {
   /** Called when a sub-session is created by agent_dispatch, with the parent session ID */
   onSubSessionCreated?: (parentSessionId: string) => void | Promise<void>;
   /** Navigate to a specific session (e.g., click a sub-session link) */
-  onSelectSession?: (sessionId: string, summary?: UnifiedSessionSummary) => void;
+  onSelectSession?: (sessionId: string, summary?: UnifiedSessionSummary, engineSwitch?: { threadKey: string; sourceId: string }) => void;
   onParallelSessionSelected?: (session: UnifiedSessionSummary) => void | Promise<void>;
   /** Fired when a sub-agent session starts, completes, or errors — used for toast notifications */
   onSubAgentEvent?: (ev: { type: 'started' | 'completed' | 'failed'; agentName: string; task: string; subSessionId?: string }) => void;
@@ -903,6 +905,7 @@ export default function ChatView({
         rawBody = await response.text();
       }
       let body: {
+        threadKey?: string;
         targetSession?: UnifiedSessionSummary;
         handoff?: { strategy?: "delta" | "full" } | null;
         error?: string;
@@ -930,7 +933,7 @@ export default function ChatView({
         canDelete: target.canDelete,
         readOnly: target.readOnly,
       } as UnifiedSessionSummary;
-      onSelectSession?.(summary.id, summary);
+      onSelectSession?.(summary.id, summary, body.threadKey ? { threadKey: body.threadKey, sourceId: sessionId } : undefined);
       if (missingSourceId && summary.id === viewSessionId) setSessionReloadGeneration(version => version + 1);
     } catch (switchError) {
       if (!missingSourceId || viewSessionIdRef.current === viewSessionId) {
@@ -1486,7 +1489,8 @@ export default function ChatView({
       if (selectedSessionIdRef.current !== targetSid) {
         throw new DOMException("Session selection changed", "AbortError");
       }
-      if (detail?.history?.revision !== loaded.revision) {
+      if (!detail) return null;
+      if (detail.history?.revision !== loaded.revision) {
         throw new Error("会话内容已更新，请重新展开执行过程");
       }
       syncToolResultScope(targetSid, loaded.revision);
@@ -1515,36 +1519,18 @@ export default function ChatView({
   }, [getMessagesForSession, prefetchOlderHistory, rememberSessionPlan, setMessages, syncToolResultScope]);
 
   const hydrateActiveCodexRun = useCallback((targetSid: string, detail: SessionHistoryDetail | null | undefined) => {
-    if (detail?.agentType !== "codex"
-      || detail.snapshotRunStatus !== "active"
-      || !detail.snapshotTurnId
-      || !detail.history?.revision) return;
+    const trace = activeCodexExecutionTrace(detail);
+    if (!trace) return;
     const current = getMessagesForSession(targetSid);
-    const seeded = ensureCodexExecutionTraceCarrier(current, detail.snapshotTurnId, detail.history.revision);
+    const seeded = ensureCodexExecutionTraceCarrier(current, trace.turnId, trace.revision);
     if (seeded === current) return;
     setMessages(seeded, targetSid);
     if (seeded.length === current.length) return;
-    void loadCodexExecutionTrace({
-      turnId: detail.snapshotTurnId,
-      revision: detail.history.revision,
-      segmentIndex: 0,
-    }).catch(error => {
+    void loadCodexExecutionTrace(trace).catch(error => {
       if (error instanceof DOMException && error.name === "AbortError") return;
       console.warn("[chat] failed to restore active Codex trace", { sessionId: targetSid, error });
     });
   }, [getMessagesForSession, loadCodexExecutionTrace, setMessages]);
-
-  const hydrateActiveCodexRunFromSnapshot = useCallback(async (targetSid: string) => {
-    const agentApi = window.agentApi;
-    if (!agentApi || selectedSessionIdRef.current !== targetSid) return;
-    try {
-      const detail = await agentApi.getSession(targetSid, { view: "core", limit: 1 }) as SessionHistoryDetail | null;
-      if (selectedSessionIdRef.current === targetSid) hydrateActiveCodexRun(targetSid, detail);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      console.warn("[chat] failed to inspect active Codex snapshot", { sessionId: targetSid, error });
-    }
-  }, [hydrateActiveCodexRun]);
 
   useEffect(() => {
     toolResultScopeRef.current = null;
@@ -1732,7 +1718,7 @@ export default function ChatView({
   const sessionIdRef = useRef<string | null>(null);
   const sessionLoadGenerationRef = useRef(0);
   const consumedNavigationHistoryRef = useRef<SessionHistorySeed | undefined>();
-  const codexTraceLoadsRef = useRef(new Map<string, Promise<ChatMessage[]>>());
+  const codexTraceLoadsRef = useRef(new Map<string, Promise<ChatMessage[] | null>>());
   // Child trace effects can start loading as soon as the new session commits.
   useLayoutEffect(() => { selectedSessionIdRef.current = selectedSessionId ?? null; }, [selectedSessionId]);
   useEffect(() => {
@@ -2450,12 +2436,25 @@ export default function ChatView({
     };
   }, [isInitialHistoryLoading, loadSessionQueryIndex, selectedSessionId, sessionReloadGeneration]);
 
+  const hydrateActiveCodexRunFromSnapshot = useCallback(async (targetSid: string) => {
+    const agentApi = window.agentApi;
+    if (!agentApi || selectedSessionIdRef.current !== targetSid) return;
+    try {
+      const detail = await agentApi.getSession(targetSid, { view: "core", limit: 1 }) as SessionHistoryDetail | null;
+      if (selectedSessionIdRef.current !== targetSid || detail?.history?.delivery !== "core") return;
+      hydrateActiveCodexRun(targetSid, detail);
+      scheduleCodexTraceRefresh(targetSid);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      console.warn("[chat] failed to inspect active Codex snapshot", { sessionId: targetSid, error });
+    }
+  }, [hydrateActiveCodexRun, scheduleCodexTraceRefresh]);
+
   const refreshLatestHistory = useCallback(async (targetSid: string) => {
     if (!window.agentApi || !isPageActive()) return;
     if (shouldDeferLiveHistoryRefresh(historyAgentType(targetSid), targetSid, useAgentStore.getState().runningSessionId, managedRunSessionsRef.current.has(targetSid))) {
       if (historyAgentType(targetSid) === "codex") {
         void hydrateActiveCodexRunFromSnapshot(targetSid);
-        scheduleCodexTraceRefresh(targetSid);
       }
       return;
     }
@@ -2496,7 +2495,6 @@ export default function ChatView({
             if (shouldDeferLiveHistoryRefresh(historyAgentType(targetSid), targetSid, useAgentStore.getState().runningSessionId, managedRunSessionsRef.current.has(targetSid))) {
               if (historyAgentType(targetSid) === "codex") {
                 void hydrateActiveCodexRunFromSnapshot(targetSid);
-                scheduleCodexTraceRefresh(targetSid);
               }
               return;
             }
@@ -2522,6 +2520,9 @@ export default function ChatView({
             nextAutoScrollRef.current = isNearBottom ? null : "skip";
             setMessages(merged, targetSid, restoredWindow.window);
             hydrateActiveCodexRun(targetSid, detail);
+            if (detail?.history?.delivery === "core" && historyAgentType(targetSid) === "codex") {
+              scheduleCodexTraceRefresh(targetSid);
+            }
             syncToolResultScope(targetSid, detail?.history?.revision);
             setNativePermissions(detail?.nativePermissions);
             if (detail?.goalState) setGoalState(projectSessionGoals(detail.goalState) as SessionGoalState);
@@ -2568,9 +2569,6 @@ export default function ChatView({
           undefined,
           getMessagesForSession(targetSid),
         );
-        if (historyAgentType(targetSid) === "codex") {
-          scheduleCodexTraceRefresh(targetSid);
-        }
       } while (historyRefreshPendingRef.current);
     } catch (refreshError) {
       console.error("[chat] failed to refresh native session history", {
@@ -5232,6 +5230,9 @@ export default function ChatView({
           const chatMsg = msg as import("../../stores/agentStore").ChatMessage;
           // Skip queued messages — they are rendered in the queue bar above the input
           if (chatMsg.isQueued) return null;
+          if (chatMsg.name === "__thread_switch__") {
+            return <EngineSwitchDivider key={msg.id} id={msg.id} content={chatMsg.content} />;
+          }
           const annotations = annotationScopes.get(msg.id);
           const renderMessageContent = annotations
             ? (text: string) => renderAssistantText(text, onOpenArtifact, annotations, turnWorkspace)

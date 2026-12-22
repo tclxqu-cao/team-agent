@@ -37,7 +37,6 @@ export async function POST(request: Request) {
       source?: AgentRunSource;
       model?: { provider: string; apiKey: string; modelId: string; baseUrl?: string };
       reasoningEffort?: "off" | "low" | "medium" | "high";
-      maxIterations?: number;
       maxTokens?: number;
       toolPolicyId?: string;
       nativeModel?: { id: string; providerID?: string };
@@ -89,6 +88,7 @@ export async function POST(request: Request) {
       const roleIds = body.agentIds ?? (body.agentId ? [body.agentId] : []);
       const input = await nativeTurnInput(body.input, roleIds);
       const admission = await service.startRun(sessionId, input, body.images, "web", {
+        ...(!hasPersonalAgentDevice(request) ? { allowBotTools: false as const } : {}),
         ...(roleIds.length ? { roleIds } : {}),
         ...(body.nativeModel?.id ? { model: body.nativeModel } : {}),
         ...(body.nativeReasoningEffort ? { reasoningEffort: body.nativeReasoningEffort } : {}),
@@ -109,6 +109,10 @@ export async function POST(request: Request) {
           terminalSeen = true;
           unsubscribe?.();
         }
+      }, {
+        afterRunId: admission.runId,
+        pinned: true,
+        onDisconnect: () => serverLogger().warn("native run event subscription lost", { sessionId, runId: admission.runId }),
       }).then((stop) => {
         unsubscribe = stop;
         if (terminalSeen) stop();
@@ -148,10 +152,10 @@ export async function POST(request: Request) {
         // Browser/Desktop use persisted settings. Explicit SDK overrides remain
         // scoped to this run instead of mutating a shared builder.
         const options: SharedRunOptions = {
+          allowBotTools: hasPersonalAgentDevice(request),
           ...(body.model ? { model: body.model } : {}),
           ...(run.modelProfileId ? { profileId: run.modelProfileId } : {}),
           ...(body.reasoningEffort ? { reasoningEffort: body.reasoningEffort } : {}),
-          ...(body.maxIterations === undefined ? {} : { maxIterations: limits.maxIterations }),
           ...(body.maxTokens === undefined ? {} : { maxTokens: limits.maxTokens }),
           ...(body.agentIds ? { agentIds: body.agentIds } : run.agent ? { agentIds: [run.agent.id] } : {}),
           ...(attachments?.length ? { attachments } : {}),

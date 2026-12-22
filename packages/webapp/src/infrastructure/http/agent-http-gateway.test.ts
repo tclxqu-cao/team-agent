@@ -574,7 +574,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => null),
       getReasoningEffort: vi.fn(() => "off"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 10, maxTokens: 100_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 100_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
     const events: Array<Record<string, unknown>> = [];
@@ -984,7 +984,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => null),
       getReasoningEffort: vi.fn(() => "off"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 10, maxTokens: 100_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 100_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
     const events: unknown[] = [];
@@ -1282,7 +1282,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => null),
       getReasoningEffort: vi.fn(() => "off"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 10, maxTokens: 100_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 100_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
     const events: Array<Record<string, unknown>> = [];
@@ -1350,7 +1350,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => null),
       getReasoningEffort: vi.fn(() => "off"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 10, maxTokens: 100_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 100_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
     const events: Array<Record<string, unknown>> = [];
@@ -1398,7 +1398,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => null),
       getReasoningEffort: vi.fn(() => "off"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 10, maxTokens: 100_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 100_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
     const events: unknown[] = [];
@@ -1482,7 +1482,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => null),
       getReasoningEffort: vi.fn(() => "off"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 10, maxTokens: 100_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 100_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
     const events: unknown[] = [];
@@ -1510,7 +1510,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => null),
       getReasoningEffort: vi.fn(() => "off"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 10, maxTokens: 100_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 100_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
     const events: unknown[] = [];
@@ -1536,7 +1536,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => null),
       getReasoningEffort: vi.fn(() => "off"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 10, maxTokens: 100_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 100_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
     const events: unknown[] = [];
@@ -1592,7 +1592,7 @@ describe("AgentHttpGateway", () => {
     const settings = {
       getModelOverride: vi.fn(() => model),
       getReasoningEffort: vi.fn(() => "high"),
-      getRunLimits: vi.fn(() => ({ maxIterations: 24, maxTokens: 256_000 })),
+      getRunLimits: vi.fn(() => ({ maxTokens: 256_000 })),
     };
     const gateway = new AgentHttpGateway(http as never, settings as never);
 

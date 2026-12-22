@@ -25,7 +25,6 @@ export async function nativeTurnInput(input: string, ids?: string[], catalog?: B
     instructions.push(["角色 " + agent.name, prompt,
       caps.disableTools ? "本轮不要使用内置工具。" : caps.enabledTools.length && "仅使用这些内置工具或其等价工具：" + caps.enabledTools.join("、"),
       caps.disableSkills ? "本轮不要使用技能。" : caps.enabledSkills.length && "仅使用这些技能：" + caps.enabledSkills.join("、"),
-      agent.maxIterations > 0 && "最多执行 " + agent.maxIterations + " 轮，达到上限时汇报进度并停止。",
     ].filter(Boolean).join("\n"));
   }
   if (command) {

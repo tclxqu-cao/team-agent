@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ChatMessage } from "../../stores/agentStore";
-import { personalAgentDispatchTarget, presentPersonalAgentDispatches, readPersonalAgentDispatchReceipt } from "./personal-agent-dispatch";
+import { personalAgentDispatchTarget, presentPersonalAgentDispatches, readPersonalAgentDelegationReceipt, readPersonalAgentDispatchReceipt } from "./personal-agent-dispatch";
 
 const dispatch: NonNullable<ChatMessage["toolCalls"]>[number] = {
   id: "dispatch-1", name: "personal_agent_dispatch", arguments: {},
@@ -34,4 +34,11 @@ it("opens the persisted session even when its project is absent from the current
   expect(personalAgentDispatchTarget(receipt)).toEqual({
     id: "runtime:codex:thread", agentType: "codex", projectId: "project", title: "执行会话", cwd: "",
   });
+});
+
+it("renders Bot-to-Bot receipts from both built-in and native MCP calls", () => {
+  const receipt = { botId: "peer", botName: "评审 Bot", sessionId: "personal-agent:delegated-" + "a".repeat(64) };
+  expect(readPersonalAgentDelegationReceipt({ ...dispatch, name: "bot_delegate", result: JSON.stringify(receipt) })).toEqual(receipt);
+  expect(readPersonalAgentDelegationReceipt({ ...dispatch, name: "agentroam-todo:bot_delegate",
+    result: JSON.stringify({ content: [{ type: "text", text: JSON.stringify(receipt) }] }) })).toEqual(receipt);
 });

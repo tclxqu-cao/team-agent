@@ -7,6 +7,8 @@ import { getServerBaseDir } from "../host/server-data-dir";
 import { searchIndexedSessions, sessionSearchPath } from "../session-search/index.mjs";
 import { collaborationSessionIds } from "../collaboration/visibility";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
+import { getEngineSwitchRepository } from "../engine-switch/state";
+import { restorePreviouslyDeletedEngineThreads } from "../engine-switch/delete-session";
 
 interface LiveNativeCatalog {
   promise: Promise<UnifiedSessionSummary[]>;
@@ -83,11 +85,14 @@ function refreshLiveNativeCatalog(entry: LiveNativeCatalog): Promise<UnifiedSess
 
 /** Shared source for existing chat lists, the selector, and the running Dashboard. */
 export async function discoverSessions(projectId?: string, refresh = false, options: { includeInternal?: boolean; live?: boolean; backgroundRefresh?: boolean } = {}) {
+  await restorePreviouslyDeletedEngineThreads();
   const hidden = options.includeInternal ? new Set<string>() : collaborationSessionIds();
+  const superseded = getEngineSwitchRepository().supersededSessions();
+  const visible = (session: { id: string }) => !hidden.has(session.id) && !superseded.has(session.id);
   const store = agentHost.getSessionStore();
   const summaries = store.listSummaries ? await store.listSummaries(projectId)
     : (await store.list(projectId)).map(({ messages: _messages, events: _events, ...summary }) => summary);
-  const sessions = summaries.filter(session => !hidden.has(session.id));
+  const sessions = summaries.filter(visible);
   const tagged = sessions.map(session => ({
     ...session,
     agentType: "customer-agent" as const,
@@ -100,7 +105,7 @@ export async function discoverSessions(projectId?: string, refresh = false, opti
     const discoveredNative = options.live
       ? await liveNativeSessions(options.backgroundRefresh)
       : refresh ? await service.refresh(projectId) : await service.list(projectId);
-    const native = discoveredNative.filter(session => (!projectId || session.projectId === projectId) && !hidden.has(session.id));
+    const native = discoveredNative.filter(session => (!projectId || session.projectId === projectId) && visible(session));
     const entry = liveHost.__liveNativeSessionCatalog;
     return { sessions: [...tagged, ...native],
       ...(options.backgroundRefresh && entry && (entry.pending || entry.sessions !== discoveredNative) ? { refreshing: true } : {}) };
@@ -137,7 +142,9 @@ function indexingInBackground() {
 }
 
 function indexedMatches(query: string) {
-  return searchIndexedSessions(sessionSearchPath(getServerBaseDir()), query);
+  const superseded = getEngineSwitchRepository().supersededSessions();
+  const matches = searchIndexedSessions(sessionSearchPath(getServerBaseDir()), query);
+  return new Set([...matches].map(id => superseded.get(id) ?? id));
 }
 
 export async function querySessionContentMatches(query: string, agentType: AgentType): Promise<{ ids: string[]; indexing?: boolean }> {
@@ -155,12 +162,29 @@ export async function querySessionContentMatches(query: string, agentType: Agent
 interface CatalogSnapshot {
   sessions: CatalogSession[];
   byId: Map<string, CatalogSession>;
+  removedIds: Set<string>;
   query: string;
   searchContent: boolean;
   expiresAt: number;
 }
 const shared = globalThis as typeof globalThis & { __sessionCatalogSnapshots?: Map<string, CatalogSnapshot> };
 const snapshots = shared.__sessionCatalogSnapshots ??= new Map();
+
+export function removeSessionFromCatalog(sessionId: string) {
+  const entry = liveHost.__liveNativeSessionCatalog;
+  if (entry?.sessions) {
+    liveHost.__liveNativeSessionCatalog = {
+      ...entry, pending: false, expiresAt: 0,
+      sessions: entry.sessions.filter(session => session.id !== sessionId),
+    };
+  } else if (entry) {
+    delete liveHost.__liveNativeSessionCatalog;
+  }
+  for (const snapshot of snapshots.values()) {
+    snapshot.byId.delete(sessionId);
+    snapshot.removedIds.add(sessionId);
+  }
+}
 
 /** Immutable five-minute result snapshots prevent reordering from skipping/duplicating pages. */
 export async function querySessionCatalog(input: { query?: string; cursor?: string; limit?: number; backgroundRefresh?: boolean; searchContent?: boolean }): Promise<SessionCatalogPage> {
@@ -188,24 +212,26 @@ export async function querySessionCatalog(input: { query?: string; cursor?: stri
     const parentIds = new Set(sessions.map(session => session.parentSessionId));
     const parents = sessions.filter(session => parentIds.has(session.id));
     snapshot = { sessions: filtered, byId: new Map(parents.map(session => [session.id, session])),
-      query, searchContent, expiresAt: Date.now() + 300_000 };
+      removedIds: new Set(), query, searchContent, expiresAt: Date.now() + 300_000 };
     id = randomUUID(); snapshots.set(id, snapshot);
     if (snapshots.size > 64) snapshots.delete(snapshots.keys().next().value!);
   }
   const data = snapshot.sessions.slice(offset, offset + limit);
-  const seen = new Set(data.map(session => session.id));
+  const superseded = getEngineSwitchRepository().supersededSessions();
+  const visibleData = data.filter(session => !snapshot.removedIds.has(session.id) && !superseded.has(session.id));
+  const seen = new Set(visibleData.map(session => session.id));
   const ancestors: CatalogSession[] = [];
-  for (const session of data) {
+  for (const session of visibleData) {
     let parentId = session.parentSessionId;
     while (parentId && !seen.has(parentId)) {
       const parent = snapshot.byId.get(parentId);
-      if (!parent || parent.agentType !== session.agentType) break;
+      if (!parent || superseded.has(parent.id) || parent.agentType !== session.agentType) break;
       seen.add(parentId);
       ancestors.push(parent);
       parentId = parent.parentSessionId;
     }
   }
-  return { data, nextCursor: offset + data.length < snapshot.sessions.length ? `catalog.${id}.${offset + data.length}` : null,
+  return { data: visibleData, nextCursor: offset + data.length < snapshot.sessions.length ? `catalog.${id}.${offset + data.length}` : null,
     total: snapshot.sessions.length, ...(ancestors.length ? { ancestors } : {}),
     ...(refreshing ? { refreshing: true } : {}),
     ...(searchContent && query && indexingInBackground() ? { indexing: true } : {}) };

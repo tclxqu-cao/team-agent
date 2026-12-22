@@ -17,6 +17,8 @@ import {
 import { RuntimeSessionError } from "@agent/native-runtime";
 import { customerAgentFileChanges, customerAgentHistoryMessages, paginateCustomerAgentHistory } from "../../../../lib/sessions/session-history-source";
 import { loadEngineThreadHistory } from "../../../../lib/engine-switch/history";
+import { deleteEngineThreadSession } from "../../../../lib/engine-switch/delete-session";
+import { removeSessionFromCatalog } from "../../../../lib/sessions/session-catalog";
 import { getSessionImageStore } from "../../../../lib/sessions/session-images";
 import { observeSessionSearchHistory } from "../../../../lib/session-search/observe";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
@@ -211,7 +213,8 @@ export async function DELETE(
   if (isPersonalAgentSessionId(params.id)) return NextResponse.json({ error: "此会话由 Bot 管理" }, { status: 409 });
   if (isNativeSessionId(params.id)) {
     try {
-      await getNativeRuntimeService().delete(params.id);
+      await deleteEngineThreadSession(params.id, () => getNativeRuntimeService().delete(params.id));
+      removeSessionFromCatalog(params.id);
       return NextResponse.json({ status: "deleted" });
     } catch (error) {
       return NextResponse.json(
@@ -227,10 +230,13 @@ export async function DELETE(
     );
   }
   try {
-    if (isHostedCaSession(params.id)) {
-      await getNativeRuntimeService().delete(await connectHostedCaSession(params.id));
-    }
-    await agentHost.getSessionStore().delete(params.id);
+    await deleteEngineThreadSession(params.id, async () => {
+      if (isHostedCaSession(params.id)) {
+        await getNativeRuntimeService().delete(await connectHostedCaSession(params.id));
+      }
+      await agentHost.getSessionStore().delete(params.id);
+    });
+    removeSessionFromCatalog(params.id);
     return NextResponse.json({ status: "deleted" });
   } catch (error) {
     return NextResponse.json(

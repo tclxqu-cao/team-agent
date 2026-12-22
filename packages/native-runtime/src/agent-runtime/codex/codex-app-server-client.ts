@@ -89,7 +89,7 @@ export class CodexAppServerClient {
   private startGeneration = 0;
   private readonly pending = new Map<RpcId, PendingRequest>();
   private readonly notificationListeners = new Set<(message: RpcNotification) => void>();
-  private readonly exitListeners = new Set<(error: Error) => void>();
+  private readonly exitListeners = new Set<(error: Error, mode: CodexAppServerLaunchMode | null) => void>();
   private serverRequestHandler: ((message: RpcServerRequest) => void) | null = null;
 
   constructor(options: CodexAppServerClientOptions = {}) {
@@ -128,7 +128,7 @@ export class CodexAppServerClient {
     return () => this.notificationListeners.delete(listener);
   }
 
-  onExit(listener: (error: Error) => void): () => void {
+  onExit(listener: (error: Error, mode: CodexAppServerLaunchMode | null) => void): () => void {
     this.exitListeners.add(listener);
     return () => this.exitListeners.delete(listener);
   }
@@ -157,6 +157,25 @@ export class CodexAppServerClient {
       }
       return this.sendRequest<T>(method, params, timeoutMs);
     }
+  }
+
+  /** Rejoin a surviving server only. Do not fall back to a different launch mode. */
+  async rejoin<T extends { thread: { id: string; status: { type: string }; turns: { id: string; status: string }[] } }>(
+    mode: "desktop" | "shared", threadId: string, turnId: string, signal: AbortSignal,
+  ): Promise<T> {
+    await (this.reconnectPromise ?? this.proxyRecovery?.promise);
+    signal.throwIfAborted();
+    await this.ensureStarted(mode);
+    signal.throwIfAborted();
+    if (this.activeMode !== mode) throw new RuntimeSessionError("Codex 连接已切换，原任务状态未确认", "NATIVE_PROTOCOL_ERROR");
+    // Completed turns only need a read. Never attach to another turn that
+    // took over this thread while our connection was down.
+    const snapshot = await this.sendRequest<T>("thread/read", { threadId, includeTurns: true }, 10_000);
+    signal.throwIfAborted();
+    const { thread } = snapshot;
+    if (thread?.id !== threadId || thread.status?.type !== "active" ||
+      !thread.turns.some(turn => turn.id === turnId && turn.status === "inProgress")) return snapshot;
+    return this.sendRequest<T>("thread/resume", { threadId, excludeTurns: false }, 10_000);
   }
 
   respond(id: RpcId, result: unknown): void {
@@ -534,14 +553,15 @@ export class CodexAppServerClient {
 
   private handleTransportExit(error: Error): void {
     const wasReady = this.processReady;
-    const wasShared = wasReady && this.activeMode === "shared";
+    const mode = this.activeMode;
+    const wasShared = wasReady && mode === "shared";
     void this.stopTransport(new RuntimeSessionError(error.message, "RUNTIME_UNAVAILABLE"));
     if (wasShared) {
       if (this.now() - this.proxyReadySince >= PROXY_STABLE_MS) this.proxyRetryMs = PROXY_RETRY_INITIAL_MS;
       this.scheduleProxyRecovery();
     }
     if (wasReady) {
-      for (const listener of this.exitListeners) listener(error);
+      for (const listener of this.exitListeners) listener(error, mode);
     }
   }
 

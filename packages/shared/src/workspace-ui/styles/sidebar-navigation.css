@@ -11,7 +11,7 @@
 .has-agent-navigation > .app-sidebar-scroll { grid-area: sessions; min-width: 0; min-height: 0; }
 .has-agent-navigation > .sidebar-bottom-action { grid-area: footer; }
 [data-desktop-workspace-tabs] {
-  --workspace-title-row-height: 60px;
+  --workspace-title-row-height: 48px;
 }
 [data-desktop-workspace-tabs] .app-sidebar.has-agent-navigation {
   grid-template-rows: var(--workspace-title-row-height) auto minmax(0, 1fr) auto;

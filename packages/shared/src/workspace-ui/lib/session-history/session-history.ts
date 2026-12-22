@@ -110,17 +110,38 @@ interface SessionHistoryApi {
   getSession(id: string, query?: SessionHistoryQuery): Promise<unknown>;
 }
 
+export function activeCodexExecutionTrace(detail: SessionHistoryDetail | null | undefined) {
+  // A legacy page also has a revision and a snapshot turn, but it already
+  // contains inline tools and does not support loading a separate trace.
+  if (detail?.agentType !== "codex" || detail.snapshotRunStatus !== "active"
+    || detail.history?.delivery !== "core" || !detail.history.revision || !detail.snapshotTurnId) return null;
+  return { turnId: detail.snapshotTurnId, revision: detail.history.revision, segmentIndex: 0 };
+}
+
 export async function loadCodexExecutionTracePage(
   api: SessionHistoryApi,
   sessionId: string,
   trace: { turnId: string; revision: string },
   limit = 1,
 ): Promise<{ detail: SessionHistoryDetail | null; revision: string; recovered: boolean; core?: SessionHistoryDetail }> {
-  const requestTrace = (revision: string) => api.getSession(sessionId, {
-    view: "trace",
-    revision,
-    turnId: trace.turnId,
-  }) as Promise<SessionHistoryDetail | null>;
+  const requestTrace = async (revision: string) => {
+    let detail: SessionHistoryDetail | null;
+    try {
+      detail = await api.getSession(sessionId, {
+        view: "trace", revision, turnId: trace.turnId,
+      }) as SessionHistoryDetail | null;
+    } catch (error) {
+      if ((error as { code?: string }).code === "OPERATION_NOT_SUPPORTED") return null;
+      throw error;
+    }
+    // Older brokers can ignore turnId and return a multi-turn page with
+    // the same revision. Never reconcile that page against the live stream.
+    if (detail?.history?.delivery !== "trace" || detail.messages?.some(message => {
+      const owner = message.presentation?.executionTrace?.turnId ?? message.toolResultRef?.turnId;
+      return message.role === "user" || (owner && owner !== trace.turnId);
+    })) return null;
+    return detail;
+  };
 
   try {
     return { detail: await requestTrace(trace.revision), revision: trace.revision, recovered: false };
@@ -129,6 +150,7 @@ export async function loadCodexExecutionTracePage(
   }
 
   const core = await api.getSession(sessionId, { view: "core", limit }) as SessionHistoryDetail | null;
+  if (core?.history?.delivery !== "core") return { detail: null, revision: trace.revision, recovered: false };
   const revision = core?.history?.revision;
   if (!revision) throw new Error("会话内容已更新，请刷新后重试");
   return { detail: await requestTrace(revision), revision, recovered: true, core };
@@ -274,7 +296,7 @@ export function mergeProgressiveSessionHistoryPage(
   phase: ProgressiveHistoryPhase,
   history?: SessionHistoryDetail["history"],
 ): ChatMessage[] {
-  const revision = phase === "core" && history?.delivery !== "legacy-full" ? history?.revision : undefined;
+  const revision = phase === "core" && history?.delivery === "core" ? history.revision : undefined;
   const hasVisibleHistory = current.some((message) => !message.isQueued);
   if (revision && hasVisibleHistory) {
     const retained = removeMisplacedCodexAnswers(current, refreshed);
@@ -630,6 +652,7 @@ export function shouldDeferLiveHistoryRefresh(
 }
 
 export function restoreCodexExecutionTrace(detail: SessionHistoryDetail | null): ChatMessage[] {
+  if (detail?.history?.delivery !== "trace") return [];
   return restoreSessionMessages(detail).filter(isCodexExecutionCarrier);
 }
 
@@ -667,6 +690,26 @@ export function ensureCodexExecutionTraceCarrier(
   return [...current.slice(0, index), carrier, ...current.slice(index)];
 }
 
+// Older gateways only named the destination in the marker. The segment
+// list spans every page, including when the previous message is off-screen.
+function restoreSwitchDivider(message: ChatMessage, segments: SessionHistoryDetail["segments"]): ChatMessage {
+  if (!segments?.length || !message.id.startsWith("thread-switch:")) return message;
+  const prefix = "⟲ 已切换引擎 → ";
+  if (!message.content.startsWith(prefix)) return message;
+  const target = message.content.slice(prefix.length);
+  // Reused sessions can have multiple frozen phases with different sources.
+  const active = message.id.startsWith("thread-switch:active:");
+  const sources = new Set<string>();
+  segments.forEach((segment, index) => {
+    if (!index || active !== (index === segments.length - 1)) return;
+    if (segment.agentType === target && message.id.endsWith(`:${segment.sessionId}`)) {
+      sources.add(segments[index - 1].agentType);
+    }
+  });
+  if (sources.size !== 1) return message;
+  return { ...message, content: `${[...sources][0]} → ${target}` };
+}
+
 function restoreSessionMessages(
   detail: SessionHistoryDetail | null,
   recoverEventTools = true,
@@ -694,6 +737,9 @@ function restoreSessionMessages(
     .filter(message => (message.role === "user" || message.role === "assistant") && message.name !== "__interrupt__")
     .map(raw => {
       const message = toChatMessage(raw);
+      if (message.role === "assistant" && message.name === "__thread_switch__") {
+        return restoreSwitchDivider(message, detail?.segments);
+      }
       // A Bot snapshot can still contain the pending row after the backing
       // session's receipt has already arrived in the event stream.
       const card = message.askUser;

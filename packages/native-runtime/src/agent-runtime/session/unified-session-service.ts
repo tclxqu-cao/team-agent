@@ -250,13 +250,19 @@ export class UnifiedSessionService {
     query: SessionHistoryQuery,
   ): Promise<UnifiedSessionDetail | null> {
     const { adapter, nativeSessionId } = this.resolveAdapter(id);
-    if (!adapter.getSessionPaged) return null;
+    // The generic history paginator cannot scope execution items to a turn.
+    // Falling back here would send several turns as the requested trace.
+    const turnTrace = adapter.agentType === "codex" && query.view === "trace" && !!query.turnId;
+    if (!adapter.getSessionPaged) {
+      if (turnTrace) throw new RuntimeSessionError("Codex turn traces are unavailable", "OPERATION_NOT_SUPPORTED");
+      return null;
+    }
     try {
       const detail = await adapter.getSessionPaged(nativeSessionId, query);
       const projects = await this.listProjects();
       return associateProject(detail, projects);
     } catch (error) {
-      if (error instanceof RuntimeSessionError && error.code === "OPERATION_NOT_SUPPORTED") return null;
+      if (!turnTrace && error instanceof RuntimeSessionError && error.code === "OPERATION_NOT_SUPPORTED") return null;
       throw error;
     }
   }

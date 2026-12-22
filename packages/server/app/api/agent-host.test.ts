@@ -574,7 +574,6 @@ describe("agentHost singleton", () => {
         enabledSkills: ["configured-skill"],
         enabledMCPServers: [],
       },
-      maxIterations: 6,
       isDefault: false,
       created: timestamp,
       updated: timestamp,
@@ -653,6 +652,7 @@ describe("agentHost singleton", () => {
     expect(botRuntime.create).toHaveBeenCalledWith(expect.objectContaining({ agentType: "codex" }));
     expect(botRuntime.setPermissionMode).toHaveBeenCalledWith(nativeThread, "request-approval");
     expect(botRuntime.run.mock.calls.map(([id]) => id)).toEqual([nativeThread, nativeThread]);
+    expect(botRuntime.run).toHaveBeenCalledWith(nativeThread, expect.any(String), undefined, undefined, undefined, "desktop", { allowBotTools: "delegate" });
     expect(botRuntime.run.mock.calls[0]?.[1]).toContain("Earlier CA response");
     expect(botRuntime.run.mock.calls[0]?.[1]).toContain("Follow the user's project rules");
     expect(botRuntime.run.mock.calls[0]?.[1]).toContain("The user prefers concise replies");
@@ -804,6 +804,50 @@ describe("agentHost singleton", () => {
       await expect(agentHost.getSessionStore().get(delegated!.id)).resolves.toMatchObject({
         status: "completed",
         messages: [{ role: "user", content: task }, { role: "assistant", content: "审查完成" }],
+      });
+    } finally {
+      settings.store.saveAll(previous);
+    }
+  }, 15_000);
+
+  it("lets a specialist Bot call another opted-in Bot from a normal conversation", async () => {
+    const settings = sharedSettings();
+    const previous = settings.read();
+    const profiles = ["peer-source", "peer-target"].map(id => ({
+      id, name: id, modelId: id, provider: "openai", apiKey: "test", baseUrl: "",
+    }));
+    const sourceModel = new CapturingModelProvider();
+    const targetModel = new CapturingModelProvider();
+    vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function (this: AgentBuilder, _provider, options) {
+      return this.withModelProvider(options.modelId === "peer-target" ? targetModel : sourceModel);
+    });
+    try {
+      settings.save({ profiles, activeProfileId: "peer-source" });
+      const caller = await createPersonalAgentBot({ name: "整理 Bot", instructions: "", memory: "", projectIds: [], skills: [] });
+      const receiver = await createPersonalAgentBot({
+        name: "核对 Bot", modelProfileId: "peer-target", allowAgentDelegation: true, instructions: "核对资料", memory: "", projectIds: [], skills: [],
+      });
+      const source = await openPersonalAgentSession(caller.id);
+      const store = agentHost.getSessionStore();
+      const saved = (await store.get(source.id))!;
+      await store.update(source.id, { metadata: { ...saved.metadata, permissionMode: "full-access" } });
+      sourceModel.eventBatches = [
+        [{ type: "tool_call", toolCall: { id: "peer-call", name: "bot_delegate",
+          arguments: { botId: receiver.id, requestId: "peer-request", task: "核对这份资料" } } }, { type: "text_done" }],
+        [{ type: "text_chunk", text: "已交给核对 Bot" }, { type: "text_done" }],
+      ];
+      targetModel.eventBatches = [[{ type: "text_chunk", text: "资料核对完成" }, { type: "text_done" }]];
+      await agentHost.startRun("请让核对 Bot 查一下", source.id).completion;
+      const [delegated] = listPersonalAgentConversations(receiver).filter(conversation => !conversation.main);
+      expect(delegated?.id).toMatch(/^personal-agent:delegated-/);
+      expect(sourceModel.options?.tools?.map(tool => tool.name)).not.toContain("bot_delete");
+      await vi.waitFor(async () => {
+        const session = await store.get(delegated!.id);
+        expect(session?.metadata.delegatedByPersonalAgentSession).toBe(source.id);
+        expect(session?.messages).toEqual([
+          expect.objectContaining({ role: "user", content: "核对这份资料" }),
+          expect.objectContaining({ role: "assistant", content: "资料核对完成" }),
+        ]);
       });
     } finally {
       settings.store.saveAll(previous);

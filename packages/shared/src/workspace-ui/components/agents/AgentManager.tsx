@@ -23,7 +23,6 @@ function emptyAgent(): Omit<AgentDefinition, "id" | "created" | "updated"> {
     systemPrompt: "",
     contextPlaceholders: [],
     capabilities: emptyCapabilities(),
-    maxIterations: 0,
     isDefault: false,
   };
 }
@@ -370,18 +369,7 @@ function AgentForm({
       )}
 
       {/* Advanced */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
-        <div>
-          <label style={labelStyle}>最大迭代次数（0 = 全局）</label>
-          <input
-            type="number"
-            style={inputStyle}
-            value={draft.maxIterations}
-            min={0}
-            max={100}
-            onChange={(e) => setDraft((d) => ({ ...d, maxIterations: Number(e.target.value) }))}
-          />
-        </div>
+      <div style={{ marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: 2 }}>
           <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-secondary)" }}>
             <input

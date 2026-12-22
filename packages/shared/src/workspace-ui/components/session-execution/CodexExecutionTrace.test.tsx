@@ -99,7 +99,7 @@ describe("CodexExecutionTrace", () => {
     expect(source).toContain("onClick={() => void ensureLoaded().catch(() => undefined)}");
     expect(source).toContain("if (!force && liveMessages.length > 0) return liveMessages");
     expect(source).toContain("if (pendingRef.current) return pendingRef.current");
-    expect(source).toContain("setMessages(loaded)");
+    expect(source).toContain("setMessages(current => loaded ?? current ?? [])");
     expect(source).toContain("重新加载执行过程");
     expect(source).not.toContain("codexExecutionItemCount");
   });
@@ -218,6 +218,7 @@ describe("CodexExecutionTrace", () => {
     expect(visible.map(message => message.id)).toEqual(["context-compaction:manual", "user", "codex-execution-trace:turn-1"]);
     const live = visible.find(message => message.executionTrace)?.executionTrace?.liveMessages ?? [];
     const history = restoreCodexExecutionTrace({
+      history: { revision: "r1", delivery: "trace" },
       messages: [comment(0), checkpoint("one"), comment(1), checkpoint("two"), comment(2)],
     });
     for (const messages of [live, history, mergeCodexExecutionMessages(history, live)]) {

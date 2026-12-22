@@ -7,7 +7,7 @@ import {
   resolveOpenCodeDataRoot,
   type OpenCodeServerPort,
 } from "./opencode-runtime-adapter.js";
-import type { OpenCodeServerEvent } from "./opencode-server-client.js";
+import { OpenCodeStreamDisconnect, type OpenCodeServerEvent } from "./opencode-server-client.js";
 import { OpenCodeV2EventCodec, v2Message } from "./opencode-v2-codec.js";
 import {
   openCodeFormQuestion, openCodeQuestionId, OPENCODE_QUESTION_ASKED, OPENCODE_QUESTION_RESOLVED,
@@ -24,6 +24,7 @@ const session: Session = {
 };
 
 function mockServer() {
+  let failure: ((error: Error) => void) | undefined;
   let listener: ((event: OpenCodeServerEvent) => void) | undefined;
   const client = {
     predictNextPrompt: vi.fn(async () => "  继续验证一下  "),
@@ -46,18 +47,19 @@ function mockServer() {
   };
   const server: OpenCodeServerPort = {
     client: async () => client as unknown as OpencodeClient,
-    subscribe: (next) => { listener = next; return () => { listener = undefined; }; },
+    subscribe: (next, onFailure) => { listener = next; failure = onFailure; return () => { listener = undefined; }; },
     dispose: vi.fn(async () => undefined),
   };
   return {
     client,
     server,
+    disconnect(error: Error = new OpenCodeStreamDisconnect("lost")) { failure?.(error); },
     emit(payload: OpenCodeServerEvent["payload"]) { listener?.({ directory: "/repo", payload }); },
   };
 }
 
-async function drain(iterable: AsyncIterable<unknown>) {
-  const values = [];
+async function drain<T>(iterable: AsyncIterable<T>) {
+  const values: T[] = [];
   for await (const value of iterable) values.push(value);
   return values;
 }
@@ -973,5 +975,73 @@ describe("OpenCode native history paging", () => {
     // The server is still consulted (cheap local HTTP) but the conversion is cached.
     expect(vi.mocked(fixture.client.session.messages).mock.calls.length).toBeGreaterThan(callsBefore);
     expect(third.messages).toBe(first.messages);
+  });
+});
+
+describe("OpenCode subscription recovery", () => {
+  it.each([true, false])("reads the admitted input's history after an SSE gap (busy=%s)", async busy => {
+    const f = mockServer();
+    const adapter = new OpenCodeRuntimeAdapter({ server: f.server });
+    const work = drain(adapter.run("ses_1", "once"));
+    await vi.waitFor(() => expect(f.client.session.promptAsync).toHaveBeenCalledOnce());
+    const id = f.client.session.promptAsync.mock.calls[0][0]!.body!.messageID;
+    const user = v2Message({ type: "user", id, text: "once" }, "ses_1");
+    const reply = v2Message({ type: "assistant", id: "reply", time: { completed: 1 }, content: [{ type: "text", text: "complete" }] }, "ses_1");
+    f.client.session.messages.mockResolvedValue({ data: [user, reply] as never[] });
+    if (busy) f.client.session.status.mockResolvedValue({ data: { ses_1: { type: "busy" } } });
+    f.emit({ type: "message.part.updated", properties: { part: { id: "ses_1:reply:text:0", type: "text",
+      messageID: "reply", sessionID: "ses_1", text: "com" } } });
+    f.disconnect();
+    if (busy) {
+      await vi.waitFor(() => expect(f.client.questions.list).toHaveBeenCalled());
+      f.emit({ type: "session.idle", properties: { sessionID: "ses_1" } });
+    }
+    const events = await work;
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "complete" });
+    expect(f.client.session.promptAsync).toHaveBeenCalledOnce();
+  });
+
+  it("orders a live part behind history returned by a slower recovery read", async () => {
+    const f = mockServer();
+    const work = drain(new OpenCodeRuntimeAdapter({ server: f.server }).run("ses_1", "once"));
+    await vi.waitFor(() => expect(f.client.session.promptAsync).toHaveBeenCalledOnce());
+    const id = f.client.session.promptAsync.mock.calls[0][0]!.body!.messageID;
+    f.client.session.status.mockResolvedValue({ data: { ses_1: { type: "busy" } } });
+    f.client.session.messages.mockImplementationOnce(async () => {
+      f.emit({ type: "message.part.updated", properties: { part: {
+        id: "new-part", type: "text", messageID: "reply", sessionID: "ses_1", text: " second",
+      } } });
+      return { data: [
+        v2Message({ type: "user", id, text: "once" }, "ses_1"),
+        v2Message({ type: "assistant", id: "reply", content: [{ type: "text", text: "first" }] }, "ses_1"),
+      ] as never[] };
+    });
+    f.disconnect();
+    await vi.waitFor(() => expect(f.client.session.messages).toHaveBeenCalledOnce());
+    f.emit({ type: "session.idle", properties: { sessionID: "ses_1" } });
+    expect((await work).at(-1)).toMatchObject({ type: "done", finalText: "first second" });
+  });
+
+  it.each([["interrupted", "turn_aborted"], ["failed", "error"]])("preserves an offline %s outcome", async (executionOutcome, expected) => {
+    const f = mockServer();
+    const work = drain(new OpenCodeRuntimeAdapter({ server: f.server }).run("ses_1", "once"));
+    await vi.waitFor(() => expect(f.client.session.promptAsync).toHaveBeenCalledOnce());
+    const id = f.client.session.promptAsync.mock.calls[0][0]!.body!.messageID;
+    const user = v2Message({ type: "user", id, text: "once" }, "ses_1");
+    const reply = v2Message({ type: "assistant", id: "partial", time: { completed: 1 }, content: [] }, "ses_1");
+    f.client.session.messages.mockResolvedValue({ data: [user, { ...reply, executionOutcome }] as never[] });
+    f.disconnect();
+    const events = await work;
+    expect(events.at(-1)?.type).toBe(expected);
+    expect(events.some(e => e.type === "done")).toBe(false);
+    expect(f.client.session.promptAsync).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a real server exit terminal", async () => {
+    const f = mockServer();
+    const work = drain(new OpenCodeRuntimeAdapter({ server: f.server }).run("ses_1", "once"));
+    await vi.waitFor(() => expect(f.client.session.promptAsync).toHaveBeenCalledOnce());
+    f.disconnect(new Error("server exited"));
+    expect((await work).at(-1)).toMatchObject({ type: "error", message: "server exited" });
   });
 });

@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AgentEvent } from "@agent/core";
 import { ActionType, MessageAttachmentKind, MessageKind, PendingMessageKind, type Message as AhpMessage,
   type SessionSummary, type ChatState, type ChatSummary, type MessageAttachment } from "@microsoft/agent-host-protocol";
+import { RunEventRecovery, eventDisconnect } from "../transport/run-event-recovery.js";
 import { AsyncEventQueue } from "../transport/async-event-queue.js";
 import { CopilotAhpConnection } from "./copilot-ahp-connection.js";
 import { CopilotApprovals } from "./copilot-approvals.js";
@@ -14,7 +15,7 @@ import { RuntimeSessionError, type CreateRuntimeSessionOptions, type RuntimeHeal
   type RuntimeQuestionAnswer, type RuntimeRunOptions } from "../types.js";
 
 interface CatalogEntry { host: CopilotAhpConnection; session: SessionSummary; chat: string; id: string }
-interface ActiveRun { host?: CopilotAhpConnection; chat?: string; turn?: string; cancelled: boolean; sending?: Promise<void>; cancellation?: Promise<void> }
+interface ActiveRun { recovery: RunEventRecovery; host?: CopilotAhpConnection; chat?: string; turn?: string; cancelled: boolean; sending?: Promise<void>; cancellation?: Promise<void> }
 export interface CopilotClientOptions {
   discover?: () => Promise<VSCodeAgentEndpoint[]>;
   connect?: (endpoint: VSCodeAgentEndpoint) => Promise<CopilotAhpConnection>;
@@ -159,9 +160,10 @@ export class CopilotClient implements NativeSessionProtocol {
 
   async *run(id: string, input: string, images?: string[], options?: RuntimeRunOptions): AsyncIterable<AgentEvent> {
     if (this.running.has(id)) throw new RuntimeSessionError("Copilot session is already running", "SESSION_ALREADY_RUNNING");
-    const active: ActiveRun = { cancelled: false };
-    this.running.set(id, active);
     const queue = new AsyncEventQueue<AgentEvent>();
+    const recovery = new RunEventRecovery("VS Code Copilot", event => queue.push(event));
+    const active: ActiveRun = { cancelled: false, recovery };
+    this.running.set(id, active);
     const projection = new CopilotEventProjection();
     let stopActions = () => {};
     let stopClose = () => {};
@@ -170,7 +172,7 @@ export class CopilotClient implements NativeSessionProtocol {
     const finish = (event: AgentEvent) => { if (!terminal) { terminal = true; queue.push(event); queue.close(); } };
     try {
       const entry = await this.locate(id);
-      const { host } = entry;
+      let { host } = entry;
       await host.session(entry.session.resource);
       const chat = await host.chat(entry.chat);
       if (chat.interactivity === "read-only" || chat.interactivity === "hidden") throw new RuntimeSessionError("VS Code 将此会话设为只读", "OPERATION_NOT_SUPPORTED");
@@ -192,7 +194,7 @@ export class CopilotClient implements NativeSessionProtocol {
         const turn = state.activeTurn?.id === active.turn ? state.activeTurn : state.turns.find(turn => turn.id === active.turn);
         if (!turn || terminal) return;
         for (const event of projection.consume(turn)) queue.push(event);
-        const questions = this.approvals.events(host, state,
+        const questions = state.activeTurn?.id !== active.turn ? [] : this.approvals.events(host, state,
           options?.scheduledFullAccess && !steeringId && !active.cancelled && active.turn ? {
             turnId: active.turn,
             onError: error => finish({ type: "error", code: "NATIVE_PROTOCOL_ERROR", message: `Copilot 定时任务工具授权未确认：${error.message}` }),
@@ -205,12 +207,41 @@ export class CopilotClient implements NativeSessionProtocol {
           type: "error", code: "NATIVE_PROTOCOL_ERROR", message: "VS Code 原轮次已结束，追加消息尚未确认被消费，请在原会话确认；未自动重发",
         });
       };
-      stopActions = host.onAction(envelope => {
-        if (envelope.channel !== chat.resource) return;
-        if (envelope.action.type === ActionType.ChatPendingMessageRemoved && envelope.action.id === steeringId) consumed = true;
-        update();
-      });
-      stopClose = host.onClose(() => finish({ type: "error", code: "RUNTIME_UNAVAILABLE", message: "VS Code 连接已断开，请在原会话确认执行状态；未自动重发" }));
+      const listen = () => {
+        stopActions = host.onAction(envelope => {
+          if (envelope.channel !== chat.resource) return;
+          recovery.progress();
+          if (envelope.action.type === ActionType.ChatPendingMessageRemoved && envelope.action.id === steeringId) consumed = true;
+          update();
+        });
+        stopClose = host.onClose(() => {
+          stopActions(); stopClose();
+          if (terminal) return;
+          // A pending send, tool bridge or automated approval must never be replayed.
+          const unavailable = () => finish({ type: "error", code: "RUNTIME_UNAVAILABLE", message: eventDisconnect("VS Code Copilot").message });
+          if (!acknowledged || detachTodo || options?.scheduledFullAccess) { unavailable(); return; }
+          void recovery.restore(async signal => {
+            await this.refreshHosts();
+            signal.throwIfAborted();
+            const next = this.hosts.get(host.instanceId);
+            if (next === host) throw new RuntimeSessionError("VS Code 返回了已关闭的连接", "NATIVE_PROTOCOL_ERROR");
+            if (!next?.connected) throw eventDisconnect("VS Code Copilot");
+            await next.session(entry.session.resource);
+            const state = await next.chat(chat.resource);
+            signal.throwIfAborted();
+            if (!next.connected || state.resource !== chat.resource ||
+              (state.activeTurn?.id !== active.turn && !state.turns.some(turn => turn.id === active.turn))) {
+              throw eventDisconnect("VS Code Copilot");
+            }
+            host = next;
+            active.host = host;
+            entry.host = host;
+            listen();
+            update();
+          }).catch(unavailable);
+        });
+      };
+      listen();
       const message = this.message(input, images, options, chat);
       if (active.cancelled) { yield { type: "turn_aborted" }; return; }
       try {
@@ -226,7 +257,7 @@ export class CopilotClient implements NativeSessionProtocol {
       update();
       if (active.cancelled && !terminal) await this.abort(id);
       yield* queue;
-    } finally { stopActions(); stopClose(); queue.close(); this.running.delete(id); await detachTodo?.(); }
+    } finally { recovery.stop(); stopActions(); stopClose(); queue.close(); this.running.delete(id); await detachTodo?.(); }
   }
 
   private message(input: string, images: string[] | undefined, options: RuntimeRunOptions | undefined, chat: ChatState): AhpMessage {
@@ -317,5 +348,5 @@ export class CopilotClient implements NativeSessionProtocol {
     }
     return [...models.values()];
   }
-  async dispose(): Promise<void> { for (const host of this.hosts.values()) await host.dispose(); this.hosts.clear(); this.catalog.clear(); this.drafts.clear(); }
+  async dispose(): Promise<void> { for (const run of this.running.values()) run.recovery.stop(); for (const host of this.hosts.values()) await host.dispose(); this.hosts.clear(); this.catalog.clear(); this.drafts.clear(); }
 }

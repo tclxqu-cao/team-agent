@@ -21,9 +21,9 @@ describe("shared customer settings", () => {
   });
   it("rejects stale edits rather than overwriting another client", () => {
     const path = temp(); const a = new SharedSettingsService(path, {}); const b = new SharedSettingsService(path, {});
-    const before = a.publicView(); b.save({ maxIterations: 20 });
-    expect(() => a.save({ ...before, maxIterations: 30 })).toThrow("另一端");
-    expect(a.read().maxIterations).toBe(20);
+    const before = a.publicView(); b.save({ contextWindow: 20 });
+    expect(() => a.save({ ...before, contextWindow: 30 })).toThrow("另一端");
+    expect(a.read().contextWindow).toBe(20);
   });
   it("keeps the current revision when a workspace refresh saves the same directory", () => {
     const path = temp();
@@ -34,7 +34,7 @@ describe("shared customer settings", () => {
 
     expect(workspaceSync.save({ workingDirectory })).toEqual(before);
     expect(editor.save({ revision: before.revision })).toEqual(before);
-    expect(editor.save({ revision: before.revision, maxIterations: 20 }).revision).toBe(before.revision + 1);
+    expect(editor.save({ revision: before.revision, contextWindow: 20 }).revision).toBe(before.revision + 1);
   });
   it("validates all fields before committing", () => {
     const service = new SharedSettingsService(temp(), {});
@@ -57,13 +57,6 @@ describe("shared customer settings", () => {
     expect(otherClient.save({ enabledSkills: null, enabledMCPServers: null })).toEqual(inherited);
     expect(service.read()).not.toHaveProperty("enabledSkills");
     expect(service.read()).not.toHaveProperty("enabledMCPServers");
-  });
-  it("accepts zero and large positive maximum iteration values", () => {
-    const service = new SharedSettingsService(temp(), {});
-    expect(service.save({ maxIterations: 0 }).maxIterations).toBe(0);
-    expect(service.save({ maxIterations: 5_000 }).maxIterations).toBe(5_000);
-    expect(() => service.save({ maxIterations: -1 })).toThrow("非负整数");
-    expect(() => service.save({ maxIterations: 1.5 })).toThrow("非负整数");
   });
   it("accepts an AI Hub profile without an API key", () => {
     const service = new SharedSettingsService(temp(), {});

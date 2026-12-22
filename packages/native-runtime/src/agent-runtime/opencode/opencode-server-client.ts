@@ -37,6 +37,7 @@ export class OpenCodeServerClient {
   private readonly environment: NodeJS.ProcessEnv;
   private startPromise: Promise<OpenCodeRuntimeClient> | null = null;
   private process: ChildProcess | null = null;
+  eventsConnected = false;
   private stopEventStream: (() => void) | null = null;
   private readonly listeners = new Set<EventListener>();
   private readonly failureListeners = new Set<FailureListener>();
@@ -233,7 +234,11 @@ export class OpenCodeServerClient {
       onEventError: (error) => {
         console.warn("[opencode-server] Ignoring malformed event", error);
       },
-      onFailure: (error) => this.notifyFailure(error),
+      onConnected: () => { this.eventsConnected = true; },
+      onFailure: (error) => {
+        this.eventsConnected = false;
+        this.notifyFailure(new OpenCodeStreamDisconnect(error.message));
+      },
     });
   }
 
@@ -260,7 +265,10 @@ export function openCodeTodoConfig(content: string | undefined, configuration: N
     : { ...mcp, "agentroam-todo": server } });
 }
 
+export class OpenCodeStreamDisconnect extends Error {}
+
 interface OpenCodeEventSubscriptionOptions {
+  onConnected?: () => void;
   onEvent: (event: GlobalEvent) => void;
   onEventError: (error: Error) => void;
   onFailure: (error: Error) => void;
@@ -292,6 +300,7 @@ export function subscribeToOpenCodeEvents(
     currentAbort = abort;
     void client.global.event({ signal: abort.signal }).then(async ({ stream }) => {
       if (disposed || abort.signal.aborted) return;
+      options.onConnected?.();
       for await (const event of stream) {
         if (disposed || abort.signal.aborted) return;
         reconnectAttempt = 0;

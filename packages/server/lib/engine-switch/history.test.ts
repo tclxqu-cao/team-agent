@@ -10,6 +10,7 @@ import { encodeUnifiedSessionId, RuntimeSessionError } from "@agent/native-runti
 const mocks = vi.hoisted(() => ({ ledger: null as unknown, store: null as unknown,
   get: vi.fn(), getSummary: vi.fn(), getQueryIndex: vi.fn(), getSessionToolResult: vi.fn(), legacy: null as Session | null }));
 vi.mock("./container", () => ({ getEngineSwitchContainer: () => ({ ledger: mocks.ledger }) }));
+vi.mock("./delete-session", () => ({ restorePreviouslyDeletedEngineThreads: () => undefined }));
 vi.mock("./history-store", async (original) => ({ ...await original<typeof import("./history-store")>(), getEngineHistoryStore: () => mocks.store }));
 vi.mock("../native-runtime/native-runtime-service", () => ({ getNativeRuntimeService: () => mocks }));
 vi.mock("../../app/api/agent-host", () => ({ agentHost: {
@@ -103,9 +104,9 @@ describe("switched thread history performance and identity", () => {
     const detail = await response.json();
     expect(detail).toMatchObject({ id: zcode, readOnly: true, title: "Original",
       engineSwitchRecovery: { sourceSessionId: zcode, targetAgentType: "qoder" },
-      history: { totalItems: 2 }, messages: [{ content: "second" }] });
-    const older = await loadEngineThreadHistory(SESSION_A, { before: detail.history.olderCursor, limit: 1 });
-    expect(older?.messages.map(item => item.content)).toEqual(["first"]);
+      history: { totalItems: 3 }, messages: [{ name: "__thread_switch__", content: "qoder → zcode" }] });
+    const older = await loadEngineThreadHistory(SESSION_A, { before: detail.history.olderCursor, limit: 2 });
+    expect(older?.messages.map(item => item.content)).toEqual(["first", "second"]);
     const index = await loadEngineThreadQueryIndex(SESSION_A);
     expect(index?.sessionId).toBe(SESSION_A);
     expect(index?.entries.map(item => item.preview)).toEqual(["first", "second"]);
@@ -123,16 +124,19 @@ describe("switched thread history performance and identity", () => {
     const raw = vi.spyOn(store, "raw");
     let before: string | undefined;
     const seen: string[] = [];
-    for (let page = 0; page < 3; page++) {
+    for (let page = 0; page < 4; page++) {
       const response = await GET(new Request(`http://localhost/api/history?limit=100${before ? `&before=${encodeURIComponent(before)}` : ""}`), { params: { id: SESSION_A } });
       expect(response.status).toBe(200);
       const body = await response.json();
-      expect(body.history.totalItems).toBe(300); expect(body.activeSessionId).toBe(SESSION_B);
+      expect(body.history.totalItems).toBe(301); expect(body.activeSessionId).toBe(SESSION_B);
       expect(body.status).toBe("running"); expect(body.canDelete).toBe(false);
-      if (page === 0) { expect(body.omitted).toBe(200); expect(body.truncated).toBe(true); }
+      if (page === 0) {
+        expect(body.omitted).toBe(201); expect(body.truncated).toBe(true);
+        expect(body.messages.at(-1)).toMatchObject({ name: "__thread_switch__", content: "claude-code → opencode" });
+      }
       seen.push(...body.messages.map((message: Message) => message.content)); before = body.history.nextCursor;
     }
-    expect(new Set(seen).size).toBe(300); expect(before).toBeNull();
+    expect(new Set(seen).size).toBe(301); expect(before).toBeNull();
     expect(raw).toHaveBeenCalledTimes(1);
     expect(mocks.get.mock.calls.every(([id, query]) => id === SESSION_B && query?.limit <= 100)).toBe(true);
   });
@@ -248,13 +252,21 @@ describe("switched thread history performance and identity", () => {
     expect(page!.messages.some((message) => message.content === "compacted")).toBe(true);
   });
 
+  it("does not relabel a transcript from an older broker as an active turn trace", async () => {
+    setup(pair("old"), [...pair("previous"), msg("new")], "codex");
+    const core = await loadEngineThreadHistory(SESSION_B);
+    await expect(loadEngineThreadHistory(SESSION_B, {
+      view: "trace", turnId: "new", revision: core!.history.revision,
+    })).rejects.toMatchObject({ code: "OPERATION_NOT_SUPPORTED" });
+  });
+
   it("keeps active trace and tool identities compatible with live native events", async () => {
     setup(pair("old"), [{ ...msg("new"), presentation: { executionTrace: { turnId: "turn-native" } } }], "codex");
     const core = await loadEngineThreadHistory(SESSION_B);
     expect(core!.messages.at(-1)?.presentation?.executionTrace?.turnId).toBe("turn-native");
     const original = mocks.get.getMockImplementation()!;
     mocks.get.mockImplementation(async (id, query) => query?.view === "trace" ? {
-      ...await original(id, { limit: 1 }), messages: [
+      ...await original(id, { limit: 1 }), history: { delivery: "trace", revision: query.revision }, messages: [
         { role: "assistant", content: "", toolCalls: [{ id: "call-1", name: "Read", arguments: {} }], presentation: { executionTrace: { turnId: "turn-native" } } },
         { role: "tool", content: "", toolCallId: "call-1", toolResultRef: { turnId: "turn-native", itemId: "call-1", revision: "native-rev", byteSize: 1 } },
       ],

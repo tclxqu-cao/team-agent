@@ -152,6 +152,15 @@ describe("OpenCode 2 API transport", () => {
     expect(calls[1].searchParams.has("order")).toBe(false);
   });
 
+  it("preserves the execution outcome without projecting an extra message", async () => {
+    const request = vi.fn<typeof fetch>(async () => response({ data: [
+      { type: "assistant", id: "reply", content: [] }, { type: "idle", outcome: "failed" },
+    ], cursor: {} }));
+    const client = createOpencodeClient({ baseUrl: base, fetch: createOpenCodeV2Fetch(base, "Basic private", request) });
+    const result = await client.session.messages({ path: { id: "ses_1" }, throwOnError: true });
+    expect(result.data).toMatchObject([{ info: { id: "reply" }, executionOutcome: "failed" }]);
+  });
+
   it("rejects malformed lists and repeated pagination cursors", async () => {
     const malformed = createOpenCodeV2Fetch(base, "Basic private", async () => response({ data: "bad", cursor: {} }));
     await expect(malformed(`${base}/session`)).rejects.toThrow("list response");

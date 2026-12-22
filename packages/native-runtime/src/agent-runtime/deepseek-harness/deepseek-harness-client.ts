@@ -23,6 +23,10 @@ function harnessError(error: HarnessRecord, fallback: string): RuntimeSessionErr
 export interface HarnessStream {
   values: AsyncIterable<HarnessRecord>;
   close(): void;
+  // Follow recovery must stay on the original writer, even during a desktop handoff.
+  reopen?(): Promise<HarnessStream>;
+  openInteractions?(): Promise<HarnessStream>;
+  page?(args: HarnessRecord): Promise<unknown>;
 }
 
 export interface HarnessConnection {
@@ -233,7 +237,17 @@ export class DeepSeekHarnessClient implements HarnessConnection {
       queue.push({ error: new RuntimeSessionError("DeepSeek Harness 历史快照超时", "RUNTIME_UNAVAILABLE") });
       stream.close();
     }, 15_000);
+    const openOnWriter = async (name: string, payload: HarnessRecord) => {
+      await this.admit();
+      try { return await this.openAt({ origin, cookie }, name, payload); }
+      finally { this.inFlight--; }
+    };
     const stream: HarnessStream = {
+      ...(endpoint === "session/follow" ? {
+        reopen: () => openOnWriter(endpoint, args),
+        openInteractions: () => openOnWriter("$events", {}),
+        page: (pageArgs: HarnessRecord) => this.requestAt({ origin, cookie }, "session/page", pageArgs),
+      } : {}),
       values: { async *[Symbol.asyncIterator]() { for await (const item of queue) { if (item.error) throw item.error; if (item.value) yield item.value; } } },
       close: () => { if (closed) return; closed = true; clearTimeout(firstItemTimer); this.streams.delete(stream); this.blockingStreams.delete(stream); queue.close(); socket.close(); },
     };

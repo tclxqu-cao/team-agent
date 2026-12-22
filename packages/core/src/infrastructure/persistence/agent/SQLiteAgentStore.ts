@@ -10,7 +10,6 @@ function rowToAgent(row: Record<string, unknown>): AgentDefinition {
     systemPrompt: (row.system_prompt as string) ?? "",
     contextPlaceholders: JSON.parse((row.context_placeholders as string) ?? "[]"),
     capabilities: JSON.parse((row.capabilities as string) ?? '{"profileId":"","enabledTools":[],"enabledSkills":[],"enabledMCPServers":[]}'),
-    maxIterations: (row.max_iterations as number) ?? 0,
     isDefault: (row.is_default as number) === 1,
     created: row.created as string,
     updated: row.updated as string,
@@ -40,8 +39,8 @@ export class SQLiteAgentStore implements IAgentDefinitionStore {
   async create(agent: AgentDefinition): Promise<AgentDefinition> {
     const db = getDatabase(this.baseDir);
     db.db.prepare(`
-      INSERT INTO agents (id, name, description, system_prompt, context_placeholders, capabilities, max_iterations, is_default, created, updated)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO agents (id, name, description, system_prompt, context_placeholders, capabilities, is_default, created, updated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       agent.id,
       agent.name,
@@ -49,7 +48,6 @@ export class SQLiteAgentStore implements IAgentDefinitionStore {
       agent.systemPrompt,
       JSON.stringify(agent.contextPlaceholders),
       JSON.stringify(agent.capabilities),
-      agent.maxIterations,
       agent.isDefault ? 1 : 0,
       agent.created,
       agent.updated,
@@ -68,7 +66,7 @@ export class SQLiteAgentStore implements IAgentDefinitionStore {
       updated: new Date().toISOString(),
     };
     db.db.prepare(`
-      UPDATE agents SET name=?, description=?, system_prompt=?, context_placeholders=?, capabilities=?, max_iterations=?, is_default=?, updated=?
+      UPDATE agents SET name=?, description=?, system_prompt=?, context_placeholders=?, capabilities=?, is_default=?, updated=?
       WHERE id=?
     `).run(
       merged.name,
@@ -76,7 +74,6 @@ export class SQLiteAgentStore implements IAgentDefinitionStore {
       merged.systemPrompt,
       JSON.stringify(merged.contextPlaceholders),
       JSON.stringify(merged.capabilities),
-      merged.maxIterations,
       merged.isDefault ? 1 : 0,
       merged.updated,
       id,

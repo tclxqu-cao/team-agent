@@ -224,7 +224,6 @@ export async function runComputerAgentLoop(options = {}) {
     .withExactEnabledSkills([])
     .withSemanticSkillMatching(false)
     .withSkillDiscovery(false)
-    .withMaxIterations(12)
     .withToolPermissionGate(new ToolPermissionGate({
       resolveMode: () => "request-approval",
       requestApproval: async (request) => {

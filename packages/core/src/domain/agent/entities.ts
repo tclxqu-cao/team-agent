@@ -204,8 +204,6 @@ export interface AgentConfig {
     addMessage(id: string, message: import("../model/entities.js").Message): Promise<void>;
   };
   workingDirectory: string;
-  /** Max tool-enabled ReAct iterations. One bounded tool-disabled finalization request may follow. */
-  maxIterations: number;
   maxTokens: number;
   /** Optional per-request output ceiling. Undefined keeps the legacy 1/8, max-16K heuristic. */
   maxOutputTokens?: number;
@@ -296,8 +294,6 @@ export interface AgentDefinition {
   systemPrompt: string;
   contextPlaceholders: ContextPlaceholder[];
   capabilities: AgentCapabilities;
-  /** Override max iterations; 0 means use the global setting */
-  maxIterations: number;
   /** Automatically use this agent for new sessions */
   isDefault: boolean;
   created: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanEngineHistory, engineThreadPhases, HANDOFF_INPUT_SEPARATOR, scopedHistory } from "./thread-history";
+import { cleanEngineHistory, engineThreadPhases, HANDOFF_INPUT_SEPARATOR, scopedHistory, threadDisplayMessages } from "./thread-history";
 import type { EngineSwitchRecord, EngineSwitchSessionView, ContextHandoff } from "./entities";
 import type { Message } from "../model/entities";
 
@@ -14,6 +14,19 @@ const active = (id: string, messages: Message[]): EngineSwitchSessionView => ({
 });
 
 describe("thread history", () => {
+  it("uses the same icon pair as paged history even before the next input", () => {
+    const messages = threadDisplayMessages([
+      { sessionId: "a", agentType: "zcode", messages: [msg("before")] },
+      { sessionId: "b", agentType: "opencode", messages: [] },
+      { sessionId: "c", agentType: "codex", messages: [] },
+    ]);
+    expect(messages).toEqual([
+      msg("before"),
+      { role: "assistant", name: "__thread_switch__", historyId: "thread-switch:1:b", content: "zcode → opencode" },
+      { role: "assistant", name: "__thread_switch__", historyId: "thread-switch:2:c", content: "opencode → codex" },
+    ]);
+  });
+
   it("keeps A-B-A-C phases in order even if the source is reused", () => {
     const a = [msg("A1", "a1")], b = [msg("B1", "b1")], later = [...a, msg("A2", "a2")];
     const phases = engineThreadPhases([

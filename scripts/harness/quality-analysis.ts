@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 20);
-export interface Finding { key: string; kind: string; detail: string; severe: boolean }
+export interface Finding { key: string; kind: string; detail: string; severe: boolean; peakRepeats?: number }
 export interface Observation { at: number; type: string; [key: string]: unknown }
 export interface QualityRun {
   daemonPid?: number; id: string; sessionId: string; owner: string; startedAt: number; updatedAt: number;
@@ -68,6 +68,7 @@ export function analyze(run: QualityRun): Finding[] {
   };
   const calls = new Map<string, Observation>();
   const counts = new Map<string, number>();
+  const priorFindings = new Map(run.findings.map(finding => [finding.key, finding]));
   const repairableToolErrors = new Set(run.findings
     .filter(finding => finding.kind === 'tool-error')
     .map(finding => finding.key));
@@ -85,7 +86,17 @@ export function analyze(run: QualityRun): Finding[] {
       const signature = digest([call.tool, call.argumentsHash, event.resultHash, event.isError]);
       const count = (counts.get(signature) ?? 0) + 1; counts.set(signature, count);
       completed.push(signature);
-      if (count >= 3) add('repeated-tool', String(call.tool), `${call.tool}: identical arguments AND result observed ${count} times; verify whether polling/revalidation was necessary`);
+      if (count >= 3) {
+        // One finding per tool. Keep the largest single-signature count across
+        // overlapping windows without summing different jobs or recounting calls.
+        const key = `repeated-tool:${digest(String(call.tool))}`;
+        const previous = findings.get(key) ?? priorFindings.get(key);
+        const peakRepeats = Math.max(count, previous?.peakRepeats ?? 0);
+        findings.set(key, {
+          key, kind: 'repeated-tool', severe: false, peakRepeats,
+          detail: `${call.tool}: identical arguments AND result observed at least ${peakRepeats} times. Verify whether polling or revalidation was necessary.`,
+        });
+      }
       if (compacted && beforeCompact.has(signature)) add('reread-after-compaction', String(call.tool), `${call.tool}: same request and result before/after compaction; investigate lost context`);
       if (event.isError && !isExpectedWaitTimeout(call, event)) {
         const kind = isPolicyDenial(event) ? 'policy-denial' : 'tool-error';
@@ -101,7 +112,6 @@ export function analyze(run: QualityRun): Finding[] {
       add(kind, String(event.code ?? '') + message, message, event.type === 'fault');
     }
     if (event.type === 'watchdog') add('no-progress', 'idle', 'No observable progress outside user waits', true);
-    if (event.type === 'iteration_limit') add('iteration-limit', 'limit', 'Configured iteration budget exhausted; inspect exit conditions', true);
     if (event.type === 'request_context') {
       const sections = Object.values((event.systemSections ?? {}) as Record<string, { preview?: string }>);
       const previews = sections.map(section => section.preview).filter(value => value && value.length > 100);

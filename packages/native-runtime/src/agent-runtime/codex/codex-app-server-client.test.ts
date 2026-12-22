@@ -211,6 +211,24 @@ describe("CodexAppServerClient", () => {
     }
   });
 
+  it.each(["active", "completed", "foreign"])("checks the original turn before rejoining a %s shared thread", async state => {
+    const child = fakeProcess();
+    const methods: string[] = [];
+    const thread = { id: "thread", status: { type: "active" },
+      turns: [{ id: state === "foreign" ? "other" : "turn", status: state === "completed" ? "completed" : "inProgress" }] };
+    handleWebSocketJsonRpc(child, {
+      responses: { "thread/read": { thread }, "thread/resume": { thread } },
+      onRequest: request => methods.push(request.method),
+    });
+    const client = new CodexAppServerClient({ launcher: { attempts: () => [{ mode: "shared", launch: async () => child as never }] } });
+    try {
+      await client.rejoin("shared", "thread", "turn", new AbortController().signal);
+      expect(methods.filter(method => /^(turn|thread)\//.test(method))).toEqual(
+        state === "active" ? ["thread/read", "thread/resume"] : ["thread/read"],
+      );
+    } finally { await client.dispose(); }
+  });
+
   it("backs off when replacement startup fails and shares recovery with foreground requests", async () => {
     const old = fakeProcess(4911);
     const failed = fakeProcess(4912);

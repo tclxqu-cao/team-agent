@@ -52,6 +52,47 @@ describe('cross-session quality evidence', () => {
     expect(analyze(a).some(f => f.kind === 'repeated-tool')).toBe(true);
     expect(analyze(b)).toEqual([]);
   });
+  it('keeps the strongest repeat evidence when a burst outlives the observation window', () => {
+    const q = run('rolling-bash');
+    for (let i = 0; i < 5; i++) call(q, i, 'Bash job a: running', 'bash');
+    q.findings = analyze(q);
+    q.observations.splice(0, 4); // Two call/result pairs expired.
+    q.dropped = 4;
+    call(q, 5, 'Command exited with status 1', 'bash', true);
+    call(q, 6, 'Invalid parameters', 'bash', true);
+    call(q, 7, 'Command timed out', 'bash', true);
+
+    q.findings = analyze(q);
+    expect(q.findings).toContainEqual(expect.objectContaining({
+      key: 'repeated-tool:9b40441ac1aa53b6cd7f', severe: false, detail: expect.stringContaining('5 times'),
+    }));
+    expect(q.findings).toContainEqual(expect.objectContaining({
+      key: 'tool-error-burst:d4cd9053a12d5c8ed47e', severe: true,
+    }));
+    expect(analyze(q)).toEqual(q.findings);
+  });
+  it('keeps separate repeat peaks per tool without adding different results together', () => {
+    const q = run('different-jobs');
+    for (let i = 0; i < 5; i++) call(q, i, 'Bash job a: running', 'bash');
+    for (let i = 5; i < 8; i++) call(q, i, 'Bash job b: running', 'bash');
+    for (let i = 8; i < 11; i++) call(q, i, 'User answered', 'ask_user');
+
+    expect(analyze(q)).toMatchObject([
+      { kind: 'repeated-tool', detail: expect.stringContaining('5 times'), severe: false },
+      { kind: 'repeated-tool', detail: expect.stringContaining('3 times'), severe: false },
+    ]);
+    q.findings = analyze(q);
+    for (let i = 11; i < 14; i++) call(q, i, 'Bash job b: running', 'bash');
+    expect(analyze(q)[0].detail).toContain('6 times');
+  });
+  it('does not combine different requests with the same failure into repeats or a burst', () => {
+    const q = run('different-urls');
+    for (let i = 0; i < 4; i++) {
+      call(q, i, 'HTTP 404: Not Found', 'web_fetch', true);
+      q.observations[i * 2].argumentsHash = String(i);
+    }
+    expect(analyze(q)).toMatchObject([{ kind: 'tool-error', severe: false }]);
+  });
   it.each([
     ['a running bash job', 'bash', 'Bash job fixture-job: running'],
     ['an empty desktop observation', 'computer', '{"source":"accessibility","revision":"fixture","coverage":"complete","nodeCount":0}'],

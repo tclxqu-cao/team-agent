@@ -81,7 +81,7 @@ describe("Codex composer", () => {
       .mockResolvedValueOnce({ sourceTurnId: "new", text: "fresh" });
     let exit!: () => void;
     const predictions = new CodexComposerPredictions({
-      request, onExit: listener => { exit = () => listener(new Error("closed")); return () => {}; },
+      request, onExit: listener => { exit = () => listener(new Error("closed"), null); return () => {}; },
     });
     predictions.completed("thread", "turn");
     await expect(predictions.request("thread", "turn")).resolves.toBeNull();

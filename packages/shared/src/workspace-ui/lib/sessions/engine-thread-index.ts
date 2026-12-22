@@ -16,6 +16,21 @@ export type EngineThreadEntry = EngineThreadSummary;
 
 export type EngineThreadIndex = Map<string, EngineThreadEntry>;
 
+export function switchEngineThreadEntry(index: EngineThreadIndex | null, threadKey: string, sourceId: string, target: UnifiedSessionSummary): EngineThreadIndex {
+  const previous = index?.get(sourceId);
+  const members = [...(previous?.members ?? [{ id: sourceId }])].filter(member => member.id !== target.id);
+  members.push(target);
+  const entry: EngineThreadEntry = {
+    threadKey, title: previous?.title ?? target.title,
+    originSessionId: previous?.originSessionId ?? sourceId,
+    currentSessionId: target.id, currentAgentType: target.agentType,
+    created: previous?.created ?? target.created, updated: target.updated, members,
+  };
+  const next = new Map(index);
+  for (const member of members) next.set(member.id, entry);
+  return next;
+}
+
 let pendingIndex: Promise<EngineThreadIndex> | null = null;
 
 async function gatewayGet(path: string): Promise<{ status: number; body: string } | null> {

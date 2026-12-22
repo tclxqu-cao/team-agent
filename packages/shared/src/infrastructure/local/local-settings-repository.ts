@@ -7,7 +7,6 @@ export interface WebSettings {
   modelId: string;
   apiKey: string;
   baseUrl: string;
-  maxIterations: number;
   /** Context window in thousands of tokens. */
   contextWindow: number;
   workingDirectory: string;
@@ -129,14 +128,10 @@ export class LocalSettingsRepository {
     return ["off", "low", "medium", "high"].includes(effort) ? effort : "off";
   }
 
-  getRunLimits(): { maxIterations: number; maxTokens: number } {
+  getRunLimits(): { maxTokens: number } {
     const settings = this.get();
-    const rawMaxIterations = Number(settings.maxIterations);
-    const maxIterations = Number.isFinite(rawMaxIterations) && rawMaxIterations >= 0
-      ? Math.trunc(rawMaxIterations)
-      : 10;
     const contextWindowK = Math.min(2_000, Math.max(8, Math.trunc(Number(settings.contextWindow) || 100)));
-    return { maxIterations, maxTokens: contextWindowK * 1_000 };
+    return { maxTokens: contextWindowK * 1_000 };
   }
 
   private defaults(): WebSettings {
@@ -153,7 +148,6 @@ export class LocalSettingsRepository {
       modelId: profile.modelId,
       apiKey: profile.apiKey,
       baseUrl: "",
-      maxIterations: 10,
       contextWindow: 100,
       workingDirectory: "/",
       profiles: [profile],

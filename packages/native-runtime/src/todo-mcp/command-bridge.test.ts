@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,6 +23,21 @@ async function descriptor() {
 }
 
 describe("scoped Todo command bridge", () => {
+  it("forwards Bot commands from an interactive Harness session", async () => {
+    const { path } = await descriptor();
+    const credentials = join(path, "..", ".agent-data", "todo-credentials");
+    await mkdir(credentials, { recursive: true });
+    await writeFile(join(credentials, "..", "agent.db"), "");
+    const descriptorPath = join(credentials, "interactive.json");
+    await writeFile(descriptorPath, JSON.stringify({ serviceId: options.serviceId }), { mode: 0o600 });
+    const call = vi.fn(async (operation: string, args?: unknown) => operation === "identity"
+      ? { scope: "manage", serviceId: options.serviceId } : args);
+    const launch = { ...options, descriptorPath, session: {} };
+    const request = { name: "bot_list", input: {} };
+    await expect(runTodoCommandBridge(encode(launch), encode(request), () => ({ call }))).resolves.toEqual(request);
+    expect(call).toHaveBeenLastCalledWith("bot_tool", request);
+  });
+
   it("maps a management write to the existing service command without changing request identity", async () => {
     const call = vi.fn(async (operation: string, args?: unknown) => operation === "identity" ? { scope: "manage" } : { id: "todo-1", args });
     const factory = vi.fn(() => ({ call }));
@@ -38,7 +53,7 @@ describe("scoped Todo command bridge", () => {
     await expect(runTodoCommandBridge(encode(options), encode({ name: "todo_get", input: { taskId: "task-1" } }), factory)).resolves.toEqual({ ok: true });
     await expect(runTodoCommandBridge(encode(options), encode({ name: "todo_report_execution", input: { requestId: "report-1", outcome: "progress", summary: "checked" } }), factory)).resolves.toEqual({ ok: true });
     call.mockClear();
-    for (const name of ["todo_create", "todo_complete", "todo_list", "unknown"]) {
+    for (const name of ["todo_create", "todo_complete", "todo_list", "bot_delete", "unknown"]) {
       await expect(runTodoCommandBridge(encode(options), encode({ name, input: {} }), factory)).rejects.toThrow("not permitted");
     }
     expect(call.mock.calls.every(([operation]) => operation === "identity")).toBe(true);

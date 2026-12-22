@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, Message, ToolPermissionMode } from "@agent/core";
+import { RunEventRecovery, eventDisconnect, isEventDisconnect } from "../transport/run-event-recovery.js";
 import { AsyncEventQueue } from "../transport/async-event-queue.js";
 import { parseImageDataUrls } from "../attachments/image-input.js";
 import { persistZCodeImageAttachments, readZCodeHistoryImages } from "./zcode-image-attachments.js";
@@ -39,6 +40,10 @@ interface Run {
   aborted: boolean;
   finished: boolean;
   lastSeq: number;
+  turnId?: string;
+  admitted?: boolean;
+  recovery?: RunEventRecovery;
+  buffered?: NativeJsonPacket[];
   toolIds: Set<string>;
   handledQuestionToolIds: Set<string>;
   reasoningId: string;
@@ -167,7 +172,11 @@ export class ZCodeClient implements NativeSessionProtocol {
       this.predictions.reset();
       this.loaded.clear(); this.resumes.clear(); this.historyCache.clear(); this.models = []; this.modelDefaults.clear();
       this.pendingQuestionReads.clear(); this.pendingQuestions.clear();
-      for (const [id, run] of this.runs) this.finish(id, run.aborted ? { type: "turn_aborted" } : { type: "error", message: error.message, code: error.code });
+      for (const [id, run] of this.runs) {
+        if (!run.aborted && run.admitted && run.turnId && !run.goal && isEventDisconnect(error)) {
+          this.restoreTurn(id, run);
+        } else this.finish(id, run.aborted ? { type: "turn_aborted" } : { type: "error", message: error.message, code: error.code });
+      }
     })];
   }
 
@@ -638,8 +647,10 @@ export class ZCodeClient implements NativeSessionProtocol {
         });
         if (accepted.accepted !== true) throw new RuntimeSessionError("ZCode did not accept the native turn", "NATIVE_PROTOCOL_ERROR");
       }
+      run.admitted = true;
       yield* run.queue;
     } finally {
+      run.recovery?.stop();
       if (!run.finished) await this.abort(id);
       this.runs.delete(id); this.cancelQuestions(id);
       for (const [key, interaction] of this.interactions) if (interaction.sessionId === id) this.interactions.delete(key);
@@ -687,6 +698,48 @@ export class ZCodeClient implements NativeSessionProtocol {
     });
   }
 
+  private restoreTurn(id: string, run: Run) {
+    if (run.buffered || run.finished) return;
+    this.cancelQuestions(id);
+    run.buffered = [];
+    run.recovery ??= new RunEventRecovery("ZCode", event => run.queue.push(event));
+    void run.recovery.restore(async signal => {
+      // Only subscribe to an existing resident. A new CLI cannot revive a dead
+      // worker. Read its persisted suffix without the draft-creation fallback.
+      const subscribe = () => this.rpc.request("session/subscribe", { sessionId: id,
+        deliveryKind: "web-remote-replayable", afterSeq: run.lastSeq, includeSnapshot: true }, 10_000);
+      const result = await subscribe().catch(async error => {
+        if (!isUnavailableResident(error, id)) throw error;
+        signal.throwIfAborted();
+        const snapshot = await this.rpc.request("session/resume", { sessionId: id }, 10_000);
+        signal.throwIfAborted();
+        if (nativeRecord(snapshot.session).sessionId !== id) throw eventDisconnect("ZCode");
+        return subscribe();
+      });
+      signal.throwIfAborted();
+      if (this.runs.get(id) !== run || run.finished || run.aborted) return;
+      if (result.sessionId !== id || typeof result.eventSeq !== "number" || result.eventSeq < run.lastSeq || !Array.isArray(result.events)) {
+        throw new RuntimeSessionError("ZCode 原会话的事件游标不匹配", "NATIVE_PROTOCOL_ERROR");
+      }
+      const events = [...rows(result.events), ...run.buffered!].sort((a, b) => Number(a.seq) - Number(b.seq));
+      run.buffered = undefined;
+      for (const event of events) {
+        if (run.finished) return;
+        if (event.sessionId !== id || !Number.isSafeInteger(event.seq) || (event.turnId && event.turnId !== run.turnId)) {
+          throw new RuntimeSessionError("ZCode 原轮次不匹配", "NATIVE_PROTOCOL_ERROR");
+        }
+        this.notification("session/event", event);
+      }
+      const status = nativeRecord(nativeRecord(result.snapshot).session).status;
+      if (!run.finished && status !== "running" && status !== "waiting") {
+        throw new RuntimeSessionError(eventDisconnect("ZCode").message, "NATIVE_PROTOCOL_ERROR");
+      }
+    }).catch(error => {
+      if (this.runs.get(id) !== run || run.finished) return;
+      this.finish(id, { type: "error", code: "RUNTIME_UNAVAILABLE", message: error.message });
+    });
+  }
+
   private notification(method: string, params: NativeJsonPacket): void {
     if (typeof params.sessionId !== "string") return;
     const run = this.runs.get(params.sessionId);
@@ -705,7 +758,14 @@ export class ZCodeClient implements NativeSessionProtocol {
       return;
     }
     if (method !== "session/event") return;
+    if (run.buffered) { run.buffered.push(params); return; }
+    if (run.recovery && params.turnId !== run.turnId && (params.turnId || params.type === "turn.completed" || params.type === "turn.failed")) {
+      this.finish(params.sessionId, { type: "error", code: "NATIVE_PROTOCOL_ERROR", message: "ZCode 无法确认原轮次，未自动重发" });
+      return;
+    }
     if (typeof params.seq === "number") { if (params.seq <= run.lastSeq) return; run.lastSeq = params.seq; }
+    if (typeof params.turnId === "string") run.turnId ??= params.turnId;
+    run.recovery?.progress();
     const payload = nativeRecord(params.payload);
     if (params.type === "permission.resolved" && typeof payload.toolCallId === "string") {
       const projection = this.pendingQuestionReads.get(params.sessionId)?.projection;
@@ -917,7 +977,7 @@ export class ZCodeClient implements NativeSessionProtocol {
     this.predictions.reset();
     for (const preparation of this.pendingPreparations.values()) preparation.abort();
     this.pendingPreparations.clear();
-    for (const id of this.runs.keys()) { this.cancelQuestions(id); this.steering.clearSession(id); }
+    for (const [id, run] of this.runs) { run.recovery?.stop(); this.cancelQuestions(id); this.steering.clearSession(id); }
     this.interactions.clear();
     this.pendingQuestionReads.clear();
     this.pendingQuestions.clear();

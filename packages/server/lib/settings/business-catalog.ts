@@ -108,7 +108,7 @@ export class BusinessCatalog {
       case "getAgentDef": return this.agents.get(id());
       case "createAgentDef": {
         const value = item(); const now = new Date().toISOString();
-        return this.agents.create({ name: "新智能体", description: "", systemPrompt: "", contextPlaceholders: [], capabilities: { profileId: "", enabledTools: [], enabledSkills: [], enabledMCPServers: [] }, maxIterations: 10, isDefault: false, ...value, id: randomUUID(), created: now, updated: now } as AgentDefinition);
+        return this.agents.create({ name: "新智能体", description: "", systemPrompt: "", contextPlaceholders: [], capabilities: { profileId: "", enabledTools: [], enabledSkills: [], enabledMCPServers: [] }, isDefault: false, ...value, id: randomUUID(), created: now, updated: now } as AgentDefinition);
       }
       case "updateAgentDef": return this.agents.update(id(), record(args[1]));
       case "deleteAgentDef": await this.agents.delete(id()); return sharedSettings().save({ activeAgentIds: sharedSettings().read().activeAgentIds.filter((a) => a !== id()) });

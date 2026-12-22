@@ -70,6 +70,7 @@ export function sessionExecutionActivity(messages: readonly SessionExecutionMess
 
 function isExecutionMessage(message: ChatMessage): boolean {
   return message.role === "assistant" && !message.askUser && !message.widget
+    && message.name !== "__thread_switch__"
     && !message.isCompactionSummary && !message.executionTrace && !message.images?.length
     && !message.presentation?.attachments?.length && !message.agentName;
 }
@@ -148,7 +149,7 @@ export function groupSessionExecutionMessages(
     if (!anchored && !ownedPrefix) continue;
     const start = ownedPrefix ? index - 1 : index;
     let end = index;
-    while (end < messages.length && !startsExecutionTurn(messages[end])) {
+    while (end < messages.length && !startsExecutionTurn(messages[end]) && messages[end].name !== "__thread_switch__") {
       const nextOwner = messages[end].presentation?.executionTrace?.turnId;
       if (owner && nextOwner && owner !== nextOwner) break;
       end++;

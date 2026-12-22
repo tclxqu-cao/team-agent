@@ -19,7 +19,7 @@ const pendingIndicator = chatView.slice(
 );
 const selectedSessionLoad = chatView.slice(
   chatView.indexOf("const loadGeneration = ++sessionLoadGenerationRef.current;"),
-  chatView.indexOf("const refreshLatestHistory = useCallback"),
+  chatView.indexOf("const loadSessionQueryIndex = useCallback"),
 );
 const selectedSessionLoadDependencies = selectedSessionLoad.slice(selectedSessionLoad.lastIndexOf("}, ["));
 const abortHandler = chatView.slice(
@@ -191,7 +191,8 @@ describe("shared Codex-style message history", () => {
     expect(chatView).not.toContain("chat-message-group--trace");
     expect(chatView).not.toContain("<ReasoningSummary");
     expect(executionTrace).not.toContain("<ReasoningSummary");
-    expect(chatView).toContain("visibleMessages.filter((message) => !message.isQueued)");
+    expect(chatView).toContain("visibleMessages.filter((message) => !message.isQueued && (");
+    expect(chatView).toContain('closedQuestions.get(message.askUser.questionId) !== "resolved"');
     expect(globalCss).not.toContain(".chat-message-group--trace::before");
     expect(globalCss).not.toContain(".chat-message-group--trace::after");
     expect(globalCss).toContain(".chat-view--unified-history .agent-activity-indicator");

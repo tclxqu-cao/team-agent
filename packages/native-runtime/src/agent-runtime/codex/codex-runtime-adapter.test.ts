@@ -1021,6 +1021,8 @@ describe("Codex terminal token usage", () => {
   function setup(emit?: (notify: (message: any) => void, turnId: string) => void) {
     let notify: (message: any) => void = () => undefined;
     let turnIndex = 0;
+    let exit: (error: Error, mode: string) => void = () => {};
+    const rejoin = vi.fn();
     const thread = {
       id: "cx-usage", parentThreadId: null, preview: "usage", name: "usage",
       createdAt: 1_788_220_800, updatedAt: 1_788_220_800, status: { type: "idle" },
@@ -1037,10 +1039,28 @@ describe("Codex terminal token usage", () => {
     });
     const client = {
       onNotification: (handler: typeof notify) => { notify = handler; return () => undefined; },
-      onExit: () => () => undefined, setServerRequestHandler: () => undefined, request,
+      rejoin, onExit: (fn: typeof exit) => { exit = fn; return () => undefined; }, setServerRequestHandler: () => undefined, request,
     };
-    return { adapter: new CodexRuntimeAdapter({ client: client as never, sessionRoot: "/tmp" }), notify, threadId: thread.id, request };
+    return { rejoin, disconnect: () => exit(new Error("lost"), "shared"), adapter: new CodexRuntimeAdapter({ client: client as never, sessionRoot: "/tmp" }), notify, threadId: thread.id, request };
   }
+
+  it.each(["completed", "inProgress", "failed"])("rejoins only the originally admitted Codex turn (%s)", async status => {
+    const f = setup();
+    const work = drain(f.adapter.run(f.threadId, "once"));
+    await vi.waitFor(() => expect(f.request.mock.calls.some(([m]) => m === "turn/start")).toBe(true));
+    const turn = { id: "usage-turn-1", status, items: [{ type: "agentMessage", text: "restored" }] };
+    f.rejoin.mockResolvedValue({ thread: { id: f.threadId, status: { type: "active" },
+      turns: [{ id: "previous", status: "completed", items: [] }, turn] } });
+    f.disconnect();
+    if (status === "inProgress") {
+      await vi.waitFor(() => expect(f.rejoin).toHaveBeenCalledOnce());
+      f.notify({ method: "turn/completed", params: { threadId: f.threadId, turn: { ...turn, status: "completed" } } });
+    }
+    const events = await work;
+    expect(events.at(-1)).toMatchObject(status === "failed" ? { type: "error" } : { type: "done", finalText: "restored" });
+    expect(f.request.mock.calls.filter(([m]) => m === "turn/start")).toHaveLength(1);
+    expect(f.rejoin).toHaveBeenCalledOnce();
+  });
 
   it("sends the selected Codex plan mode with the active model and renders the native plan text", async () => {
     const { adapter, threadId, request } = setup((notify, id) => {

@@ -10,7 +10,7 @@ import { NativeRuntimeBrokerClient, NativeRuntimeBrokerHost } from "../broker/na
 import type { NativeRpcConnection } from "../transport/native-rpc-client.js";
 import { NativeRpcError } from "../transport/native-rpc-client.js";
 import type { NativeJsonPacket } from "../transport/native-stdio-channel.js";
-import type { RuntimeSessionError } from "../types.js";
+import { RuntimeSessionError } from "../types.js";
 import { encodeUnifiedSessionId } from "../session/session-id.js";
 import { UnifiedSessionService } from "../session/unified-session-service.js";
 import type { ZCodeImageAttachment } from "./zcode-image-attachments.js";
@@ -58,7 +58,8 @@ class ZCodeFixture implements NativeRpcConnection {
   async notify() {}
   onNotification(listener: typeof this.listener) { this.listener = listener; return () => {}; }
   onRequest(handler: typeof this.handler) { this.handler = handler; }
-  onFailure(_listener: (error: RuntimeSessionError) => void) { return () => {}; }
+  fail: (error: RuntimeSessionError) => void = () => {};
+  onFailure(listener: (error: RuntimeSessionError) => void) { this.fail = listener; return () => {}; }
   async dispose() {}
 }
 async function collect(source: AsyncIterable<AgentEvent>) { const events: AgentEvent[] = []; for await (const event of source) events.push(event); return events; }
@@ -1392,4 +1393,41 @@ describe("ZCode image attachment transport", () => {
     await rm(attachments[0].localPath);
     expect((await client.read("sess_native")).messages[0]).toMatchObject({ content: "photos", images: [gifImage] });
   });
+});
+
+it("replays ZCode after the last sequence, ordering buffered live events without sending again", async () => {
+  const { rpc, client } = await imageClient();
+  const id = "sess_native";
+  rpc.prompt = async () => { rpc.emit("model.streaming", { kind: "text_delta", delta: "a" }); };
+  const request = rpc.request.bind(rpc);
+  rpc.request = async (method, params) => {
+    if (method !== "session/subscribe" || params.afterSeq === undefined) return request(method, params);
+    expect(params.afterSeq).toBe(11);
+    const delta = { sessionId: id, turnId: "native-turn", type: "model.streaming", payload: { kind: "text_delta", delta: "b" } };
+    rpc.listener("session/event", { sessionId: id, turnId: "native-turn", seq: 13, type: "turn.completed", payload: {} });
+    return { sessionId: id, eventSeq: 13, events: [{ ...delta, seq: 11 }, { ...delta, seq: 12 }], snapshot: rpc.snapshot() };
+  };
+  const work = collect(client.run(id, "once"));
+  await vi.waitFor(() => expect(rpc.sequence).toBe(11));
+  rpc.fail(new RuntimeSessionError("lost", "RUNTIME_UNAVAILABLE"));
+  const events = await work;
+  expect(events.at(-1)).toMatchObject({ type: "done", finalText: "ab" });
+  expect(rpc.calls.filter(c => c.method === "session/send")).toHaveLength(1);
+});
+
+it("rejects a recovered ZCode terminal event without the admitted turn identity", async () => {
+  const { rpc, client } = await imageClient();
+  const id = "sess_native";
+  rpc.prompt = async () => { rpc.emit("model.streaming", { kind: "text_delta", delta: "a" }); };
+  const request = rpc.request.bind(rpc);
+  rpc.request = async (method, params) => {
+    if (method !== "session/subscribe" || params.afterSeq === undefined) return request(method, params);
+    return { sessionId: id, eventSeq: 12, snapshot: rpc.snapshot(),
+      events: [{ sessionId: id, seq: 12, type: "turn.completed", payload: {} }] };
+  };
+  const work = collect(client.run(id, "once"));
+  await vi.waitFor(() => expect(rpc.sequence).toBe(11));
+  rpc.fail(new RuntimeSessionError("lost", "RUNTIME_UNAVAILABLE"));
+  expect((await work).at(-1)).toMatchObject({ type: "error", code: "NATIVE_PROTOCOL_ERROR" });
+  expect(rpc.calls.filter(call => call.method === "session/send")).toHaveLength(1);
 });

@@ -16,6 +16,7 @@ import type {
   ToolPermissionMode,
 } from "@agent/core";
 import { AcpCliRuntimeAdapter } from "../acp/acp-cli-runtime-adapter.js";
+import { RunEventRecovery, eventDisconnect, isEventDisconnect } from "../transport/run-event-recovery.js";
 import { AsyncEventQueue } from "../transport/async-event-queue.js";
 import type {
   NativeAgentType,
@@ -312,7 +313,10 @@ export class NativeRuntimeBrokerClient {
         _nativeSequence: event.sequence,
       } as unknown as AgentEvent);
       if (isTerminalEvent(event.event)) queue.close();
-    });
+    }, { afterRunId: started.runId, pinned: true, onDisconnect: () => {
+      queue.push({ type: "error", code: "RUNTIME_UNAVAILABLE", message: eventDisconnect("AgentRoam").message });
+      queue.close();
+    } });
     try {
       for await (const event of queue) yield event;
     } finally {
@@ -322,10 +326,56 @@ export class NativeRuntimeBrokerClient {
 
   async subscribe(
     id: string, afterSequence: number, listener: (event: BrokerRunEvent) => void,
-    options?: { afterRunId?: string | null; onDisconnect?: () => void },
+    options?: { afterRunId?: string | null; onDisconnect?: () => void; pinned?: boolean },
   ): Promise<() => void> {
-    await this.ensureHost();
+    const recovery = new RunEventRecovery("AgentRoam");
+    let runId = options?.afterRunId;
+    let sequence = afterSequence;
+    let stop: (() => void) | undefined;
+    let generation = 0;
+    const close = () => { recovery.stop(); stop?.(); };
+    const fail = () => {
+      if (recovery.stopped) return;
+      close();
+      options?.onDisconnect?.();
+    };
+    const connect = async (signal?: AbortSignal) => {
+      const current = ++generation;
+      const unsubscribe = await this.subscribeSocket(id, runId, sequence, event => {
+        if (current !== generation || recovery.stopped) return;
+        if (event.runId !== runId) {
+          if (options?.pinned) { fail(); return; }
+          if (runId !== undefined) sequence = 0;
+          runId = event.runId;
+        }
+        if (event.sequence <= sequence) return;
+        sequence = event.sequence;
+        recovery.progress();
+        listener(event);
+      }, () => {
+        if (current === generation && !recovery.stopped) void recovery.restore(connect).catch(fail);
+      }, signal, options?.pinned);
+      if (recovery.stopped || signal?.aborted || current !== generation) unsubscribe();
+      else stop = unsubscribe;
+    };
+    try { await connect(); }
+    catch (error) {
+      if (!isEventDisconnect(error)) throw error;
+      await recovery.restore(connect);
+    }
+    return close;
+  }
+
+  private async subscribeSocket(
+    id: string, afterRunId: string | null | undefined, afterSequence: number,
+    listener: (event: BrokerRunEvent) => void, disconnected: () => void, signal?: AbortSignal, pinned?: boolean,
+  ): Promise<() => void> {
+    // Recovery must never start a new host or re-admit the original command.
+    if (!signal) await this.ensureHost();
     const socket = await openBrokerSocket(resolveNativeRuntimeSocketPath(this.directory));
+    const cancel = () => socket.destroy();
+    if (signal?.aborted) { socket.destroy(); throw eventDisconnect("AgentRoam"); }
+    signal?.addEventListener("abort", cancel, { once: true });
     const requestId = randomUUID();
     let settled = false;
     let clientClosed = false;
@@ -342,22 +392,29 @@ export class NativeRuntimeBrokerClient {
           const message = JSON.parse(line) as BrokerResponse | { type?: string; event?: BrokerRunEvent };
           if ("id" in message && message.id === requestId) {
             if (!message.ok) finish(toBrokerError(message.error));
-            else finish();
-          } else if ("type" in message && message.type === "event" && message.event) {
+            else if (pinned && message.result && typeof message.result === "object" && "runId" in message.result
+              && message.result.runId !== afterRunId) {
+              finish(new RuntimeSessionError("原任务的事件已不可用，未自动重发", "NATIVE_PROTOCOL_ERROR"));
+            } else finish();
+          } else if (acknowledged && "type" in message && message.type === "event" && message.event) {
             listener(message.event);
           }
         } catch {
-          finish(new RuntimeSessionError("Malformed broker response", "NATIVE_PROTOCOL_ERROR"));
+          if (acknowledged) socket.destroy();
+          else finish(new RuntimeSessionError("Malformed broker response", "NATIVE_PROTOCOL_ERROR"));
         }
       });
       socket.once("error", (error) => finish(error));
       socket.once("close", () => {
         if (!settled) finish(new RuntimeSessionError("Native runtime broker disconnected", "RUNTIME_UNAVAILABLE"));
-        if (acknowledged && !clientClosed) options?.onDisconnect?.();
+        if (acknowledged && !clientClosed) disconnected();
       });
     });
-    socket.write(`${JSON.stringify({ id: requestId, method: "subscribe", params: { sessionId: id, afterSequence, afterRunId: options?.afterRunId } })}\n`);
-    await ready;
+    socket.write(`${JSON.stringify({ id: requestId, method: "subscribe", params: { sessionId: id, afterSequence, afterRunId } })}\n`);
+    const timeout = setTimeout(cancel, 30_000);
+    try { await ready; }
+    catch (error) { socket.destroy(); throw error; }
+    finally { clearTimeout(timeout); signal?.removeEventListener("abort", cancel); }
     return () => { clientClosed = true; socket.end(); };
   }
 
@@ -507,6 +564,13 @@ export class NativeRuntimeBrokerClient {
         const factory = this.options.runtimeFactory;
         if (!factory && !this.options.startHost) throw new RuntimeSessionError("Native runtime broker is unavailable", "RUNTIME_UNAVAILABLE");
         const directory = this.directory;
+        if (this.options.startHost) {
+          // The detached starter checks stale sockets under its startup lock.
+          // Never unlink a competing host's socket from an unlocked client.
+          await this.options.startHost(directory);
+          await this.requestRaw("ping", {});
+          return;
+        }
         const socketPath = resolveNativeRuntimeSocketPath(directory);
         if (isFilesystemSocket(socketPath) && existsSync(socketPath)) {
           try {
@@ -517,11 +581,6 @@ export class NativeRuntimeBrokerClient {
             // Unix socket rather than a live broker owned by another surface.
             rmSync(socketPath, { force: true });
           }
-        }
-        if (this.options.startHost) {
-          await this.options.startHost(directory);
-          await this.requestRaw("ping", {});
-          return;
         }
         const hosts = brokerHosts();
         let host = hosts.get(directory);

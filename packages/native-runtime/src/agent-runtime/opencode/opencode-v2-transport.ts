@@ -193,7 +193,14 @@ export function createOpenCodeV2Fetch(baseUrl: string, authorization: string, re
       if (!action && original.method === "GET") result = remember(record(await json(path)).data);
       else if (!action && original.method === "DELETE") { await json(path, "DELETE"); result = true; }
       else if (action === "message") {
-        result = (await pages(`${path}/message?limit=200&order=asc`)).map((value) => v2Message(value, id)).filter(Boolean);
+        const history = await pages(`${path}/message?limit=200&order=asc`);
+        const messages = history.map(value => v2Message(value, id)).filter(row => row !== null);
+        // An idle session can also mean interruption or failure. Keep the trailing
+        // execution marker for recovery without exposing it as a chat message.
+        const last = history.length ? record(history.at(-1)) : undefined;
+        const tail = messages.at(-1);
+        if (tail && last?.type === "idle") tail.executionOutcome = last.outcome;
+        result = messages;
       } else if (action === "fork") {
         result = remember(record(await json(`${path}/fork`, "POST", body.messageID ? { before: body.messageID } : {})).data);
       } else if (action === "prompt_async") {

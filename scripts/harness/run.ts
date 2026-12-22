@@ -77,7 +77,7 @@ async function main() {
   if (resume && !/^[a-zA-Z0-9-]+$/.test(resume)) throw new Error('Invalid run id');
   const task: HarnessTask = resume
     ? await readJson(join(config.stateDirectory, resume, 'task.json'))
-    : { input: value('--task') || '', sessionId: randomUUID(), workingDirectory: resolve(value('--cwd') || process.cwd()), maxIterations: 30 };
+    : { input: value('--task') || '', sessionId: randomUUID(), workingDirectory: resolve(value('--cwd') || process.cwd()) };
   const abort = new AbortController();
   const cancel = () => abort.abort();
   process.once('SIGINT', cancel); process.once('SIGTERM', cancel);

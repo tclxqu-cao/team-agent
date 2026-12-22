@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getEngineSwitchContainer } from "../../../lib/engine-switch/container";
 import { engineSessionSummary } from "../../../lib/engine-switch/session-access";
 import type { EngineThreadSessionSummary } from "@agent/native-runtime";
+import { restorePreviouslyDeletedEngineThreads } from "../../../lib/engine-switch/delete-session";
 
 /**
  * GET /api/engine-threads
@@ -12,11 +13,13 @@ import type { EngineThreadSessionSummary } from "@agent/native-runtime";
  */
 export async function GET() {
   try {
+    await restorePreviouslyDeletedEngineThreads();
     const { ledger } = getEngineSwitchContainer();
     const threads = await ledger.listThreads();
     const result = [];
     for (const thread of threads) {
       const records = ledger.recordsFor(thread.threadKey);
+      if (!records.length) continue;
       const memberIds: string[] = [];
       for (const record of records) {
         for (const sessionId of [record.fromSessionId, record.toSessionId]) {

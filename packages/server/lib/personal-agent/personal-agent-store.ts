@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getDatabase, SQLiteProjectStore, SQLiteSessionStore, type IProjectStore, type Session } from "@agent/core";
+import { getDatabase, SQLiteProjectStore, SQLiteSessionStore, TodoError, type IProjectStore, type Session } from "@agent/core";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import { z } from "zod";
 import { withPendingAutoTitle } from "@agent/core";
@@ -17,7 +17,7 @@ import {
   type PersonalAgentConversationPage,
   type PersonalAgentProfile,
 } from "@agent/shared/contracts/personal-agent";
-import { BOT_RUNTIME_IDS } from "./bot-conversation-engine";
+import { BOT_RUNTIME_IDS, BOT_RUNTIME_MARKER } from "./bot-conversation-engine";
 import { getServerBaseDir } from "../host/server-data-dir";
 import type { PersonalAgentDelegationRepository } from "./personal-agent-delegation";
 import type { PersonalAgentJobRecord, PersonalAgentJobRepository } from "./personal-agent-jobs";
@@ -44,6 +44,9 @@ export const personalAgentProfileSchema = z.object({
   memory: z.string().trim().max(8000),
   memoryEnabled: z.boolean().optional(),
   computerEnabled: z.boolean().optional(),
+  allowAgentDelegation: z.boolean().optional(),
+  allowAgentManagement: z.boolean().optional(),
+  allowAgentBotCreation: z.boolean().optional(),
   agentTypes: z.array(z.custom<NativeAgentType>(isNativeAgentType)).max(20)
     .transform(types => [...new Set(types)]).optional(),
   dispatchPermissionMode: z.enum(["request-approval", "full-access"]).optional(),
@@ -157,6 +160,9 @@ export const personalAgentDelegationRepository: PersonalAgentDelegationRepositor
     const store = new SQLiteSessionStore(getServerBaseDir());
     return db.transaction(() => {
       if (db.prepare("SELECT 1 FROM sessions WHERE id = ?").get(sessionId)) return null;
+      if (personalAgentDelegationChain(sourceSessionId).has(botId)) {
+        throw new TodoError("FORBIDDEN", "同一任务不能派回当前或上游 Bot");
+      }
       const bot = readPersonalAgentBot(botId);
       const now = new Date().toISOString();
       store.createWithMessages({
@@ -193,10 +199,22 @@ export function readPersonalAgentBot(botId: string): PersonalAgentBot {
   return summary(botRow(botId));
 }
 
-export function listPersonalAgentBots(): PersonalAgentBot[] {
-  const rows = personalAgentDatabase().prepare(`SELECT id, main_session_id, payload FROM personal_agent_bots WHERE deleted_at IS NULL
+function personalAgentBotRows(): BotRow[] {
+  return personalAgentDatabase().prepare(`SELECT id, main_session_id, payload FROM personal_agent_bots WHERE deleted_at IS NULL
     ORDER BY id = ? DESC, created_at, rowid`).all(PERSONAL_AGENT_SESSION_ID) as BotRow[];
-  return rows.map(summary);
+}
+
+export function listPersonalAgentBots(): PersonalAgentBot[] {
+  return personalAgentBotRows().map(summary);
+}
+
+export function listPersonalAgentToolAccess() {
+  return personalAgentBotRows().flatMap(row => {
+    const { name, allowAgentDelegation, allowAgentManagement } = personalAgentProfileSchema.parse(JSON.parse(row.payload));
+    return allowAgentDelegation || allowAgentManagement
+      ? [{ botId: row.id, name, canDelegate: !!allowAgentDelegation, canManage: !!allowAgentManagement }]
+      : [];
+  });
 }
 
 export function listPersonalAgentDelegates() {
@@ -230,6 +248,49 @@ export function personalAgentRuntimeIds(): string[] {
   return rows.map(row => row.id);
 }
 
+/** Resolve a backing engine session to the visible Bot conversation. Retired
+ * backing threads must not fall through to the ordinary Agent tool grants. */
+export function personalAgentToolSource(sessionId: string): { sessionId: string; botId?: string } {
+  if (isPersonalAgentSessionId(sessionId)) return { sessionId, botId: personalAgentBotForSession(sessionId) };
+  if (!sessionId.startsWith("runtime:")) return { sessionId };
+  const db = personalAgentDatabase();
+  const backing = db.prepare(`
+    SELECT s.id, json_extract(s.metadata, ?) AS current
+    FROM sessions s, json_each(s.metadata, ?) AS thread
+    WHERE (s.id = 'personal-agent' OR (s.id >= 'personal-agent:' AND s.id < 'personal-agent;'))
+      AND thread.type = 'text' AND thread.value = ?
+    LIMIT 2
+  `).all("$." + BOT_RUNTIME_MARKER + ".id", "$." + BOT_RUNTIME_IDS, sessionId) as Array<{ id: string; current: string | null }>;
+  if (backing.length === 1 && backing[0]!.current === sessionId) {
+    const { id } = backing[0]!;
+    return { sessionId: id, botId: personalAgentBotForSession(id) };
+  }
+  if (backing.length || db.prepare("SELECT 1 FROM personal_agent_detached_threads WHERE id = ?").get(sessionId)) {
+    throw new TodoError("FORBIDDEN", "此 Bot 的原生会话已停用");
+  }
+  return { sessionId };
+}
+
+export function personalAgentDelegationChain(sourceSessionId: string): Set<string> {
+  const bots = new Set<string>();
+  const sessions = new Set<string>();
+  const readParent = personalAgentDatabase().prepare(`
+    SELECT json_extract(metadata, '$.delegatedByPersonalAgentSession') AS parent,
+      json_extract(metadata, '$.personalAgentBotId') AS botId
+    FROM sessions WHERE id = ?
+  `);
+  let sessionId: string | undefined = sourceSessionId;
+  while (sessionId && isPersonalAgentSessionId(sessionId)) {
+    if (sessions.has(sessionId)) throw new TodoError("FORBIDDEN", "Bot 派发链存在循环");
+    sessions.add(sessionId);
+    const row = readParent.get(sessionId) as { parent: string | null; botId: string | null } | undefined;
+    // Legacy/main Bot conversations can predate an explicit Bot metadata field.
+    bots.add(row?.botId ?? personalAgentBotForSession(sessionId));
+    sessionId = row?.parent ?? undefined;
+  }
+  return bots;
+}
+
 export function personalAgentBotForSession(sessionId: string): string {
   const db = personalAgentDatabase();
   const main = db.prepare(`SELECT id FROM personal_agent_bots WHERE main_session_id = ? AND deleted_at IS NULL`).get(sessionId) as { id: string } | undefined;
@@ -242,9 +303,8 @@ export function personalAgentBotForSession(sessionId: string): string {
   return row.id;
 }
 
-export function insertPersonalAgentBot(profile: PersonalAgentProfile): PersonalAgentBot {
+export function insertPersonalAgentBot(profile: PersonalAgentProfile, id: string = randomUUID()): PersonalAgentBot {
   const db = personalAgentDatabase();
-  const id = randomUUID();
   const mainSessionId = PERSONAL_AGENT_SESSION_PREFIX + id;
   const payload = profilePayload(profile);
   db.transaction(() => {
@@ -260,7 +320,10 @@ export function insertPersonalAgentFork(source: Session, messages: Session["mess
   const store = new SQLiteSessionStore(getServerBaseDir());
   return db.transaction(() => {
     const sourceProfile = readPersonalAgentProfile(personalAgentBotForSession(source.id));
-    const bot = insertPersonalAgentBot({ ...sourceProfile, name: sourceProfile.name.slice(0, 76) + "（分叉）" });
+    const bot = insertPersonalAgentBot({
+      ...sourceProfile, name: sourceProfile.name.slice(0, 76) + "（分叉）",
+      allowAgentDelegation: undefined, allowAgentManagement: undefined, allowAgentBotCreation: undefined,
+    });
     return store.createWithMessages({
       id: bot.mainSessionId, title: bot.name, projectId: "",
       metadata: { personalAgentBotId: bot.id, permissionMode: source.metadata.permissionMode, forkedFrom: source.id },

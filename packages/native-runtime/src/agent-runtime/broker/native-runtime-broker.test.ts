@@ -1,4 +1,7 @@
+import { once } from "node:events";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -361,6 +364,45 @@ describe("NativeRuntimeBrokerHost", () => {
     } finally {
       await runtime.answerQuestion("cleanup", { answer: "continue" });
       await host.stop();
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("keeps hosted CA reachable when an old socket drains after replacement", async () => {
+    const path = await directory();
+    const scope = "8".repeat(32);
+    const id = hostedCaBrokerId(scope, "existing-ca-session");
+    const client = new NativeRuntimeBrokerClient({ directory: path });
+    const previous = new NativeRuntimeBrokerHost(path, new FakeNativeRuntime() as unknown as UnifiedSessionService);
+    await previous.start();
+    const held = createConnection(previous.socketPath);
+    let stopping: Promise<void> | undefined;
+    let replacement: NativeRuntimeBrokerHost | undefined;
+    try {
+      // Keep an accepted request socket open while the listener releases its path.
+      held.write(JSON.stringify({ id: "probe", method: "ping", params: {} }) + "\n");
+      await once(held, "data");
+      stopping = previous.stop();
+      await waitFor(() => expect(existsSync(previous.socketPath)).toBe(false));
+      replacement = new NativeRuntimeBrokerHost(path, ({ hostedCa }) =>
+        new UnifiedSessionService([new CaRuntimeAdapter(undefined, hostedCa)], async () => []));
+      await replacement.start();
+      await client.connectHostedCa(scope, async (request, emit) => {
+        if (request.method === "session") return { ...summary(), agentType: "customer-agent", messages: [], events: [] };
+        if (request.method === "run") emit({ type: "done", finalText: request.input });
+      });
+      held.destroy();
+      await stopping;
+      await expect(client.getSummary(id)).resolves.toMatchObject({ agentType: "customer-agent" });
+      await client.startRun(id, "continue after replacement");
+      await vi.waitFor(async () => {
+        expect((await client.snapshot(id)).events.at(-1)?.event).toMatchObject({
+          type: "done", finalText: "continue after replacement",
+        });
+      });
+    } finally {
+      held.destroy();
+      await (stopping ?? previous.stop());
+      await replacement?.stop();
     }
   });
 
@@ -730,6 +772,18 @@ describe("NativeRuntimeBrokerHost", () => {
       expect(runtime.runInputs).toHaveLength(1);
       expect(runtime.runOptions[0].brokerRunId).toBe(started.runId);
     } finally { await host.stop(); }
+  });
+
+  it.skipIf(process.platform === "win32")("leaves socket cleanup to the detached starter under its lock", async () => {
+    const path = await directory();
+    const socketPath = resolveNativeRuntimeSocketPath(path);
+    await writeFile(socketPath, "not a socket");
+    const client = new NativeRuntimeBrokerClient({
+      directory: path,
+      startHost: async () => { throw new Error("cannot bind"); },
+    });
+    await expect(client.health()).rejects.toThrow("cannot bind");
+    expect(existsSync(socketPath)).toBe(true);
   });
 
   it("starts an external host once and reuses it without building an inline runtime", async () => {

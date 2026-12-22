@@ -88,7 +88,6 @@ function createConfig(overrides?: Partial<AgentConfig>): AgentConfig {
     skillRegistry: { register: async () => {}, unregister: () => {}, get: () => undefined, getAll: () => [], findMatching: () => [], getSkillPrompts: async () => "", setModelProvider: () => {} },
     memoryStore: createMockMemoryStore(),
     workingDirectory: "/tmp",
-    maxIterations: 5,
     maxTokens: 100_000,
     ...overrides,
   };
@@ -843,7 +842,6 @@ describe("AgentLoop", () => {
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
       toolExecutor: executor,
-      maxIterations: 13,
     })).run("run twelve steps", "twelve-rounds")) events.push(event);
 
     expect(events.filter((event) => event.type === "tool_call")).toHaveLength(12);
@@ -946,75 +944,25 @@ describe("AgentLoop", () => {
     });
   });
 
-  it.each([10, 20])("uses one tool-disabled request to finalize after %i allowed tool iterations", async (maxIterations) => {
-    const requests: Array<{ messages: Message[]; options?: StreamOptions }> = [];
-    let request = 0;
-    const model = {
-      ...createMockModel(),
-      streamChat: async function* (messages: Message[], options?: StreamOptions): AsyncIterable<StreamEvent> {
-        requests.push({ messages, options });
-        request++;
-        if (request <= maxIterations) {
-          yield { type: "tool_call", toolCall: { id: `tc${request}`, name: "echo", arguments: { message: `msg${request}` } } };
-          yield { type: "text_done" };
-          return;
-        }
-        yield { type: "text_chunk", text: "final answer from collected evidence" };
-        yield { type: "text_done" };
-      },
-    };
-    const executor = createMockToolRegistry();
-    const execute = vi.spyOn(executor, "execute");
-    const observations: Array<Record<string, unknown>> = [];
-    const events: AgentEvent[] = [];
-
-    for await (const event of new AgentLoop(createConfig({
-      modelProvider: model,
-      toolExecutor: executor,
-      maxIterations,
-      diagnosticObserver: (_sessionId, observation) => observations.push(observation as Record<string, unknown>),
-    })).run("Inspect, then answer", "finalize-after-tools")) events.push(event);
-
-    expect(execute).toHaveBeenCalledTimes(maxIterations);
-    expect(requests).toHaveLength(maxIterations + 1);
-    expect(requests[0].options?.tools?.map((tool) => tool.name)).toContain("echo");
-    expect(requests[maxIterations - 1].options?.tools?.map((tool) => tool.name)).toContain("echo");
-    expect(requests[maxIterations].options?.tools).toBeUndefined();
-    expect(requests[maxIterations].messages).toEqual(expect.arrayContaining([
-      expect.objectContaining({ role: "tool", toolCallId: `tc${maxIterations}`, content: `echo: msg${maxIterations}` }),
-      expect.objectContaining({ name: "__iteration_finalization__", content: expect.stringContaining("Do not call tools") }),
-    ]));
-    expect(observations).toContainEqual(expect.objectContaining({
-      type: "request_context",
-      iteration: maxIterations + 1,
-      finalizationOnly: true,
-    }));
-    expect(observations.some((observation) => observation.type === "iteration_limit")).toBe(false);
-    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "final answer from collected evidence" });
-  });
-
-  it.each([
-    { trigger: "the iteration limit", maxIterations: 10, toolIterations: 10, prompt: "__iteration_finalization__" },
-    { trigger: "a repeated tool batch", maxIterations: 0, toolIterations: 4, prompt: "__tool_cycle_finalization__" },
-  ])("keeps a provider error terminal when finalizing after $trigger", async ({ maxIterations, toolIterations, prompt }) => {
+  it("keeps a provider error terminal when finalizing a repeated tool batch", async () => {
+    const toolIterations = 4;
     const model = createMockModel();
     let request = 0;
     const error = { type: "error" as const, code: "MODEL_HTTP_500", message: "OpenAI API error 500: Fixture assertion failed" };
     model.streamChat = async function* (messages, options) {
       if (++request <= toolIterations) {
-        const message = maxIterations === 0 ? "unchanged" : `value ${request}`;
+        const message = "unchanged";
         yield { type: "tool_call", toolCall: { id: `echo-${request}`, name: "echo", arguments: { message } } };
         yield { type: "text_done" };
         return;
       }
       expect(options?.tools).toBeUndefined();
-      expect(messages.at(-1)?.name).toBe(prompt);
+      expect(messages.at(-1)?.name).toBe("__tool_cycle_finalization__");
       yield error;
     };
     const events: AgentEvent[] = [];
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
-      maxIterations,
       streamMaxRetries: 1,
     })).run("Inspect, then answer", "failed-finalization")) events.push(event);
 
@@ -1025,7 +973,7 @@ describe("AgentLoop", () => {
     ]);
   });
 
-  it("treats zero maximum iterations as unlimited", async () => {
+  it("allows 55 progressing tool iterations and then a final response", async () => {
     const requests: Array<{ options?: StreamOptions }> = [];
     let request = 0;
     const model = {
@@ -1042,19 +990,15 @@ describe("AgentLoop", () => {
         yield { type: "text_done" };
       },
     };
-    const observations: Array<Record<string, unknown>> = [];
     const events: AgentEvent[] = [];
 
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
       toolExecutor: createMockToolRegistry(),
-      maxIterations: 0,
-      diagnosticObserver: (_sessionId, observation) => observations.push(observation as Record<string, unknown>),
     })).run("Continue until complete", "unlimited-iterations")) events.push(event);
 
     expect(requests).toHaveLength(56);
-    expect(requests[54].options?.tools?.map((tool) => tool.name)).toContain("echo");
-    expect(observations.some((observation) => observation.type === "iteration_limit")).toBe(false);
+    expect(requests.every(({ options }) => options?.tools?.some(tool => tool.name === "echo"))).toBe(true);
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "completed without an iteration cap" });
   });
 
@@ -1093,7 +1037,6 @@ describe("AgentLoop", () => {
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
       toolExecutor: executor,
-      maxIterations: 0,
       diagnosticObserver: (_sessionId, observation) => observations.push(observation as Record<string, unknown>),
     })).run("Inspect, then answer", `repeated-${isError ? "error" : "success"}`)) events.push(event);
 
@@ -1148,7 +1091,6 @@ describe("AgentLoop", () => {
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
       toolExecutor: executor,
-      maxIterations: 0,
       diagnosticObserver: (_sessionId, observation) => observations.push(observation as Record<string, unknown>),
     })).run("Wait for completion", "changing-poll-results")) events.push(event);
 
@@ -1193,7 +1135,6 @@ describe("AgentLoop", () => {
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
       toolExecutor: executor,
-      maxIterations: 0,
       diagnosticObserver: (_sessionId, observation) => observations.push(observation as Record<string, unknown>),
     })).run("Wait for completion", "explained-stable-polling")) events.push(event);
 
@@ -1246,7 +1187,6 @@ describe("AgentLoop", () => {
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
       toolExecutor: executor,
-      maxIterations: 0,
       diagnosticObserver: (_sessionId, value) => observations.push(value as Record<string, unknown>),
     })).run("Observe until ready", "model-only-poll-results")) events.push(event);
 
@@ -1260,7 +1200,136 @@ describe("AgentLoop", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "observation completed" });
   });
 
-  it("finalizes a restored ready checkpoint at the tool-iteration budget without replaying tools", async () => {
+  it.each(["completed", "steered", "aborted", "recheck"] as const)(
+    "waits for progress in alternating live Bash polls and handles %s",
+    async (outcome) => {
+      const first = "11111111-1111-4111-8111-111111111111";
+      const second = "22222222-2222-4222-8222-222222222222";
+      const polls = [first, second, first, second, first];
+      const history: Message[] = [];
+      const registry = createMockToolRegistry();
+      registry.getDefinitions = () => [{ name: "bash", description: "Bash", parameters: { type: "object" } }];
+      const running = new Set([first, second]);
+      let newResults = false;
+      const background = {
+        hasBackgroundWork: () => running.size > 0 || newResults,
+        hasNewResults: () => newResults,
+        takeResults: () => {
+          if (!newResults) return [];
+          newResults = false;
+          return [first, second].map(id => ({ toolCallId: id, content: `Bash job ${id}: completed` }));
+        },
+        closeRun: vi.fn(async () => {}),
+      };
+      const execute = vi.spyOn(registry, "execute").mockImplementation(async (_name, args) => {
+        const status = args.action === "cancel" ? "cancelled" : "running";
+        if (status === "cancelled") running.delete(String(args.job_id));
+        return {
+          toolCallId: "",
+          content: `Bash job ${args.job_id}: ${status}`,
+          metadata: { jobId: args.job_id, status },
+        };
+      });
+      let requests = 0;
+      let waitingSince = 0;
+      const model = createMockModel();
+      model.streamChat = async function* (messages, options) {
+        requests++;
+        expect(options?.tools?.some(tool => tool.name === "bash")).toBe(true);
+        if (requests <= polls.length) {
+          yield { type: "tool_call", toolCall: { id: `poll-${requests}`, name: "bash", arguments: { action: "status", job_id: polls[requests - 1] } } };
+        } else if ((outcome === "steered" || outcome === "recheck") && requests === polls.length + 1) {
+          if (outcome === "steered") {
+            expect(messages).toContainEqual(expect.objectContaining({ name: "__steer__", content: "Cancel the jobs" }));
+          } else {
+            expect(performance.now() - waitingSince).toBeGreaterThanOrEqual(9_900);
+            expect(messages).toContainEqual(expect.objectContaining({ name: "__background_status_wait__" }));
+          }
+          for (const id of [first, second]) {
+            yield { type: "tool_call", toolCall: { id: `cancel-${id}`, name: "bash", arguments: { action: "cancel", job_id: id } } };
+          }
+        } else {
+          if (outcome === "completed") {
+            for (const id of [first, second]) expect(messages).toContainEqual(expect.objectContaining({
+              name: "__tool_observation__", content: expect.stringContaining(`Bash job ${id}: completed`),
+            }));
+          }
+          yield { type: "text_chunk", text: "Handled background jobs" };
+        }
+        yield { type: "text_done" };
+      };
+      const agent = new AgentLoop(createConfig({
+        modelProvider: model, toolRegistry: registry, toolExecutor: registry,
+        sessionStore: { get: async () => ({ messages: history }), addMessage: async () => {} },
+      }), undefined, undefined, background);
+      const events: AgentEvent[] = [];
+      let waits = 0;
+      for await (const event of agent.run("Manage background jobs", "alternating-polls")) {
+        events.push(event);
+        if (event.type === "runtime_progress" && event.progressId === "ca-bash-wait") {
+          waits++;
+          waitingSince = performance.now();
+          expect(requests).toBe(polls.length);
+          if (outcome === "completed") {
+            running.clear();
+            newResults = true;
+          } else if (outcome === "steered") {
+            history.push({ role: "user", name: "__steer__", content: "Cancel the jobs" });
+          } else if (outcome === "aborted") {
+            agent.abort();
+          }
+        }
+      }
+      expect(waits).toBe(1);
+      expect(execute.mock.calls.filter(([, args]) => args.action === "status")).toHaveLength(polls.length);
+      expect(background.closeRun).toHaveBeenCalledOnce();
+      if (outcome === "aborted") {
+        expect(requests).toBe(polls.length);
+        expect(events.at(-1)).toMatchObject({ type: "turn_aborted" });
+      } else {
+        expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Handled background jobs" });
+      }
+    }, 15_000,
+  );
+
+  it("keeps progressing Bash status checks available to the model immediately", async () => {
+    const jobId = "33333333-3333-4333-8333-333333333333";
+    const registry = createMockToolRegistry();
+    registry.getDefinitions = () => [{ name: "bash", description: "Bash", parameters: { type: "object" } }];
+    let polls = 0;
+    vi.spyOn(registry, "execute").mockImplementation(async () => {
+      const status = ++polls < 6 ? "running" : "completed";
+      return {
+        toolCallId: "", content: `Bash job ${jobId}: ${status} (progress ${polls})`,
+        metadata: { jobId, status },
+      };
+    });
+    const background = {
+      hasBackgroundWork: () => polls < 6,
+      hasNewResults: () => false,
+      takeResults: () => [],
+      closeRun: vi.fn(async () => {}),
+    };
+    const model = createMockModel();
+    model.streamChat = async function* () {
+      if (polls < 6) {
+        yield { type: "tool_call", toolCall: { id: `poll-${polls}`, name: "bash", arguments: { action: "status", job_id: jobId } } };
+      } else {
+        yield { type: "text_chunk", text: "Job completed" };
+      }
+      yield { type: "text_done" };
+    };
+    const agent = new AgentLoop(createConfig({
+      modelProvider: model, toolRegistry: registry, toolExecutor: registry,
+    }), undefined, undefined, background);
+    const events: AgentEvent[] = [];
+    for await (const event of agent.run("Check changing progress", "progressing-status")) events.push(event);
+    expect(polls).toBe(6);
+    expect(events.some(event => event.type === "runtime_progress" && event.progressId === "ca-bash-wait")).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Job completed" });
+  });
+
+  it("resumes a ready checkpoint after 55 iterations without replaying tools", async () => {
     const requests: Array<{ messages: Message[]; options?: StreamOptions }> = [];
     const model = {
       ...createMockModel(),
@@ -1278,11 +1347,10 @@ describe("AgentLoop", () => {
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
       toolExecutor: executor,
-      maxIterations: 10,
       runCheckpointStore: {
         load: async () => ({
           schema: 1,
-          sessionId: "restored-at-budget",
+          sessionId: "restored-after-iterations",
           input: "Inspect, then answer",
           workingDirectory: "/tmp",
           messages: [
@@ -1295,26 +1363,25 @@ describe("AgentLoop", () => {
             },
             { role: "tool", toolCallId: "tc10", name: "echo", content: "echo: last" },
           ],
-          iteration: 10,
+          iteration: 55,
           phase: "ready",
           pendingToolIds: [],
         }),
         save: async (checkpoint) => { savedPhases.push(checkpoint.phase); },
       },
-    })).run("Inspect, then answer", "restored-at-budget")) events.push(event);
+    })).run("Inspect, then answer", "restored-after-iterations")) events.push(event);
 
     expect(execute).not.toHaveBeenCalled();
     expect(requests).toHaveLength(1);
-    expect(requests[0].options?.tools).toBeUndefined();
+    expect(requests[0].options?.tools?.map(tool => tool.name)).toContain("echo");
     expect(requests[0].messages).toEqual(expect.arrayContaining([
       expect.objectContaining({ role: "tool", toolCallId: "tc10", content: "echo: last" }),
-      expect.objectContaining({ name: "__iteration_finalization__" }),
     ]));
     expect(savedPhases).toContain("completed");
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "recovered final answer" });
   });
 
-  it("does not add a finalization request when the model completes within the iteration budget", async () => {
+  it("completes naturally after the requested tool call", async () => {
     const requests: Array<{ messages: Message[]; options?: StreamOptions }> = [];
     let request = 0;
     const model = {
@@ -1335,12 +1402,10 @@ describe("AgentLoop", () => {
 
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
-      maxIterations: 3,
-    })).run("One check", "within-budget")) events.push(event);
+    })).run("One check", "normal-completion")) events.push(event);
 
     expect(requests).toHaveLength(2);
     expect(requests[1].options?.tools?.map((tool) => tool.name)).toContain("echo");
-    expect(requests[1].messages.some((message) => message.name === "__iteration_finalization__")).toBe(false);
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "completed normally" });
   });
 
@@ -1350,17 +1415,17 @@ describe("AgentLoop", () => {
       callCount: 0,
       streamChat: async function* (this: { callCount: number }, _messages: Message[], options?: StreamOptions): AsyncIterable<StreamEvent> {
         // Always returns a tool call to force looping
-        if (this.callCount === 3) expect(options?.tools).toBeUndefined();
+        if (this.callCount === 4) expect(options?.tools).toBeUndefined();
         yield {
           type: "tool_call",
-          toolCall: { id: `tc${this.callCount}`, name: "echo", arguments: { message: `msg${this.callCount}` } },
+          toolCall: { id: `tc${this.callCount}`, name: "echo", arguments: { message: "unchanged" } },
         };
         yield { type: "text_done" };
         this.callCount++;
       },
     };
 
-    const loop = new AgentLoop(createConfig({ modelProvider: loopingModel, maxIterations: 3 }));
+    const loop = new AgentLoop(createConfig({ modelProvider: loopingModel }));
     const execute = vi.spyOn(loopingModel, "streamChat");
     const events: AgentEvent[] = [];
 
@@ -1369,10 +1434,10 @@ describe("AgentLoop", () => {
     }
 
     const toolCalls = events.filter((e) => e.type === "tool_call");
-    expect(execute).toHaveBeenCalledTimes(4);
-    expect(toolCalls).toHaveLength(3);
-    expect(events.filter((e) => e.type === "tool_result")).toHaveLength(3);
-    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Reached max iterations (3)" });
+    expect(execute).toHaveBeenCalledTimes(5);
+    expect(toolCalls).toHaveLength(4);
+    expect(events.filter((e) => e.type === "tool_result")).toHaveLength(4);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Stopped after repeated identical tool results", result: { reason: "tool_cycle" } });
   });
 
   it("should handle model errors gracefully", async () => {
@@ -1574,7 +1639,7 @@ describe("AgentLoop", () => {
       },
     };
 
-    const loop = new AgentLoop(createConfig({ modelProvider: loopingModel, maxIterations: 10 }));
+    const loop = new AgentLoop(createConfig({ modelProvider: loopingModel }));
     const events: AgentEvent[] = [];
 
     for await (const event of loop.run("test", "test-session")) {
@@ -1585,7 +1650,7 @@ describe("AgentLoop", () => {
       }
     }
 
-    // With abort, should stop at iteration 2 (much less than maxIterations)
+    // Abort should stop the loop before another tool batch runs.
     const toolCalls = events.filter((e) => e.type === "tool_call");
     expect(toolCalls.length).toBeLessThan(3);
 
@@ -1695,7 +1760,6 @@ describe('turn boundaries and finishTurn', () => {
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
       finishTurn: hook,
-      maxIterations: 5,
     })).run("test", "continue-session")) events.push(event);
 
     expect(prompts).toEqual([[], ["first"], ["first", "second"]]);
@@ -1732,7 +1796,7 @@ describe('turn boundaries and finishTurn', () => {
     expect(events.filter((e) => e.type === "turn_end")).toHaveLength(1);
   });
 
-  it('does not let finishTurn continue past maxIterations', async () => {
+  it('allows finishTurn continuations until the hook finishes', async () => {
     const model = createMockModel();
     let request = 0;
     model.streamChat = async function* () {
@@ -1742,10 +1806,9 @@ describe('turn boundaries and finishTurn', () => {
     const events: AgentEvent[] = [];
     for await (const event of new AgentLoop(createConfig({
       modelProvider: model,
-      finishTurn: async () => ({ action: "continue" as const }),
-      maxIterations: 2,
+      finishTurn: async () => request < 35 ? { action: "continue" as const } : undefined,
     })).run("test", "limit-session")) events.push(event);
-    expect(request).toBeLessThanOrEqual(3); // 2 iterations + 1 finalization request
+    expect(request).toBe(35);
     expect(events.some((e) => e.type === "done")).toBe(true);
     expect(events.filter((e) => e.type === "turn_end")).toHaveLength(1);
   });
@@ -1772,7 +1835,7 @@ describe("AgentLoop tool cancellation listener lifetime", () => {
       return { toolCallId: "", content: "fixture result" };
     };
     const events: AgentEvent[] = [];
-    for await (const event of new AgentLoop(createConfig({ modelProvider: model, toolExecutor: executor, maxIterations: 20 })).run("fixture", "listeners")) events.push(event);
+    for await (const event of new AgentLoop(createConfig({ modelProvider: model, toolExecutor: executor })).run("fixture", "listeners")) events.push(event);
     expect(counts).toHaveLength(12);
     expect(counts).toEqual(Array(12).fill(0));
     expect(getEventListeners(signal!, "abort")).toHaveLength(0);

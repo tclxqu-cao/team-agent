@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { join, resolve } from "node:path";
 import { normalizeToolPermissionMode } from "@agent/core";
@@ -50,7 +50,6 @@ export function isFilesystemSocket(socketPath: string): boolean {
 
 export class BrokerSocketServer {
   private server: Server | null = null;
-  private ownsSocket = false;
   private readonly subscribers = new Map<Socket, BrokerSubscription>();
 
   constructor(
@@ -91,7 +90,6 @@ export class BrokerSocketServer {
       try { chmodSync(this.socketPath, 0o600); } catch { /* Best effort. */ }
     }
     this.server = server;
-    this.ownsSocket = true;
     onListening();
   }
 
@@ -101,11 +99,9 @@ export class BrokerSocketServer {
     for (const socket of this.subscribers.keys()) socket.destroy();
     this.subscribers.clear();
     this.hostedCa.close();
+    // Node unlinks the Unix socket when it stops listening. By the time accepted
+    // connections drain and close resolves, a replacement may own the same path.
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
-    if (this.ownsSocket && isFilesystemSocket(this.socketPath) && existsSync(this.socketPath)) {
-      rmSync(this.socketPath, { force: true });
-    }
-    this.ownsSocket = false;
   }
 
   publish(sessionId: string, event: BrokerRunEvent): void {
@@ -195,7 +191,7 @@ export class BrokerSocketServer {
         runId: snapshot.runId,
         afterSequence: snapshot.snapshotRevision,
       });
-      this.write(socket, { id: request.id, ok: true, result: { snapshotRevision: snapshot.snapshotRevision } });
+      this.write(socket, { id: request.id, ok: true, result: { runId: snapshot.runId, snapshotRevision: snapshot.snapshotRevision } });
       for (const event of snapshot.events) this.write(socket, { type: "event", event });
       return;
     }

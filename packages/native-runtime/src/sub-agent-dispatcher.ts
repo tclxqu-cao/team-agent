@@ -204,7 +204,6 @@ export class SubAgentDispatcher {
         enabledSkills: [...(team.enabledSkills ?? [])],
         enabledMCPServers: [...(team.enabledMCPServers ?? [])],
       },
-      maxIterations: 0,
       isDefault: false,
       created: now,
       updated: now,
@@ -393,12 +392,7 @@ export class SubAgentDispatcher {
       const subBuilder = new CaRunPlan()
         .withWorkingDirectory(latestSettings.workingDirectory ?? process.cwd())
         .withMemoryStore(this.memoryStore)
-        .withSessionStore(this.sessionStore)
-        .withMaxIterations(
-          agentDef.maxIterations > 0
-            ? agentDef.maxIterations
-            : latestSettings.maxIterations,
-        );
+        .withSessionStore(this.sessionStore);
       if (this.toolPermissionGate) subBuilder.withToolPermissionGate(this.toolPermissionGate);
 
       let provider = latestSettings.modelProvider;

@@ -40,7 +40,15 @@ export function delegatePersonalAgentTask(input: {
   if (repository.botForSession(sourceSessionId) !== PERSONAL_AGENT_SESSION_ID || botId === PERSONAL_AGENT_SESSION_ID) {
     throw new Error("仅默认 Bot 可以派发给其他 Bot");
   }
-  const sessionId = PERSONAL_AGENT_SESSION_PREFIX + "delegated-" + createHash("sha256").update(JSON.stringify([runId, sourceSessionId, botId, task])).digest("hex");
+  return dispatchPersonalAgentTask({ requestId: runId, sourceSessionId, botId, task }, host, repository);
+}
+
+/** Call after checking whether the source may invoke the receiving Bot. */
+export function dispatchPersonalAgentTask(input: {
+  requestId: string; sourceSessionId: string; botId: string; task: string;
+}, host: PersonalAgentDelegationHost, repository: PersonalAgentDelegationRepository) {
+  const { requestId, sourceSessionId, botId, task } = input;
+  const sessionId = PERSONAL_AGENT_SESSION_PREFIX + "delegated-" + createHash("sha256").update(JSON.stringify([requestId, sourceSessionId, botId, task])).digest("hex");
   const bot = repository.reserveSession({ sessionId, sourceSessionId, botId, title: task.replace(/\s+/g, " ").slice(0, 64) });
   if (!bot) return inspectPersonalAgentDelegation(sourceSessionId, sessionId, host, repository);
   const { completion } = host.start(task, sessionId);

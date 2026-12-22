@@ -1,4 +1,4 @@
-import { sessionTools, sessionToolSchemas, sessionScope } from "./session-tools.js";
+import { scopedSessionToolSchemas, sessionTools, sessionToolSchemas, sessionScope } from "./session-tools.js";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -45,7 +45,7 @@ export async function runTodoCommandBridge(encodedOptions: string, encodedReques
   if (identity.scope === "manage" && options.session && typeof request.name === "string"
     && sessionToolSchemas.some(t => t.name === request.name)) {
     const call = sessionTools(options.descriptorPath, async () => identity.serviceId === options.serviceId,
-      sessionScope(object(options.session) as Record<string, string>));
+      sessionScope(object(options.session) as Record<string, string>), client);
     if (!call) throw new Error("AgentRoam 会话工具不可用");
     return call(request.name, object(request.input));
   }
@@ -111,19 +111,20 @@ export async function prepareTodoCommandBridge(configuration: NativeTodoMcpConfi
     ...(configuration.env.AGENTROAM_DISCOVERY_DIR ? { registry: configuration.env.AGENTROAM_DISCOVERY_DIR } : {}) };
   const identity = await (dependencies.clientFactory ?? createClient)(options).call("identity");
   const interactive = identity.scope === "manage" && configuration.env.AGENTROAM_SESSION_TOOLS === "1";
-  const tools = [...toolsForScope(identity.scope), ...(interactive ? sessionToolSchemas : [])];
+  const tools = [...toolsForScope(identity.scope), ...(interactive ? scopedSessionToolSchemas(sessionScope(configuration.env)) : [])];
   const runtime = dependencies.runtime ?? { executable: configuration.command,
     moduleUrl: pathToFileURL(createRequire(import.meta.url).resolve("@agent/native-runtime")).href, platform: process.platform,
     ...(configuration.env.ELECTRON_RUN_AS_NODE ? { env: { ELECTRON_RUN_AS_NODE: configuration.env.ELECTRON_RUN_AS_NODE } } : {}) };
   const launchOptions = interactive ? { ...options, session: {
     AGENTROAM_ROLE_IDS: configuration.env.AGENTROAM_ROLE_IDS,
     AGENTROAM_WORKSPACE: configuration.env.AGENTROAM_WORKSPACE,
+    AGENTROAM_BOT_TOOLS: configuration.env.AGENTROAM_BOT_TOOLS,
   } } : options;
   const launch = todoCommandLaunch(launchOptions, runtime);
   const example = encode({ name: tools.some(tool => tool.name === "todo_list") ? "todo_list" : "todo_get",
     input: tools.some(tool => tool.name === "todo_list") ? {} : { taskId: "CURRENT_TASK_ID" } });
   const instructions = [INSTRUCTION_TITLE,
-    "Use the current native terminal tool to invoke this scoped local bridge. It reads/writes the same owner's AgentRoam personal Todos visible in Calendar. It does not add a native MCP tool to the Harness tool list.",
+    "Use the native terminal tool to invoke this scoped local bridge for AgentRoam calendar and Bot tools. Interactive credentials can use Bots with the account owner's grants.",
     "These are persistent personal Todos, distinct from Wiki threads and temporary conversation plans. Never claim creation without a successful returned task ID. Unscheduled Todos appear in Calendar's unscheduled area. A blocked/unavailable terminal or failed command means the Todo operation failed; report that explicitly and do not silently use another store.",
     "For each call, encode UTF-8 JSON {\"name\":\"todo_tool_name\",\"input\":{...}} as base64url. Replace REQUEST_BASE64URL with that single argument (letters, digits, underscore, hyphen only). Never put raw user text, JSON, credentials or shell expressions into the command. Execute it with the native shell shown below and inspect JSON stdout plus exit status. Use a stable requestId for each write; a retry of the same write must reuse that ID. Read todo_get for expectedVersion before updating.",
     `Native shell: ${runtime.platform === "win32" ? "PowerShell" : "POSIX shell"}. Command template:\n${launch.command}`,

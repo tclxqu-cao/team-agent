@@ -29,7 +29,6 @@ export class CaRunPlan {
 
   withWorkingDirectory(cwd: string): this { this.options.cwd = cwd; return this; }
   withModel(provider: string, model: ModelOptions): this { this.options.model = { ...model, provider }; return this; }
-  withMaxIterations(value: number): this { this.options.maxIterations = value; return this; }
   withMaxTokens(value: number): this { this.options.maxTokens = value; return this; }
   withMaxOutputTokens(value?: number): this { this.options.maxOutputTokens = value; return this; }
   withSystemPrompt(value?: string): this { this.options.systemPrompt = value; return this; }

@@ -52,7 +52,10 @@ export function nativeTodoMcpConfiguration(
   };
 }
 export async function prepareTodoInjection(context: RuntimeTodoContext, agentType: NativeAgentType) {
-  const support = TODO_NATIVE_INJECTION_SUPPORT[agentType];
+  // The ACP clients mount interactive tools on session/new and session/load.
+  // Scheduled Todo admission still uses its own execution support matrix.
+  const support = !context.executionId && (agentType === "grok" || agentType === "agy")
+    ? "session" : TODO_NATIVE_INJECTION_SUPPORT[agentType];
   if (!["session", "launch", "command-bridge"].includes(support)) return { status: "unsupported" as const, reason: support };
   if (agentType === "codex" && !context.executionId) {
     return { status: "configured" as const, configuration: nativeTodoMcpConfiguration(context, "background") };

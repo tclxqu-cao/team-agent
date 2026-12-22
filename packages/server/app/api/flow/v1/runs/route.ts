@@ -12,7 +12,7 @@ import {
 import { sharedSettings } from "../../../../../lib/settings/shared-settings";
 import { toolExecutionPolicies } from "../../../../../lib/tools/tool-execution-policies";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
-import { personalAgentAccessDenied } from "../../../../../lib/personal-agent/personal-agent-access";
+import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../../../lib/personal-agent/personal-agent-access";
 
 export async function POST(request: Request) {
   try {
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
       },
       start: async (run) => {
         const admitted = await startCustomerAgentRun(run.sessionId, run.message, run.images, {
+          allowBotTools: hasPersonalAgentDevice(request),
           ...(run.modelProfileId ? { profileId: run.modelProfileId } : {}),
           agentIds: run.agent ? [run.agent.id] : [],
           enabledTools: body.orchestration

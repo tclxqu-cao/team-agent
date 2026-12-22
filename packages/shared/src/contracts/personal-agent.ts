@@ -20,6 +20,10 @@ export interface PersonalAgentProfile {
   /** Profiles saved before this setting was added keep memory enabled. */
   memoryEnabled?: boolean;
   computerEnabled?: boolean;
+  allowAgentDelegation?: boolean;
+  allowAgentManagement?: boolean;
+  /** Account policy stored on the default Bot. */
+  allowAgentBotCreation?: boolean;
   agentTypes?: NativeAgentType[];
   dispatchPermissionMode?: "request-approval" | "full-access";
   /** Retained for compatibility with older Bot profiles. */

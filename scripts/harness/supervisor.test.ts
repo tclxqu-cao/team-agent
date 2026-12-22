@@ -47,7 +47,7 @@ async function fixture() {
     bunExecutable: join(homedir(), '.bun/bin/bun'), nodeExecutable: join(homedir(), '.nvm/versions/node/v22.22.0/bin/node'),
     maxRepairAttempts: 1, runTimeoutMs: 10_000, idleTimeoutMs: 5000, repairTimeoutMs: 10_000, verificationTimeoutMs: 30_000,
   };
-  const task = { input: 'harness fault injection', sessionId: 'integration', workingDirectory: root, maxIterations: 5 };
+  const task = { input: 'harness fault injection', sessionId: 'integration', workingDirectory: root };
   return { config, task, root, fault, agentFile };
 }
 

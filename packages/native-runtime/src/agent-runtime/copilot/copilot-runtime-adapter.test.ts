@@ -63,10 +63,11 @@ async function fixture(ackTimeout = 300, todoTools?: CopilotTodoTools) {
     }
   })();
   await connection.initialize();
-  const client = new CopilotClient({ discover: async () => [{ instanceId: "editor-host" } as VSCodeAgentEndpoint], connect: async () => connection, todoTools });
+  let current = connection;
+  const client = new CopilotClient({ discover: async () => [{ instanceId: "editor-host" } as VSCodeAgentEndpoint], connect: async () => current, todoTools });
   const adapter = new CopilotRuntimeAdapter(client);
   cleanups.push(async () => { await client.dispose(); await connection.dispose(); await server.close(); await loop; });
-  return { adapter, client, connection, get sessionURI() { return sessionURI; }, get chatURI() { return chatURI; }, messages, session, notify, chat: () => chat,
+  return { adapter, client, connection, replace: (value: CopilotAhpConnection) => { current = value; }, get sessionURI() { return sessionURI; }, get chatURI() { return chatURI; }, messages, session, notify, chat: () => chat,
     setChat: (value: Partial<ChatState>) => { chat = { ...chat, ...value }; },
     behavior: (fn: typeof onDispatch) => { onDispatch = fn; }, drop: () => { dropDispatch = true; }, reject: () => { rejectDispatch = true; },
     disconnect: async () => { await server.close(); } };
@@ -193,6 +194,23 @@ describe("VS Code Copilot native adapter", () => {
     expect(events.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("未自动重发") });
     expect(f.messages.filter(message => message.method === "dispatchAction")).toHaveLength(1);
     expect(events.some(event => event.type === "done")).toBe(false);
+  });
+
+  it("recovers an acknowledged turn on the same VS Code host without dispatching it again", async () => {
+    const f = await fixture();
+    const next = await fixture();
+    const work = collect(f.adapter.run(f.sessionURI, "once"));
+    await vi.waitFor(() => expect(f.chat().activeTurn).toBeDefined());
+    const active = f.chat().activeTurn!;
+    await f.notify({ type: ActionType.ChatResponsePart, turnId: active.id, part: { kind: "markdown", id: "p", content: "par" } } as any);
+    next.setChat({ turns: [{ ...active, state: "complete", duration: 1,
+      responseParts: [{ kind: "markdown", id: "p", content: "partial" }] } as any] });
+    f.replace(next.connection);
+    await f.disconnect();
+    const events = await work;
+    expect(events.flatMap(e => e.type === "text_chunk" ? [e.text] : []).join("")).toBe("partial");
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "partial" });
+    expect([...f.messages, ...next.messages].filter(m => m.method === "dispatchAction")).toHaveLength(1);
   });
 
   it("reports native rejections and closes a streaming run on host disconnect", async () => {

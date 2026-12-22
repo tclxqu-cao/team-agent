@@ -29,7 +29,6 @@ import { createRunResult, type RunReasonCode } from '@agent/core';
 import type { BackgroundToolRun, ToolOutputLimiter } from './tool-ports.js';
 
 const TOOL_OBSERVATION_MESSAGE = "__tool_observation__";
-const ITERATION_FINALIZATION_MESSAGE = "__iteration_finalization__";
 const TOOL_CYCLE_WARNING_MESSAGE = "__tool_cycle_warning__";
 const TOOL_CYCLE_FINALIZATION_MESSAGE = "__tool_cycle_finalization__";
 const FINISH_TURN_CONTINUE_MESSAGE = "__finish_turn_continue__";
@@ -37,9 +36,9 @@ const TOOL_CYCLE_WARNING_REPEATS = 3;
 const TOOL_CYCLE_FINALIZATION_REPEATS = 4;
 const MODEL_TRANSPORT_TIMEOUT_CODE = "model_transport_timeout";
 const BACKGROUND_COMMAND_POLL_MS = 750;
+const BACKGROUND_STATUS_REPEATS_BEFORE_WAIT = 3;
+const BACKGROUND_STATUS_WAIT_MS = 10_000;
 const LEADING_SKILL_COMMAND = /^\/([-\w\u4e00-\u9fff]+)(?=\s|$)/u;
-
-type FinalizationReason = "iteration_limit" | "repeated_tool_cycle";
 
 type ActiveTurn = { id: string; signal: AbortSignal; step: number };
 
@@ -65,20 +64,22 @@ async function decideFinishTurn(hook: FinishTurn, context: AgentTurnContext) {
   }
 }
 
-const finalizationMessage = (reason: FinalizationReason): Message => ({
+const finalizationMessage = (): Message => ({
   role: "user",
-  name: reason === "iteration_limit"
-    ? ITERATION_FINALIZATION_MESSAGE
-    : TOOL_CYCLE_FINALIZATION_MESSAGE,
-  content: reason === "iteration_limit"
-    ? "The tool-iteration budget is exhausted. Do not call tools. Using only the conversation and tool results already available, provide the best final answer now and state any remaining uncertainty or unverified work."
-    : "The same tool batch produced the same result again after a cycle warning. Do not call tools. Using the results already available, provide the best final answer now and state what remains unverified.",
+  name: TOOL_CYCLE_FINALIZATION_MESSAGE,
+  content: "The same tool batch produced the same result again after a cycle warning. Do not call tools. Using the results already available, provide the best final answer now and state what remains unverified.",
 });
 
 const toolCycleWarningMessage = (): Message => ({
   role: "user",
   name: TOOL_CYCLE_WARNING_MESSAGE,
   content: "The same tool batch has produced the same result three consecutive times. If this is intentional polling or verification, briefly explain the expected state change before retrying. Otherwise use the existing result, change approach, or explain what remains unverified.",
+});
+
+const backgroundStatusWaitMessage = (): Message => ({
+  role: "user",
+  name: "__background_status_wait__",
+  content: "The runtime waited for a background result after repeated status checks. If a job is still running, return without tools to await its completion, continue independent work, or cancel the job when appropriate.",
 });
 
 const finishTurnContinueMessage = (): Message => ({
@@ -186,6 +187,23 @@ function toolBatchCycleSignature(toolCalls: ToolCall[], results: ToolResult[]): 
     result: results[index].content,
     isError: results[index].isError === true,
   })));
+}
+
+/** A running Bash status describes a live job whose outcome is still pending. */
+function runningBashStatusJobs(toolCalls: ToolCall[], results: ToolResult[]): Array<[string, string]> {
+  if (toolCalls.length !== results.length) return [];
+  const jobs = new Map<string, string>();
+  for (const [index, call] of toolCalls.entries()) {
+    const result = results[index];
+    const jobId = call.arguments.job_id;
+    if (call.name !== "bash" || call.arguments.action !== "status" || typeof jobId !== "string"
+      || result.isError || result.metadata?.jobId !== jobId || result.metadata?.status !== "running"
+      || result.modelContent !== undefined || result.modelAttachments?.length) {
+      return [];
+    }
+    jobs.set(jobId, result.content);
+  }
+  return [...jobs];
 }
 
 export class AgentLoop implements IAgentLoop {
@@ -446,6 +464,7 @@ export class AgentLoop implements IAgentLoop {
     let pendingCycleWarning: Message | undefined;
     let previousToolBatchSignature: string | undefined;
     let identicalToolBatchCount = 0;
+    const runningStatusChecks = new Map<string, { content: string; count: number }>();
     if (restored) {
       messages = restored.messages;
       for (let index = messages.length - 1; index >= 0; index--) {
@@ -457,14 +476,7 @@ export class AgentLoop implements IAgentLoop {
       }
     }
     let recoveredOverflow = false;
-    const iterationLimitReached = () => (
-      this.config.maxIterations > 0 && step >= this.config.maxIterations
-    );
-    let finalizationReason: FinalizationReason | null = Boolean(
-      restored?.phase === "ready"
-      && iterationLimitReached()
-      && messages.some((message) => message.role === "tool"),
-    ) ? "iteration_limit" : null;
+    let finalizeToolCycle = false;
     let continuedText = restored?.continuationText ?? "";
     let continuePromptPending = restored?.continuationText !== undefined;
     const checkpoint = async (phase: RunCheckpoint['phase'], pendingToolIds: string[] = [], finalText?: string) => {
@@ -487,17 +499,30 @@ export class AgentLoop implements IAgentLoop {
       }
     };
 
+    const bash = this.bash;
+    async function* waitForBackgroundChange(maxWaitMs = Infinity): AsyncGenerator<AgentEvent, boolean> {
+      if (!bash?.hasBackgroundWork(sessionId, signal) || bash.hasNewResults(sessionId, signal)) return false;
+      yield { type: "runtime_progress", progressId: "ca-bash-wait", phase: "status", label: "等待后台命令，可插入消息" };
+      const deadline = performance.now() + maxWaitMs;
+      while (!signal.aborted && bash.hasBackgroundWork(sessionId, signal) && !bash.hasNewResults(sessionId, signal)) {
+        if ((await readAddedMessages()).some(isInjectedInput)) break;
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) return true;
+        await delay(Math.min(BACKGROUND_COMMAND_POLL_MS, remaining), undefined, { signal }).catch(() => {});
+      }
+      return false;
+    }
+
     // 3. ReAct Loop
-    while (!iterationLimitReached() || finalizationReason !== null) {
+    while (true) {
       if (signal.aborted) {
         yield { type: "turn_aborted", ...usageFields() };
         yield { type: "done", finalText: continuedText + currentText || "Aborted", ...usageFields() };
         return;
       }
 
-      const activeFinalizationReason = finalizationReason;
-      const finalizationOnly = activeFinalizationReason !== null;
-      finalizationReason = null;
+      const finalizationOnly = finalizeToolCycle;
+      finalizeToolCycle = false;
       const useContinuePrompt = continuePromptPending && !finalizationOnly;
       continuePromptPending = false;
       if (!finalizationOnly) step++;
@@ -512,8 +537,10 @@ export class AgentLoop implements IAgentLoop {
 
       const added = await readAddedMessages();
       msgCheckpoint += added.length;
-      messages.push(...added.filter(isInjectedInput));
+      const injected = added.filter(isInjectedInput);
+      messages.push(...injected);
       const finishedJobs = this.bash?.takeResults(sessionId, signal) ?? [];
+      if (injected.length || finishedJobs.length) runningStatusChecks.clear();
       let backgroundObservation: Message | undefined;
       if (finishedJobs.length) {
         const results = await Promise.all(finishedJobs.map(async result => {
@@ -533,7 +560,7 @@ export class AgentLoop implements IAgentLoop {
         const withObservation = transientMessages.length > 0
           ? [...messages, ...transientMessages]
           : messages;
-        if (finalizationOnly) return [...withObservation, finalizationMessage(activeFinalizationReason)];
+        if (finalizationOnly) return [...withObservation, finalizationMessage()];
         if (useContinuePrompt) return [...withObservation, finishTurnContinueMessage()];
         return withObservation;
       };
@@ -767,19 +794,14 @@ export class AgentLoop implements IAgentLoop {
 
       // A strategy can request another step after a tool-free model response.
       if (toolCalls.length === 0 || hasError) {
-        if (!hasError && !finalizationOnly && !iterationLimitReached() && this.bash?.hasBackgroundWork(sessionId, signal)) {
+        if (!hasError && !finalizationOnly && this.bash?.hasBackgroundWork(sessionId, signal)) {
           if (currentText) {
             messages.push({ role: "assistant", content: currentText });
             continuedText += `${currentText}\n\n`;
           }
           currentText = "";
-          if (!this.bash.hasNewResults(sessionId, signal)) {
-            yield { type: "runtime_progress", progressId: "ca-bash-wait", phase: "status", label: "等待后台命令，可插入消息" };
-            while (!signal.aborted && !this.bash.hasNewResults(sessionId, signal)) {
-              if ((await readAddedMessages()).some(isInjectedInput)) break;
-              await delay(BACKGROUND_COMMAND_POLL_MS, undefined, { signal }).catch(() => {});
-            }
-          }
+          runningStatusChecks.clear();
+          yield* waitForBackgroundChange();
           if (signal.aborted) {
             yield { type: "turn_aborted", ...usageFields() };
             return;
@@ -795,7 +817,7 @@ export class AgentLoop implements IAgentLoop {
             yield { type: "turn_aborted", ...usageFields() };
             return;
           }
-          if (decision?.action === "continue" && !iterationLimitReached()) {
+          if (decision?.action === "continue") {
             if (currentText) messages.push({ role: "assistant", content: currentText });
             continuedText += currentText;
             currentText = "";
@@ -810,7 +832,7 @@ export class AgentLoop implements IAgentLoop {
           type: "done",
           finalText,
           ...usageFields(),
-          ...(activeFinalizationReason ? { result: limitedResult(activeFinalizationReason === "iteration_limit" ? "iteration_limit" : "tool_cycle") } : {}),
+          ...(finalizationOnly ? { result: limitedResult("tool_cycle") } : {}),
         };
         return;
       }
@@ -818,16 +840,11 @@ export class AgentLoop implements IAgentLoop {
       // The bounded finalization request never executes tools. A provider that
       // ignores the empty tool set still terminates without another side effect.
       if (finalizationOnly) {
-        if (activeFinalizationReason === "iteration_limit") {
-          try { this.config.diagnosticObserver?.(sessionId, { type: 'iteration_limit', iteration: step }); } catch { /* observational */ }
-        }
         yield {
           type: "done",
-          finalText: continuedText + currentText || (activeFinalizationReason === "iteration_limit"
-            ? `Reached max iterations (${this.config.maxIterations})`
-            : "Stopped after repeated identical tool results"),
+          finalText: continuedText + currentText || "Stopped after repeated identical tool results",
           ...usageFields(),
-          result: limitedResult(activeFinalizationReason === "iteration_limit" ? "iteration_limit" : "tool_cycle"),
+          result: limitedResult("tool_cycle"),
         };
         return;
       }
@@ -928,9 +945,23 @@ export class AgentLoop implements IAgentLoop {
       // and attached to exactly the next provider request.
       pendingToolObservation = modelToolObservation(toolResults);
 
+      const pollingJobs = this.bash ? runningBashStatusJobs(toolCalls, toolResults) : [];
+      if (pollingJobs.length) {
+        for (const [id, content] of pollingJobs) {
+          const previous = runningStatusChecks.get(id);
+          runningStatusChecks.set(id, { content, count: previous?.content === content ? previous.count + 1 : 1 });
+        }
+      } else {
+        runningStatusChecks.clear();
+      }
+      // Let the model make quick checks or cancel a job. If it keeps checking
+      // unchanged running jobs, wait briefly for a real result or user input.
+      const repeatedBackgroundPoll = pollingJobs.length > 0 && pollingJobs.every(([id]) =>
+        (runningStatusChecks.get(id)?.count ?? 0) >= BACKGROUND_STATUS_REPEATS_BEFORE_WAIT);
+
       // Visible assistant text is progress: it also gives intentional polling a
       // way to state why another identical observation is still necessary.
-      const toolBatchSignature = currentText.trim()
+      const toolBatchSignature = currentText.trim() || pollingJobs.length > 0
         ? undefined
         : toolBatchCycleSignature(toolCalls, toolResults);
       if (!toolBatchSignature) {
@@ -945,7 +976,7 @@ export class AgentLoop implements IAgentLoop {
       if (identicalToolBatchCount === TOOL_CYCLE_WARNING_REPEATS) {
         pendingCycleWarning = toolCycleWarningMessage();
       } else if (identicalToolBatchCount >= TOOL_CYCLE_FINALIZATION_REPEATS) {
-        finalizationReason = "repeated_tool_cycle";
+        finalizeToolCycle = true;
         try {
           this.config.diagnosticObserver?.(sessionId, {
             type: "repeated_tool_cycle",
@@ -959,21 +990,19 @@ export class AgentLoop implements IAgentLoop {
       // Save complete call/result pairs before compaction or another model request.
       await checkpoint('ready');
 
+      if (repeatedBackgroundPoll) {
+        const elapsed = yield* waitForBackgroundChange(BACKGROUND_STATUS_WAIT_MS);
+        if (elapsed) pendingCycleWarning = backgroundStatusWaitMessage();
+        if (signal.aborted) {
+          yield { type: "turn_aborted", ...usageFields() };
+          return;
+        }
+      }
+
       // Reset text for next iteration
       currentText = "";
       continuedText = "";
-      if (finalizationReason === null && iterationLimitReached()) {
-        finalizationReason = "iteration_limit";
-      }
     }
-
-    try { this.config.diagnosticObserver?.(sessionId, { type: 'iteration_limit', iteration: step }); } catch { /* observational */ }
-    yield {
-      type: "done",
-      finalText: continuedText + currentText || `Reached max iterations (${this.config.maxIterations})`,
-      ...usageFields(),
-      result: limitedResult("iteration_limit"),
-    };
   }
 
   abort(): void {

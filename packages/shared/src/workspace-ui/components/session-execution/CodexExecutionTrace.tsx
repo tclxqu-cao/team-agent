@@ -19,7 +19,7 @@ import ExecutionTrace, { ExecutionActivityPlaceholder, ExecutionTraceContent, us
 
 interface CodexExecutionTraceProps {
   trace: NonNullable<ChatMessage["executionTrace"]>;
-  loadTrace: (trace: NonNullable<ChatMessage["executionTrace"]>) => Promise<ChatMessage[]>;
+  loadTrace: (trace: NonNullable<ChatMessage["executionTrace"]>) => Promise<ChatMessage[] | null>;
   loadToolResult: (ref: SessionToolResultRef) => Promise<SessionToolResultBody>;
   renderContent: (text: string) => ReactNode;
   runtimeProgress: RuntimeProgress[];
@@ -60,7 +60,7 @@ export default function CodexExecutionTrace({
   const revisionRef = useRef(trace.revision);
   const handledRefreshSignalRef = useRef(refreshSignal);
   const autoLoadAttemptRef = useRef<string | null>(null);
-  const pendingRef = useRef<Promise<ChatMessage[]> | null>(null);
+  const pendingRef = useRef<Promise<ChatMessage[] | null> | null>(null);
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [loadedRevision, setLoadedRevision] = useState<string | null>(null);
@@ -133,7 +133,8 @@ export default function CodexExecutionTrace({
     try {
       const loaded = await pending;
       if (scopeRef.current === requestedScope && revisionRef.current === requestedRevision) {
-        setMessages(loaded);
+        // An unavailable trace is not an authoritative empty turn.
+        setMessages(current => loaded ?? current ?? []);
         setLoadedRevision(requestedRevision);
       }
       return loaded;

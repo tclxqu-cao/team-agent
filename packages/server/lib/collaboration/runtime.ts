@@ -183,7 +183,7 @@ export class ServerCollaborationRuntime implements CollaborationRuntime {
         try {
           if (isNativeSessionId(input.sessionId)) {
             const service = getNativeRuntimeService();
-            await service.startRun(
+            const admission = await service.startRun(
               input.sessionId,
               input.prompt,
               input.images,
@@ -198,6 +198,8 @@ export class ServerCollaborationRuntime implements CollaborationRuntime {
               input.sessionId,
               0,
               ({ event }) => consume(event),
+              { afterRunId: admission.runId, pinned: true,
+                onDisconnect: () => finish(new Error("成员事件连接中断，原任务状态未确认，未自动重发")) },
             );
           } else {
             const afterEventId = agentHost.getLatestEventId(input.sessionId);

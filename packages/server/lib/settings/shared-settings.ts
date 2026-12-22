@@ -80,12 +80,6 @@ export class SharedSettingsService {
           next[key] = input[key];
         }
       }
-      if (input.maxIterations !== undefined) {
-        if (typeof input.maxIterations !== "number" || !Number.isSafeInteger(input.maxIterations) || input.maxIterations < 0) {
-          throw new SettingsValidationError("maxIterations 必须是非负整数");
-        }
-        next.maxIterations = input.maxIterations;
-      }
       if (input.contextWindow !== undefined) {
         if (typeof input.contextWindow !== "number" || !Number.isFinite(input.contextWindow) || input.contextWindow < 8 || input.contextWindow > 2000) {
           throw new SettingsValidationError("contextWindow 超出范围");

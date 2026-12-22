@@ -51,6 +51,20 @@ describe("messageActionPolicy", () => {
     });
   });
 
+  it.each(["⟲ 已切换引擎 → opencode", "zcode → opencode"])("keeps copy on the answer before %s", content => {
+    const messages = [
+      message("u1", "user", "first"),
+      message("a1", "assistant", "Previous answer."),
+      message("switch", "assistant", content, { name: "__thread_switch__" }),
+    ];
+    expect(messageActionPolicy(messages, 1, false).showCopy).toBe(true);
+    expect(messageActionPolicy(messages, 2, false).showCopy).toBe(false);
+    messages.push(message("u2", "user", "second"), message("a2", "assistant", "Streaming..."));
+    expect(messageActionPolicy(messages, 1, true)).toEqual({ showCopy: true, showCompletion: true, compact: false });
+    expect(messageActionPolicy(messages, 2, true).showCopy).toBe(false);
+    expect(messageActionPolicy(messages, 4, true).showCopy).toBe(false);
+  });
+
   it("waits for the active turn to complete before exposing final actions", () => {
     const messages = [
       message("u1", "user", "inspect"),

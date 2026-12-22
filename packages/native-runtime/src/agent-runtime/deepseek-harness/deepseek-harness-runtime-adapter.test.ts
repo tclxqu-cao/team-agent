@@ -1,3 +1,4 @@
+/// <reference lib="esnext.array" />
 import { describe, expect, it, vi } from "vitest";
 import { DeepSeekHarnessRuntimeAdapter } from "./deepseek-harness-runtime-adapter.js";
 import { decodeHarnessHistory } from "./deepseek-harness-codec.js";
@@ -530,5 +531,68 @@ describe("Harness native modes", () => {
     mock.request.mockImplementation(async method => method === "agentPresets/list" ? { presets } : method === "session/list" ? { items: [{ ...nativeRow, blank: true }] } : {});
     await expect(adapter.setNativeMode("native", "unknown")).rejects.toMatchObject({code:"OPERATION_NOT_SUPPORTED"});
     expect(mock.request.mock.calls.some(([method]) => method === "agentPresets/select")).toBe(false);
+  });
+});
+
+describe("DeepSeek Harness follow recovery", () => {
+  const start = event("turn/start", 0, { turn: 1 });
+  const call = event("tool/call", 1, { turn: 1, callId: "c", name: "example" });
+  const result = event("tool/result", 2, { turn: 1, message: { role: "tool", toolCallId: "c", content: "ok" } });
+  const end = event("turn/end", 4, { turn: 1, reason: "completed" });
+  const snapshot = (cursor: number, records: HarnessRecord[]) => ({ type: "snapshot", header: { id: "native" }, cursor, records });
+  function fixture(initial: HarnessRecord[], next: HarnessRecord[]) {
+    const mock = mockConnection(next);
+    vi.mocked(mock.client.follow).mockResolvedValueOnce({ close: mock.close, values: { async *[Symbol.asyncIterator]() {
+      yield snapshot(-1, []);
+      yield* initial;
+      throw new RuntimeSessionError("disconnected", "RUNTIME_UNAVAILABLE");
+    } } });
+    mock.request.mockImplementation(async method => method === "session/list" ? { items: [nativeRow] }
+      : method === "session/page" ? { records: [start, call, result] } : { accepted: true });
+    const adapter = new DeepSeekHarnessRuntimeAdapter(mock.client);
+    return { ...mock, adapter, source: adapter.run("native", "once") };
+  }
+
+  it("recovers a turn completed offline across pages, including the missed tool result", async () => {
+    const f = fixture([start, call], [{ ...snapshot(4, [assistant, end]), hasMore: true }]);
+    const events = await Array.fromAsync(f.source);
+    expect(events.filter(e => e.type === "tool_call")).toHaveLength(1);
+    expect(events.filter(e => e.type === "tool_result")).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: "done", finalText: "回答" });
+    expect(f.request).toHaveBeenCalledWith("session/page", { request: expect.objectContaining({ throughSeq: 4, beforeSeq: 3 }) });
+    expect(f.request.mock.calls.filter(([m]) => m === "session/prompt")).toHaveLength(1);
+    expect(f.close).toHaveBeenCalledTimes(2);
+  });
+
+  it("deduplicates replay and reconciles a partial live answer against the commit", async () => {
+    const live = (frame: HarnessRecord) => ({ type: "assistant-stream", frame: { attemptId: "a", ...frame } });
+    const f = fixture([start, call, result, live({ type: "start", step: 1, turn: 1 }),
+      live({ type: "chunk", chunk: { type: "text-delta", text: "回" } })],
+      [snapshot(2, [result]), result, live({ type: "chunk", chunk: { type: "text-delta", text: "答" } }), assistant, end]);
+    const events = await Array.fromAsync(f.source);
+    expect(events.flatMap(e => e.type === "text_chunk" ? [e.text] : []).join("")).toBe("回答");
+    expect(events.filter(e => e.type === "tool_result")).toHaveLength(1);
+    expect(events.at(-1)?.type).toBe("done");
+  });
+
+  it.each([{ ...snapshot(1, [call]), header: { id: "wrong" } }, snapshot(4, [end]), snapshot(-1, [])])(
+    "rejects a foreign, incomplete or regressed snapshot", async bad => {
+      const f = fixture([start], [bad]);
+      await expect(Array.fromAsync(f.source)).rejects.toMatchObject({ code: "NATIVE_PROTOCOL_ERROR" });
+      expect(f.client.follow).toHaveBeenCalledTimes(2);
+      expect(f.request.mock.calls.filter(([m]) => m === "session/prompt")).toHaveLength(1);
+    });
+
+  it("cancels during recovery without opening another follower or reporting success", async () => {
+    const f = fixture([start], []);
+    const iterator = f.source[Symbol.asyncIterator]();
+    expect((await iterator.next()).value.type).toBe("thinking");
+    expect((await iterator.next()).value.phase).toBe("retry");
+    const next = iterator.next();
+    await f.adapter.abort("native");
+    expect((await next).value.type).toBe("turn_aborted");
+    expect((await iterator.next()).done).toBe(true);
+    expect(f.client.follow).toHaveBeenCalledOnce();
+    expect(f.request).toHaveBeenCalledWith("session/cancel", { request: { sessionId: "native" } });
   });
 });

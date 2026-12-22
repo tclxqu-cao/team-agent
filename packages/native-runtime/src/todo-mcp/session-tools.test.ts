@@ -55,7 +55,7 @@ it("limits the selected role's MCP and memories and resolves its native model wi
       await memory.set({ name: "style", description: "style", type: "user", scope: "agent", scopeId: id, content: "style of role " + id });
     }
     await new SQLiteAgentStore(root).create({ id: "a", name: "A", description: "", systemPrompt: "", isDefault: false, contextPlaceholders: [],
-      capabilities: { enabledMCPServers: ["a"], enabledSkills: [], enabledTools: [], profileId: "p" }, maxIterations: 3, created: "", updated: "" });
+      capabilities: { enabledMCPServers: ["a"], enabledSkills: [], enabledTools: [], profileId: "p" }, created: "", updated: "" });
     store.set("activeAgentIds", '["a"]');
     store.set("profiles", JSON.stringify([{ id: "p", modelId: "m", apiKey: "hidden" }]));
     const call = sessionTools(descriptor, async () => true, { roleIds: ["a"] })!;

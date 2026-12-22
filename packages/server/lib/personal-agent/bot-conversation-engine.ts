@@ -11,6 +11,7 @@ function persona(profile: PersonalAgentProfile): string {
   return [
     "你是 AgentRoam 的 Bot：" + profile.name,
     "按原对话中的语言回复用户。仅在用户授权的范围内使用当前引擎的工具。",
+    "需要其他 Bot 协作时，先用 bot_list 查找已授权的目标，用 bot_delegate 交办，再用 bot_delegate_status 查询进展。",
     profile.instructions ? "用户设置的工作规则：\n" + profile.instructions : "",
     profile.memoryEnabled !== false && profile.memory ? "用户的记忆：\n" + profile.memory : "",
   ].filter(Boolean).join("\n\n");
@@ -91,7 +92,7 @@ export class BotConversationEngine implements IAgentLoop {
             context && "以下是原 Bot 会话中最近的消息，供你续聊：\n" + context,
             "用户本轮消息：\n" + input,
           ].filter(Boolean).join("\n\n");
-          for await (const event of this.runtime.run(backing.id, prompt, images)) {
+          for await (const event of this.runtime.run(backing.id, prompt, images, undefined, undefined, "desktop", { allowBotTools: "delegate" })) {
             this.started = true;
             if (this.aborted) this.stop();
             if (String(event.type) === "run_admitted") continue;

@@ -8,7 +8,7 @@ import {
   NATIVE_AGENT_TYPES,
 } from "@agent/core/browser";
 import { blobToDataUrl, cropSquareImage } from "../../../browser/browser-image-normalization";
-import { DEFAULT_BOT_CONVERSATION_ENGINE, DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../contracts/personal-agent";
+import { DEFAULT_BOT_CONVERSATION_ENGINE, DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, PERSONAL_AGENT_SESSION_ID, type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../contracts/personal-agent";
 import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import SessionLoading from "../sessions/SessionLoading";
@@ -156,6 +156,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
         </li>)}
       </ul>}
       {view.kind === "settings" && draft && <PersonalAgentSettings draft={draft} setDraft={setDraft}
+        isDefaultBot={view.botId === PERSONAL_AGENT_SESSION_ID}
         busy={busy} formId={formId} onSave={save} onSelectAvatar={selectAvatar} />}
     </div>
     {(notice || view.kind === "settings" && draft) && <footer className="personal-agent-footer">
@@ -168,13 +169,14 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   </dialog>;
 }
 
-function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelectAvatar }: {
+function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelectAvatar, isDefaultBot }: {
   draft: PersonalAgentProfile;
   setDraft: (draft: PersonalAgentProfile) => void;
   busy: boolean;
   formId: string;
   onSave: (event: FormEvent) => void;
   onSelectAvatar: (file: File) => Promise<void>;
+  isDefaultBot: boolean;
 }) {
   const avatarInput = useRef<HTMLInputElement>(null);
   const selectedAgents = draft.agentTypes ?? DEFAULT_PERSONAL_AGENT_TYPES;
@@ -194,6 +196,25 @@ function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelect
         onClick={() => setDraft({ ...draft, avatarDataUrl: undefined })}>恢复默认</button>}
     </div>
     <label className="tool-policy-field">名称<input required maxLength={80} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+    <details className="personal-agent-setting-group">
+      <summary className="personal-agent-setting-row"><span>其他 Agent 的权限</span><ChevronDown size={15} aria-hidden="true" /></summary>
+      <label className="personal-agent-setting-row"><span>允许其他 Agent 调用此 Bot</span>
+        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
+          checked={draft.allowAgentDelegation === true}
+          onChange={event => setDraft({ ...draft, allowAgentDelegation: event.currentTarget.checked })} />
+      </label>
+      <label className="personal-agent-setting-row"><span>允许其他 Agent 管理此 Bot</span>
+        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
+          checked={draft.allowAgentManagement === true}
+          onChange={event => setDraft({ ...draft, allowAgentManagement: event.currentTarget.checked })} />
+      </label>
+      <p className="personal-agent-memory-help">管理权限允许修改名称和身份规则，也允许删除非默认 Bot。</p>
+      {isDefaultBot && <label className="personal-agent-setting-row"><span>允许其他 Agent 创建 Bot</span>
+        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
+          checked={draft.allowAgentBotCreation === true}
+          onChange={event => setDraft({ ...draft, allowAgentBotCreation: event.currentTarget.checked })} />
+      </label>}
+    </details>
     <label className="personal-agent-setting-row">
       <Monitor size={17} aria-hidden="true" /><span>操作电脑</span>
       <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}

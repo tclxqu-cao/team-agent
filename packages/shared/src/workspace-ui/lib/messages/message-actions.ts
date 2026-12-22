@@ -39,6 +39,7 @@ export function isFinalAssistantResponse(
   const message = messages[index];
   if (
     message?.role !== "assistant"
+    || message.name === "__thread_switch__"
     || !message.content.trim()
     || message.toolCalls?.length
     || message.isCompactionSummary
@@ -50,7 +51,9 @@ export function isFinalAssistantResponse(
   for (let nextIndex = index + 1; nextIndex < messages.length; nextIndex++) {
     const next = messages[nextIndex];
     if (next.isCompactionSummary) continue;
-    if (startsNewTurn(next)) {
+    // A switch finishes the previous Agent's answer even if the new Agent
+    // is already running or has not received its first input yet.
+    if (next.name === "__thread_switch__" || startsNewTurn(next)) {
       completedTurn = true;
       break;
     }

@@ -108,7 +108,7 @@ interface RunChannel {
 }
 
 async function subscribeToRun(params: URLSearchParams, lastId: string | null, channel: RunChannel) {
-  const { shared, ready, deliver, attach, disconnected, isClosed } = channel;
+  const { ready, deliver, attach, disconnected, isClosed } = channel;
   const id = params.get("sessionId")!;
   const native = isNativeSessionId(id);
   const hosted = !native && params.get("brokerCursor") === "1" && isHostedCaSession(id);
@@ -141,8 +141,7 @@ async function subscribeToRun(params: URLSearchParams, lastId: string | null, ch
     const { runId, sequence, event } = entry;
     const payload = hosted ? event : { ...event, _nativeRunId: runId, _nativeSequence: sequence };
     deliver(`${runId}:${sequence}`, payload);
-  }, hosted ? { afterRunId: cursor?.runId ?? snapshot.runId, onDisconnect: disconnected }
-    : shared ? { onDisconnect: disconnected } : undefined));
+  }, { afterRunId: snapshot.runId, onDisconnect: disconnected }));
 }
 
 function parseNativeEventCursor(value: string | null): { runId: string | null; sequence: number } | null {

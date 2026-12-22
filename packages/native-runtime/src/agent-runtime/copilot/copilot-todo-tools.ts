@@ -1,6 +1,6 @@
 import { ActionType, ToolResultContentType, type ActiveTurn, type SessionActiveClient, type ToolDefinition } from "@microsoft/agent-host-protocol";
 import { readFile } from "node:fs/promises";
-import { sessionScope, sessionTools, sessionToolSchemas } from "../../todo-mcp/session-tools.js";
+import { scopedSessionToolSchemas, sessionScope, sessionTools, sessionToolSchemas } from "../../todo-mcp/session-tools.js";
 import { provisionedTodoTools, TodoServiceClient } from "@agent/core";
 import { TODO_TOOLS } from "@agent/core";
 import type { CopilotAhpConnection } from "./copilot-ahp-connection.js";
@@ -30,11 +30,12 @@ export class CopilotTodoTools {
     if (config.env.AGENTROAM_SESSION_TOOLS === "1" && tools.some(t => t.name === "todo_list")) {
       const { serviceId } = JSON.parse(await readFile(descriptor, "utf8"));
       const client = new TodoServiceClient({ serviceId, descriptorPath: descriptor, registry: config.env.AGENTROAM_DISCOVERY_DIR });
+      const scope = sessionScope(config.env);
       const call = sessionTools(descriptor, async () => {
         const identity = await client.call("identity");
         return identity.scope === "manage" && identity.serviceId === serviceId;
-      }, sessionScope(config.env));
-      if (call) for (const tool of sessionToolSchemas) tools.push({
+      }, scope, client);
+      if (call) for (const tool of scopedSessionToolSchemas(scope)) tools.push({
         name: tool.name, description: tool.description, parameters: tool.inputSchema,
         async execute(input) { return { content: JSON.stringify(await call(tool.name, input) ?? null) }; },
       });

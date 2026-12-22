@@ -1,6 +1,6 @@
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { SQLiteMemoryStore, SQLiteAgentStore, SQLiteLSPServerStore, LSPManager, MCPClient, SQLiteMCPServerStore, SQLiteSettingsStore } from "@agent/core";
+import { BOT_TOOLS, isBotDelegationTool, isBotTool, SQLiteMemoryStore, SQLiteAgentStore, SQLiteLSPServerStore, LSPManager, MCPClient, SQLiteMCPServerStore, SQLiteSettingsStore, type TodoServiceClient } from "@agent/core";
 
 /** Local bridge for interactive AgentRoam launches. No paths, process arguments,
  * or credentials are accepted from the model. Scheduled runs never install it. */
@@ -26,13 +26,24 @@ export const sessionToolSchemas = [
       line: { type: "integer", minimum: 0 }, character: { type: "integer", minimum: 0 },
     }, required: ["operation", "file"], additionalProperties: false },
   },
+  ...BOT_TOOLS,
 ];
 
-interface SessionScope { roleIds?: string[]; workspace?: string }
+interface SessionScope { roleIds?: string[]; workspace?: string; allowBotTools?: false | "delegate" }
+
+function botToolEnabled(scope: SessionScope, name: string): boolean {
+  return scope.allowBotTools !== false && (scope.allowBotTools !== "delegate" || isBotDelegationTool(name));
+}
+
+export function scopedSessionToolSchemas(scope: SessionScope) {
+  return sessionToolSchemas.filter(tool => !isBotTool(tool.name) || botToolEnabled(scope, tool.name));
+}
+
 export function sessionScope(env: Record<string, string | undefined>): SessionScope {
   const roleIds = JSON.parse(env.AGENTROAM_ROLE_IDS || "[]");
   if (!Array.isArray(roleIds) || roleIds.length > 20 || !roleIds.every(id => typeof id === "string")) throw new Error("智能体选择无效");
-  return { roleIds, workspace: env.AGENTROAM_WORKSPACE };
+  const allowBotTools = env.AGENTROAM_BOT_TOOLS === "0" ? false : env.AGENTROAM_BOT_TOOLS === "delegate" ? "delegate" : undefined;
+  return { roleIds, workspace: env.AGENTROAM_WORKSPACE, ...(allowBotTools === undefined ? {} : { allowBotTools }) };
 }
 
 export async function languageQuery(configs: import("@agent/core").LSPServerConfig[], scope: SessionScope, input: Record<string, unknown>) {
@@ -58,7 +69,7 @@ export async function languageQuery(configs: import("@agent/core").LSPServerConf
   } finally { await manager.shutdownAll(); }
 }
 
-export function sessionTools(descriptor: string, verify: () => Promise<boolean>, scope: SessionScope = {}) {
+export function sessionTools(descriptor: string, verify: () => Promise<boolean>, scope: SessionScope = {}, service?: Pick<TodoServiceClient, "call">) {
   const directory = dirname(realpathSync(descriptor));
   const data = dirname(directory);
   if (basename(directory) !== "todo-credentials" || basename(data) !== ".agent-data" || !existsSync(join(data, "agent.db"))) return;
@@ -71,6 +82,13 @@ export function sessionTools(descriptor: string, verify: () => Promise<boolean>,
       const agent = await new SQLiteAgentStore(root).get(id);
       if (!agent || !JSON.parse(settings.get("activeAgentIds") || "[]").includes(id)) throw new Error("当前角色不可用");
       roles.push(agent);
+    }
+    if (isBotTool(name)) {
+      if (!service || !botToolEnabled(scope, name) || roles.some(a => a.capabilities.disableTools
+        || a.capabilities.enabledTools.length && !a.capabilities.enabledTools.includes(name))) {
+        throw new Error("当前会话未启用该 Bot 工具");
+      }
+      return service.call("bot_tool", { name, input });
     }
     if (name === "agentroam_memory_search") {
       if (typeof input.query !== "string" || !input.query.trim()) throw new Error("请提供搜索词");

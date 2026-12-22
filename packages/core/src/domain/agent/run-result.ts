@@ -17,7 +17,6 @@ export type RunReasonCode =
   | "provider_error"
   | "runtime_interrupted"
   | "protocol_error"
-  | "iteration_limit"
   | "tool_cycle"
   | "unknown_error";
 
@@ -46,7 +45,6 @@ const REASON_LABELS: Record<RunReasonCode, string> = {
   provider_error: "模型服务异常",
   runtime_interrupted: "运行环境中断",
   protocol_error: "运行协议异常",
-  iteration_limit: "已达到执行轮数限制",
   tool_cycle: "已停止重复的工具调用",
   unknown_error: "原因未识别，请查看错误详情",
 };
@@ -82,7 +80,6 @@ export function classifyRunError(message: string, code?: string): Exclude<RunRea
   if (/\b403\b|http_403|permission[_\s-]*(?:denied|rejected)|access[_\s-]*denied|forbidden|tool_(?:policy|approval)_(?:denied|rejected)|权限.*(?:拒绝|不足)|审批.*拒绝/i.test(text)) return "permission_denied";
   if (/context[_\s-]*(?:limit|length|window)|maximum context|上下文.*(?:限制|上限|超)/i.test(text)) return "context_limit";
   if (/max[_\s-]*tokens|output[_\s-]*limit|输出.*(?:截断|限制|上限)/i.test(text)) return "output_limit";
-  if (/iteration[_\s-]*limit|max[_\s-]*turns|执行轮数/i.test(text)) return "iteration_limit";
   if (/repeated_tool_cycle|重复.*工具/i.test(text)) return "tool_cycle";
   if (/timeout|timed out|etimedout|超时/i.test(text)) return "timeout";
   if (/runtime[_\s-]*(?:restarted|interrupted)|(?:runtime|broker|process|connection|transport|socket).*(?:restarted|interrupted|disconnected|closed|exited)|\bturn was interrupted\b|服务.*重启|运行.*中断/i.test(text)) return "runtime_interrupted";

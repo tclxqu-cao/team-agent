@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UnifiedSessionSummary } from "@agent/native-runtime";
-const mocks = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), ca: vi.fn(), summaries: vi.fn(), projects: vi.fn(), search: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), ca: vi.fn(), summaries: vi.fn(), projects: vi.fn(), search: vi.fn(), superseded: vi.fn() }));
 vi.mock("../../app/api/agent-host", () => ({ agentHost: { getSessionStore: () => ({ list: mocks.ca, listSummaries: mocks.summaries }), getProjectStore: () => ({ list: mocks.projects }), isSessionRunning: () => false } }));
 vi.mock("../native-runtime/native-runtime-service", () => ({ getNativeRuntimeService: () => ({ list: mocks.list, refresh: mocks.refresh }), runtimeErrorStatus: () => 500 }));
 vi.mock("../collaboration/visibility", () => ({ collaborationSessionIds: () => new Set(["internal"]) }));
 vi.mock("../session-search/index.mjs", () => ({ searchIndexedSessions: mocks.search, sessionSearchPath: () => "ignored" }));
-import { querySessionCatalog, querySessionContentMatches } from "./session-catalog";
+vi.mock("../engine-switch/state", () => ({ getEngineSwitchRepository: () => ({ supersededSessions: mocks.superseded }) }));
+vi.mock("../engine-switch/delete-session", () => ({ restorePreviouslyDeletedEngineThreads: () => undefined }));
+import { querySessionCatalog, querySessionContentMatches, removeSessionFromCatalog } from "./session-catalog";
 import { GET } from "../../app/api/sessions/route";
 
 function session(index: number): UnifiedSessionSummary {
@@ -16,12 +18,32 @@ beforeEach(() => {
   delete (globalThis as typeof globalThis & { __liveNativeSessionCatalog?: unknown }).__liveNativeSessionCatalog;
   (globalThis as typeof globalThis & { __sessionCatalogSnapshots?: Map<string, unknown> }).__sessionCatalogSnapshots?.clear();
   mocks.search.mockReturnValue(new Set());
+  mocks.superseded.mockReturnValue(new Map());
   mocks.ca.mockResolvedValue([]); mocks.summaries.mockResolvedValue([]); mocks.projects.mockResolvedValue([]);
   const sessions = Array.from({ length: 45 }, (_, index) => session(index));
   mocks.list.mockResolvedValue(sessions); mocks.refresh.mockResolvedValue(sessions);
 });
 afterEach(() => vi.useRealTimers());
 describe("shared session catalog", () => {
+  it("shows only the current Agent and directs searches of older messages to it", async () => {
+    const source = session(1);
+    const target = { ...session(2), id: "opencode:2", agentType: "opencode" as const };
+    mocks.list.mockResolvedValue([source, target]);
+    mocks.refresh.mockResolvedValue([source, target]);
+    mocks.superseded.mockReturnValue(new Map([[source.id, target.id]]));
+    mocks.search.mockReturnValue(new Set([source.id]));
+
+    expect((await querySessionCatalog({})).data.map(row => row.id)).toEqual([target.id]);
+    expect((await querySessionCatalog({ query: "older message", searchContent: true })).data.map(row => row.id))
+      .toEqual([target.id]);
+
+    mocks.superseded.mockReturnValue(new Map());
+    mocks.list.mockResolvedValue([source]);
+    mocks.refresh.mockResolvedValue([source]);
+    removeSessionFromCatalog(target.id);
+    expect((await querySessionCatalog({})).data.map(row => row.id)).toEqual([source.id]);
+  });
+
   it("merges title and body results once and excludes hidden or stale index rows", async () => {
     const title = { ...session(1), title: "退款赔付" };
     const body = session(2);

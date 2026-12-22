@@ -16,6 +16,7 @@ const nativeState = vi.hoisted(() => ({
     sessionId, runId: "native-run-new", snapshotRevision: 1, events: [], controller: "web",
   })),
   afterSequence: null as number | null,
+  subscription: undefined as undefined | { afterRunId: string; onDisconnect: () => void },
   events: [] as Array<{
     runId: string;
     sequence: number;
@@ -38,7 +39,9 @@ vi.mock("../../../../lib/native-runtime/native-runtime-service", () => ({
       _sessionId: string,
       afterSequence: number,
       listener: (entry: typeof nativeState.events[number]) => void,
+      options: typeof nativeState.subscription,
     ) => {
+      nativeState.subscription = options;
       nativeState.afterSequence = afterSequence;
       queueMicrotask(() => nativeState.events.forEach(listener));
       return () => undefined;
@@ -96,6 +99,15 @@ describe("GET /api/agent/stream", () => {
     const body = await response.text();
     expect(body).toContain('"type":"turn_aborted"');
     expect(body).toContain(JSON.stringify(result));
+  });
+
+  it("closes a single SSE channel after exhausted broker recovery without fabricating a terminal event", async () => {
+    nativeState.events = [];
+    nativeState.subscription = undefined;
+    const response = await GET(new Request("http://test/api/agent/stream?sessionId=runtime:codex:abc"));
+    await vi.waitFor(() => expect(nativeState.subscription?.afterRunId).toBe("native-run-new"));
+    nativeState.subscription!.onDisconnect();
+    expect(await response.text()).toBe(": connected\n\n");
   });
 
   it("reads only the native cursor and lets the subscription replay from the browser position", async () => {

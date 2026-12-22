@@ -26,6 +26,8 @@ import type { SharedSettings } from "./shared-settings";
 import { configuredSkillsDirectory } from "../tools/configured-skill-catalog";
 
 export interface SharedRunOptions {
+  /** Server-owned restriction for external and delegated turns. */
+  allowBotTools?: boolean;
   model?: {
     provider: string;
     apiKey: string;
@@ -38,7 +40,6 @@ export interface SharedRunOptions {
   /** Persisted profile selected in the conversation composer for this run. */
   profileId?: string;
   reasoningEffort?: SettingsData["reasoningEffort"];
-  maxIterations?: number;
   maxTokens?: number;
   agentIds?: string[];
   /** Exact per-run allowlists. undefined keeps the persisted/default policy; [] allows none. */
@@ -152,8 +153,6 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
   }
   const memoryEnabled = options.memoryEnabled !== false;
   builder.withMemoryStore(memoryEnabled ? catalog.memory : disabledMemoryStore)
-    // Ordinary turns finish on the model's final response. Explicit run or Agent limits still apply.
-    .withMaxIterations(options.maxIterations ?? definition?.maxIterations ?? 0)
     .withMaxTokens(Math.min(
       options.maxTokens ?? model.contextWindowTokens ?? (model.provider === "magpie" ? 100_000 : settings.contextWindow * 1000),
       model.contextWindowTokens ?? Infinity,

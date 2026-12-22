@@ -80,7 +80,6 @@ export class SQLiteSettingsStore implements ISettingsStore {
       modelId,
       apiKey,
       baseUrl,
-      maxIterations: parseInt(data["maxIterations"] ?? "10", 10),
       contextWindow: Number(data["contextWindow"] ?? "100"),
       workingDirectory: data["workingDirectory"] ?? this.baseDir,
       isConfigured: modelProvider === "aihub"
@@ -104,7 +103,6 @@ export class SQLiteSettingsStore implements ISettingsStore {
       upsert.run("modelId", settings.modelId);
       upsert.run("apiKey", settings.apiKey);
       upsert.run("baseUrl", settings.baseUrl);
-      upsert.run("maxIterations", String(settings.maxIterations));
       upsert.run("contextWindow", String(settings.contextWindow ?? 100));
       upsert.run("workingDirectory", settings.workingDirectory);
       upsert.run("profiles", JSON.stringify(settings.profiles ?? []));

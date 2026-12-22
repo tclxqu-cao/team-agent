@@ -24,16 +24,13 @@ describe("LocalSettingsRepository", () => {
     }
   });
 
-  it("preserves unlimited and large iteration limits while bounding context", () => {
+  it("bounds the context window", () => {
     Object.defineProperty(globalThis, "localStorage", { configurable: true, value: new MemoryStorage() });
     const settings = new LocalSettingsRepository();
-    settings.save({ maxIterations: 0, contextWindow: 4 });
-
-    expect(settings.getRunLimits()).toEqual({ maxIterations: 0, maxTokens: 8_000 });
-
-    settings.save({ maxIterations: 5_000 });
-
-    expect(settings.getRunLimits()).toEqual({ maxIterations: 5_000, maxTokens: 8_000 });
+    settings.save({ contextWindow: 4 });
+    expect(settings.getRunLimits()).toEqual({ maxTokens: 8_000 });
+    settings.save({ contextWindow: 3_000 });
+    expect(settings.getRunLimits()).toEqual({ maxTokens: 2_000_000 });
   });
 
   it("does not overwrite a server-managed entry after it becomes a local override", () => {

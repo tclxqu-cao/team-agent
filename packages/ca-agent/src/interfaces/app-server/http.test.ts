@@ -96,6 +96,15 @@ const bashCall = (id: string, args: Record<string, unknown>) => modelReply({
   }],
 }, "tool_calls");
 
+function startedJobId(options?: RequestInit): string {
+  const request = JSON.parse(String(options?.body));
+  const message = request.messages.find((item: { role: string; tool_call_id?: string }) =>
+    item.role === "tool" && item.tool_call_id === "start");
+  const id = /^Bash job ([\da-f-]+): running$/.exec(String(message?.content))?.[1];
+  expect(id).toBeDefined();
+  return id!;
+}
+
 describe("CA App Server host request lifetime", () => {
   let directory: string;
   let server: Server;
@@ -133,6 +142,91 @@ describe("CA App Server host request lifetime", () => {
       },
     });
   }
+
+  it.each([
+    { status: "completed", exitCode: 0 },
+    { status: "failed", exitCode: 1 },
+  ])("waits for a live job after repeated status checks and delivers its $status result", async ({ status, exitCode }) => {
+    const finish = join(directory, "poll-finished.signal");
+    const script = join(directory, "poll-job.cjs");
+    await writeFile(script, [
+      'const fs = require("node:fs");',
+      `const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(finish)})) {`,
+      "  clearInterval(timer);",
+      `  console.${exitCode === 0 ? "log" : "error"}("job fixture result");`,
+      `  process.exitCode = ${exitCode};`,
+      "} }, 25);",
+    ].join("\n"));
+    let polls = 0;
+    let waits = 0;
+    fetchModel
+      .mockResolvedValueOnce(bashCall("start", { command: `"${process.execPath}" "${script}"`, background: true }))
+      .mockImplementation(async (_url, options) => {
+        const request = JSON.parse(String(options?.body));
+        const jobId = startedJobId(options);
+        if (request.messages.some((message: { role: string; content: unknown }) =>
+          message.role === "user" && String(message.content).includes(`Bash job ${jobId}: ${status}`))) {
+          expect(JSON.stringify(request.messages)).toContain("job fixture result");
+          return modelReply({ content: "Background result received" });
+        }
+        if (!request.tools?.length || polls >= 6) return modelReply({ content: "Stopped while job was running" });
+        return bashCall(`poll-${++polls}`, { action: "status", job_id: jobId });
+      });
+    const observer = vi.fn();
+    const run = await plan().withDiagnosticObserver(observer).build();
+    const events: AgentEvent[] = [];
+    for await (const event of run.run("Wait for the command result", "repeated-status")) {
+      events.push(event);
+      if (event.type === "runtime_progress" && event.progressId === "ca-bash-wait") {
+        waits++;
+        await writeFile(finish, "");
+      }
+    }
+    expect(waits).toBe(1);
+    expect(polls).toBe(3);
+    expect(events.filter(event => event.type === "tool_result" && event.result.metadata?.status === "running")).toHaveLength(4);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Background result received" });
+    expect(observer.mock.calls.some(([, observation]) => observation.type === "repeated_tool_cycle")).toBe(false);
+  });
+
+  it("allows two live status checks and an explicit cancel without waiting", async () => {
+    const ready = join(directory, "cancel-ready.signal");
+    const script = join(directory, "cancel-job.cjs");
+    await writeFile(script, `require("node:fs").writeFileSync(${JSON.stringify(ready)}, "ready"); setTimeout(() => {}, 15000);`);
+    const command = `"${process.execPath}" "${script}"`;
+    fetchModel
+      .mockResolvedValueOnce(bashCall("start", { command, background: true }))
+      .mockImplementationOnce(async (_url, options) => {
+        await vi.waitFor(() => readFile(ready, "utf8"));
+        return bashCall("poll-1", { action: "status", job_id: startedJobId(options) });
+      })
+      .mockImplementationOnce(async (_url, options) => bashCall("poll-2", { action: "status", job_id: startedJobId(options) }))
+      .mockImplementationOnce(async (_url, options) => bashCall("cancel", { action: "cancel", job_id: startedJobId(options) }))
+      .mockResolvedValueOnce(modelReply({ content: "Cancelled on request" }));
+    const run = await plan().build();
+    const events: AgentEvent[] = [];
+    for await (const event of run.run("Check the running command twice, then cancel", "status-then-cancel")) {
+      events.push(event);
+    }
+    expect(events.some(event => event.type === "runtime_progress" && event.progressId === "ca-bash-wait")).toBe(false);
+    expect(events).toContainEqual(expect.objectContaining({
+      type: "tool_result", result: expect.objectContaining({ metadata: expect.objectContaining({ status: "cancelled" }) }),
+    }));
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "Cancelled on request" });
+  });
+
+  it("completes more than thirty progressing tool requests through the default host run", async () => {
+    const lookup = vi.fn(async (value: number) => `result ${value}`);
+    for (let i = 1; i <= 35; i++) fetchModel.mockResolvedValueOnce(modelTool(i));
+    fetchModel.mockResolvedValueOnce(modelReply({ content: "All lookups completed" }));
+
+    const run = await withLookup(plan(), lookup).build();
+    const events = await collect(run.run("Complete all lookups", "long-host-run"));
+
+    expect(lookup.mock.calls.flat()).toEqual(Array.from({ length: 35 }, (_, index) => index + 1));
+    expect(fetchModel).toHaveBeenCalledTimes(36);
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "All lookups completed" });
+  });
 
   it("uses the OpenAI-compatible transport when the running app server predates Magpie", async () => {
     const health = vi.spyOn(CaAgentClient.prototype, "health").mockResolvedValue({

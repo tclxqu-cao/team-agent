@@ -112,7 +112,7 @@ export interface NativeRuntimePort {
   ): Promise<SessionToolResultBody>;
   getQueryIndex?(id: string): Promise<SessionQueryIndex>;
   getSessionWatchPath(id: string): Promise<string | null>;
-  run(id: string, input: string, images?: string[], agentIds?: string[], agentName?: string): AsyncIterable<AgentEvent>;
+  run(id: string, input: string, images?: string[], agentIds?: string[], agentName?: string, controller?: NativeRuntimeController, overrides?: NativeRunOverrides): AsyncIterable<AgentEvent>;
   steer(id: string, input: string): Promise<boolean>;
   abort(id?: string, options?: NativeRuntimeAbortOptions): Promise<void>;
   release?(id: string): Promise<void>;
@@ -128,7 +128,7 @@ export interface NativeRuntimePort {
     id: string,
     afterSequence: number,
     listener: (event: BrokerRunEvent) => void,
-    options?: { afterRunId?: string | null; onDisconnect?: () => void },
+    options?: { afterRunId?: string | null; onDisconnect?: () => void; pinned?: boolean },
   ): Promise<() => void>;
   snapshot?(id: string, afterSequence?: number): Promise<NativeRuntimeBrokerSnapshot>;
   messageSnapshot?(id: string, sourceMessageId: string, afterSequence?: number, queueItemId?: string): Promise<{
@@ -380,8 +380,15 @@ export class NativeRuntimeService implements NativeRuntimePort {
     return this.runtime.getSessionWatchPath(id);
   }
 
-  run(id: string, input: string, images?: string[], agentIds?: string[], agentName?: string): AsyncIterable<AgentEvent> {
-    return this.runtime.run(id, input, images, agentIds, agentName);
+  async *run(id: string, input: string, images?: string[], agentIds?: string[], agentName?: string, controller?: NativeRuntimeController, overrides?: NativeRunOverrides): AsyncIterable<AgentEvent> {
+    if (overrides) {
+      await this.prepareTodoContext(id);
+      yield* this.runtime.run(id, input, images, agentIds, agentName, controller, overrides);
+    } else if (controller) {
+      yield* this.runtime.run(id, input, images, agentIds, agentName, controller);
+    } else {
+      yield* this.runtime.run(id, input, images, agentIds, agentName);
+    }
   }
 
   steer(id: string, input: string): Promise<boolean> {
@@ -421,7 +428,7 @@ export class NativeRuntimeService implements NativeRuntimePort {
     id: string,
     afterSequence: number,
     listener: (event: BrokerRunEvent) => void,
-    options?: { afterRunId?: string | null; onDisconnect?: () => void },
+    options?: { afterRunId?: string | null; onDisconnect?: () => void; pinned?: boolean },
   ): Promise<() => void> {
     if (!this.runtime.subscribe) {
       throw new RuntimeSessionError("Native runtime broker is unavailable", "RUNTIME_UNAVAILABLE");

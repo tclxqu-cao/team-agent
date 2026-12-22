@@ -38,7 +38,8 @@ import {
   nativeHistoryWindow,
   selectNativeHistoryRange,
 } from "../session/native-history-paging.js";
-import { OpenCodeServerClient, type OpenCodeServerEvent } from "./opencode-server-client.js";
+import { RunEventRecovery, eventDisconnect } from "../transport/run-event-recovery.js";
+import { OpenCodeStreamDisconnect, OpenCodeServerClient, type OpenCodeServerEvent } from "./opencode-server-client.js";
 import { OPENCODE_INTERRUPTED_EVENT } from "./opencode-v2-codec.js";
 import type { OpenCodeRuntimeClient } from "./opencode-v2-transport.js";
 import {
@@ -70,6 +71,10 @@ const execFileAsync = promisify(execFile);
 const OPENCODE_MINIMUM_VERSION = "1.18.27";
 
 interface ActiveRun {
+  recovery: RunEventRecovery;
+  buffered?: OpenCodeServerEvent[];
+  idleDuringGap?: boolean;
+  resumed?: boolean;
   inputMessageId: string;
   queue: AsyncEventQueue<AgentEvent>;
   cwd: string;
@@ -115,6 +120,7 @@ interface OpenCodePagerState {
 }
 
 export interface OpenCodeServerPort {
+  readonly eventsConnected?: boolean;
   client(): Promise<OpenCodeRuntimeClient>;
   waitForTodoMcp?(directory: string, signal?: AbortSignal): Promise<void>;
   subscribe(
@@ -629,6 +635,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     const promptParts = stagedFiles ? filePromptParts(input, stagedFiles) : [{ type: "text" as const, text: input }];
     const queue = new AsyncEventQueue<AgentEvent>();
     const run: ActiveRun = {
+      recovery: new RunEventRecovery("OpenCode", event => queue.push(event)),
       inputMessageId: `msg_${randomUUID()}`,
       queue,
       cwd: detail.cwd,
@@ -671,6 +678,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       });
       yield { type: "error", message: errorMessage(error), code: "NATIVE_PROTOCOL_ERROR" };
     } finally {
+      run.recovery.stop();
       this.activeRuns.delete(nativeSessionId);
       this.ownedSessions.delete(nativeSessionId);
       for (const [questionId, pending] of this.pendingPermissions) {
@@ -904,6 +912,13 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     }
     if (!run) return;
 
+    // A new SSE can outrun the history read. Apply its text only after the
+    // missing prefix, so a later part cannot appear before an earlier one.
+    if (run.buffered && (payload.type === "message.updated" || payload.type === "message.part.updated")) {
+      run.buffered.push({ directory, payload });
+      return;
+    }
+    if (run.resumed && !run.buffered) run.recovery.progress();
     if (payload.type === OPENCODE_INTERRUPTED_EVENT) {
       run.queue.push({ type: "turn_aborted" });
       run.queue.close();
@@ -958,6 +973,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     }
     if (payload.type === "session.idle"
       || (payload.type === "session.status" && payload.properties.status.type === "idle")) {
+      if (run.buffered) { run.idleDuringGap = true; return; }
       run.queue.push({ type: "text_done" });
       run.queue.push({ type: "done", finalText: run.finalText, ...(run.finalMessageId ? { forkPoint: { messageId: run.finalMessageId } } : {}) });
       run.queue.close();
@@ -969,6 +985,12 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   private handlePart(run: ActiveRun, part: Part, delta?: string): void {
+    // The v2 stream codec restarts its text accumulator on a new SSE. Wait
+    // for an authoritative full part before appending to an existing prefix.
+    if (run.resumed && (part.type === "text" || part.type === "reasoning") && run.partText.has(part.id)) {
+      if (!part.text.startsWith(run.partText.get(part.id)!)) return;
+      delta = undefined;
+    }
     if (part.type === "text") {
       if (run.messageRoles.get(part.messageID) === "user") return;
       const previous = run.partText.get(part.id) ?? "";
@@ -1081,7 +1103,70 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   private handleFailure(error: Error): void {
-    for (const sessionId of this.activeRuns.keys()) this.failRun(sessionId, error.message);
+    for (const [id, run] of this.activeRuns) {
+      if (!(error instanceof OpenCodeStreamDisconnect)) { this.failRun(id, error.message); continue; }
+      const restoring = !!run.buffered;
+      run.buffered = [];
+      if (restoring) continue;
+      run.resumed = true;
+      void run.recovery.restore(signal => this.restoreRun(id, run, signal)).catch(cause => {
+        if (this.activeRuns.get(id) !== run || run.recovery.stopped) return;
+        run.queue.push({ type: "error", code: "RUNTIME_UNAVAILABLE", message: errorMessage(cause) });
+        run.queue.close();
+      });
+    }
+  }
+
+  private async restoreRun(id: string, run: ActiveRun, signal: AbortSignal) {
+    const client = await this.getClient();
+    const query = { directory: run.cwd };
+    const status = (await client.session.status({ query, signal, throwOnError: true })).data[id];
+    const busy = status?.type === "busy" || status?.type === "retry";
+    const buffered = run.buffered!;
+    const disconnected = () => this.server.eventsConnected === false || run.buffered !== buffered;
+    if (busy && disconnected()) throw eventDisconnect("OpenCode");
+    const idleBeforeRead = run.idleDuringGap;
+    const history = (await client.session.messages({ path: { id }, query, signal, throwOnError: true })).data;
+    signal.throwIfAborted();
+    const start = history.findIndex(({ info }) => info.role === "user" && info.sessionID === id && info.id === run.inputMessageId);
+    if (start < 0) throw eventDisconnect("OpenCode");
+    const rows = history.slice(start + 1);
+    if (rows.some(({ info }) => info.sessionID !== id || (info.role === "user" && !run.messageRoles.has(info.id)))) {
+      throw new RuntimeSessionError("OpenCode 会话已进入其他轮次，未自动重发", "NATIVE_PROTOCOL_ERROR");
+    }
+    const tail = history.at(-1)!;
+    const outcome = "executionOutcome" in tail ? tail.executionOutcome : undefined;
+    if (outcome === "interrupted") {
+      run.queue.push({ type: "turn_aborted" });
+      run.queue.close();
+      return;
+    }
+    if (outcome === "failed") return this.failRun(id, "OpenCode 在断线期间执行失败");
+    for (const { info, parts } of rows) {
+      if (info.role !== "assistant") continue;
+      if (info.error) return this.failRun(id, errorMessage(info.error));
+      run.finalMessageId = info.id;
+      for (const part of parts) this.handlePart(run, part);
+    }
+    if (!busy || run.idleDuringGap || outcome === "succeeded") {
+      if (tail.info.role !== "assistant") throw eventDisconnect("OpenCode");
+      const complete = outcome !== undefined ? outcome === "succeeded" : !!tail.info.time?.completed;
+      if (!complete || (run.idleDuringGap && !idleBeforeRead && !outcome)) {
+        throw eventDisconnect("OpenCode");
+      }
+      run.buffered = undefined;
+      this.handleEvent({ directory: run.cwd, payload: { type: "session.idle", properties: { sessionID: id } } });
+      return;
+    }
+    if (disconnected()) throw eventDisconnect("OpenCode");
+    const pending = await client.questions?.list(id, run.cwd);
+    signal.throwIfAborted();
+    if (disconnected() || run.idleDuringGap) throw eventDisconnect("OpenCode");
+    for (const request of pending ?? []) {
+      this.handleEvent({ directory: run.cwd, payload: { type: OPENCODE_QUESTION_ASKED, properties: request } });
+    }
+    run.buffered = undefined;
+    for (const event of buffered) this.handleEvent(event);
   }
 
   private trackQuestion(request: OpenCodeQuestionRequest, directory: string): PendingQuestionGroup {

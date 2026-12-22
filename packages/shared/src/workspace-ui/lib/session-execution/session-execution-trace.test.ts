@@ -16,6 +16,14 @@ const tool = message("tool", {
 const final = message("final", { content: "流程如下：\n```mermaid\ngraph TD; A-->B\n```", presentation: { reasoning } });
 
 describe("session execution activity ownership", () => {
+  it("keeps a switch divider between tool activity and the next Agent's messages", () => {
+    const divider = message("switch", { name: "__thread_switch__", content: "zcode → opencode" });
+    const next = user("next");
+    const projected = groupSessionExecutionMessages([user(), tool, divider, next], false);
+    expect(projected.at(-2)).toEqual(divider);
+    expect(projected.at(-1)).toEqual(next);
+  });
+
   it("stops an earlier clock at acceptance and honors the next native turn identity", () => {
     const trace = (turnId: string, segmentIndex: number) => message(turnId + segmentIndex, {
       executionTrace: { turnId, segmentIndex, revision: "r" },

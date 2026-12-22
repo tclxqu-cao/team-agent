@@ -3,6 +3,8 @@ import { authenticateTodoCredential, todoServiceId } from "../../../../lib/todo/
 import { todoServices } from "../../../../lib/todo/todo-service";
 import { todoHttpError } from "../../../../lib/todo/todo-http";
 import { resolveAgentTodoCommand, type AgentTodoCommand } from "../../../../lib/todo/todo-agent-command";
+import { anonymousPrincipal } from "../../../../lib/web-auth/anonymous";
+import { ZodError } from "zod";
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
@@ -47,6 +49,13 @@ export async function POST(request: Request) {
       if (operation === "report") return Response.json(executions.report(c.ownerId, e.id, e.runId, args.requestId, args.outcome, args.summary));
       throw new TodoError("FORBIDDEN", "该凭据只允许读取当前待办和报告当前执行");
     }
+    if (operation === "bot_tool") {
+      if (c.scope !== "manage" || !c.sessionId || c.ownerId !== anonymousPrincipal().userId) {
+        throw new TodoError("FORBIDDEN", "Bot 工具需要当前账户的会话凭据");
+      }
+      const { callBotSessionTool } = await import("../../../../lib/personal-agent/bot-session-tools");
+      return Response.json(await callBotSessionTool(args.name, args.input, c.sessionId));
+    }
     if (operation === "get") return Response.json(todos.get(args.taskId, c.ownerId));
     if (operation === "list") return Response.json(todos.list(args as TodoListQuery, c.ownerId));
     if (operation === "execute") {
@@ -56,5 +65,7 @@ export async function POST(request: Request) {
       return Response.json(todos.execute(command, { ownerId: c.ownerId, requestId: args.requestId, sourceSessionRef: c.sessionId }));
     }
     throw new TodoError("INVALID_ARGUMENT", "未知 MCP 操作");
-  } catch (e) { return todoHttpError(e); }
+  } catch (e) {
+    return todoHttpError(e instanceof ZodError ? new TodoError("INVALID_ARGUMENT", "工具参数格式有误") : e);
+  }
 }

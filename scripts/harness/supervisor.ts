@@ -6,7 +6,7 @@ import { snapshotSource, forkVersion, linkDependencies, applyProposal, sealVersi
   validateEditablePath, type RepairProposal } from './versions.js';
 import { sandboxCommand, sourceDigest } from './verification.js';
 
-export interface HarnessTask { input: string; sessionId: string; workingDirectory: string; maxIterations: number }
+export interface HarnessTask { input: string; sessionId: string; workingDirectory: string }
 export interface HarnessConfig {
   sourceRoot: string;
   useAcceptedVersion?: boolean;
@@ -48,8 +48,7 @@ export function validateConfig(config: HarnessConfig): void {
 export async function supervise(config: HarnessConfig, task: HarnessTask, signal?: AbortSignal,
   dependencies: SupervisorDependencies = defaults, resume = false, context: SupervisionContext = {}): Promise<HarnessResult> {
   validateConfig(config);
-  if (!task.input.trim() || !/^[a-zA-Z0-9-]+$/.test(task.sessionId) ||
-      !Number.isSafeInteger(task.maxIterations) || task.maxIterations < 1) throw new Error('Invalid task');
+  if (!task.input.trim() || !/^[a-zA-Z0-9-]+$/.test(task.sessionId)) throw new Error('Invalid task');
   const source = await realpath(config.sourceRoot);
   const state = config.stateDirectory;
   if (!isAbsolute(state)) throw new Error('stateDirectory must be absolute');
@@ -135,7 +134,7 @@ export async function supervise(config: HarnessConfig, task: HarnessTask, signal
       }
       return await finish('completed', 'Harness task completed');
     }
-    // Model/API errors, explicit cancellation and exhausted iteration budget are not proof of a code defect.
+    // Model/API errors and explicit cancellation are not proof of a code defect.
     if (failure.code === 2) return await finish('blocked', 'Task/model failure; no automatic Harness mutation');
     let lastFault = failure.output;
     for (let number = attempts.length + 1; number <= config.maxRepairAttempts; number++) {

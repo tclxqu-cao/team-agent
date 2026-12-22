@@ -15,16 +15,19 @@ it('launches a persisted project Codex session, records its id and excludes host
   });
   try {
     const config = { sourceRoot: root, stateDirectory: join(root, 'evidence'), runTimeoutMs: 5000 } as HarnessConfig;
-    const result = await repairWithCodex(config, { input: 'business context', sessionId: 'fault-1', workingDirectory: root, maxIterations: 1 }, 'crash', new AbortController().signal, run);
+    const result = await repairWithCodex(config, { input: 'business context', sessionId: 'fault-1', workingDirectory: root }, 'crash', new AbortController().signal, run);
     const [args, options] = run.mock.calls[0];
     expect(args.slice(1, 4)).toEqual(['exec', '--cd', root]);
+    expect(JSON.parse(String(options.input).split("\n").at(-1)!).task).toEqual({
+      input: "business context", sessionId: "fault-1", workingDirectory: root,
+    });
     expect(args).not.toContain('--ephemeral');
     expect(options.env?.AGENT_HARNESS_AUTOSTART).toBe('0');
     expect(options.env?.AGENT_API_KEY).toBeUndefined();
     expect(JSON.parse(await readFile(join(result.runDirectory, 'codex-session.json'), 'utf8')).threadId).toBe('session-test');
     expect(result.detail).toContain('review');
     // A second repair can acquire the lock after completion.
-    await repairWithCodex(config, { input: '', sessionId: 'fault-2', workingDirectory: root, maxIterations: 1 }, 'crash', new AbortController().signal, run);
+    await repairWithCodex(config, { input: '', sessionId: 'fault-2', workingDirectory: root }, 'crash', new AbortController().signal, run);
     expect(run).toHaveBeenCalledTimes(2);
   } finally {
     if (previous === undefined) delete process.env.HARNESS_CODEX_BINARY; else process.env.HARNESS_CODEX_BINARY = previous;

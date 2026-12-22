@@ -27,8 +27,8 @@ export class BashTool implements ITool {
     const base = "Execute a shell command in the working directory. Use grep or glob for file searches.";
     return this.canBackground ? [
       base,
-      "A running result includes a job ID. Expect a completion result when the command exits. Treat a running job as unfinished.",
-      "Do not poll in a loop or start another copy of a running command.",
+      "A running result includes a job ID. Treat it as unfinished. To wait for completion, return without calling another tool; the runtime waits and provides the result when the command exits.",
+      "Use status for a quick check or cancel to stop a job. Continue other independent work when needed. Do not poll in a loop or start another copy of a running command.",
       "If a new user instruction replaces a pending command, use replace_job_id on the new command or cancel the old job before doing other work.",
     ].join(" ") : base;
   }

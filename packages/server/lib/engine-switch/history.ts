@@ -4,13 +4,14 @@ import {
   type EngineSwitchRecord, type Message, type SessionHistoryQuery, type SessionQueryIndex,
   type SessionToolResultRef,
 } from "@agent/core";
-import { decodeUnifiedSessionId, type UnifiedSessionDetail } from "@agent/native-runtime";
+import { decodeUnifiedSessionId, RuntimeSessionError, type UnifiedSessionDetail } from "@agent/native-runtime";
 import { getEngineSwitchContainer } from "./container";
 import { engineSessionDetail, engineSessionQueryIndex, engineSessionSummary } from "./session-access";
 import { getEngineHistoryStore } from "./history-store";
 import { isMissingZCodeSwitchSession } from "./native-runtime-gateway";
+import { restorePreviouslyDeletedEngineThreads } from "./delete-session";
 
-const CURSOR = "engine-history.v1.";
+const CURSOR = "engine-history.v2.";
 const nativeCursor = (ordinal: number) => `history.v1.${ordinal}`;
 // Only tiny identity checks are cached; transcript pages and tool bodies are not.
 const boundaryChecks = new Map<string, boolean>();
@@ -24,6 +25,7 @@ const nativeStart = (detail: { history?: { olderCursor?: string | null; nextCurs
 
 interface Segment {
   record?: EngineSwitchRecord;
+  transition?: EngineSwitchRecord;
   sessionId: string;
   agentType: string;
   start: number;
@@ -35,6 +37,7 @@ interface Segment {
 
 /** Metadata + indexed immutable phases. Normal/prefetch reads never hydrate native full history. */
 async function context(sessionId: string, limit = 1) {
+  await restorePreviouslyDeletedEngineThreads();
   const ledger = getEngineSwitchContainer().ledger;
   const { thread, records } = ledger.ledger(sessionId, false);
   if (!thread) return null;
@@ -116,20 +119,20 @@ async function context(sessionId: string, limit = 1) {
   }
   const segments: Segment[] = [];
   let offset = 0;
-  const append = (session: string, agentType: string, count: number, uncertain: boolean, record?: EngineSwitchRecord) => {
-    const markerCount = count > 0 ? Number(offset > 0) + Number(uncertain) : 0;
-    segments.push({ record, sessionId: session, agentType, start: offset,
+  const append = (session: string, agentType: string, count: number, uncertain: boolean, record?: EngineSwitchRecord, transition?: EngineSwitchRecord) => {
+    const markerCount = Number(Boolean(transition)) + Number(count > 0 && uncertain);
+    segments.push({ record, transition, sessionId: session, agentType, start: offset,
       contentStart: offset + markerCount, end: offset + markerCount + count,
       count, boundaryUncertain: uncertain });
     offset += markerCount + count;
   };
-  for (const record of records) {
+  for (const [index, record] of records.entries()) {
     const info = store.info(record.id)!;
-    append(record.fromSessionId, record.fromAgentType, info.count, info.boundaryUncertain, record);
+    append(record.fromSessionId, record.fromAgentType, info.count, info.boundaryUncertain, record, records[index - 1]);
   }
-  append(active.id, active.agentType, Math.max(0, totalNative - boundary), activeUncertain);
+  append(active.id, active.agentType, Math.max(0, totalNative - boundary), activeUncertain, undefined, records.at(-1));
   const epoch = records.at(-1)!.id;
-  const revision = `engine:${epoch}:${active.history?.revision ?? totalNative}:${boundary}`;
+  const revision = `engine:v2:${epoch}:${active.history?.revision ?? totalNative}:${boundary}`;
   return { thread, records, store, active, engineSwitchRecovery, boundary, boundaryLastId: previous?.sourceHistoryLastId,
     segments, total: offset, epoch, revision };
 }
@@ -158,11 +161,11 @@ function boundaryEnd(ctx: Context, nominal: number): number {
 }
 function markers(segment: Segment): Message[] {
   const messages: Message[] = [];
-  if (!segment.count) return messages;
-  if (segment.start > 0) messages.push({ role: "assistant", name: "__thread_switch__",
-    historyId: `thread-switch:${segment.record?.id ?? "active"}:${segment.sessionId}`,
-    content: `⟲ 已切换引擎 → ${segment.agentType}` });
-  if (segment.boundaryUncertain) messages.push({ role: "assistant", name: "__thread_switch__",
+  const transition = segment.transition;
+  if (transition) messages.push({ role: "assistant", name: "__thread_switch__",
+    historyId: `thread-switch:${transition.id}:${segment.sessionId}`,
+    content: `${transition.fromAgentType} → ${transition.toAgentType}` });
+  if (segment.count && segment.boundaryUncertain) messages.push({ role: "assistant", name: "__thread_switch__",
     historyId: `thread-legacy:${segment.record?.id ?? "active"}:${segment.sessionId}`,
     content: "此段来自旧版或已变更的历史，无法确认原切换边界。" });
   return messages;
@@ -194,6 +197,10 @@ export async function loadEngineThreadHistory(sessionId: string, query: SessionH
       history: { ...detail(ctx, [], 0, 0, "anchored").history, delivery: "trace" as const } };
     if (ctx.engineSwitchRecovery) throw new StaleSessionAnchorError();
     const trace = await engineSessionDetail(ctx.active.id, { view: "trace", turnId: query.turnId, revision: ctx.active.history?.revision });
+    // An older broker may ignore turnId and send the normal transcript.
+    if (trace.history?.delivery !== "trace") {
+      throw new RuntimeSessionError("Turn traces are unavailable for this session", "OPERATION_NOT_SUPPORTED");
+    }
     return { ...detail(ctx, trace.messages, 0, 0, "anchored", trace.events),
       history: { ...detail(ctx, [], 0, 0, "anchored").history, delivery: "trace" as const } };
   }
