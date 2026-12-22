@@ -1,0 +1,19 @@
+packages/shared/src/workspace-ui/styles/personal-agent.css
+  s_5697645a056bc1::t_9f10e8108d233c 304-305
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "402f6fa35be9c6f966fae55ce7cbb8f2981aa067",
+  "prompts": {},
+  "sessions": {
+    "s_5697645a056bc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bcf-1747-7aa2-9991-526468e7d0f5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
