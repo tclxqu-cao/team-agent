@@ -301,7 +301,8 @@
   border-top: 1px solid var(--border-subtle);
 }
 .personal-agent-defaults > span { flex: 1; }
-.personal-agent-chat-title { display: grid; gap: 4px; flex: 1; min-width: 0; line-height: 1.25; color: var(--text-primary); }
+.personal-agent-workspace-chat .chat-top-bar--desktop { padding-block: 3px; }
+.personal-agent-chat-title { display: grid; gap: 2px; flex: 1; min-width: 0; line-height: 1.25; color: var(--text-primary); }
 .personal-agent-chat-title > strong,
 .personal-agent-chat-title > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .personal-agent-chat-title > strong { font: 600 15px var(--font-display); }
