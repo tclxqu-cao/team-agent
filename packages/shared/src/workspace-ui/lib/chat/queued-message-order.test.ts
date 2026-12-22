@@ -230,6 +230,20 @@ describe("markDurableMessageSteered", () => {
 });
 
 describe("reconcileDurableQueuedMessages", () => {
+  it("matches queued, active and completed skill commands to their visible native input", () => {
+    const content = "/sample 检查";
+    const objective = ["以下角色与技能仅用于本条消息，后续消息不自动沿用。", "角色 助手\n校对", "技能 sample\n说明", "本次请求", content].join("\n\n");
+    const item = { id: "queue", sourceMessageId: "local", kind: "message" as const, objective, createdAt: 1 };
+    const native = { id: "native", role: "user", content, agentName: "助手", timestamp: 2, presentation: { executionTrace: { turnId: "turn" } } };
+    const queued = reconcileDurableQueuedMessages([], { active: null, queued: [item], history: [] });
+    expect(queued).toMatchObject([{ content, agentName: "助手", isQueued: true }]);
+    expect(reconcileDurableQueuedMessages([native], { active: item, queued: [], history: [] }))
+      .toMatchObject([{ id: "native", content }]);
+    expect(reconcileDurableQueuedMessages([...queued, native], { active: null, queued: [], history: [{ ...item, status: "completed" }] }))
+      .toEqual([native]);
+    expect(item.objective).toBe(objective);
+  });
+
   it("keeps persisted document names when restoring and starting a queued message", () => {
     const item = {
       id: "queue", sourceMessageId: "source", kind: "message" as const, objective: "查看附件", createdAt: 2,

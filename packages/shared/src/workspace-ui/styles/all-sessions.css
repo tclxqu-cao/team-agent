@@ -21,7 +21,6 @@
 }
 
 .all-sessions-search input::placeholder { color: var(--text-muted); }
-.all-sessions-sort-label { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .all-sessions-list { min-height: 0; flex: 1; overflow: auto; padding: 0 10px 12px; }
 .sidebar-session-agent { display: inline-flex; flex-shrink: 0; margin-left: auto; color: var(--text-secondary); }
 .all-sessions-list .sidebar-session-button { min-width: 0; }

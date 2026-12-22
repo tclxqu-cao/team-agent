@@ -1,4 +1,5 @@
 import type { MessagePresentation, SessionMessageRunOptions } from "@agent/core";
+import { parseNativeTurnInput } from "@agent/core/browser";
 
 export interface QueuedMessageLike {
   id: string;
@@ -178,6 +179,17 @@ function findPromotedGoalInput(
   return -1;
 }
 
+// Keep queue comparisons in the same form as the restored transcript. The
+// broker still needs the expanded objective when it starts the queued run.
+function visibleQueueMessage(item: DurableQueueItemLike): DurableQueueItemLike {
+  const request = parseNativeTurnInput(item.objective);
+  if (!request) return item;
+  const messagePayload = request.agentName && !item.messagePayload?.agentName
+    ? { ...item.messagePayload, agentName: request.agentName }
+    : item.messagePayload;
+  return { ...item, objective: request.content, messagePayload };
+}
+
 export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLike>(
   messages: T[],
   state: MixedQueueStateLike<DurableQueueItemLike>,
@@ -196,10 +208,11 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
     }
     const item = completedBySource.get(message.id) ?? completed.find(candidate => candidate.id === message.queueItemId);
     if (!item) return [];
+    const { objective } = visibleQueueMessage(item);
     const persisted = messages.some(candidate => candidate !== message && !candidate.isQueued
       && candidate.role === "user" && (candidate.id === item.sourceMessageId
         || candidate.queueItemId === item.id
-        || (candidate.content === item.objective && candidate.timestamp >= message.timestamp)));
+        || (candidate.content === objective && candidate.timestamp >= message.timestamp)));
     return persisted ? [] : [{ ...message, isQueued: false, queueItemId: undefined, sendState: undefined,
       awaitingHistory: true,
       ...(item.lastReason === "steered" ? { isSteered: true, isSteering: undefined, sourceMessageId: item.sourceMessageId ?? message.id } : {}),
@@ -215,7 +228,7 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
   );
   const activeItem = state.active?.kind === "message"
     && !steeredMessageIds.has(state.active.sourceMessageId || state.active.id)
-    ? state.active : null;
+    ? visibleQueueMessage(state.active) : null;
   if (activeItem) {
     const current = currentByQueueId.get(activeItem.id);
     const activeMessageId = activeItem.sourceMessageId || current?.id || activeItem.id;
@@ -273,7 +286,8 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
   const queued = state.queued
     .filter((item) => item.kind === "message"
       && !steeredMessageIds.has(item.sourceMessageId || item.id))
-    .map((item) => {
+    .map((queuedItem) => {
+      const item = visibleQueueMessage(queuedItem);
       const current = currentByQueueId.get(item.id);
       const fileAttachmentNames = item.messagePayload?.runOptions?.attachments?.map(file => file.name);
       return {

@@ -23,6 +23,8 @@ export default function BotSettingsFrame<T extends string>({ titleId, title, mob
   children: ReactNode;
 }) {
   const formId = useId();
+  const close = <button type="button" className="ui-icon-button app-settings__close" aria-label={"关闭" + title}
+    disabled={busy} onClick={onDismiss}><X size={20} aria-hidden="true" /></button>;
   const cancel = <button type="button" disabled={busy} className="settings-button" onClick={onDismiss}>取消</button>;
   const save = <button type="submit" form={formId} className="settings-button settings-button--primary"
     disabled={busy || !ready}>{busy ? "处理中…" : creating ? "创建 Bot" : mobile ? "保存" : "保存设置"}</button>;
@@ -34,10 +36,9 @@ export default function BotSettingsFrame<T extends string>({ titleId, title, mob
 
   return <>
     <header className="app-settings__header">
-      {mobile ? <>{cancel}<h1 id={titleId}>{title}</h1>{save}</> : <>
+      {mobile ? <>{close}<h1 id={titleId}>{title}</h1>{save}</> : <>
         {profile ?? <h1 id={titleId}><Bot size={26} aria-hidden="true" />{title}</h1>}
-        <button type="button" className="ui-icon-button app-settings__close" aria-label={"关闭" + title}
-          disabled={busy} onClick={onDismiss}><X size={20} aria-hidden="true" /></button>
+        {close}
       </>}
     </header>
     {!mobile && <nav className="app-settings__nav" aria-label="Bot 设置分类">

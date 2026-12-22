@@ -24,7 +24,7 @@ import {
 } from "../session-execution/codex-execution-trace";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "../session-execution/native-runtime-progress";
 import { restoreCustomerAgentDispatches } from "../agents/customer-agent-dispatch";
-import { readPromptAttachmentNames, reconcileOpenCodeProjection, toolResultsByMessage } from "@agent/core/browser";
+import { parseNativeTurnInput, readPromptAttachmentNames, reconcileOpenCodeProjection, toolResultsByMessage } from "@agent/core/browser";
 
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
@@ -1190,13 +1190,17 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
       timestamp: Date.now(),
     };
   }
+  // Match the optimistic composer input before reconciling native turn boundaries.
+  const content = message.content ?? "";
+  const request = message.role === "user" ? parseNativeTurnInput(content) : undefined;
   const fileAttachmentNames = message.role === "user" && message.presentation?.rawContent
     ? readPromptAttachmentNames(message.presentation.rawContent)
     : [];
   return {
     id: (message.role === "assistant" ? message.presentation?.nativeMessageId : undefined) ?? message.historyId ?? crypto.randomUUID(),
     role: message.role as "user" | "assistant" | "tool",
-    content: message.content ?? "",
+    content: request?.content ?? content,
+    ...(request?.agentName ? { agentName: request.agentName } : {}),
     toolCalls: message.toolCalls?.length ? message.toolCalls : undefined,
     toolCallId: message.toolCallId,
     toolResultRef: message.toolResultRef,

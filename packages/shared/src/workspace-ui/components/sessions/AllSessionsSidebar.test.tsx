@@ -10,6 +10,17 @@ import AllSessionsSidebar from "./AllSessionsSidebar";
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe("all sessions toolbar", () => {
+  it("shows the active-session filter as an icon even without desktop controls", () => {
+    const html = renderToStaticMarkup(createElement(AllSessionsSidebar, {
+      selectedSessionId: null, runningSessionId: null, needsInput: [], pinnedIds: [], revision: 0,
+      onSelect: () => {}, onPin: () => {}, onDelete: () => {},
+    }));
+    expect(html).toMatch(/<button[^>]*aria-label="仅看进行中和待确认"[^>]*aria-pressed="false"[^>]*><svg\b/);
+    expect(html).not.toContain("进行中优先");
+  });
+});
+
 describe("all sessions cache presentation", () => {
   it("hides deleted rows even while an old snapshot still contains them", () => {
     vi.stubGlobal("window", { localStorage: { getItem: (key: string) => key === ALL_SESSIONS_CACHE_KEY ? JSON.stringify({

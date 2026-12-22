@@ -76,6 +76,9 @@ test("last user previews survive incremental answers and older pages, and follow
 });
 const filename = `rollout-2026-12-03T00-00-00-${nativeId}.jsonl`;
 const event = (message) => JSON.stringify({ type: "event_msg", payload: { type: "user_message", message } }) + "\n";
+const completedUser = text => JSON.stringify({ type: "event_msg", payload: { type: "item_completed",
+  item: { type: "UserMessage", id: "user-item", content: [{ type: "text", text }, { type: "local_image", path: "/private/img" }] },
+} }) + "\n";
 const assistant = (text) => JSON.stringify({ type: "response_item",
   payload: { type: "message", id: "native-assistant", role: "assistant", phase: "final_answer",
     content: [{ type: "output_text", text }] } }) + "\n";
@@ -206,6 +209,37 @@ test("worker upgrades unchanged file and database indexes without rewriting term
   assert.deepEqual(searchIndexedSessions(path, "原索引"), new Set(ids));
 });
 
+test("worker repairs an unchanged Codex transcript indexed before completed user items were supported", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-codex-preview-"));
+  const root = join(dir, "codex");
+  const transcript = join(root, filename);
+  await mkdir(root);
+  await mkdir(join(dir, ".agent-data"));
+  const context = JSON.stringify({ type: "response_item", payload: { type: "message", role: "user",
+    content: [{ type: "input_text", text: "注入的工作区说明" }] } });
+  const wrapped = ["以下角色与技能仅用于本条消息，后续消息不自动沿用。", "技能 sample\n内部技能说明", "本次请求", "/sample 查看最新订单"].join("\n\n");
+  await writeFile(transcript, completedUser(wrapped) + assistant("结果") + context + "\n");
+  const batch = await singleFileUpdate("codex", transcript);
+  const path = sessionSearchPath(dir);
+  const db = openSessionSearch(path);
+  db.write({ ...batch, stamp: batch.stamp.replace(/^codex-v2:/, ""), fileId: batch.fileId.replace(/^codex-v2:/, ""),
+    messages: batch.messages.filter(message => message.role !== "user") });
+  db.close();
+  assert.equal(readSessionPreviews(path, [batch.sessionId]).size, 0);
+  const worker = new Worker(new URL("./worker.mjs", import.meta.url), {
+    workerData: { baseDir: dir, roots: { files: { codex: root } } },
+  });
+  t.after(async () => { await worker.terminate(); await rm(dir, { recursive: true, force: true }); });
+  await new Promise((resolve, reject) => {
+    worker.once("error", reject);
+    worker.on("message", message => { if (message.type === "backfillComplete") resolve(); });
+  });
+  assert.equal(readSessionPreviews(path, [batch.sessionId]).get(batch.sessionId), "/sample 查看最新订单");
+  assert.deepEqual([...searchIndexedSessions(path, "最新订单")], [batch.sessionId]);
+  assert.equal(searchIndexedSessions(path, "注入的工作区说明").size, 0);
+  assert.equal(searchIndexedSessions(path, "内部技能说明").size, 0);
+});
+
 test("worker backfills and observes a native Codex write independently of chat requests", async t => {
   const dir = await mkdtemp(join(tmpdir(), "agentroam-search-worker-"));
   const codexRoot = join(dir, "codex");
@@ -259,7 +293,7 @@ test("worker backfills and observes a native Codex write independently of chat r
   await appendFile(transcript, assistant("新增正文"));
   await expectHit("新增正文");
   assert.equal(cached(), first);
-  await appendFile(transcript, event("这是最新发送的问题"));
+  await appendFile(transcript, completedUser("这是最新发送的问题"));
   await expectHit("这是最新发送的问题");
   assert.equal(cached(), "这是最新发送的问题");
 });

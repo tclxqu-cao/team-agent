@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useListMotion } from "../../../motion/layout";
-import { CalendarDays, ChevronRight, ListCollapse, LoaderCircle, Search, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, ChevronRight, Filter, ListCollapse, LoaderCircle, Search } from "lucide-react";
 import {
   projectSessionActivity,
   type CatalogSession,
@@ -20,6 +20,7 @@ import { buildSessionTree, includeSessionAncestors, type SessionTreeNode } from 
 import { useSessionDisclosure } from "../../lib/sessions/use-session-disclosure";
 import { sessionCalendar } from "../../lib/sessions/session-list-display";
 import { useUIStore } from "../../stores/uiStore";
+import { confirmSentPreviews, useSessionPreviews } from "../../stores/sessionPreviewStore";
 import "../../styles/all-sessions.css";
 
 interface Props {
@@ -31,7 +32,6 @@ interface Props {
   pendingSession?: CatalogSessionReceipt | null;
   deletedSessionIds?: readonly string[];
   supersededSessionIds?: ReadonlySet<string>;
-  desktop?: boolean;
   searchAction?: ReactNode;
   onSelect(session: CatalogSession): void;
   onPin(sessionId: string): void;
@@ -49,9 +49,12 @@ export default function AllSessionsSidebar(props: Props) {
   const [showingCache, setShowingCache] = useState(initialCache !== null);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
-  const [activeOnly, setActiveOnly] = useState(false);
+  const [filterActive, setFilterActive] = useState(false);
   const grouped = useUIStore(state => state.groupSessionsByDate);
   const previews = useUIStore(state => state.showSessionPreviews);
+  const sentPreviews = useSessionPreviews(state => previews ? state : null);
+  // Release the optimistic value only after the matching catalog row is rendered.
+  useEffect(() => confirmSentPreviews(sessions), [sessions]);
   const { expandedIds: collapsed, toggle: toggleDate, collapseAll: expandDates } = useSessionDisclosure();
   const disclosure = useSessionDisclosure();
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -186,7 +189,6 @@ export default function AllSessionsSidebar(props: Props) {
   const normalized = query.trim().toLocaleLowerCase();
   const deleted = useMemo(() => new Set(props.deletedSessionIds), [props.deletedSessionIds]);
   const visible = ordered.filter(session => !deleted.has(session.id) && !props.supersededSessionIds?.has(session.id) && !isPersonalAgentSessionId(session.id));
-  const filterActive = props.desktop && activeOnly;
   const activeMatches = filterActive ? visible.filter(session => session.status === "running" || activeIds.includes(session.id)) : [];
   const tree = buildSessionTree(filterActive ? includeSessionAncestors(activeMatches, visible) : visible);
   const calendar = sessionCalendar(new Date());
@@ -235,7 +237,10 @@ export default function AllSessionsSidebar(props: Props) {
         child, expanded,
         occupiedExternally: session.agentType !== "codex" && session.occupancy === "owned-externally",
         canDelete: activity !== "running" && activity !== "needs-input",
-      }} preview={previews ? { text: session.lastUserMessage, dateTime: session.updated, time: calendar.time(session.updated, grouped) } : undefined}
+      }} preview={previews ? {
+        text: sentPreviews?.get(session.id)?.text ?? session.lastUserMessage,
+        dateTime: session.updated, time: calendar.time(session.updated, grouped),
+      } : undefined}
         onSelect={() => props.onSelect(session)} onPin={child ? undefined : () => props.onPin(session.id)}
         onToggleChildren={children.length ? () => disclosure.toggle(session.id) : undefined}
         deleteLabel={child ? "删除子会话" : undefined} onDelete={anchor => props.onDelete(session, anchor)} />
@@ -266,10 +271,10 @@ export default function AllSessionsSidebar(props: Props) {
           }}>
           <CalendarDays size={16} aria-hidden="true" />
         </button>
-        {props.desktop ? <button type="button" className="ui-icon-button" title={filterActive ? "显示所有会话" : "仅看进行中和待确认"}
-          aria-label="仅看进行中和待确认" aria-pressed={filterActive} onClick={() => setActiveOnly(value => !value)}>
-          <SlidersHorizontal size={15} aria-hidden="true" />
-        </button> : <span className="all-sessions-sort-label">进行中优先</span>}
+        <button type="button" className="ui-icon-button" title={filterActive ? "显示所有会话" : "仅看进行中和待确认"}
+          aria-label="仅看进行中和待确认" aria-pressed={filterActive} onClick={() => setFilterActive(value => !value)}>
+          <Filter size={16} aria-hidden="true" />
+        </button>
         <SidebarRefreshButton loading={loading} error={error} subject="所有会话" onRefresh={() => void load(true)} />
       </div>
     </div>

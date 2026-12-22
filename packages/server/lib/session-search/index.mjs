@@ -1,16 +1,6 @@
 import Database from "better-sqlite3";
 import { join } from "node:path";
-import { PROMPT_FILES_HEADING, PROMPT_REQUEST_HEADING } from "@agent/core/browser";
-
-function previewText(input) {
-  let text = input.trim();
-  if (text.startsWith(PROMPT_FILES_HEADING)) {
-    const start = text.indexOf(PROMPT_REQUEST_HEADING);
-    text = start < 0 ? "[附件]" : text.slice(start + PROMPT_REQUEST_HEADING.length).trim() || "[附件]";
-  }
-  const chars = Array.from(text.slice(0, 256).replace(/\s+/gu, " "));
-  return chars.length > 120 ? chars.slice(0, 119).join("") + "…" : chars.join("");
-}
+import { sessionPreviewText } from "@agent/core/browser";
 
 /** Only the requested catalog window. The FTS index itself stays contentless. */
 export function readSessionPreviews(path, sessionIds) {
@@ -74,7 +64,7 @@ export function openSessionSearch(path, readonly = false) {
     ON CONFLICT(session_id) DO UPDATE SET preview=excluded.preview WHERE preview <> excluded.preview
   `);
   function setPreview(sessionId, input) {
-    savePreview.run(sessionId, previewText(input));
+    savePreview.run(sessionId, sessionPreviewText(input));
   }
   return {
     setPreview,

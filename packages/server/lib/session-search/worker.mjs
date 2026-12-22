@@ -68,7 +68,7 @@ async function indexFile(job) {
   try {
     const previous = progress.get(sessionId);
     const oversizedStamp = oversizedSnapshots.get(sessionId);
-    if (oversizedStamp && transcriptStamp(await stat(job.path)).stamp === oversizedStamp) return;
+    if (oversizedStamp && transcriptStamp(await stat(job.path), job.agent).stamp === oversizedStamp) return;
     // On upgrade reuse the existing search terms. Only extract the missing preview once.
     let preview = "";
     for await (const update of fileSearchUpdates(job.agent, job.path, previous?.needs_preview ? undefined : previous)) {
@@ -105,7 +105,7 @@ async function discoverFiles() {
         found.add(sessionId);
         const info = await stat(path).catch(() => null);
         if (!info) continue;
-        const { stamp } = transcriptStamp(info);
+        const { stamp } = transcriptStamp(info, agent);
         const previous = progress.get(sessionId);
         if ((previous?.stamp !== stamp || previous.needs_preview) && oversizedSnapshots.get(sessionId) !== stamp) {
           jobs.push({ agent, path, priority: info.mtimeMs });

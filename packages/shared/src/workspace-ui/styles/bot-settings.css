@@ -186,7 +186,11 @@
 @media (max-width: 690px) {
   .bot-settings[open]:has(> .bot-settings__notice) { grid-template-rows: auto auto minmax(0, 1fr); }
   .bot-settings__notice { padding: 4px var(--settings-pad); }
-  .app-settings.bot-settings { width: 100%; height: var(--settings-viewport-height, 100dvh); }
+  .app-settings.bot-settings[open] {
+    width: 100%;
+    height: var(--settings-viewport-height, 100dvh);
+    border-radius: 0;
+  }
   .bot-settings__form {
     display: flex;
     flex-direction: column;

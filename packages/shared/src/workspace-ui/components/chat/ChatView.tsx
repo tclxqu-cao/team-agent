@@ -87,6 +87,7 @@ import {
 import { ownsTaskPaneEvent } from "../../lib/workspaces/desktop-task-layout";
 import { AgentStoreProvider } from "../../stores/AgentStoreContext";
 import { useUIStore } from "../../stores/uiStore";
+import { reviseSentPreview, showSentPreview } from "../../stores/sessionPreviewStore";
 import {
   activeCodexExecutionTrace,
   mergePaginatedSessionHistory,
@@ -482,7 +483,7 @@ export interface ChatViewProps {
     sessionId: string,
     pendingSession?: UnifiedSessionSummary,
   ) => void | Promise<void>;
-  onMessageSent?: (sessionId: string, firstMessage: string) => void | Promise<void>;
+  onMessageSent?: (sessionId: string, text: string, messageId?: string) => void | Promise<void>;
   /** Called when a sub-session is created by agent_dispatch, with the parent session ID */
   onSubSessionCreated?: (parentSessionId: string) => void | Promise<void>;
   /** Navigate to a specific session (e.g., click a sub-session link) */
@@ -2966,6 +2967,7 @@ export default function ChatView({
     const pendingMessageId = findLatestPendingUserMessageId(sessionMessages);
     if (!pendingMessageId) return;
     updateMessage(pendingMessageId, (message) => ({ ...message, sendState }), targetSessionId);
+    if (sendState === "failed") reviseSentPreview(targetSessionId, pendingMessageId);
   };
 
   const restoreForkRecoveryToComposer = (
@@ -3998,6 +4000,7 @@ export default function ChatView({
       } else {
         updateMessage(msgId, (item) => item.isQueued ? { ...item, content } : item, viewSessionId || undefined);
       }
+      if (viewSessionId) reviseSentPreview(viewSessionId, msgId, content);
       cancelQueuedMessageEdit();
     } catch (queueError) {
       setError(queueError instanceof Error ? queueError.message : "排队消息保存失败");
@@ -4028,6 +4031,7 @@ export default function ChatView({
       } else {
         setMessages(currentMessages.filter((item) => item.id !== msgId), viewSessionId || undefined);
       }
+      if (viewSessionId) reviseSentPreview(viewSessionId, msgId);
       if (editingQueuedId === msgId) cancelQueuedMessageEdit();
     } catch (queueError) {
       setError(queueError instanceof Error ? queueError.message : "排队消息删除失败");
@@ -4714,6 +4718,7 @@ export default function ChatView({
         void imageDraftCoordinator.clear(queuedSessionId);
       }
       clearSubmittedComposer();
+      if (queuedSessionId) showSentPreview(queuedSessionId, finalMsg, sourceMessageId);
       if (hasDurableMessageQueue && queuedSessionId && window.agentApi?.enqueueSessionMessage) {
         addMessage(queuedMessage, queuedSessionId);
         try {
@@ -4727,6 +4732,7 @@ export default function ChatView({
           });
           applySessionQueueState(state, queuedSessionId);
         } catch (queueError) {
+          reviseSentPreview(queuedSessionId, sourceMessageId);
           const currentMessages = useAgentStore.getState().getMessagesForSession(queuedSessionId);
           setMessages(
             currentMessages.filter((message) => message.id !== sourceMessageId),
@@ -4788,15 +4794,11 @@ export default function ChatView({
             sendState: "pending",
             awaitingHistory: true,
           }, id);
+          void onMessageSent?.(id, text, sourceMessageId);
         },
         afterUserMessageShown: waitForNextPaint,
         onSessionCreated,
       });
-
-      // Notify immediately so sidebar title updates before agent finishes
-      if (onMessageSent) {
-        void onMessageSent(targetSessionId, finalMsg);
-      }
 
       await startRun(
         {

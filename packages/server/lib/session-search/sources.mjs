@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { sessionUserText } from "@agent/core/browser";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
@@ -91,6 +92,13 @@ export function codexSearchMessages(row, locator) {
   if (row.type === "event_msg" && item.type === "user_message") {
     return visibleSearchMessage(locator, "user", item.message, item.name);
   }
+  // Current Codex records real prompts as completed items. Raw role=user
+  // response items can also contain injected instructions and environment data.
+  if (row.type === "event_msg" && item.type === "item_completed"
+      && ["UserMessage", "userMessage"].includes(item.item?.type)) {
+    const message = item.item;
+    return visibleSearchMessage(message.id ?? locator, "user", sessionUserText(textParts(message.content)), message.name);
+  }
   if (row.type === "response_item" && item.type === "message" && item.role === "assistant"
       && (!item.phase || item.phase === "final_answer")) {
     return visibleSearchMessage(item.id ?? locator, "assistant", textParts(item.content), item.name);
@@ -142,8 +150,9 @@ function snapshotFileMessages(agent, rows) {
   return [...latest.values()].flat();
 }
 
-export function transcriptStamp(info) {
-  const fileId = `${info.dev}:${info.ino}:${info.birthtimeMs}`;
+export function transcriptStamp(info, agent) {
+  // Invalidate old Codex offsets once so unchanged transcripts also gain user items.
+  const fileId = `${agent === "codex" ? "codex-v2:" : ""}${info.dev}:${info.ino}:${info.birthtimeMs}`;
   return { fileId, stamp: `${fileId}:${info.size}:${info.mtimeMs}` };
 }
 
@@ -152,7 +161,7 @@ export async function* fileSearchUpdates(agent, path, progress) {
   if (!sessionId) return;
   const info = await lstat(path);
   if (!info.isFile()) return;
-  const { fileId, stamp } = transcriptStamp(info);
+  const { fileId, stamp } = transcriptStamp(info, agent);
   if (progress?.stamp === stamp) return;
   const appendOnly = agent === "codex" || agent === "claude-code";
   const recordLimit = appendOnly ? maxRecordBytes : maxSnapshotRecordBytes;
@@ -171,7 +180,7 @@ export async function* fileSearchUpdates(agent, path, progress) {
   let snapshotBytes = 0;
   const stillReadable = async () => {
     const after = await lstat(path);
-    return transcriptStamp(after).fileId === fileId && after.size >= info.size;
+    return transcriptStamp(after, agent).fileId === fileId && after.size >= info.size;
   };
 
   if (info.size > start) {

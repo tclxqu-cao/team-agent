@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
+import { parseNativeTurnInput } from "@agent/core/browser";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,7 +96,9 @@ describe("explicit native synchronization", () => {
     const agent = (await catalog.agents.list())[0];
     const view = { ...settings.read(), activeAgentIds: [agent.id] };
     expect(await nativeTurnInput("hello", [], catalog, view)).toBe("hello");
-    expect(await nativeTurnInput("hello", [agent.id], catalog, view)).toContain("Review this");
+    const input = await nativeTurnInput("hello", [agent.id], catalog, view);
+    expect(input).toContain("Review this");
+    expect(parseNativeTurnInput(input)).toEqual({ content: "hello", agentName: "tester" });
   });
 });
 
@@ -131,7 +134,9 @@ describe("settings coverage", () => {
     expect(items[0].name).toBe("tools");
     await invoke({ action: "import", kind: "skill", target: "Codex", id: items[0].id });
     rmSync(source, { recursive: true });
-    expect(await nativeTurnInput("/tools now", [], catalog, settings.read())).toContain("Run the script");
+    const input = await nativeTurnInput("/tools now", [], catalog, settings.read());
+    expect(input).toContain("Run the script");
+    expect(parseNativeTurnInput(input)?.content).toBe("/tools now");
     const req = { kind: "skill", id: "tools" };
     const { revision } = await invoke({ ...req, action: "preview" });
     const dest = join(root, ".claude/skills/tools/scripts/test");

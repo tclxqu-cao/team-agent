@@ -20,6 +20,48 @@ import {
   type SessionHistoryDetail,
 } from "./session-history";
 
+describe("native role and skill history", () => {
+  const heading = "以下角色与技能仅用于本条消息，后续消息不自动沿用。";
+  const request = "/create-branch 只做评估\n\n本次请求\n\n保留这段原文";
+  const expanded = [heading, "技能 create-branch\n技能目录：/skills/create-branch\n# Create Branch", "本次请求", request].join("\n\n");
+
+  it.each(["core", "full"] as const)("confirms a single optimistic skill input on repeated %s refreshes", phase => {
+    const history = phase === "core" ? { delivery: "core" as const, revision: "r" } : { delivery: "legacy-full" as const };
+    const input = { role: "user", historyId: "history-message.v1.0.a", content: expanded,
+      presentation: { executionTrace: { turnId: "one" } } };
+    const page = restoreSessionHistoryPage({ agentType: "codex", history, messages: [input] });
+    expect(page[0]).toMatchObject({ content: request, presentation: input.presentation });
+    let rows: ChatMessage[] = [{ ...message("local", request), awaitingHistory: true, sendState: "pending" }];
+    for (let i = 0; i < 2; i++) {
+      rows = restoreLatestSessionHistoryWindow(rows, page, phase, history).messages;
+      expect(rows.filter(row => row.role === "user")).toMatchObject([{ content: request, presentation: input.presentation }]);
+      expect(rows[0].awaitingHistory).toBeFalsy();
+      expect(rows[0].sendState).toBeUndefined();
+    }
+    expect(input.content).toBe(expanded);
+  });
+
+  it("keeps distinct turns with identical commands and leaves assistant quotes and partial inputs intact", () => {
+    const partial = heading + "\n\n技能 sample\n没有请求";
+    const quoted = "  举例\n" + expanded;
+    const page = restoreSessionHistoryPage({ agentType: "codex", messages: [
+      { role: "user", historyId: "first", content: expanded },
+      { role: "assistant", content: expanded },
+      { role: "user", historyId: "second", content: expanded },
+      { role: "user", content: partial },
+      { role: "user", content: quoted },
+    ] });
+    expect(page.map(row => row.content)).toEqual([request, expanded, request, partial, quoted]);
+    expect([page[0].id, page[2].id]).toEqual(["first", "second"]);
+  });
+
+  it("matches the original role selection when the engine only stored the prompt", () => {
+    const content = [heading, "角色 甲\n检查", "角色 乙\n复核", "本次请求", "确认"].join("\n\n");
+    const page = restoreSessionHistoryPage({ agentType: "codex", messages: [{ role: "user", content }] });
+    expect(page).toMatchObject([{ content: "确认", agentName: "甲, 乙" }]);
+  });
+});
+
 describe("native live/history ownership", () => {
   it("honors the source receipt when the Bot still has a pending snapshot of the same question", () => {
     const rows = restoreSessionHistoryPage({

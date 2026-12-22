@@ -29,6 +29,7 @@ export { MAX_PROMPT_ATTACHMENT_BYTES, MAX_PROMPT_ATTACHMENTS, MAX_PROMPT_FILE_BY
   PROMPT_FILES_HEADING, PROMPT_FILES_SAFETY, PROMPT_REQUEST_HEADING, type PromptAttachment, type UploadedPromptFile,
   validPromptAttachmentName, validPromptUploadId, readPromptAttachmentNames, readPromptAttachments } from "./domain/session/PromptAttachment.js";
 export { parsePersistedQuestionReplies, questionReplyMatches } from "./domain/session/QuestionReply.js";
+export { parseNativeTurnInput, sessionPreviewText, sessionUserText } from "./domain/session/session-preview.js";
 export type { ModelProfile } from "./domain/settings/entities.js";
 export { parseSkillMarkdown } from "./domain/skill/index.js";
 export type { CatalogSession, DashboardGroup, MonitoredSession, SessionActivitySnapshot, SessionCatalogPage, SessionDashboardSnapshot, SupervisionAlert, SupervisionIncident, SupervisionMessage, SupervisionMessagePage } from "./domain/supervision/types.js";

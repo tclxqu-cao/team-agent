@@ -10,6 +10,7 @@ import ChatView from "./components/chat/ChatView";
 import DesktopTaskWorkspace from "./components/desktop-task-split/DesktopTaskWorkspace";
 import AllSessionsSidebar from "./components/sessions/AllSessionsSidebar";
 import { removeSessionsFromAllSessionsCache } from "./lib/sessions/all-sessions-cache";
+import { showSentPreview } from "./stores/sessionPreviewStore";
 import SidebarRefreshButton from "./components/sessions/SidebarRefreshButton";
 import SidebarSessionPagination from "./components/sessions/SidebarSessionPagination";
 import CollaborationLauncher from "./components/collaboration/CollaborationLauncher";
@@ -2254,7 +2255,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
           needsInput={sessionsNeedingInput}
           pinnedIds={pinnedSessionIds}
           revision={allSessionsRevision}
-          desktop={desktopWorkspaceLayout}
           searchAction={hasDesktopWorkspaceTabs ? <SidebarLayoutSwitcher /> : undefined}
           onSelect={session => dashboardNavigation.current({ kind: "session", session })}
           onPin={togglePinnedSession}
@@ -2912,8 +2912,9 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
                 addToast({ type: 'error', title: `子会话出错`, body: `${ev.agentName}：${ev.task.slice(0, 60)}`, sessionId: ev.subSessionId });
               }
             }}
-            onMessageSent={(sessionId, latestMessage) => {
+            onMessageSent={(sessionId, latestMessage, messageId) => {
               if (isPersonalAgentSessionId(sessionId)) return;
+              showSentPreview(sessionId, latestMessage, messageId);
               // Optimistically update title immediately — no DB sync here
               setSessionsByProject((prev) => {
                 const updated: Record<string, Session[]> = {};
