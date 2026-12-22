@@ -33,9 +33,9 @@ if (manifest.schemaVersion !== 2 || manifest.minimumNodeVersion !== MINIMUM_NODE
 }
 if (packageJson.engines?.node !== `>=${MINIMUM_NODE_VERSION}`) throw new Error("runtime Node.js engines mismatch");
 if (basename(tarball) !== `${packageJson.name}-${packageJson.version}.tgz`) throw new Error("runtime tarball filename mismatch");
-// 32 MB：preview.24 起运行时内置 Windows 远程桌面 helper（agentroam-remote-desktop.exe ≈1.2 MB），
+// 36 MB：preview.95 起包含最新 WebApp 与 mediabunny 媒体依赖，Windows runtime 压缩后约 33.3 MB；
 // 原口 30 MB 是 WebAuthn 人工发布时代的上传窗口约束（preview.9 起已改 access token 发布）。
-if (statSync(tarball).size >= 32_000_000) throw new Error(`runtime package exceeds 32 MB release limit: ${statSync(tarball).size}`);
+if (statSync(tarball).size >= 36_000_000) throw new Error(`runtime package exceeds 36 MB release limit: ${statSync(tarball).size}`);
 
 const allowed = ["package/package.json", "package/README.md", "package/manifest.json", "package/runtime/"];
 const unexpected = list.filter((file) => !allowed.some((entry) => file === entry || (entry.endsWith("/") && file.startsWith(entry))));
