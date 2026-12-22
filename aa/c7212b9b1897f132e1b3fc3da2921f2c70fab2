@@ -1,0 +1,25 @@
+packages/shared/src/workspace-ui/styles/personal-agent.css
+  s_5697645a056bc1::t_7ccd0dd53ce3a7 230,237-240
+packages/shared/src/workspace-ui/components/collaboration/collaboration.css
+  s_5697645a056bc1::t_7ccd0dd53ce3a7 899
+packages/shared/src/workspace-ui/styles/global.css
+  s_5697645a056bc1::t_7ccd0dd53ce3a7 779
+packages/shared/src/workspace-ui/components/workspaces/WorkspaceResponsiveStyle.test.ts
+  s_5697645a056bc1::t_eab30529876718 9-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aac7212b9b1897f132e1b3fc3da2921f2c70fab2",
+  "prompts": {},
+  "sessions": {
+    "s_5697645a056bc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bcf-1747-7aa2-9991-526468e7d0f5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
