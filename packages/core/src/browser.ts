@@ -1,5 +1,6 @@
 export * from "./shared-kernel/agent-type.js";
 export * from "./domain/session/SessionActivity.js";
+export { isUsableCompactionSummary } from "./domain/session/compaction-summary.js";
 export { reconcileOpenCodeProjection } from "./domain/session/OpenCodeProjection.js";
 export * from "./domain/web-console/navigation-layout.js";
 export * from "./domain/file/artifact-preview-types.js";

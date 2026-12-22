@@ -4,6 +4,8 @@ const name = { type: "string", minLength: 1, maxLength: 80 };
 const instructions = { type: "string", maxLength: 4000 };
 const version = { type: "string", pattern: "^[a-f0-9]{64}$" };
 
+export const BOT_SCHEDULE_INSTRUCTIONS = "用户要求你到点或周期执行时，用 bot_schedule 管理自己的日历任务，到点在本对话执行。只有明确指定项目 Agent 时才另行派发。以工具回执确认成功，不要重复创建。";
+
 function tool(name: string, description: string, properties: Record<string, unknown>, required: string[] = []) {
   return { name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } };
 }
@@ -26,6 +28,16 @@ export const BOT_TOOLS = [
   tool("bot_delegate_status", "查询当前会话派出的 Bot 任务状态和结果。", {
     sessionId: { type: "string", minLength: 1, maxLength: 200 },
   }, ["sessionId"]),
+  tool("bot_schedule", BOT_SCHEDULE_INSTRUCTIONS +
+    " create 需 title、task 和 at 或 cron 二选一。用 list、get 查询。update、pause、resume、delete 需 taskId 和最新 expectedVersion。写操作提供 requestId，重试沿用。定时执行时仅用 report 回报本次 outcome 和 summary。", {
+    action: { type: "string", enum: ["create", "list", "get", "update", "pause", "resume", "delete", "report"] },
+    requestId, taskId: { type: "string" }, expectedVersion: { type: "integer", minimum: 1 },
+    title: { type: "string", maxLength: 120 }, task: { type: "string", maxLength: 12000 },
+    at: { type: "string", description: "含时区的 ISO 8601 时间" },
+    cron: { type: "string", description: "五段 cron，例如每天 8 点为 0 8 * * *" },
+    timeZone: { type: "string", description: "IANA 时区，默认使用服务端时区" },
+    outcome: { type: "string", enum: ["succeeded", "failed"] }, summary: { type: "string", maxLength: 2000 },
+  }, ["action"]),
 ];
 
 export function isBotTool(name: string): boolean {

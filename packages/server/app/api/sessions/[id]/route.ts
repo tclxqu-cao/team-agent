@@ -55,7 +55,7 @@ export async function GET(
     if (thread) return NextResponse.json(await getSessionImageStore().project(thread));
     if (isNativeSessionId(params.id)) {
       const detail = await getNativeRuntimeService().get(params.id, displayQuery);
-      observeSessionSearchHistory(detail);
+      observeSessionSearchHistory(detail, !before && !after && !anchor && historyView !== "trace");
       return NextResponse.json(await getSessionImageStore().project(detail));
     }
   } catch (err) {

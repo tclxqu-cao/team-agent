@@ -1,7 +1,8 @@
 import type { ServerResponse } from "node:http";
 import { once } from "node:events";
 import { z } from "zod";
-import type { AgentEvent, IAgentLoop, ITool } from "@agent/core";
+import type { AgentEvent, ComposerPredictions, IAgentLoop, ITool } from "@agent/core";
+import { withComposerPrediction } from "../../application/run/composer-prediction.js";
 import { AgentBuilder } from "../../bootstrap/AgentBuilder.js";
 import { CaAgentFault } from "../../domain/run/fault.js";
 import type { CaSettings } from "../../infrastructure/persistence/settings.js";
@@ -9,12 +10,13 @@ import { hostFrame, type HostInvoke, type HostOperation, type HostPort, type Hos
 
 export async function serveHostRun(
   first: HostRequest | undefined, messages: AsyncIterable<HostRequest>, response: ServerResponse, settings: CaSettings,
-  directory: string,
+  directory: string, predictions: ComposerPredictions,
 ): Promise<void> {
   if (!first || first.type !== "start" || !first.run?.sessionId || typeof first.run.input !== "string") {
     throw new CaAgentFault("INVALID_REQUEST", "A CA host run requires an input and session ID");
   }
   const options = first.run;
+  predictions.clear(options.sessionId);
   const model = options.model ?? await settings.model();
   if (!model) throw new CaAgentFault("RUNTIME_UNAVAILABLE", "Configure a CA model with ca-agent configure");
 
@@ -122,7 +124,10 @@ export async function serveHostRun(
       }));
       for await (const event of agent.run(options.input, options.sessionId, options.images, { turnId: options.turnId, attachments })) {
         if (cancelled.signal.aborted) break;
-        if (!write({ type: "event", event })) await once(response, "drain", { signal: cancelled.signal });
+        const outgoing = event.type === "done"
+          ? withComposerPrediction(predictions, builder.getModelRegistry().get(model.provider), options.sessionId, options.input, event)
+          : event;
+        if (!write({ type: "event", event: outgoing })) await once(response, "drain", { signal: cancelled.signal });
         if (event.type === "done" || event.type === "error" || event.type === "turn_aborted") return;
       }
     }

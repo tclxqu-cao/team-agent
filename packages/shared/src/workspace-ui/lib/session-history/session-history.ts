@@ -1167,8 +1167,13 @@ function sessionHistoryMessageMatchKey(message: ChatMessage): string {
 function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[number]): ChatMessage {
   if (message.name === "__compaction_checkpoint__") {
     let summary = "";
+    let sourceOrdinals: number[] | undefined;
     try {
-      summary = (JSON.parse(message.content ?? "{}") as { summary?: string }).summary ?? "";
+      const checkpoint = JSON.parse(message.content ?? "{}");
+      if (typeof checkpoint.summary === "string") summary = checkpoint.summary;
+      if (Array.isArray(checkpoint.sourceOrdinals)) {
+        sourceOrdinals = checkpoint.sourceOrdinals.filter((n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n > 0);
+      }
     } catch {
       // Invalid legacy checkpoints render as an empty boundary marker.
     }
@@ -1176,6 +1181,7 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
       id: message.historyId ?? crypto.randomUUID(),
       role: message.role === "assistant" ? "assistant" : "user",
       content: summary,
+      sourceOrdinals,
       name: message.name,
       isCompactionSummary: true,
       presentation: message.presentation,

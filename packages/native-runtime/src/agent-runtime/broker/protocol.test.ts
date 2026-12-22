@@ -2,8 +2,8 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { onBrokerLine, runOverridesParam } from "./protocol.js";
 
-it("carries the native Bot delegation-only tool scope through admission", () => {
-  expect(runOverridesParam({ runOverrides: { allowBotTools: "delegate" } })).toEqual({ allowBotTools: "delegate" });
+it.each(["self", "delegate"])("carries the native Bot %s tool scope through admission", allowBotTools => {
+  expect(runOverridesParam({ runOverrides: { allowBotTools } })).toEqual({ allowBotTools });
 });
 
 describe("broker line framing", () => {

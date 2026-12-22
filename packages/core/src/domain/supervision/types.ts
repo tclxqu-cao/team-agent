@@ -2,6 +2,8 @@ import type { AgentType } from "../agent/agent-type.js";
 import type { CollaborationGroup, CollaborationStatus, MonitoredSession } from "../collaboration/types.js";
 export type { MonitoredSession } from "../collaboration/types.js";
 export interface CatalogSession extends MonitoredSession {
+  /** Bounded preview of the last user input, when requested and available. */
+  lastUserMessage?: string;
   parentSessionId?: string;
   updated: string;
   completedAt?: string;

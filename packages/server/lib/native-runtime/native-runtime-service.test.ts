@@ -134,6 +134,14 @@ describe("native Todo binding compatibility", () => {
     return { id, runtime, service, invoke };
   }
 
+  it("binds a Bot's tool scope at creation without changing ordinary session credentials", async () => {
+    const { id, runtime, service } = fixture();
+    await service.create({ agentType: "codex", title: "Bot conversation", cwd: "/fixture", botTools: "self" });
+    expect(runtime.createCalls[0].todoContext).toEqual({ ...context, botTools: "self" });
+    expect(contexts.get(id)).toBe(runtime.createCalls[0].todoContext);
+    expect(context.botTools).toBeUndefined();
+  });
+
   it.each(["codex", "zcode"] as const)("keeps interactive %s create, send and queue usable with the exact legacy missing method", async agentType => {
     const { id, runtime, invoke } = fixture(agentType);
     runtime.bindTodoContext.mockRejectedValue(missingBinding());

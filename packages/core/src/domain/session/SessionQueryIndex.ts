@@ -101,7 +101,7 @@ function isVisibleSessionMessage(message: Message): boolean {
   return message.role === "user" || message.role === "assistant";
 }
 
-function isIndexedUserMessage(message: Message): boolean {
+export function isIndexedUserMessage(message: Message): boolean {
   if (message.role !== "user") return false;
   if (message.name === "__interrupt__" || message.name === "__compaction_checkpoint__") return false;
   return Boolean(

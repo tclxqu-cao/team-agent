@@ -3249,6 +3249,68 @@ input:focus, select:focus, textarea:focus {
   box-shadow: var(--focus-ring);
 }
 
+.compaction-banner__line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0;
+  list-style: none;
+  user-select: none;
+}
+.compaction-banner__line::-webkit-details-marker { display: none; }
+.compaction-banner__line::before, .compaction-banner__line::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+.compaction-banner__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-deep);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+summary.compaction-banner__line { cursor: pointer; }
+summary.compaction-banner__line:hover .compaction-banner__label,
+.compaction-banner[open] .compaction-banner__label { color: var(--accent); }
+.compaction-banner[open] .compaction-banner__label svg:last-child { transform: rotate(180deg); }
+.compaction-banner__panel {
+  padding: 14px 16px;
+  margin: -8px 0 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+.compaction-banner__summary { white-space: pre-wrap; overflow-wrap: anywhere; }
+.compaction-banner__panel nav {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.compaction-banner__panel button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.compaction-banner__panel button span:nth-child(2) { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.compaction-banner__panel button:hover span:nth-child(2) { text-decoration: underline; }
 .chat-view--unified-history .execution-trace__chevron {
   transition: transform 160ms ease;
 }

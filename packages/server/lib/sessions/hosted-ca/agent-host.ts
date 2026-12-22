@@ -129,6 +129,10 @@ class AgentHost {
     return this.activeRuns.has(sessionId);
   }
 
+  activeRunId(sessionId: string): string | undefined {
+    return this.activeRuns.get(sessionId)?.runId;
+  }
+
   hasActiveRun(): boolean {
     return this.activeRuns.size > 0;
   }

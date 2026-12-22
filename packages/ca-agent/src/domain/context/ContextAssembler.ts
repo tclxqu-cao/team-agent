@@ -81,6 +81,7 @@ export class ContextAssembler implements IContextAssembler {
     // 4. Memory context (medium-low priority — supplementary)
     const memoryToolNames = input.memoryToolNames ?? [];
     const toolRules = [
+      memoryToolNames.includes("session_history") && "- For a reference to this conversation, use session_history with the [Q] number or a keyword before asking the user to repeat themselves. Current instructions supersede earlier requests.",
       memoryToolNames.includes("memory_search") && "- Call `memory_search` before asking the user to repeat context that earlier sessions may already know.",
       memoryToolNames.includes("memory_save") && "- Use `memory_save` for durable preferences, project conventions, decisions, and recurring pitfalls. Default to the project scope. Never save secrets, credentials, or one-off task state.",
       memoryToolNames.includes("memory_forget") && "- Use `memory_forget` when a memory is wrong or obsolete.",

@@ -20,6 +20,15 @@ describe('OpenAI compatible endpoints', () => {
     describe(`${Provider.name} reported usage`, () => {
       const createProvider = () => new Provider({ baseUrl: 'https://example.com/v1', apiKey: 'test', modelId: 'model' });
 
+      it('reports truncated plain text instead of completing a partial summary', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(streamResponse(
+          { choices: [{ delta: { content: 'partial summary' }, finish_reason: 'length' }] },
+        )));
+        const events = await collectEvents(createProvider());
+        expect(events.some(event => event.type === 'error')).toBe(true);
+        expect(events.some(event => event.type === 'text_done')).toBe(false);
+      });
+
       it('leaves the output limit to the model service when native capacity is selected', async () => {
         const fetchMock = vi.fn().mockImplementation(done);
         vi.stubGlobal('fetch', fetchMock);

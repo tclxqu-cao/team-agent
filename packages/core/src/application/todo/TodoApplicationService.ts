@@ -99,6 +99,11 @@ export class TodoApplicationService {
           if (task.kind !== "scheduled") throw new TodoError("INVALID_ARGUMENT", "只有定时任务类型可以设置自动执行计划");
           const schedule = command.executionSchedule, timeZone = schedule.timeZone ?? task.timeZone!, target = schedule.target;
           if (!target) throw new TodoError("INVALID_ARGUMENT", "执行计划缺少 Agent 配置");
+          if (target.botId !== undefined || target.botName !== undefined) {
+            if (!context.botId || target.botId !== context.botId || !context.sourceSessionRef) {
+              throw new TodoError("FORBIDDEN", "只有 Bot 本人能在当前对话创建自己的定时任务");
+            }
+          }
           text(target.agentType, 100); text(target.cwd, 4000);
           if (!["default", "acceptEdits", "bypassPermissions"].includes(target.permissionMode)) throw new TodoError("INVALID_ARGUMENT", "无效的权限设置");
           const nextFireAt = this.next(schedule.trigger, timeZone, now);
@@ -109,6 +114,16 @@ export class TodoApplicationService {
         task = tx.todo_tasks.get(context.ownerId, command.taskId)!;
         if (!task) throw new TodoError("NOT_FOUND", "待办不存在");
         assertVersion(task, command.expectedVersion);
+        if (task.kind === "scheduled") {
+          const target = tx.todo_execution_schedules.list(context.ownerId).find(s => s.taskId === task.id)?.target;
+          if (target?.botId && !context.fromCalendar && target.botId !== context.botId) {
+            throw new TodoError("FORBIDDEN", "请在所属 Bot 或日历中管理此任务");
+          }
+          if (command.type === "schedule" && command.target &&
+              (target?.botId || command.target.botId !== undefined || command.target.botName !== undefined)) {
+            throw new TodoError("FORBIDDEN", "Bot 定时任务不能更换执行身份");
+          }
+        }
         if (command.type === "update") {
           const oldDueAt = task.dueAt;
           if (!command.patch || typeof command.patch !== "object") throw new TodoError("INVALID_ARGUMENT", "缺少修改内容");

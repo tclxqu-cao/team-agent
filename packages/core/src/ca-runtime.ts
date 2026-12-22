@@ -1,6 +1,7 @@
 // Shared contracts and utilities embedded in the standalone CA distribution.
 // Keep platform services, adapters and SQLite repositories outside this entry.
 export { ThreadGoalService } from "./application/goal/ThreadGoalService.js";
+export * from "./application/agent-run/composer-predictions.js";
 export { createThreadGoalTools } from "./application/goal/ThreadGoalTools.js";
 export {
   createTaskCompletionNotification, DEFAULT_TASK_NOTIFICATION_PREFERENCES, resolveTaskNotificationPreferences,
@@ -24,7 +25,9 @@ export { estimateRequestTokens, estimateTextTokens, truncateToTokenBudget } from
 export type { RemoteToolStore } from "./domain/remote-tools/RemoteToolStore.js";
 export type * from "./domain/session/entities.js";
 export { paginateSessionHistory } from "./domain/session/SessionHistory.js";
-export { StaleSessionAnchorError } from "./domain/session/SessionQueryIndex.js";
+export { StaleSessionAnchorError, isIndexedUserMessage } from "./domain/session/SessionQueryIndex.js";
+export { isUsableCompactionSummary } from "./domain/session/compaction-summary.js";
+export { toolResultsByMessage } from "./domain/tool/file-tool-changes.js";
 export { withPendingAutoTitle } from "./domain/session/SessionTitle.js";
 export type * from "./domain/skill/entities.js";
 export type { ITool, IToolExecutor, IToolRegistry, ToolContext } from "./domain/tool/entities.js";

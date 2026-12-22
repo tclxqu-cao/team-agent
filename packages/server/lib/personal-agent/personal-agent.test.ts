@@ -10,6 +10,7 @@ import { issueTodoCredential } from "../todo/todo-mcp-credentials";
 import { forkCustomerSession } from "../sessions/session-fork-service";
 import { personalAgentTools } from "./personal-agent-tools";
 import { todoServices } from "../todo/todo-service";
+import { readTodoCalendar } from "../calendar/todo-reminder-source";
 import { dispatchScheduledTodos } from "../todo/scheduled-todo-runner";
 import {
   dispatchPersonalAgentJob, isPathInPersonalAgentProject, personalAgentJobs,
@@ -23,12 +24,16 @@ const fixtures = vi.hoisted(() => {
   return {
     dir: "",
     isSessionRunning: vi.fn(),
+    activeRunId: vi.fn(),
+    abort: vi.fn(),
+    pendingQuestions: new Set<string>(),
     start: vi.fn(),
     runtime: { create: vi.fn(), get: vi.fn(), health: vi.fn(), listWorkspaces: vi.fn(), setPermissionMode: vi.fn(), enqueueMessage: vi.fn(), messageSnapshot: vi.fn() },
   };
 });
 vi.mock("../host/server-data-dir", () => ({ getServerBaseDir: () => fixtures.dir }));
-vi.mock("../../app/api/agent-host", () => ({ agentHost: { isSessionRunning: fixtures.isSessionRunning, startRun: fixtures.start, pendingQuestionIds: () => new Set() } }));
+vi.mock("../../app/api/agent-host", () => ({ agentHost: { isSessionRunning: fixtures.isSessionRunning, startRun: fixtures.start,
+  activeRunId: fixtures.activeRunId, abort: fixtures.abort, pendingQuestionIds: () => fixtures.pendingQuestions } }));
 vi.mock("../web-auth/anonymous", () => ({ anonymousPrincipal: () => ({ userId: "owner" }) }));
 vi.mock("../settings/business-catalog", () => ({ businessCatalog: () => ({ call: async () => [{ name: "review" }] }) }));
 vi.mock("../collaboration/visibility", () => ({ collaborationSessionIds: () => new Set(["runtime:codex:internal"]) }));
@@ -53,6 +58,7 @@ beforeEach(async () => {
   vi.stubEnv("AGENT_WEB_ROOTS", fixtures.dir);
   await new SQLiteProjectStore(fixtures.dir).create({ id: "refund", name: "Refund", description: project, created: "2026-11-30", updated: "2026-11-30" });
   vi.resetAllMocks();
+  fixtures.pendingQuestions.clear();
   fixtures.runtime.listWorkspaces.mockResolvedValue({ data: [], nextCursor: null, watermark: null });
   Reflect.deleteProperty(globalThis, "__todoServices");
 });
@@ -61,6 +67,106 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "__todoServices");
 });
 afterAll(() => { for (const dir of directories) rmSync(dir, { recursive: true, force: true }); });
+
+describe("Bot schedules", () => {
+  const create = { action: "create", title: "日报", task: "生成日报", cron: "0 8 * * *", timeZone: "Asia/Shanghai", requestId: "once" };
+  const call = (sessionId: string, input: object) => callBotSessionTool("bot_schedule", input, sessionId);
+  async function setup() {
+    const { bot } = await (await post({ action: "create-bot", profile: { ...profile, delegationEnabled: false, agentTypes: [] } })).json();
+    const { id } = await (await post({ action: "new-conversation", botId: bot.id, title: "每日更新" })).json();
+    const { taskId, expectedVersion } = await call(id, create) as { taskId: string; expectedVersion: number };
+    return { bot, id, taskId, expectedVersion, ...todoServices() };
+  }
+  it("scopes CRUD to one Bot across conversations and prevents ordinary agents changing the execution", async () => {
+    const { bot, id, taskId, expectedVersion, todos } = await setup();
+    expect(await call(id, create)).toMatchObject({ taskId, expectedVersion });
+    const other = await setup();
+    expect(await call(other.id, { action: "list" })).toMatchObject({ tasks: [{ taskId: other.taskId }] });
+    await expect(call(other.id, { action: "get", taskId })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(call("runtime:codex:ordinary", create)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(() => todos.execute({ type: "cancel", taskId, expectedVersion },
+      { ownerId: "owner", requestId: "forged", sourceSessionRef: id })).toThrow("所属 Bot");
+    const { id: main } = await (await post({ action: "open", botId: bot.id })).json();
+    const change = { action: "update", taskId, expectedVersion, requestId: "edit", task: "汇总项目", cron: "0 9 * * 1" };
+    await expect(call(main, { ...change, cron: "bad" })).rejects.toThrow();
+    expect(todos.get(taskId, "owner").task).toMatchObject({ version: expectedVersion, description: "生成日报" });
+    const updated = await call(main, change);
+    expect(await call(main, change)).toEqual(updated);
+    expect(updated).toMatchObject({ sessionId: id, task: "汇总项目", cron: "0 9 * * 1", enabled: true });
+    const time = todos.get(taskId, "owner").schedule!.nextFireAt!;
+    expect(readTodoCalendar({ nowMs: Date.now(), fromMs: time - 1000, toMs: time + 1000 }, fixtures.dir, "owner"))
+      .toContainEqual(expect.objectContaining({ taskId, executionBotId: bot.id, executionBotName: profile.name,
+        executionAgentType: "customer-agent", at: time }));
+    const control = (action: string, version: number) => call(main, { action, taskId, expectedVersion: version, requestId: action });
+    await expect(control("pause", expectedVersion)).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
+    let version = todos.get(taskId, "owner").task.version;
+    expect(await control("pause", version++)).toMatchObject({ enabled: false, nextFireAt: null });
+    expect(await control("resume", version++)).toMatchObject({ enabled: true, nextFireAt: expect.any(String) });
+    expect(await control("delete", version)).toMatchObject({ enabled: false, status: "cancelled" });
+    expect(await call(id, { action: "list" })).toEqual({ tasks: [] });
+    expect(todos.get(other.taskId, "owner").schedule?.enabled).toBe(true);
+  });
+
+  it("keeps the actual Bot and engine on prior runs when its name and engine change", async () => {
+    const { bot, taskId, todos, scheduler } = await setup();
+    const current = () => todos.get(taskId, "owner");
+    const before = readPersonalAgentProfile(bot.id);
+    expect(await savePersonalAgentProfile({ ...before, name: "小管家", conversationEngine: "codex" }, before, bot.id)).toBe(true);
+    const at = current().schedule!.nextFireAt!;
+    scheduler.tick(at);
+    fixtures.start.mockReturnValue({ completion: Promise.resolve() });
+    await dispatchScheduledTodos();
+    const previous = readPersonalAgentProfile(bot.id);
+    expect(await savePersonalAgentProfile({ ...previous, name: "新管家", conversationEngine: "opencode" }, previous, bot.id)).toBe(true);
+    const next = current().schedule!.nextFireAt!;
+    const rows = readTodoCalendar({ fromMs: at - 1, nowMs: at, toMs: next + 1 }, fixtures.dir, "owner");
+    expect(rows.find(e => e.kind === "run")).toMatchObject({ at, executionBotId: bot.id,
+      executionBotName: "小管家", executionAgentType: "codex" });
+    expect(rows.find(e => e.kind === "cron")).toMatchObject({ at: next, executionBotId: bot.id,
+      executionBotName: "新管家", executionAgentType: "opencode" });
+  });
+
+  it("waits behind a busy conversation, follows approvals and never retries an interrupted bound run", async () => {
+    const { taskId, id, todos, scheduler } = await setup();
+    const detail = () => todos.get(taskId, "owner");
+    const when = detail().schedule!.nextFireAt!;
+    scheduler.tick(when);
+    fixtures.activeRunId.mockReturnValue("user-turn");
+    await dispatchScheduledTodos();
+    expect(fixtures.start).not.toHaveBeenCalled();
+    expect(detail().executions[0].status).toBe("queued");
+    fixtures.activeRunId.mockReturnValue(undefined);
+    fixtures.start.mockReturnValue({ completion: Promise.resolve() });
+    await dispatchScheduledTodos();
+    const occurrence = detail().executions[0];
+    expect(occurrence).toMatchObject({ sessionId: id, status: "running" });
+    fixtures.activeRunId.mockReturnValue(occurrence.runId);
+    fixtures.pendingQuestions.add("approval");
+    await dispatchScheduledTodos();
+    expect(detail().executions[0].status).toBe("waiting_for_human");
+    fixtures.activeRunId.mockReturnValue(undefined);
+    await dispatchScheduledTodos();
+    await dispatchScheduledTodos();
+    expect(detail().executions[0].status).toBe("failed");
+    expect(detail().task.activeExecutionId).toBeUndefined();
+    expect(detail().schedule?.nextFireAt).toBeGreaterThan(when);
+    expect(fixtures.start).toHaveBeenCalledTimes(1);
+    expect(fixtures.runtime.create).not.toHaveBeenCalled();
+  });
+
+  it.each(["delete-conversation", "delete-bot"])("cancels schedules on %s without aborting a new user turn", async action => {
+    const { bot, id, taskId, todos, scheduler } = await setup();
+    scheduler.tick(todos.get(taskId, "owner").schedule!.nextFireAt!);
+    fixtures.start.mockReturnValue({ completion: Promise.resolve() });
+    await dispatchScheduledTodos();
+    fixtures.activeRunId.mockReturnValue("unrelated");
+    expect((await post({ action, botId: bot.id, sessionId: id })).ok).toBe(true);
+    await dispatchScheduledTodos();
+    expect(todos.get(taskId, "owner")).toMatchObject({ task: { status: "cancelled" },
+      schedule: { enabled: false }, executions: [{ status: "cancelled" }] });
+    expect(fixtures.abort).not.toHaveBeenCalled();
+  });
+});
 
 describe("personal agent", () => {
   it("shares the same scoped Bot management between CA, native MCP, and the My Bots API", async () => {
@@ -146,7 +252,7 @@ describe("personal agent", () => {
     await expect(callBotSessionTool("bot_delegate", task(privateBot.id), a.session)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(callBotSessionTool("bot_delegate", task(a.id), a.session)).rejects.toThrow("当前或上游");
     const tools = customerBotSessionTools(a.session);
-    expect(tools.map(tool => tool.name)).toEqual(["bot_list", "bot_delegate", "bot_delegate_status"]);
+    expect(tools.map(tool => tool.name)).toEqual(["bot_list", "bot_delegate", "bot_delegate_status", "bot_schedule"]);
     const context = { sessionId: a.session, workingDirectory: fixtures.dir };
     const forwarded = await tools.find(tool => tool.name === "bot_delegate")!.execute(task(b.id), context);
     expect(forwarded.isError).not.toBe(true);
@@ -645,4 +751,20 @@ describe("personal agent", () => {
       });
     }
   });
+});
+
+it("round trips per-Bot local tools and rejects invalid or unauthorized directory entries", async () => {
+  const { bot } = await (await post({ action: "create-bot", profile })).json();
+  const previous = readPersonalAgentProfile(bot.id);
+  const root = join(fixtures.dir, "refund");
+  const localTools = { shell: false, read: true, write: true, mode: "request-approval", directories: [root] };
+  const next = { ...previous, delegationEnabled: false, localTools };
+  for (const directories of [["../outside"], ["/"], [join(root, "missing")]]) {
+    const response = await post({ action: "configure", botId: bot.id, previous,
+      profile: { ...next, localTools: { ...localTools, directories } } });
+    expect(response.status).toBe(400);
+  }
+  expect((await post({ action: "configure", botId: bot.id, profile: next, previous })).status).toBe(200);
+  expect(readPersonalAgentProfile(bot.id)).toMatchObject(next);
+  expect(readPersonalAgentProfile().localTools).toBeUndefined();
 });

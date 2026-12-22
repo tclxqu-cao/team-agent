@@ -201,7 +201,9 @@ describe("shared Codex-style message history", () => {
     expect(globalCss).not.toMatch(/\.reasoning-summary\s*\{[^}]*width: min\(720px, 100%\);/s);
     expect(globalCss).toContain(".tool-call-shell__preview");
     expect(globalCss.match(/place-items: center start/g)).toHaveLength(6);
-    expect(globalCss.match(/padding: 5px 0;/g)).toHaveLength(4);
+    for (const row of ["agent-activity-indicator", "tool-call-group__summary", "execution-trace__status", "reasoning-summary__toggle"]) {
+      expect(globalCss).toMatch(new RegExp(`\\.${row}\\s*\\{[^}]*padding: 5px 0;`));
+    }
     expect(globalCss).toContain(".execution-trace__load");
     expect(globalCss).toContain(".execution-trace__summary");
     expect(globalCss).toContain("padding: 5px 0 !important");

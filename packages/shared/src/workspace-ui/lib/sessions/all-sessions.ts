@@ -59,7 +59,7 @@ export function refreshCatalogWindow(
 ): { rows: CatalogSession[]; cursor: string | null } {
   const rows = catalogPageSessions(page);
   return { rows: previous.expanded ? mergeCatalogSessions(previous.rows, rows) : rows,
-    cursor: previous.expanded && previous.cursor ? previous.cursor : page.nextCursor };
+    cursor: previous.expanded ? previous.cursor : page.nextCursor };
 }
 
 export function orderAllSessions(

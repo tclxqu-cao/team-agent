@@ -19,6 +19,8 @@ export interface NativeTodoMcpConfiguration {
   readiness?: "required" | "optional" | "background";
 }
 export interface RuntimeTodoContext {
+  /** Some clients only mount MCP at session creation. */
+  botTools?: "self" | "delegate";
   serviceId: string; ownerId: string; descriptorPath: string; relayPath?: string;
   executionId?: string; model?: string;
   discoveryDirectory?: string;
@@ -45,6 +47,7 @@ export function nativeTodoMcpConfiguration(
     env: {
       AGENTROAM_TODO_DESCRIPTOR: context.descriptorPath,
       AGENTROAM_SESSION_TOOLS: context.executionId ? "0" : "1",
+      ...(!context.executionId && context.botTools ? { AGENTROAM_BOT_TOOLS: context.botTools } : {}),
       ...(registry ? { AGENTROAM_DISCOVERY_DIR: registry } : {}),
       ...(command === process.execPath && process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     },

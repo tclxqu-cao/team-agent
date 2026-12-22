@@ -8,6 +8,18 @@ const appSource = readFileSync(new URL("../../App.tsx", import.meta.url), "utf8"
 const rowSource = readFileSync(new URL("./SidebarSessionRow.tsx", import.meta.url), "utf8");
 
 describe("SidebarSessionRow", () => {
+  it("shows the current title separately from the latest input and keeps controls accessible", () => {
+    const html = renderToStaticMarkup(createElement(SidebarSessionRow, {
+      session: { id: "s", title: "当前标题", agentType: "codex", visualState: "completed", statusLabel: "已完成",
+        active: true, occupiedExternally: false, pinned: true, canDelete: true },
+      preview: { text: "请继续查询", dateTime: "2026-12-21T11:30:00", time: "昨天 11:30" },
+      onSelect: () => {}, onPin: () => {}, onDelete: () => {},
+    }));
+    expect(html).toMatch(/sidebar-session-title">当前标题<.*<time.*>昨天 11:30<.*session-preview-message.*>请继续查询</s);
+    expect(html).toContain("取消置顶：当前标题");
+    expect(html).toContain("删除会话：当前标题");
+  });
+
   it("uses the unread color only for an unviewed completion", () => {
     const session = {
       id: "new-result", title: "New result", visualState: "completed" as const, statusLabel: "执行完成",

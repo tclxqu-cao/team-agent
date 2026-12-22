@@ -31,7 +31,7 @@ async function localTodoServiceFixture(work: (fixture: {
 }
 
 describe("Todo MCP protocol", () => {
-  it.each(["1", "0", "delegate"])("applies the interactive Bot tool grant (%s)", async allowBotTools => {
+  it.each(["1", "0", "delegate", "self"])("applies the interactive Bot tool grant (%s)", async allowBotTools => {
     await localTodoServiceFixture(async ({ serviceId, descriptorPath, token }) => {
       const root = join(descriptorPath, "..");
       const data = join(root, ".agent-data");
@@ -59,18 +59,20 @@ describe("Todo MCP protocol", () => {
         await runTodoMcpStdio({ serviceId, descriptorPath: scoped, deferServiceCheck: true });
         await client.connect(clientTransport);
         expect((await client.listTools()).tools.filter(tool => tool.name.startsWith("bot_")).map(tool => tool.name))
-          .toEqual(allowBotTools === "0" ? [] : allowBotTools === "delegate"
-            ? ["bot_list", "bot_delegate", "bot_delegate_status"]
+          .toEqual(allowBotTools === "0" ? [] : allowBotTools === "self" ? ["bot_schedule"] : allowBotTools === "delegate"
+            ? ["bot_list", "bot_delegate", "bot_delegate_status", "bot_schedule"]
             : ["bot_list", "bot_get", "bot_create", "bot_update", "bot_delete", "bot_delegate", "bot_delegate_status"]);
         const args = { botId: "review", requestId: "once", task: "审查变更" };
         const result = await client.callTool({ name: "bot_delegate", arguments: args });
-        expect(result.isError === true).toBe(allowBotTools === "0");
-        if (allowBotTools !== "0") {
+        expect(result.isError === true).toBe(allowBotTools === "0" || allowBotTools === "self");
+        if (allowBotTools !== "0" && allowBotTools !== "self") {
           expect(result.content).toEqual([{ type: "text", text: JSON.stringify({ operation: "bot_tool", args: { name: "bot_delegate", input: args } }) }]);
         } else {
           expect(fetch).not.toHaveBeenCalled();
         }
-        if (allowBotTools === "delegate") {
+        const lookup = await client.callTool({ name: "bot_schedule", arguments: { action: "list" } });
+        expect(lookup.isError === true).toBe(!["delegate", "self"].includes(allowBotTools));
+        if (allowBotTools === "delegate" || allowBotTools === "self") {
           expect((await client.callTool({ name: "bot_create", arguments: { name: "Blocked", requestId: "once" } })).isError).toBe(true);
         }
       } finally {

@@ -430,9 +430,9 @@ export default function CalendarView({ loadOverview, onClose, initialTaskId, foc
             ))}
           </div>
           <div className="cal-agent-filter">
-            <LiveViewSelect label="按 Agent 筛选" title={agentFilter?.label ?? "所有 Agent"} busy={false} disabled={false} value={agentKey}
+            <LiveViewSelect label="按 Bot 和引擎筛选" title={agents.get(agentKey) ?? "全部执行方"} busy={false} disabled={false} value={agentKey}
               onChange={key => setAgentFilter(key ? { key, label: agents.get(key) ?? key } : null)}>
-              <option value="">所有 Agent</option>
+              <option value="">全部执行方</option>
               {[...agents].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </LiveViewSelect>
           </div>

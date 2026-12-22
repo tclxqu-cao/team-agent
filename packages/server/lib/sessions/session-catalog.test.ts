@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UnifiedSessionSummary } from "@agent/native-runtime";
-const mocks = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), ca: vi.fn(), summaries: vi.fn(), projects: vi.fn(), search: vi.fn(), superseded: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), ca: vi.fn(), summaries: vi.fn(), projects: vi.fn(), search: vi.fn(), previews: vi.fn(), superseded: vi.fn() }));
 vi.mock("../../app/api/agent-host", () => ({ agentHost: { getSessionStore: () => ({ list: mocks.ca, listSummaries: mocks.summaries }), getProjectStore: () => ({ list: mocks.projects }), isSessionRunning: () => false } }));
 vi.mock("../native-runtime/native-runtime-service", () => ({ getNativeRuntimeService: () => ({ list: mocks.list, refresh: mocks.refresh }), runtimeErrorStatus: () => 500 }));
 vi.mock("../collaboration/visibility", () => ({ collaborationSessionIds: () => new Set(["internal"]) }));
-vi.mock("../session-search/index.mjs", () => ({ searchIndexedSessions: mocks.search, sessionSearchPath: () => "ignored" }));
+vi.mock("../session-search/index.mjs", () => ({ searchIndexedSessions: mocks.search, readSessionPreviews: mocks.previews, sessionSearchPath: () => "ignored" }));
 vi.mock("../engine-switch/state", () => ({ getEngineSwitchRepository: () => ({ supersededSessions: mocks.superseded }) }));
 vi.mock("../engine-switch/delete-session", () => ({ restorePreviouslyDeletedEngineThreads: () => undefined }));
 import { querySessionCatalog, querySessionContentMatches, removeSessionFromCatalog } from "./session-catalog";
@@ -25,6 +25,24 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("shared session catalog", () => {
+  it("reads previews once for the visible page and ancestors without altering the catalog snapshot", async () => {
+    const parent = session(1);
+    const child = { ...session(0), parentSessionId: parent.id };
+    mocks.refresh.mockResolvedValue([child, parent, { ...session(3), id: "internal" }, session(2)]);
+    mocks.previews.mockReturnValue(new Map([[child.id, "最新消息"], [parent.id, "父会话消息"]]));
+    const page = await querySessionCatalog({ includePreview: true, limit: 1 });
+    expect(mocks.previews).toHaveBeenCalledTimes(1);
+    expect(mocks.previews).toHaveBeenCalledWith("ignored", [child.id, parent.id]);
+    expect(page.data[0]).toMatchObject({ title: child.title, lastUserMessage: "最新消息" });
+    expect(page.ancestors?.[0].lastUserMessage).toBe("父会话消息");
+    const next = await querySessionCatalog({ cursor: page.nextCursor!, limit: 1 });
+    expect(next.data[0].lastUserMessage).toBeUndefined();
+    expect(mocks.previews).toHaveBeenCalledTimes(1);
+    mocks.previews.mockReturnValue(new Map([[parent.id, "新的用户消息"]]));
+    const updated = await querySessionCatalog({ cursor: page.nextCursor!, includePreview: true, limit: 1 });
+    expect(updated.data[0].lastUserMessage).toBe("新的用户消息");
+    expect(mocks.previews).toHaveBeenCalledTimes(2);
+  });
   it("shows only the current Agent and directs searches of older messages to it", async () => {
     const source = session(1);
     const target = { ...session(2), id: "opencode:2", agentType: "opencode" as const };

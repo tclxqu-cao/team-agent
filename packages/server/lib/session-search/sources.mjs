@@ -25,7 +25,7 @@ export function visibleSearchMessage(locator, role, text, name) {
   text = text.slice(0, maxMessageChars);
   if (!text.trim()) return [];
   return [{
-    locator: copyText(String(locator)), text: copyText(text),
+    locator: copyText(String(locator)), role, text: copyText(text),
     fingerprint: createHash("sha256").update(text).digest("hex"),
   }];
 }

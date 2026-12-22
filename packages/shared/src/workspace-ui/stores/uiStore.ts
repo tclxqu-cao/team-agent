@@ -45,6 +45,8 @@ export interface UIState {
   wakeWord: string;
   /** 侧边栏将进行中的会话排在最前 */
   runningFirst: boolean;
+  groupSessionsByDate: boolean;
+  showSessionPreviews: boolean;
   /** 会话看板合并群聊与各 Agent 的运行会话 */
   dashboardSessionsMerged: boolean;
   /** 日历中无日期待办的排序与分组 */
@@ -59,6 +61,8 @@ export interface UIState {
   setWakeEnabled: (v: boolean) => void;
   setWakeWord: (w: string) => void;
   setRunningFirst: (v: boolean) => void;
+  setGroupSessionsByDate: (v: boolean) => void;
+  setShowSessionPreviews: (v: boolean) => void;
   setDashboardSessionsMerged: (v: boolean) => void;
   setCalendarTodoOrder: (order: CalendarTodoOrder) => void;
   setCalendarUnfinishedFirst: (v: boolean) => void;
@@ -82,6 +86,8 @@ export function migrateUIPreferences(persisted: unknown, version: number): Parti
     ...(preferences.wakeEnabled !== undefined ? { wakeEnabled: preferences.wakeEnabled } : {}),
     ...(preferences.wakeWord !== undefined ? { wakeWord: preferences.wakeWord } : {}),
     ...(preferences.runningFirst !== undefined ? { runningFirst: preferences.runningFirst } : {}),
+    ...(typeof preferences.groupSessionsByDate === "boolean" ? { groupSessionsByDate: preferences.groupSessionsByDate } : {}),
+    ...(typeof preferences.showSessionPreviews === "boolean" ? { showSessionPreviews: preferences.showSessionPreviews } : {}),
     ...(typeof preferences.dashboardSessionsMerged === "boolean" ? { dashboardSessionsMerged: preferences.dashboardSessionsMerged } : {}),
     ...(isCalendarTodoOrder(preferences.calendarTodoOrder) ? { calendarTodoOrder: preferences.calendarTodoOrder } : {}),
     ...(typeof preferences.calendarUnfinishedFirst === "boolean" ? { calendarUnfinishedFirst: preferences.calendarUnfinishedFirst } : {}),
@@ -104,6 +110,8 @@ export const useUIStore = create<UIState>()(
       wakeEnabled: getDefaultWakeEnabled(),
       wakeWord: "小智",
       runningFirst: false,
+      groupSessionsByDate: false,
+      showSessionPreviews: false,
       dashboardSessionsMerged: false,
       calendarTodoOrder: DEFAULT_CALENDAR_TODO_ORDER,
       calendarUnfinishedFirst: true,
@@ -115,6 +123,8 @@ export const useUIStore = create<UIState>()(
       setWakeEnabled: (wakeEnabled) => set({ wakeEnabled }),
       setWakeWord: (wakeWord) => set({ wakeWord }),
       setRunningFirst: (runningFirst) => set({ runningFirst }),
+      setGroupSessionsByDate: (groupSessionsByDate) => set({ groupSessionsByDate }),
+      setShowSessionPreviews: (showSessionPreviews) => set({ showSessionPreviews }),
       setDashboardSessionsMerged: (dashboardSessionsMerged) => set({ dashboardSessionsMerged }),
       setCalendarTodoOrder: (calendarTodoOrder) => set({ calendarTodoOrder }),
       setCalendarUnfinishedFirst: (calendarUnfinishedFirst) => set({ calendarUnfinishedFirst }),

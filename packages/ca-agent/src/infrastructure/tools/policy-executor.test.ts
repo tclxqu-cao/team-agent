@@ -53,6 +53,13 @@ function context(root: string): ToolContext {
 }
 
 describe("resolvePolicyPath", () => {
+  it("rejects a write through a dangling link even when creation of new files is allowed", async () => {
+    const root = await directory();
+    const outside = await directory();
+    await symlink(join(outside, "new.txt"), join(root, "link"));
+    await expect(resolvePolicyPath("link", root, [root], "write", false)).rejects.toThrow();
+  });
+
   it("allows canonical in-root reads and rejects traversal", async () => {
     const root = await directory();
     await writeFile(join(root, "ok.txt"), "ok");
@@ -93,6 +100,19 @@ describe("parseSimpleCommand", () => {
 });
 
 describe("PolicyAwareToolExecutor", () => {
+  it("honors denial and cancellation before spawning an allowlisted program", async () => {
+    const root = await directory();
+    const authorize = vi.fn<ToolPermissionGate["authorize"]>()
+      .mockResolvedValueOnce("deny").mockResolvedValueOnce("cancel");
+    const executor = new PolicyAwareToolExecutor(delegate().value, policy(root, {
+      commands: { mode: "allowlist", programs: [{ executable: "/usr/bin/printf" }], inheritedEnvironment: [] },
+    }), { authorize });
+    const args = { command: "printf hello" };
+    expect((await executor.execute("bash", args, context(root))).content).toContain("Permission denied");
+    await expect(executor.execute("bash", args, context(root))).rejects.toThrow("turn_aborted");
+    expect(authorize).toHaveBeenCalledTimes(2);
+  });
+
   it("guards read paths and denies writes before delegation", async () => {
     const root = await directory();
     await writeFile(join(root, "ok.txt"), "ok");

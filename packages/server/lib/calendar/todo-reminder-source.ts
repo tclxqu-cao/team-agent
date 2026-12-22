@@ -13,6 +13,10 @@ export function readTodoCalendar(range: CalendarRange, baseDir: string, ownerId?
   const tasks = rows<TodoTask>("todo_tasks"), byId = new Map(tasks.map(t => [t.id, t])), entries: CalendarEntry[] = [];
   const reminders = rows<TodoReminderSchedule>("todo_reminder_schedules"), occurrences = rows<TodoReminderOccurrence>("todo_reminder_occurrences");
   const executionSchedules = rows<TodoExecutionSchedule>("todo_execution_schedules");
+  const identity = (target: TodoExecutionSchedule["target"]) => ({
+    executionAgentType: target.agentType,
+    ...(target.botId ? { executionBotId: target.botId, executionBotName: target.botName } : {}),
+  });
   const executions = rows<TodoExecution>("todo_executions");
   for (const t of tasks) if (t.dueAt !== undefined && t.dueAt >= range.fromMs && t.dueAt <= range.toMs && t.status !== "cancelled") {
     const reminder = reminders.find(r => r.taskId === t.id && r.enabled && r.trigger.kind === "once" && r.trigger.at === t.dueAt);
@@ -28,7 +32,7 @@ export function readTodoCalendar(range: CalendarRange, baseDir: string, ownerId?
     for (let n = 0; at !== null && at <= range.toMs && n < 1000; n++) {
       entries.push({
         id: `todo:${s.id}:${s.generation}:${at}`, taskId: task.id, kind, source: "customer-agent",
-        executionAgentType: "target" in s ? s.target.agentType : undefined,
+        ...("target" in s ? identity(s.target) : {}),
         title: task.title, at, state: "upcoming", scheduleId: s.id, scheduleRef: `agentroam:${table}:${s.id}`,
         scheduledAt: at, scheduleLabel: s.trigger.kind === "cron" ? `${s.trigger.expression} · ${s.timeZone}` : s.timeZone,
         recurring: s.trigger.kind === "cron", detail: kind === "reminder" ? "只提醒" : "自动执行",
@@ -47,7 +51,7 @@ export function readTodoCalendar(range: CalendarRange, baseDir: string, ownerId?
     entries.push({
       id: `todo:${schedule.id}:completed`, taskId: task.id, source: "customer-agent",
       kind: "cron", title: task.title, at, scheduleId: schedule.id, state: "completed",
-      executionAgentType: schedule.target.agentType,
+      ...identity(schedule.target),
     });
   }
   for (const r of rows<TodoReminderOccurrence>("todo_reminder_occurrences")) if (r.scheduledAt >= range.fromMs && r.scheduledAt <= range.toMs && byId.get(r.taskId)?.dueAt !== r.scheduledAt) entries.push({ id: `todo:reminder:${r.id}`, taskId: r.taskId, source: "customer-agent", kind: "reminder", title: byId.get(r.taskId)?.title ?? "待办提醒", at: r.scheduledAt, state: "completed", scheduleId: r.scheduleId, detail: "已生成提醒" });
@@ -55,7 +59,7 @@ export function readTodoCalendar(range: CalendarRange, baseDir: string, ownerId?
     if (execution.scheduledAt < range.fromMs || execution.scheduledAt > range.toMs) continue;
     entries.push({
       id: `todo:execution:${execution.id}`, taskId: execution.taskId, source: "customer-agent", kind: "run",
-      executionAgentType: execution.target.agentType,
+      ...identity(execution.target),
       title: byId.get(execution.taskId)?.title ?? "定时待办", at: execution.scheduledAt,
       scheduledAt: execution.scheduledAt, scheduleId: execution.scheduleId, executedAt: execution.startedAt,
       state: ({ succeeded: "completed", running: "in-progress", waiting_for_human: "in-progress", queued: "upcoming", missed: "overdue", skipped: "paused", cancelled: "paused", needs_review: "failed", failed: "failed" } as const)[execution.status],

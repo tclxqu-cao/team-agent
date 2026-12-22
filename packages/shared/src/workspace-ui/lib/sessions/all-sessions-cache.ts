@@ -25,7 +25,8 @@ export function readAllSessionsCache(storage?: Pick<Storage, "getItem">): AllSes
 
 export function writeAllSessionsCache(page: SessionCatalogPage, storage?: Pick<Storage, "setItem">): void {
   const data = includeSessionAncestors(page.data.slice(0, FIRST_PAGE_SIZE), [...page.data, ...(page.ancestors ?? [])]);
-  writeCache({ data, total: page.total }, storage);
+  // Keep message text out of the persistent browser cache.
+  writeCache({ data: data.map(({ lastUserMessage: _preview, ...row }) => row), total: page.total }, storage);
 }
 
 function writeCache(cache: AllSessionsCache, storage?: Pick<Storage, "setItem">): void {

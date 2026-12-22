@@ -1,5 +1,9 @@
 import type { TodoTask, TodoKind, TodoStatus, TodoTrigger, TodoExecutionTarget } from "../../domain/todo/entities";
-export interface TodoCommandContext { ownerId: string; requestId: string; sourceSessionRef?: string }
+export interface TodoCommandContext {
+  ownerId: string; requestId: string; sourceSessionRef?: string;
+  /** Trusted caller identity, never taken from the command payload. */
+  botId?: string; fromCalendar?: boolean;
+}
 type Existing = { taskId: string; expectedVersion: number };
 export type TodoCommand =
   | { type: "create"; title: string; description?: string; kind?: TodoKind; dueAt?: number; projectId?: string; timeZone?: string; reminder?: TodoTrigger | null; scheduleRef?: string; executionSchedule?: { trigger: TodoTrigger; target: TodoExecutionTarget; timeZone?: string; enabled?: boolean } }

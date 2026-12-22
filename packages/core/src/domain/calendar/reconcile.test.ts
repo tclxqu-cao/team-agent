@@ -6,6 +6,12 @@ const plan: CalendarEntry = { id: "plan", source: "codex", kind: "cron", title: 
 const run: CalendarEntry = { ...plan, id: "run", kind: "run", at: 130, executedAt: 130, state: "completed" };
 
 describe("reconcileCalendarEntries", () => {
+  it("uses the actual Bot and engine from the occurrence when the plan was edited", () => {
+    expect(reconcileCalendarEntries([
+      { ...plan, executionBotId: "a", executionBotName: "新管家", executionAgentType: "opencode" },
+      { ...run, executionBotId: "a", executionBotName: "小管家", executionAgentType: "codex" },
+    ], 150)).toMatchObject([{ executionBotId: "a", executionBotName: "小管家", executionAgentType: "codex" }]);
+  });
   it("replaces a schedule occurrence with its result instead of duplicating it", () => {
     expect(reconcileCalendarEntries([plan, run], 150)).toEqual([{ ...plan, state: "completed", executedAt: 130, sessionId: undefined, detail: undefined }]);
   });

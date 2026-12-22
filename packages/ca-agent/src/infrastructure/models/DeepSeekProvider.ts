@@ -63,7 +63,8 @@ export class DeepSeekProvider implements IModelProvider {
       }));
     }
 
-    const requestSignal = AbortSignal.timeout(this.timeoutMs);
+    const deadline = AbortSignal.timeout(this.timeoutMs);
+    const requestSignal = options?.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
     let response: Response;
     try {
       response = await fetchWithUsageFallback(this.baseUrl, {
@@ -75,7 +76,7 @@ export class DeepSeekProvider implements IModelProvider {
         signal: requestSignal,
       }, body);
     } catch (error) {
-      if (isModelRequestTimeout(error, requestSignal)) {
+      if (isModelRequestTimeout(error, deadline) && !options?.signal?.aborted) {
         yield modelRequestTimeoutEvent("DeepSeek", this.timeoutMs);
         return;
       }
@@ -133,9 +134,7 @@ export class DeepSeekProvider implements IModelProvider {
               yield { type: "error", message: parsed.error.message ?? "Stream error" };
               return;
             }
-            const delta = parsed.choices?.[0]?.delta;
-
-            if (!delta) continue;
+            const delta = parsed.choices?.[0]?.delta ?? {};
 
             if (delta.content) {
               yield { type: "text_chunk", text: delta.content };
@@ -155,7 +154,12 @@ export class DeepSeekProvider implements IModelProvider {
             }
 
             const finishReason = parsed.choices?.[0]?.finish_reason;
-            if (finishReason === "length" && toolCalls.size > 0) {
+            if (finishReason === "length" && toolCalls.size === 0) {
+              const usageEvent = usage.take(false);
+              if (usageEvent) yield usageEvent;
+              yield { type: "error", message: "输出被截断（max_tokens 限制），模型在生成完整回答前已用完输出 token。" };
+              return;
+            } else if (finishReason === "length") {
               // Output was truncated by the token limit — the tool call JSON is incomplete.
               // Report a clear error instead of a cryptic JSON parse failure.
               const names = [...toolCalls.values()].map((tc) => tc.name).join(", ");
@@ -201,7 +205,7 @@ export class DeepSeekProvider implements IModelProvider {
     } catch (err) {
       const usageEvent = usage.take(false);
       if (usageEvent) yield usageEvent;
-      if (isModelRequestTimeout(err, requestSignal)) {
+      if (isModelRequestTimeout(err, deadline) && !options?.signal?.aborted) {
         yield modelRequestTimeoutEvent("DeepSeek", this.timeoutMs);
       } else if (err instanceof Error && err.name !== "AbortError") {
         yield { type: "error", message: err.message };

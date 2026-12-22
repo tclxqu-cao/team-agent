@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
+  ComposerPredictions,
   isToolPermissionMode,
   paginateSessionHistory,
   type AgentEvent,
   type IAgentLoop,
+  type IModelProvider,
   type ISessionStore,
   type Message,
   type Session,
@@ -15,6 +17,7 @@ import { CaAgentFault } from "../../domain/run/fault.js";
 import type { CaModelSettings, CaRunRequest } from "../../domain/run/input.js";
 import type { CaSessionSummary } from "../../domain/session/summary.js";
 import { isCaRunTerminal } from "./turn-events.js";
+import { withComposerPrediction } from "./composer-prediction.js";
 
 type Sequenced = { sequence: number; event: AgentEvent };
 type Turn = {
@@ -24,7 +27,7 @@ type Turn = {
   listeners: Set<() => void>;
   finished: boolean;
   cancelled: boolean;
-  agent?: IAgentLoop & { dispose?(): Promise<void> };
+  agent?: IAgentLoop & { modelProvider?: IModelProvider; dispose?(): Promise<void> };
 };
 type CaSessionStorage = ISessionStore & { getSummary(id: string): Promise<SessionSummary | null> };
 
@@ -32,6 +35,7 @@ type Question = { turn: Turn; answer: (answer: AskUserResponse) => void };
 export type BuildCaAgent = (session: Session, model: CaModelSettings, request: CaRunRequest, ask: (event: Extract<AgentEvent, { type: "ask_user" }>) => Promise<AskUserResponse>) => Promise<NonNullable<Turn["agent"]>>;
 
 export class CaAgentService {
+  readonly predictions = new ComposerPredictions();
   private readonly active = new Map<string, Turn>();
   private readonly finished = new Map<string, Turn>();
   private readonly questions = new Map<string, Question>();
@@ -103,6 +107,7 @@ export class CaAgentService {
   async delete(id: string) {
     if (this.active.has(id)) throw new CaAgentFault("SESSION_ALREADY_RUNNING", "CA session is running");
     await this.sessions.delete(id);
+    this.predictions.clear(id);
   }
 
   async start(request: CaRunRequest) {
@@ -112,6 +117,7 @@ export class CaAgentService {
     if (this.active.has(request.id)) throw new CaAgentFault("SESSION_ALREADY_RUNNING", "CA session is running");
     const turn: Turn = { id: randomUUID(), sessionId: request.id, events: [], listeners: new Set(), finished: false, cancelled: false };
     this.active.set(request.id, turn);
+    this.predictions.clear(request.id);
     void this.execute(turn, session, { ...settings, modelId: request.modelId || settings.modelId }, {
       ...request, permissionMode: isToolPermissionMode(request.permissionMode) ? request.permissionMode : "request-approval",
     });
@@ -191,6 +197,10 @@ export class CaAgentService {
       if (turn.cancelled && ending?.type !== "turn_aborted") ending = { type: "turn_aborted" };
       if (ending?.type === "done") {
         if (!assistant.content) assistant.content = ending.finalText;
+        ending = withComposerPrediction(this.predictions, turn.agent?.modelProvider, session.id, request.input, {
+          ...ending, turnId: turn.id,
+        });
+        if (ending.composerTurnId) assistant.presentation = { composerTurnId: ending.composerTurnId };
         outcome = "completed";
       } else if (ending?.type === "turn_aborted") outcome = "aborted";
     } catch (error) {
@@ -210,6 +220,7 @@ export class CaAgentService {
         if (started) await this.sessions.addEvent(session.id, end);
         await this.sessions.addEvent(session.id, finalEvent);
       } catch (error) {
+        this.predictions.clear(session.id);
         finalEvent = { type: "error", turnId: turn.id, message: error instanceof Error ? error.message : "Could not save the CA run" };
       }
       if (started) turn.events.push({ sequence: turn.events.length + 1, event: end });

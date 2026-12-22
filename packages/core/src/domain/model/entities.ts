@@ -78,6 +78,8 @@ export interface MessagePresentation {
   completionDurationMs?: number;
   runResult?: import('../agent/run-result.js').RunResult;
   forkPoint?: SessionForkPoint;
+  /** Completed turn eligible for a composer suggestion, independent of forking support. */
+  composerTurnId?: string;
   /** A question restored from session history, including pending input. */
   question?: {
     questionId: string;

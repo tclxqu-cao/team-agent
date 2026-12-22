@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import Database from "better-sqlite3";
-import { openSessionSearch, searchIndexedSessions, sessionSearchPath } from "./index.mjs";
+import { openSessionSearch, readSessionPreviews, searchIndexedSessions, sessionSearchPath } from "./index.mjs";
 import { databaseSearchMessages, fileSearchSessionId, fileSearchUpdates, listDatabaseSessions, visibleSearchMessage } from "./sources.mjs";
 
 test("contentless SQLite stores locators, updates terms and preserves results after reopen", async t => {
@@ -40,6 +40,40 @@ test("contentless SQLite stores locators, updates terms and preserves results af
 });
 
 const nativeId = "01812345-6789-4abc-abcd-123456789011";
+
+test("last user previews survive incremental answers and older pages, and follow rewrites and deletion", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-preview-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, "index.db");
+  const previews = () => [...readSessionPreviews(path, ["one", "two"])];
+  assert.deepEqual(previews(), []);
+  const store = openSessionSearch(path);
+  const write = (messages, options) => store.write({ sessionId: "one", scope: "codex", stamp: "1", messages, ...options });
+  write([
+    ...visibleSearchMessage("1", "user", "初次提问"),
+    ...visibleSearchMessage("2", "user", "  确认\n  最新进度 "),
+    ...visibleSearchMessage("3", "assistant", "已处理"),
+    ...visibleSearchMessage("4", "user", "摘要", "__compaction_checkpoint__"),
+    ...visibleSearchMessage("5", "tool", "工具"),
+  ]);
+  store.setPreview("hidden", "hidden");
+  write(visibleSearchMessage("6", "assistant", "更新"), { append: true });
+  write(visibleSearchMessage("0", "user", "更早的提问"), { append: true, latest: false });
+  assert.deepEqual(previews(), [["one", "确认 最新进度"]]);
+  write(visibleSearchMessage("7", "user", "🙂".repeat(160)));
+  assert.equal(previews()[0][1], "🙂".repeat(119) + "…");
+  write(visibleSearchMessage("8", "user", "# Files mentioned by the user:\n- local path\n## My request:\n看下这个附件"));
+  assert.equal(previews()[0][1], "看下这个附件");
+  write(visibleSearchMessage("9", "assistant", "重写后没有用户消息"));
+  assert.deepEqual(previews(), []);
+  store.setPreview("two", "第二条");
+  store.close();
+  assert.deepEqual(previews(), [["two", "第二条"]]);
+  const reopened = openSessionSearch(path);
+  reopened.remove("two");
+  reopened.close();
+  assert.deepEqual(previews(), []);
+});
 const filename = `rollout-2026-12-03T00-00-00-${nativeId}.jsonl`;
 const event = (message) => JSON.stringify({ type: "event_msg", payload: { type: "user_message", message } }) + "\n";
 const assistant = (text) => JSON.stringify({ type: "response_item",
@@ -134,6 +168,44 @@ test("native snapshot readers honor the active Qoder branch and OpenCode visible
   assert.deepEqual([...databaseSearchMessages(db, "opencode", "native-session")].map(m => m.text), ["用户提问", "助手答复"]);
 });
 
+test("worker upgrades unchanged file and database indexes without rewriting terms", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-upgrade-"));
+  const root = join(dir, "codex");
+  const transcript = join(root, filename);
+  await mkdir(root);
+  await mkdir(join(dir, ".agent-data"));
+  await writeFile(transcript, event("早期") + event("最后一次发送") + assistant("回答"));
+  const ca = new Database(join(dir, ".agent-data", "agent.db"));
+  ca.exec(`
+    CREATE TABLE sessions(id TEXT PRIMARY KEY, updated TEXT);
+    CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, name TEXT);
+    INSERT INTO sessions VALUES ('ca', '123');
+    INSERT INTO messages VALUES (1, 'ca', 'user', '最后一次输入', NULL);
+    INSERT INTO messages VALUES (2, 'ca', 'assistant', '回答', NULL);
+  `);
+  ca.close();
+  const path = sessionSearchPath(dir);
+  const db = openSessionSearch(path);
+  const batch = await singleFileUpdate("codex", transcript);
+  const preserved = visibleSearchMessage("original", "user", "原索引");
+  db.write({ ...batch, messages: preserved });
+  db.write({ sessionId: "ca", scope: "customer-agent", stamp: "123:2", messages: preserved });
+  db.close();
+  new Database(path).exec("DROP TABLE session_preview").close();
+  const ids = ["ca", batch.sessionId];
+  assert.equal(readSessionPreviews(path, ids).size, 0);
+  const worker = new Worker(new URL("./worker.mjs", import.meta.url), {
+    workerData: { baseDir: dir, roots: { files: { codex: root } } },
+  });
+  t.after(async () => { await worker.terminate(); await rm(dir, { recursive: true, force: true }); });
+  await new Promise((resolve, reject) => {
+    worker.once("error", reject);
+    worker.on("message", message => { if (message.type === "backfillComplete") resolve(); });
+  });
+  assert.deepEqual(readSessionPreviews(path, ids), new Map([["ca", "最后一次输入"], [batch.sessionId, "最后一次发送"]]));
+  assert.deepEqual(searchIndexedSessions(path, "原索引"), new Set(ids));
+});
+
 test("worker backfills and observes a native Codex write independently of chat requests", async t => {
   const dir = await mkdtemp(join(tmpdir(), "agentroam-search-worker-"));
   const codexRoot = join(dir, "codex");
@@ -178,11 +250,18 @@ test("worker backfills and observes a native Codex write independently of chat r
     assert.fail(`Background worker did not index ${keyword}`);
   }
   await expectHit("历史问答");
+  const cached = () => readSessionPreviews(sessionSearchPath(dir), expected).get(expected[0]);
+  const first = cached();
+  assert.match(first, /历史问答/);
   await expectHit("自研历史", ["self"]);
   assert.deepEqual([...searchIndexedSessions(sessionSearchPath(dir), "工具正文")], []);
   assert.deepEqual([...searchIndexedSessions(sessionSearchPath(dir), "内部目标")], []);
   await appendFile(transcript, assistant("新增正文"));
   await expectHit("新增正文");
+  assert.equal(cached(), first);
+  await appendFile(transcript, event("这是最新发送的问题"));
+  await expectHit("这是最新发送的问题");
+  assert.equal(cached(), "这是最新发送的问题");
 });
 
 test("worker indexes a transcript larger than its old-generation heap", { timeout: 40_000 }, async t => {

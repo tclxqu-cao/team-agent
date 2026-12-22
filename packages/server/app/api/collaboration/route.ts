@@ -59,7 +59,7 @@ const groupSchema = z.object({
 });
 const mode = z.enum(["task-graph", "chat"]);
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("sessionCatalog"), query: z.string().max(1000).optional(), cursor: z.string().max(300).optional(), limit: z.number().int().min(1).max(100).optional(), backgroundRefresh: z.boolean().optional(), searchContent: z.boolean().optional() }),
+  z.object({ action: z.literal("sessionCatalog"), query: z.string().max(1000).optional(), cursor: z.string().max(300).optional(), limit: z.number().int().min(1).max(100).optional(), backgroundRefresh: z.boolean().optional(), searchContent: z.boolean().optional(), includePreview: z.boolean().optional() }),
   z.object({ action: z.literal("sessionContentMatches"), query: z.string().max(1000), agentType: z.enum(AGENT_TYPES) }),
   z.object({ action: z.literal("sessionActivity") }),
   sessionViewRequest.extend({ action: z.literal("sessionViews") }),

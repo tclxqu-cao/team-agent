@@ -26,6 +26,8 @@ import type { SharedSettings } from "./shared-settings";
 import { configuredSkillsDirectory } from "../tools/configured-skill-catalog";
 
 export interface SharedRunOptions {
+  /** Set only by the server's calendar worker for a bound Bot occurrence. */
+  scheduledBot?: boolean;
   /** Server-owned restriction for external and delegated turns. */
   allowBotTools?: boolean;
   model?: {

@@ -88,6 +88,12 @@ export class CaRuntimeAdapter implements AgentRuntimeAdapter {
     return { promptFileAttachments: true };
   }
 
+  async requestComposerPrediction(id: string, turnId: string): Promise<string | null> {
+    const sessionId = parseHostedCaId(id)?.sessionId ?? id;
+    // A previous App Server may still own live sessions. Never start or replace it for a suggestion.
+    return this.client.requestComposerPrediction(sessionId, turnId).catch(() => null);
+  }
+
   async discoverSessions() {
     try {
       return (await this.client.listSessions()).map(session => this.project(session));

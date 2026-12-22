@@ -47,6 +47,7 @@ export interface StreamEvent {
   runId?: string;
   _runId?: string;
   forkPoint?: import("@agent/core").SessionForkPoint;
+  composerTurnId?: string;
   usage?: ContextUsageSnapshot | TokenUsage;
   todos?: TodoItem[];
   tasks?: CronTask[];
@@ -56,6 +57,7 @@ export interface StreamEvent {
   /** For agent_done: "completed" | "failed" */
   status?: string;
   summary?: string;
+  sourceOrdinals?: number[];
   error?: string;
   removedMessages?: number;
   itemId?: string;
@@ -139,6 +141,7 @@ export interface ChatMessage {
   name?: string;
   /** True when this message is a context-compaction banner, not a real chat bubble */
   isCompactionSummary?: boolean;
+  sourceOrdinals?: number[];
   /** Base64 data URLs of images attached to this user message */
   images?: string[];
   /** Names of ordinary files attached to the user message. */

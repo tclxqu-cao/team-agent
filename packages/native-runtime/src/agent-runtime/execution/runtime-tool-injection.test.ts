@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TodoServiceClient } from "@agent/core";
+import { NATIVE_AGENT_TYPES, TodoServiceClient } from "@agent/core";
 
 const state = vi.hoisted(() => ({ entry: "" }));
 vi.mock("node:module", async importOriginal => ({
@@ -22,6 +22,17 @@ const context = {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("portable Todo MCP launcher", () => {
+  it.each(NATIVE_AGENT_TYPES)("mounts the Bot scheduling scope on initial %s session creation", async engine => {
+    state.entry = join(tmpdir(), "runtime.mjs");
+    const check = vi.spyOn(TodoServiceClient.prototype, "call").mockResolvedValue({ serviceId: context.serviceId });
+    try {
+      const result = await prepareTodoInjection({ ...context, botTools: "self" }, engine);
+      expect(result).toMatchObject({ status: "configured", configuration: {
+        env: { AGENTROAM_BOT_TOOLS: "self", AGENTROAM_SESSION_TOOLS: "1" },
+      } });
+    } finally { check.mockRestore(); }
+  });
+
   it("makes OpenCode Todo readiness optional for chat and required for scheduled execution", async () => {
     state.entry = join(tmpdir(), "runtime.mjs");
     const request = vi.spyOn(TodoServiceClient.prototype, "call").mockResolvedValue({ serviceId: context.serviceId });

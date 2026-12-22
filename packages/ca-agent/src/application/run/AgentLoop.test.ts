@@ -371,6 +371,7 @@ describe("AgentLoop", () => {
       if (messages[0]?.content.includes("summarizing a conversation")) {
         summaries++;
         yield { type: "text_chunk", text: "condensed past" };
+        yield { type: "text_done" };
         return;
       }
       requests.push(messages);
@@ -744,6 +745,7 @@ describe("AgentLoop", () => {
         if (messages[0]?.content.includes("summarizing a conversation")) {
           summarizerRequests.push(messages);
           yield { type: "text_chunk", text: "safe compacted history" };
+          yield { type: "text_done" };
           return;
         }
         mainRequests.push(messages);
@@ -1869,4 +1871,71 @@ describe("AgentLoop tool cancellation listener lifetime", () => {
     expect(events.some(event => event.type === "turn_aborted")).toBe(true);
     expect(events.some(event => event.type === "tool_result")).toBe(false);
   });
+});
+
+it("recovers the original user request after an invalid checkpoint and a failed retry without saving a new checkpoint", async () => {
+  const broken = '<dots_function_call>:\n<invoke name="bash">';
+  const history: Message[] = [
+    { role: "user", content: "AI 日报和优惠监控" },
+    { role: "assistant", content: "", toolCalls: [{ id: "a", name: "echo", arguments: { text: "x".repeat(50000) } }] },
+    { role: "tool", content: "old result", toolCallId: "a" },
+    { role: "user", name: "__compaction_checkpoint__", content: JSON.stringify({ summary: broken, recentMessages: [] }) },
+    { role: "user", content: "要做两个长期 Bot" },
+  ];
+  const assembler = createMockContextAssembler();
+  const assemble = assembler.assemble.bind(assembler);
+  assembler.assemble = async input => ({ ...await assemble(input), messages: input.history });
+  const model = createMockModel();
+  model.countRequestTokens = async messages => estimateRequestTokens(messages);
+  let sent: Message[] = [];
+  let attempts = 0;
+  model.streamChat = async function* (messages) {
+    if (messages[0].content.includes("summarizing a conversation")) {
+      attempts++;
+      yield { type: "text_chunk", text: broken };
+    } else {
+      sent = messages;
+      yield { type: "text_chunk", text: "ok" };
+    }
+    yield { type: "text_done" };
+  };
+  const store = { get: async () => ({ messages: history }), addMessage: vi.fn() };
+  const agent = new AgentLoop(createConfig({
+    contextAssembler: assembler, modelProvider: model, sessionStore: store, maxTokens: 8192,
+  }));
+  for await (const event of agent.run("要做两个长期 Bot", "recovery")) expect(event.type).not.toBe("error");
+  expect(attempts).toBe(1);
+  expect(sent.slice(1)).toEqual([history[0], history.at(-1)]);
+  expect(store.addMessage).not.toHaveBeenCalled();
+});
+
+it("retains original user references when even tool-free dialogue overflows after failed compaction", async () => {
+  const history: Message[] = [
+    { role: "user", content: "最初需求" },
+    { role: "assistant", content: "尚未发布。" + "x".repeat(50000) },
+    { role: "user", content: "按新要求调整" },
+    { role: "assistant", content: "y".repeat(50000) },
+    { role: "user", content: "进度如何" },
+  ];
+  const assembler = createMockContextAssembler();
+  const assemble = assembler.assemble.bind(assembler);
+  assembler.assemble = async input => ({ ...await assemble(input), messages: input.history });
+  const model = createMockModel();
+  model.countRequestTokens = async messages => estimateRequestTokens(messages);
+  let sent: Message[] = [];
+  model.streamChat = async function* (messages) {
+    if (messages[0].content.includes("summarizing a conversation")) throw new Error("interrupted");
+    sent = messages;
+    yield { type: "text_chunk", text: "ok" };
+    yield { type: "text_done" };
+  };
+  const store = { get: async () => ({ messages: history }), addMessage: vi.fn() };
+  const agent = new AgentLoop(createConfig({
+    contextAssembler: assembler, modelProvider: model, sessionStore: store, maxTokens: 8192,
+  }));
+  for await (const event of agent.run("进度如何", "oversized")) expect(event.type).not.toBe("error");
+  expect(sent[1].content).toContain('[Q1] User: "最初需求"');
+  expect(sent[1].content).toContain('[Q2] User: "按新要求调整"');
+  expect(sent.at(-1)).toEqual(history.at(-1));
+  expect(store.addMessage).not.toHaveBeenCalled();
 });

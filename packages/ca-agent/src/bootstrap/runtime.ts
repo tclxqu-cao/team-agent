@@ -57,6 +57,7 @@ export async function buildRuntime(directory: string) {
       throw error;
     }
     return {
+      modelProvider: builder.getModelRegistry().get(model.provider),
       run: agent.run.bind(agent),
       abort: agent.abort.bind(agent),
       dispose,

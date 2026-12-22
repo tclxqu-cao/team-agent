@@ -16,8 +16,10 @@ import {
   mergeCodexExecutionMessages,
 } from "../../lib/session-execution/codex-execution-trace";
 import ExecutionTrace, { ExecutionActivityPlaceholder, ExecutionTraceContent, useExecutionTraceDisclosure } from "./ExecutionTrace";
+import { BotCompactions } from "../agents/BotRunFeedback";
 
 interface CodexExecutionTraceProps {
+  botView?: "chat" | "execution";
   trace: NonNullable<ChatMessage["executionTrace"]>;
   loadTrace: (trace: NonNullable<ChatMessage["executionTrace"]>) => Promise<ChatMessage[] | null>;
   loadToolResult: (ref: SessionToolResultRef) => Promise<SessionToolResultBody>;
@@ -37,6 +39,7 @@ interface CodexExecutionTraceProps {
 }
 
 export default function CodexExecutionTrace({
+  botView,
   trace,
   loadTrace,
   loadToolResult,
@@ -110,10 +113,20 @@ export default function CodexExecutionTrace({
     () => codexExecutionSegmentMessages(messages ?? [], segmentIndex),
     [messages, segmentIndex],
   );
-  const displayMessages = useMemo(() => Object.entries(loadedToolResults).reduce(
+  const mergedMessages = useMemo(() => Object.entries(loadedToolResults).reduce(
     (current, [itemId, body]) => applyCodexExecutionToolResult(current, itemId, body.content, body.isError),
     mergeCodexExecutionMessages(persistedMessages, liveMessages),
   ), [liveMessages, loadedToolResults, persistedMessages]);
+  // Native history and live replay may describe the same checkpoint.
+  const displayMessages = useMemo(() => botView
+    ? mergedMessages.filter(message => !message.isCompactionSummary)
+    : mergedMessages, [botView, mergedMessages]);
+  const checkpoints = useMemo(() => {
+    if (botView !== "execution") return 0;
+    const ids = new Set(trace.historyItemKeys?.filter(key => key.startsWith(`${CONTEXT_COMPACTION_PROGRESS_ID}:`)));
+    for (const message of mergedMessages) if (message.isCompactionSummary) ids.add(message.id);
+    return ids.size;
+  }, [botView, trace.historyItemKeys, mergedMessages]);
   const hasActivity = useMemo(() => executionActivityRows(displayMessages).length > 0, [displayMessages]);
   const hasMessages = messages !== null || liveMessages.length > 0;
   const needsHistory = expanded && (autoLoad || !isRunning)
@@ -184,10 +197,11 @@ export default function CodexExecutionTrace({
   const hasUnloadedHistory = messages === null && !trace.revision.startsWith("live:")
     && (trace.historyItemKeys === undefined
       || trace.historyItemKeys.some((key) => key.startsWith("agent:") || key.startsWith("tool:")
-        || key.startsWith(`${CONTEXT_COMPACTION_PROGRESS_ID}:`)));
-  if (!isRunning && !hasActivity && !hasUnloadedHistory && !error) return null;
+        || (!botView && key.startsWith(`${CONTEXT_COMPACTION_PROGRESS_ID}:`))));
+  const compactions = checkpoints ? <BotCompactions count={checkpoints} /> : null;
+  if (!isRunning && !hasActivity && !hasUnloadedHistory && !error) return compactions;
 
-  return (
+  const execution = (
     <ExecutionTrace
       turnId={trace.turnId}
       segmentIndex={segmentIndex}
@@ -250,4 +264,5 @@ export default function CodexExecutionTrace({
       )}
     </ExecutionTrace>
   );
+  return compactions ? <>{execution}{compactions}</> : execution;
 }

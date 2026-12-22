@@ -1,5 +1,34 @@
 import Database from "better-sqlite3";
 import { join } from "node:path";
+import { PROMPT_FILES_HEADING, PROMPT_REQUEST_HEADING } from "@agent/core/browser";
+
+function previewText(input) {
+  let text = input.trim();
+  if (text.startsWith(PROMPT_FILES_HEADING)) {
+    const start = text.indexOf(PROMPT_REQUEST_HEADING);
+    text = start < 0 ? "[附件]" : text.slice(start + PROMPT_REQUEST_HEADING.length).trim() || "[附件]";
+  }
+  const chars = Array.from(text.slice(0, 256).replace(/\s+/gu, " "));
+  return chars.length > 120 ? chars.slice(0, 119).join("") + "…" : chars.join("");
+}
+
+/** Only the requested catalog window. The FTS index itself stays contentless. */
+export function readSessionPreviews(path, sessionIds) {
+  if (!sessionIds.length) return new Map();
+  let db;
+  try {
+    db = new Database(path, { readonly: true, fileMustExist: true, timeout: 5 });
+    return new Map(db.prepare(`
+      SELECT session_id, preview FROM session_preview
+      WHERE session_id IN (SELECT value FROM json_each(?)) AND preview <> ''
+    `).raw().all(JSON.stringify(sessionIds)));
+  } catch {
+    // A missing, locked or pre-upgrade index must not block session navigation.
+    return new Map();
+  } finally {
+    db?.close();
+  }
+}
 
 export function sessionSearchPath(baseDir) {
   return join(baseDir, ".agent-data", "session-search.db");
@@ -26,6 +55,9 @@ export function openSessionSearch(path, readonly = false) {
           id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, locator TEXT NOT NULL,
           fingerprint TEXT NOT NULL, UNIQUE(session_id, locator)
         );
+        CREATE TABLE IF NOT EXISTS session_preview (
+          session_id TEXT PRIMARY KEY, preview TEXT NOT NULL
+        ) WITHOUT ROWID;
         CREATE VIRTUAL TABLE IF NOT EXISTS search_terms USING fts5(
           terms, content='', contentless_delete=1
         );
@@ -37,7 +69,16 @@ export function openSessionSearch(path, readonly = false) {
     }
   }
 
+  const savePreview = readonly ? null : db.prepare(`
+    INSERT INTO session_preview(session_id, preview) VALUES (?, ?)
+    ON CONFLICT(session_id) DO UPDATE SET preview=excluded.preview WHERE preview <> excluded.preview
+  `);
+  function setPreview(sessionId, input) {
+    savePreview.run(sessionId, previewText(input));
+  }
   return {
+    setPreview,
+    removePreview: sessionId => db.prepare("DELETE FROM session_preview WHERE session_id = ?").run(sessionId),
     close: () => db.close(),
     search(query) {
       const tokens = terms(query);
@@ -56,9 +97,12 @@ export function openSessionSearch(path, readonly = false) {
       return db.prepare("SELECT session_id FROM search_source WHERE scope = ?").pluck().all(scope);
     },
     readProgress() {
-      return new Map(db.prepare("SELECT * FROM search_source").all().map(row => [row.session_id, row]));
+      return new Map(db.prepare(`
+        SELECT s.*, p.session_id IS NULL AS needs_preview FROM search_source s
+        LEFT JOIN session_preview p ON p.session_id = s.session_id
+      `).all().map(row => [row.session_id, row]));
     },
-    write: db.transaction(({ sessionId, scope, stamp, fileId = "", position = 0, messages, append = false }) => {
+    write: db.transaction(({ sessionId, scope, stamp, fileId = "", position = 0, messages, append = false, latest = true }) => {
       const findMessage = db.prepare("SELECT id, fingerprint FROM search_message WHERE session_id = ? AND locator = ?");
       const deleteTerms = db.prepare("DELETE FROM search_terms WHERE rowid = ?");
       const deleteMessage = db.prepare("DELETE FROM search_message WHERE id = ?");
@@ -68,7 +112,9 @@ export function openSessionSearch(path, readonly = false) {
       const markSeen = db.prepare("INSERT OR IGNORE INTO search_seen(id) VALUES (?)");
 
       if (!append) db.exec("DELETE FROM search_seen");
-      for (const { locator, text, fingerprint } of messages) {
+      let lastInput;
+      for (const { locator, role, text, fingerprint } of messages) {
+        if (role === "user") lastInput = text;
         const previous = findMessage.get(sessionId, locator);
         if (previous?.fingerprint === fingerprint) {
           if (!append) markSeen.run(previous.id);
@@ -91,6 +137,7 @@ export function openSessionSearch(path, readonly = false) {
         }
       }
 
+      if (latest && (lastInput || !append)) setPreview(sessionId, lastInput ?? "");
       if (!append) {
         db.prepare(`
           DELETE FROM search_terms WHERE rowid IN (
@@ -107,6 +154,7 @@ export function openSessionSearch(path, readonly = false) {
       `).run(sessionId, scope, stamp, fileId, position);
     }),
     remove: db.transaction((sessionId) => {
+      db.prepare("DELETE FROM session_preview WHERE session_id = ?").run(sessionId);
       db.prepare("DELETE FROM search_terms WHERE rowid IN (SELECT id FROM search_message WHERE session_id = ?)").run(sessionId);
       db.prepare("DELETE FROM search_message WHERE session_id = ?").run(sessionId);
       db.prepare("DELETE FROM search_source WHERE session_id = ?").run(sessionId);

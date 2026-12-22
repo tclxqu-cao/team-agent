@@ -10,6 +10,19 @@ export function isPersonalAgentSessionId(id: unknown): id is typeof PERSONAL_AGE
   return typeof id === "string" && (id === PERSONAL_AGENT_SESSION_ID || id.startsWith(PERSONAL_AGENT_SESSION_PREFIX));
 }
 
+export interface BotLocalTools {
+  shell: boolean;
+  read: boolean;
+  write: boolean;
+  mode: "request-approval" | "full-access";
+  /** Additional directories for file tools. Shell runs with the host account. */
+  directories: string[];
+}
+
+export const DEFAULT_BOT_LOCAL_TOOLS: BotLocalTools = {
+  shell: true, read: true, write: true, mode: "full-access", directories: [],
+};
+
 export interface PersonalAgentProfile {
   name: string;
   avatarDataUrl?: string;
@@ -20,6 +33,8 @@ export interface PersonalAgentProfile {
   /** Profiles saved before this setting was added keep memory enabled. */
   memoryEnabled?: boolean;
   computerEnabled?: boolean;
+  localTools?: BotLocalTools;
+  delegationEnabled?: boolean;
   allowAgentDelegation?: boolean;
   allowAgentManagement?: boolean;
   /** Account policy stored on the default Bot. */

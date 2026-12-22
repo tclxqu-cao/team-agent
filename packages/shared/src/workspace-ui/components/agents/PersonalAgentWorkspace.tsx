@@ -24,6 +24,7 @@ import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import AgentDispatchNotice from "./AgentDispatchNotice";
 import PersonalAgentPanel, { type PersonalAgentPanelView } from "./PersonalAgentPanel";
 import BotGlobalSettings from "./BotGlobalSettings";
+import { useServiceConnected } from "../../lib/session-execution/use-session-activity";
 import SessionCompletionTracker from "../session-execution/SessionCompletionTracker";
 import SessionLoading from "../sessions/SessionLoading";
 import { hasDesktopWorkspaceLayout, useNarrowViewport } from "../../web/webLayout";
@@ -46,6 +47,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
   const skin = useUIStore(state => state.skin);
   const layout = useUIStore(state => state.layout);
   useEffect(() => { document.documentElement.dataset.skin = skin; }, [skin]);
+  const serviceConnected = useServiceConnected();
   const [agentStore] = useState(() => createAgentStore());
   const [directory, setDirectory] = useState<PersonalAgentDirectory>();
   const [current, setCurrent] = useState<Selection>();
@@ -53,6 +55,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
   const [filter, setFilter] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileHome, setMobileHome] = useState<MobileBotHome | null>(null);
+  const connected = mobileHome?.connected ?? serviceConnected;
   const desktopBot = hasDesktopWorkspaceLayout() && !mobileHome;
   const narrow = useNarrowViewport(900, desktopBot);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>();
@@ -389,7 +392,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
   }
   const botHeader = mobileHome && (activeBot ? <button type="button" className="personal-agent-bot-pill"
     aria-label={`编辑 ${activeBot.name}`} aria-haspopup="dialog" onClick={() => setPanel({ kind: "settings", botId: activeBot.id })}>
-    <PersonalAgentAvatar src={activeBot.avatarDataUrl} botId={activeBot.id} /><span>{activeBot.name}</span><ChevronDown size={15} aria-hidden="true" />
+    <PersonalAgentAvatar connected={connected} src={activeBot.avatarDataUrl} botId={activeBot.id} /><span>{activeBot.name}</span><ChevronDown size={15} aria-hidden="true" />
   </button> : <span className="personal-agent-bot-pill">我的 Bot</span>);
   const openListButton = <button className="ui-icon-button personal-agent-workspace-menu" type="button" aria-label="打开 Bot 列表"
     aria-controls={sidebarId} aria-expanded={drawerOpen} onClick={() => {
@@ -431,7 +434,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
         <div className="personal-agent-mobile-bots">
           {directory?.bots.map(bot => <BotAvatarButton key={bot.id} bot={bot} selected={current?.botId === bot.id} onDelete={requestDelete}
             onOpen={() => { if (opening || bot.id !== current?.botId) void openChat(bot.id); }}>
-            <PersonalAgentAvatar src={bot.avatarDataUrl} botId={bot.id} />
+            <PersonalAgentAvatar connected={connected} src={bot.avatarDataUrl} botId={bot.id} />
           </BotAvatarButton>)}
         </div>
         <button type="button" className="personal-agent-mobile-computer" aria-label="Bot 菜单" aria-haspopup="dialog" onClick={event => {
@@ -468,7 +471,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
           {bots?.filter(bot => !desktopBot || activeBotId !== bot.id).map(bot => <li key={bot.id} className={`sidebar-row personal-agent-list-row${activeBotId === bot.id ? " sidebar-row-active" : ""}`}>
             <BotAvatarButton className="personal-agent-open" bot={bot} selected={activeBotId === bot.id} onDelete={requestDelete}
               onOpen={() => openBot(bot.id)}>
-              <PersonalAgentAvatar src={bot.avatarDataUrl} botId={desktopBot ? bot.id : undefined} />
+              <PersonalAgentAvatar connected={connected} src={bot.avatarDataUrl} botId={desktopBot ? bot.id : undefined} />
               <span>{bot.name}</span>
             </BotAvatarButton>
             {!desktopBot && <><button type="button" className="ui-icon-button" title="会话列表" aria-label={`查看 ${bot.name} 的会话`}
@@ -485,7 +488,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
                   setDrawerOpen(false);
                   if (!selected || opening) void openChat(activeBot.id, undefined, chat.id);
                 }}>
-                <PersonalAgentAvatar src={activeBot.avatarDataUrl} botId={activeBot.id} />
+                <PersonalAgentAvatar connected={connected} src={activeBot.avatarDataUrl} botId={activeBot.id} />
                 <span>{activeBot.name}{selected && (waitingForAnswer || sessionRunning) &&
                   <small className="personal-agent-bot-state" data-waiting={waitingForAnswer}>{waitingForAnswer ? "等待确认" : "正在执行"}</small>}</span>
               </button>
@@ -502,7 +505,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
             <li className="sidebar-row personal-agent-list-row sidebar-row-active">
               <button type="button" className="personal-agent-open" aria-label={`为「${activeBot.name}」新建会话`}
                 disabled={creatingConversation || opening} onClick={() => void createConversation()}>
-                <PersonalAgentAvatar src={activeBot.avatarDataUrl} botId={activeBot.id} /><span>{activeBot.name}</span>
+                <PersonalAgentAvatar connected={connected} src={activeBot.avatarDataUrl} botId={activeBot.id} /><span>{activeBot.name}</span>
               </button>
             </li>}
         </ul>
@@ -525,7 +528,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
     <div className="personal-agent-workspace-chat">
       {current ? <ChatView agentStore={agentStore} selectedSessionId={current.session.id} sessionTitle={current.session.title}
         sessionSummary={current.session} initialSessionHistory={current.initialHistory}
-        assistantAvatar={activeBot?.avatarDataUrl ? <PersonalAgentAvatar src={activeBot.avatarDataUrl} /> : undefined}
+        assistantAvatar={<PersonalAgentAvatar connected={connected} src={activeBot?.avatarDataUrl} botId={current.botId} />}
         personalAgentModel={{
           conversationEngine: activeBot?.conversationEngine,
           onOpenSettings: () => activeBot?.conversationEngine && activeBot.conversationEngine !== "customer-agent"

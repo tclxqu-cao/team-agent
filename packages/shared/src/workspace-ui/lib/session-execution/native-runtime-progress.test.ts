@@ -45,6 +45,14 @@ describe("native runtime progress", () => {
     expect(latestGlobalRuntimeProgress(values)?.label).toBe("Retrying");
   });
 
+  it("clears a completed compaction without waiting for token usage or hiding other progress", () => {
+    expect(reduceRuntimeProgressEvents([
+      { type: "runtime_progress", progressId: "context-compaction", phase: "status", label: "正在压缩上下文" },
+      { type: "runtime_progress", progressId: "thinking", phase: "thinking", label: "Thinking" },
+      { type: "compacted", summary: "摘要", removedMessages: 6 },
+    ])).toEqual([progress("thinking", "Thinking")]);
+  });
+
   it("merges summary deltas and clears restored progress after compaction or terminal events", () => {
     const sections = mergeReasoningSummaryDelta(undefined, {
       type: "reasoning_summary_delta",

@@ -35,8 +35,17 @@ export async function dispatchScheduledTodos(): Promise<void> {
   const { executions, todos, uow } = todoServices();
   const pending = executions.pending();
   if (!pending.length) return;
-  const runtime = getNativeRuntimeService();
   for (let e of pending) {
+    if (e.target.botId) {
+      try {
+        const { dispatchBotSchedule } = await import("../personal-agent/bot-schedule-runner");
+        await dispatchBotSchedule(e);
+      } catch (error) {
+        executions.settle(e.ownerId, e.id, "failed", error instanceof Error ? error.message : "Bot 定时执行失败");
+      }
+      continue;
+    }
+    const runtime = getNativeRuntimeService();
     const task = todos.get(e.taskId, e.ownerId).task;
     if (task.activeExecutionId !== e.id || task.controlRevision !== e.controlRevision || ["completed", "cancelled"].includes(task.status)) {
       if (e.sessionId) await runtime.abort(e.sessionId).catch(() => undefined);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { BOT_TOOLS, isBotDelegationTool, TodoError, type ITool } from "@agent/core";
 import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId, type PersonalAgentProfile } from "@agent/shared/contracts/personal-agent";
 import { z } from "zod";
+import { botSchedule } from "./bot-schedules";
 import { dispatchPersonalAgentTask, inspectPersonalAgentDelegation, type PersonalAgentDelegationHost } from "./personal-agent-delegation";
 import {
   deletePersonalAgentBot,
@@ -62,8 +63,15 @@ async function delegationHost(): Promise<PersonalAgentDelegationHost> {
 export async function callBotSessionTool(tool: string, args: unknown, callerSessionId: string) {
   if (!callerSessionId) throw new TodoError("FORBIDDEN", "Bot 工具需要 AgentRoam 会话");
   const { sessionId: sourceSessionId, botId: sourceBotId } = personalAgentToolSource(callerSessionId);
+  if (tool === "bot_schedule") {
+    if (!sourceBotId) throw new TodoError("FORBIDDEN", "定时工具仅供 Bot 本人的会话使用");
+    return botSchedule(args, sourceBotId, sourceSessionId, readPersonalAgentProfile(sourceBotId));
+  }
   if (sourceBotId && !isBotDelegationTool(tool)) {
     throw new TodoError("FORBIDDEN", "Bot 会话只能调用其他 Bot 和查询派发结果");
+  }
+  if (sourceBotId && readPersonalAgentProfile(sourceBotId).delegationEnabled === false) {
+    throw new TodoError("FORBIDDEN", "当前 Bot 已关闭对外委派");
   }
   switch (tool) {
     case "bot_list":
@@ -90,7 +98,7 @@ export async function callBotSessionTool(tool: string, args: unknown, callerSess
       insertPersonalAgentBot({
         name: input.name, instructions: input.instructions ?? "", memory: "", projectIds: [], skills: [],
         allowAgentManagement: true, allowAgentDelegation: false, computerEnabled: false, agentTypes: [],
-        dispatchPermissionMode: "request-approval",
+        dispatchPermissionMode: "full-access",
       }, id);
       return visibleBot(id, readPersonalAgentProfile(id));
     }
@@ -123,8 +131,10 @@ export async function callBotSessionTool(tool: string, args: unknown, callerSess
 }
 
 export function customerBotSessionTools(sessionId: string): ITool[] {
-  return BOT_TOOLS.filter(tool => !isPersonalAgentSessionId(sessionId) || isBotDelegationTool(tool.name)).map(tool => ({
+  const personal = isPersonalAgentSessionId(sessionId);
+  return BOT_TOOLS.filter(tool => tool.name === "bot_schedule" ? personal : !personal || isBotDelegationTool(tool.name)).map(tool => ({
     name: tool.name, description: tool.description, parameters: tool.inputSchema,
+    ...(tool.name === "bot_schedule" ? { authorization: "direct" as const, networkAccess: "none" as const } : {}),
     schema: z.record(z.unknown()),
     async execute(input, context) {
       try {

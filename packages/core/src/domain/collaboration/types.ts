@@ -157,7 +157,7 @@ export interface CollaborationDiscussionSummary {
   updatedAt: string;
 }
 export type CollaborationCommand =
-  | { action: "sessionCatalog"; query?: string; cursor?: string; limit?: number; backgroundRefresh?: boolean; searchContent?: boolean }
+  | { action: "sessionCatalog"; query?: string; cursor?: string; limit?: number; backgroundRefresh?: boolean; searchContent?: boolean; includePreview?: boolean }
   | { action: "sessionContentMatches"; query: string; agentType: AgentType }
   | { action: "sessionActivity" }
   | { action: "dashboard" }

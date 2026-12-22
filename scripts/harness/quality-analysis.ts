@@ -34,6 +34,8 @@ const ENVIRONMENT_ERROR_PATTERNS = [
   /\bincorrect api key\b/i,
   /\binvalid (?:api key|x-api-key)\b/i,
   /\baccio 额度或认证失败[（(]error_code=402 unauthorized[）)]/i,
+  // A gateway can relay a DNS failure without a code. Require the lookup to match the model endpoint.
+  /\bPost "https?:\/\/([a-z0-9.-]+)(?::\d+)?\/(?:[^"\s]+\/)?chat\/completions": dial tcp: lookup \1: no such host\b/i,
   /\b(?:rate_limited|rate_limit_error|overloaded_error|insufficient_quota|quota_exceeded)\b/i,
   /\b(?:OpenAI|Anthropic|DeepSeek) API error (?:429|529)\b/i,
 ];

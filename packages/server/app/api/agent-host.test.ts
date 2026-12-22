@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   getDatabase,
+  NATIVE_AGENT_TYPES,
   type AgentEvent,
   type IAgentLoop,
   type IModelProvider,
@@ -31,7 +32,7 @@ const isolatedAgentData = vi.hoisted(() => {
 
 const botRuntime = vi.hoisted(() => ({
   create: vi.fn(async (_options: { agentType: string; cwd: string }) => { throw new Error("not available in tests"); }),
-  run: vi.fn(async function* (_id: string, _input: string) { throw new Error("not available in tests"); }),
+  run: vi.fn(async function* (_id: string, _input: string): AsyncGenerator<AgentEvent, void> { throw new Error("not available in tests"); }),
   setPermissionMode: vi.fn(async () => ({})),
 }));
 
@@ -76,6 +77,11 @@ let hostedBrokerHost: NativeRuntimeBrokerHost;
 import { getEngineSwitchRepository } from "../../lib/engine-switch/state";
 import { businessCatalog } from "../../lib/settings/business-catalog";
 import { createPersonalAgentBot } from "../../lib/personal-agent/personal-agent";
+import { callBotSessionTool } from "../../lib/personal-agent/bot-session-tools";
+import { todoServices } from "../../lib/todo/todo-service";
+import { dispatchScheduledTodos } from "../../lib/todo/scheduled-todo-runner";
+import { startTodoWorkers } from "../../lib/todo/bootstrap";
+import { anonymousPrincipal } from "../../lib/web-auth/anonymous";
 import { listPersonalAgentConversations, openPersonalAgentSession, readPersonalAgentProfile, updatePersonalAgentProfile } from "../../lib/personal-agent/personal-agent-store";
 import { collaborationSessionIds } from "../../lib/collaboration/visibility";
 import { sharedSettings } from "../../lib/settings/shared-settings";
@@ -400,7 +406,7 @@ describe("agentHost singleton", () => {
   ] as const)("persists %s results with the admitted run identity before broadcast", async (kind, status, reason) => {
     const provider = new CapturingModelProvider();
     const builder = new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false);
-    const terminal: AgentEvent = kind === "done" ? { type: "done", finalText: "answer" }
+    const terminal: AgentEvent = kind === "done" ? { type: "done", finalText: "answer", composerTurnId: "ca-turn" }
       : kind === "error" ? { type: "error", message: "private billing detail", code: "INSUFFICIENT_QUOTA" }
       : { type: "turn_aborted" };
     vi.spyOn(builder, "build").mockResolvedValue({ run: async function* () { yield terminal; }, abort() {} } as unknown as IAgentLoop);
@@ -416,6 +422,10 @@ describe("agentHost singleton", () => {
     expect(stored?.messages.find((message) => message.presentation?.runResult)?.presentation?.runResult).toMatchObject(result);
     expect(stored?.messages.filter((message) => message.role === "assistant")).toHaveLength(kind === "done" ? 1 : 0);
     expect(events.find((event) => event.type === kind)).toMatchObject({ result });
+    if (kind === "done") {
+      expect(stored?.messages.at(-1)?.presentation?.composerTurnId).toBe("ca-turn");
+      expect(events.find(event => event.type === "done")?.composerTurnId).toBe("ca-turn");
+    }
     expect((stored?.metadata.lastRunResult as { usage?: unknown }).usage).toBeUndefined();
     expect(JSON.stringify(stored?.messages)).not.toContain("private billing detail");
   });
@@ -650,7 +660,7 @@ describe("agentHost singleton", () => {
 
     expect(botRuntime.create).toHaveBeenCalledTimes(1);
     expect(botRuntime.create).toHaveBeenCalledWith(expect.objectContaining({ agentType: "codex" }));
-    expect(botRuntime.setPermissionMode).toHaveBeenCalledWith(nativeThread, "request-approval");
+    expect(botRuntime.setPermissionMode).toHaveBeenCalledWith(nativeThread, "full-access");
     expect(botRuntime.run.mock.calls.map(([id]) => id)).toEqual([nativeThread, nativeThread]);
     expect(botRuntime.run).toHaveBeenCalledWith(nativeThread, expect.any(String), undefined, undefined, undefined, "desktop", { allowBotTools: "delegate" });
     expect(botRuntime.run.mock.calls[0]?.[1]).toContain("Earlier CA response");
@@ -687,7 +697,7 @@ describe("agentHost singleton", () => {
       [{ type: "text_chunk", text: "CA Bot reply" }, { type: "text_done" }],
       [{ type: "text_chunk", text: "CA Bot reply with memory" }, { type: "text_done" }],
     ];
-    const withModel = vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function () {
+    const withModel = vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function (this: AgentBuilder) {
       return this.withModelProvider(provider);
     });
     try {
@@ -718,6 +728,77 @@ describe("agentHost singleton", () => {
       })();
     }
   });
+
+  it("executes local commands and files by default, then enforces this Bot's restricted next run", async () => {
+    const directory = isolatedAgentData.directory;
+    const database = getDatabase(directory).db;
+    const before = database.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[];
+    const provider = new CapturingModelProvider();
+    const withModel = vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function (this: AgentBuilder) {
+      return this.withModelProvider(provider);
+    });
+    const call = (id: string, name: string, args: Record<string, unknown>): StreamEvent[] => [
+      { type: "tool_call", toolCall: { id, name, arguments: args } }, { type: "text_done" },
+    ];
+    const done: StreamEvent[] = [{ type: "text_chunk", text: "finished" }, { type: "text_done" }];
+    try {
+      sharedSettings().save({
+        profiles: [{ id: "local-bot", name: "Local test", modelId: "fixture", provider: "openai", apiKey: "fixture", baseUrl: "" }],
+        activeProfileId: "local-bot",
+      });
+      const bot = await createPersonalAgentBot({
+        name: "Local Bot", instructions: "", memory: "", skills: [], projectIds: [], computerEnabled: false,
+      });
+      const session = await openPersonalAgentSession(bot.id);
+      const file = join(directory, "local-bot.txt");
+      provider.eventBatches = [
+        call("write", "write_file", { file_path: file, content: "before" }),
+        call("edit", "str_replace", { file_path: file, old_string: "before", new_string: "after" }),
+        call("read", "read_file", { file_path: file }),
+        call("shell", "bash", { command: "printf local-shell-ok" }), done,
+      ];
+      await agentHost.startRun("local file task", session.id).completion;
+      const tools = provider.options?.tools?.map(t => t.name);
+      expect(tools).toEqual(expect.arrayContaining(["read_file", "write_file", "str_replace", "apply_patch", "bash", "session_history", "personal_agent_dispatch"]));
+      expect(tools).not.toContain("computer");
+      expect(provider.messages[0].content).toContain("优先使用已启用的命令或文件工具");
+      expect(readFileSync(file, "utf8")).toBe("after");
+      expect(provider.messages.find(m => m.toolCallId === "read")?.content).toContain("after");
+      expect(provider.messages.find(m => m.toolCallId === "shell")?.content).toContain("local-shell-ok");
+
+      const previous = readPersonalAgentProfile(bot.id);
+      const root = join(directory, "allowed");
+      mkdirSync(root, { recursive: true });
+      expect(updatePersonalAgentProfile(bot.id, {
+        ...previous, delegationEnabled: false,
+        localTools: { shell: false, read: true, write: true, directories: [root], mode: "full-access" },
+      }, previous)).toBe(true);
+      const forbidden = join(directory, "forbidden.txt");
+      provider.eventBatches = [
+        call("forbidden", "write_file", { file_path: forbidden, content: "no" }),
+        call("outside", "read_file", { file_path: file }),
+        call("fabricated", "bash", { command: "printf unexpected" }),
+        call("allowed", "write_file", { file_path: join(root, "ok.txt"), content: "ok" }), done,
+      ];
+      await agentHost.startRun("restricted task", session.id).completion;
+      const restricted = provider.options?.tools?.map(t => t.name);
+      for (const name of ["bash", "personal_agent_dispatch", "personal_agent_schedule", "bot_delegate", "computer"]) {
+        expect(restricted).not.toContain(name);
+      }
+      expect(existsSync(forbidden)).toBe(false);
+      expect(readFileSync(join(root, "ok.txt"), "utf8")).toBe("ok");
+      for (const id of ["outside", "forbidden", "fabricated"]) {
+        expect(provider.messages.find(m => m.toolCallId === id)?.isError).toBe(true);
+      }
+    } finally {
+      withModel.mockRestore();
+      database.transaction(() => {
+        database.prepare("DELETE FROM settings").run();
+        const restore = database.prepare("INSERT INTO settings (key, value) VALUES (?, ?)");
+        for (const row of before) restore.run(row.key, row.value);
+      })();
+    }
+  }, 20000);
 
   it("uses the Bot chat's selected model for that run and falls back to the shared model on the next run", async () => {
     const settings = sharedSettings();
@@ -767,7 +848,7 @@ describe("agentHost singleton", () => {
       const step = routerStep++;
       if (step === 0) yield { type: "tool_call", toolCall: { id: "routing-list", name: "personal_agent_bots", arguments: {} } };
       else if (step === 1) {
-        const directory = JSON.parse(messages.findLast(message => message.role === "tool")!.content) as { botId: string; role: string }[];
+        const directory = JSON.parse([...messages].reverse().find(message => message.role === "tool")!.content) as { botId: string; role: string }[];
         const match = directory.find(candidate => candidate.role === role)!;
         yield { type: "tool_call", toolCall: { id: "route-specialist", name: "personal_agent_delegate", arguments: { botId: match.botId, task } } };
       } else yield { type: "text_chunk", text: "已交给发布审查专员" };
@@ -853,6 +934,112 @@ describe("agentHost singleton", () => {
       settings.store.saveAll(previous);
     }
   }, 15_000);
+
+  it("schedules through the model and wakes the same Bot conversation with its current model and memory", async () => {
+    const settings = sharedSettings(), before = settings.read();
+    const provider = new CapturingModelProvider();
+    const model = vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function (this: AgentBuilder) {
+      return this.withModelProvider(provider);
+    });
+    const { todos, scheduler } = todoServices();
+    const at = Date.now() + 60000;
+    const action = (id: string, args: Record<string, unknown>): StreamEvent[] => [
+      { type: "tool_call", toolCall: { id, name: "bot_schedule", arguments: args } }, { type: "text_done" },
+    ];
+    try {
+      const profiles = ["before", "after"].map(id => ({ id, name: id, modelId: id, provider: "openai", apiKey: "fixture", baseUrl: "" }));
+      settings.save({ profiles, activeProfileId: "before" });
+      const bot = await createPersonalAgentBot({ name: "日报", instructions: "", memory: "", skills: [], projectIds: [],
+        delegationEnabled: false, agentTypes: [], modelProfileId: "before" });
+      const chat = await openPersonalAgentSession(bot.id, undefined, "晨报");
+      provider.eventBatches = [
+        action("schedule", { action: "create", title: "日报", task: "汇总今日更新", requestId: "new", at: new Date(at).toISOString() }),
+        [{ type: "text_chunk", text: "已安排" }, { type: "text_done" }],
+        action("report", { action: "report", outcome: "succeeded", summary: "生成一份日报" }),
+        [{ type: "text_chunk", text: "今日更新已汇总" }, { type: "text_done" }],
+      ];
+      await agentHost.run("请定时汇总今日更新", chat.id);
+      const result = provider.messages.find(m => m.toolCallId === "schedule");
+      expect(result?.isError, result?.content).not.toBe(true);
+      const { taskId } = JSON.parse(result!.content);
+      const profile = readPersonalAgentProfile(bot.id);
+      expect(updatePersonalAgentProfile(bot.id, { ...profile, modelProfileId: "after", memory: "记住只列三条" }, profile)).toBe(true);
+      expect(scheduler.tick(at).queued).toBe(1);
+      await Promise.all([dispatchScheduledTodos(), dispatchScheduledTodos()]);
+      await vi.waitFor(() => expect(agentHost.isSessionRunning(chat.id)).toBe(false), { timeout: 8000 });
+      await dispatchScheduledTodos();
+      expect(model.mock.calls.at(-1)?.[1].modelId).toBe("after");
+      expect(provider.messages[0].content).toContain("记住只列三条");
+      expect(provider.messages[0].content).toContain("action=report");
+      expect(provider.messages.find(m => m.toolCallId === "report")).toMatchObject({ content: expect.stringContaining("succeeded") });
+      const detail = todos.get(taskId, anonymousPrincipal().userId);
+      expect(detail.executions).toMatchObject([{ sessionId: chat.id, status: "succeeded", summary: "生成一份日报" }]);
+      expect(detail.task.status).toBe("completed");
+      const messages = (await agentHost.getSessionStore().get(chat.id))!.messages;
+      expect(messages.filter(m => m.role === "user")).toHaveLength(2);
+      expect(messages.at(-1)?.content).toBe("今日更新已汇总");
+    } finally {
+      settings.store.saveAll(before);
+    }
+  }, 20000);
+
+  it("wakes the default Bot on the real server timer without a client and requires an explicit success report", async () => {
+    const worker = globalThis as typeof globalThis & { __todoWorker?: ReturnType<typeof setInterval> };
+    expect(worker.__todoWorker).toBeUndefined();
+    const settings = sharedSettings(), before = settings.read();
+    const provider = new CapturingModelProvider();
+    provider.eventBatches = [[{ type: "text_chunk", text: "无法核实结果" }, { type: "text_done" }]];
+    vi.spyOn(AgentBuilder.prototype, "withModel").mockImplementation(function (this: AgentBuilder) {
+      return this.withModelProvider(provider);
+    });
+    try {
+      settings.save({ profiles: [{ id: "clock", name: "Clock", modelId: "clock", provider: "openai", apiKey: "fixture", baseUrl: "" }],
+        activeProfileId: "clock" });
+      const chat = await openPersonalAgentSession();
+      const { taskId } = await callBotSessionTool("bot_schedule", { action: "create", requestId: "clock",
+        title: "定时检查", task: "查询进度", at: new Date(Date.now() + 700).toISOString() }, chat.id) as { taskId: string };
+      startTodoWorkers();
+      await vi.waitFor(() => {
+        const { executions } = todoServices().todos.get(taskId, anonymousPrincipal().userId);
+        expect(executions).toMatchObject([{ status: "needs_review", sessionId: chat.id }]);
+      }, { timeout: 8000, interval: 100 });
+      expect((await agentHost.getSessionStore().get(chat.id))?.messages.at(-1)?.content).toBe("无法核实结果");
+    } finally {
+      clearInterval(worker.__todoWorker);
+      delete worker.__todoWorker;
+      settings.store.saveAll(before);
+    }
+  }, 12000);
+
+  it.each(NATIVE_AGENT_TYPES)("runs a scheduled Bot through its own %s engine without delegation", async engine => {
+    const bot = await createPersonalAgentBot({ name: "定时检查", instructions: "检查更新", memory: "短回复", skills: [],
+      projectIds: [], conversationEngine: engine, delegationEnabled: false, agentTypes: [] });
+    const chat = await openPersonalAgentSession(bot.id);
+    const at = Date.now() + 60000;
+    const { taskId } = await callBotSessionTool("bot_schedule", { action: "create", title: "检查", task: "输出最新情况",
+      requestId: "create", at: new Date(at).toISOString() }, chat.id) as { taskId: string };
+    const nativeId = "runtime:" + engine + ":" + bot.id;
+    botRuntime.create.mockImplementationOnce(async () => ({ id: nativeId }) as never);
+    botRuntime.run.mockImplementationOnce(async function* (id, input) {
+      expect(id).toBe(nativeId);
+      expect(input).toContain("短回复");
+      expect(input).toContain("action=report");
+      expect(input).toContain("输出最新情况");
+      await expect(callBotSessionTool("bot_schedule", { action: "create", title: "递归", task: "递归",
+        requestId: "recursive", cron: "* * * * *" }, id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await callBotSessionTool("bot_schedule", { action: "report", outcome: "succeeded", summary: "检查完毕" }, id);
+      yield { type: "text_chunk", text: "回复来自 " + engine } as never;
+      yield { type: "done", finalText: "回复来自 " + engine } as never;
+    });
+    const { todos, scheduler } = todoServices();
+    expect(scheduler.tick(at).queued).toBe(1);
+    await dispatchScheduledTodos();
+    await vi.waitFor(() => expect(agentHost.isSessionRunning(chat.id)).toBe(false));
+    await dispatchScheduledTodos();
+    expect(botRuntime.create).toHaveBeenLastCalledWith(expect.objectContaining({ agentType: engine, botTools: "self" }));
+    expect(todos.get(taskId, anonymousPrincipal().userId).executions).toMatchObject([{ status: "succeeded", sessionId: chat.id }]);
+    expect((await agentHost.getSessionStore().get(chat.id))?.messages.at(-1)?.content).toBe("回复来自 " + engine);
+  });
 
   afterEach(async () => {
     vi.restoreAllMocks();

@@ -291,10 +291,11 @@ export class NativeRuntimeService implements NativeRuntimePort {
       .map(session => associateLocalProject(session, projects, this.platform)) };
   }
 
-  async create(options: CreateRuntimeSessionOptions & { agentType: AgentType }): Promise<UnifiedSessionSummary> {
+  async create({ botTools, ...options }: CreateRuntimeSessionOptions & { agentType: AgentType; botTools?: "self" | "delegate" }): Promise<UnifiedSessionSummary> {
     if (this.runtime.bindTodoContext && !options.todoContext) {
       const { createRuntimeTodoContext } = await import("../todo/runtime-todo-context");
-      options = { ...options, todoContext: createRuntimeTodoContext() };
+      const context = createRuntimeTodoContext();
+      options = { ...options, todoContext: botTools ? { ...context, botTools } : context };
     }
     const projects = await this.listProjects();
     const localProject = projects.find(project => project.id === options.projectId);

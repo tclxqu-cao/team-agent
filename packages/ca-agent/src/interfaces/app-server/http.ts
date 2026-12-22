@@ -83,6 +83,7 @@ async function route(importSessions: ImportSessions, service: CaAgentService, se
     case "/session/read": return service.read(string(body.id, "session id"), body.query as CaHistoryQuery | undefined);
     case "/session/rename": return service.rename(string(body.id, "session id"), string(body.title, "title"));
     case "/session/delete": await service.delete(string(body.id, "session id")); return { deleted: true };
+    case "/run/prediction": return { text: await service.predictions.request(string(body.id, "session id"), string(body.turnId, "turn id")) };
     case "/run/start": {
       const images = body.images;
       if (images !== undefined && (!Array.isArray(images) || images.some(value => typeof value !== "string"))) {
@@ -127,7 +128,7 @@ export async function serveCaAgent(directory: string, service: CaAgentService, s
       if (request.url === "/run/host") {
         const messages = hostFrames<HostRequest>(request);
         const { value: start } = await readWithinDeadline(messages.next());
-        await serveHostRun(start, messages, response, settings, directory);
+        await serveHostRun(start, messages, response, settings, directory, service.predictions);
         return;
       }
       const body = await readWithinDeadline(readBody(request));

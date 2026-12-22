@@ -11,6 +11,8 @@ import {
 } from "@agent/core";
 
 export interface ToolPermissionGateOptions {
+  /** A Bot can require confirmation even when the target is its own working directory. */
+  requireWorkspaceWriteApproval?: boolean;
   resolveMode(sessionId: string): ToolPermissionMode | Promise<ToolPermissionMode>;
   requestApproval(request: ToolPermissionRequest): Promise<ToolApprovalDecision>;
 }
@@ -41,7 +43,8 @@ export class ToolPermissionGate {
     if (mode === "full-access") return "allow";
 
     const classification = classifyToolPermission(toolName, args, ctx.workingDirectory);
-    if (!requiresApproval(mode, classification)) return "allow";
+    if (!requiresApproval(mode, classification)
+      && !(this.options.requireWorkspaceWriteApproval && classification.kind === "workspace-write")) return "allow";
     if (this.sessionApprovals.get(ctx.sessionId)?.has(classification.resourceKey)) return "allow";
 
     return this.enqueue(ctx.sessionId, async () => {

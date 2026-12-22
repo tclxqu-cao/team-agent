@@ -1858,3 +1858,12 @@ describe("mergeProgressiveSessionHistoryPage", () => {
     ).map((entry) => entry.content)).toEqual(["run"]);
   });
 });
+
+it("keeps valid question references on a persisted CA checkpoint", () => {
+  const [marker] = restoreSessionHistoryPage({
+    agentType: "customer-agent",
+    messages: [{ role: "user", name: "__compaction_checkpoint__",
+      content: JSON.stringify({ summary: "进度", sourceOrdinals: [1, -2, "3", 2.5, 4] }) }],
+  });
+  expect(marker).toMatchObject({ content: "进度", sourceOrdinals: [1, 4], isCompactionSummary: true });
+});

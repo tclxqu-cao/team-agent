@@ -1,4 +1,5 @@
 import { nativeTurnInput } from "../../../../lib/settings/native-turn";
+import { updateSessionPreview } from "../../../../lib/session-search/observe";
 import { NextResponse } from "next/server";
 import { AgentRunError, readPromptAttachments, StartAgentRunUseCase, type AgentEvent, type AgentRunSource, type SkillDefinition } from "@agent/core";
 import { authorizePromptUploads, RuntimeSessionError } from "@agent/native-runtime";
@@ -95,6 +96,7 @@ export async function POST(request: Request) {
         ...(body.codexMode === "plan" || body.codexMode === "default" ? { codexMode: body.codexMode } : {}),
         ...(attachments?.length ? { attachments } : {}),
       });
+      updateSessionPreview(sessionId, body.input);
       agentHost.resetExternalStream(sessionId);
       agentHost.publishExternal(sessionId, {
         type: "run_admitted",
@@ -193,6 +195,7 @@ export async function POST(request: Request) {
       source: body.source ?? "webapp",
     });
 
+    updateSessionPreview(started.sessionId, body.input);
     return NextResponse.json({
       sessionId: started.sessionId,
       streamUrl: started.streamRef,

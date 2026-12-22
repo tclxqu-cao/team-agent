@@ -1,15 +1,15 @@
 import { useDialogDismiss } from "../../../motion/presence";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, Database, Layers, MessagesSquare, Monitor, Plus, UserRound, X } from "lucide-react";
-import {
-  type MonitoredSession,
-  AGENT_TYPES,
-  isAgentType,
-  NATIVE_AGENT_TYPES,
-} from "@agent/core/browser";
+import { MessagesSquare, Pencil, Plus, X } from "lucide-react";
+import type { MonitoredSession } from "@agent/core/browser";
 import { blobToDataUrl, cropSquareImage } from "../../../browser/browser-image-normalization";
-import { DEFAULT_BOT_CONVERSATION_ENGINE, DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION, DEFAULT_PERSONAL_AGENT_TYPES, PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, PERSONAL_AGENT_SESSION_ID, type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile } from "../../../contracts/personal-agent";
-import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
+import {
+  PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, PERSONAL_AGENT_SESSION_ID,
+  type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile,
+} from "../../../contracts/personal-agent";
+import { botSections, EnginePicker, PersonalAgentSettings, type BotSection } from "./PersonalAgentSettings";
+import BotSettingsFrame from "./BotSettingsFrame";
+import { useSettingsViewport } from "../settings/useSettingsViewport";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import SessionLoading from "../sessions/SessionLoading";
 
@@ -37,7 +37,9 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   const alive = useRef(false);
   const pendingAction = useRef(false);
   const titleId = useId();
-  const formId = useId();
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const mobile = useSettingsViewport(dialog, view.kind === "settings");
+  const [active, setActive] = useState<BotSection>(view.botId ? "execution" : "basic");
 
   useEffect(() => {
     alive.current = true;
@@ -106,13 +108,22 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!draft || view.kind !== "settings") return;
+    if (!draft.name.trim()) {
+      setActive("basic");
+      setNotice({ message: "请填写 Bot 名称", error: true });
+      return;
+    }
     await act(async () => {
+      const local = draft.localTools;
+      const profileToSave = local ? { ...draft, localTools: {
+        ...local, directories: local.directories.map(path => path.trim()).filter(Boolean),
+      } } : draft;
       if (!view.botId) {
-        const { bot } = await window.agentApi.createPersonalAgent(draft);
+        const { bot } = await window.agentApi.createPersonalAgent(profileToSave);
         if (!alive.current) return;
         onSaveBot?.(bot, true);
       } else if (overview) {
-        const { profile } = await window.agentApi.configurePersonalAgent(draft, overview.profile, view.botId);
+        const { profile } = await window.agentApi.configurePersonalAgent(profileToSave, overview.profile, view.botId);
         if (!alive.current) return;
         const bot = { ...overview.bot, name: profile.name, projectIds: profile.projectIds, avatarDataUrl: profile.avatarDataUrl,
           modelProfileId: profile.modelProfileId, conversationEngine: profile.conversationEngine };
@@ -125,148 +136,65 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   }
 
   const creating = view.kind === "settings" && !view.botId;
-  const title = view.kind === "settings" ? (creating ? "新建 Bot" : "编辑 Bot")
-    : overview?.bot.name ?? "Bot 会话";
-  const ready = view.kind === "settings" ? Boolean(draft) : Boolean(overview);
+  const editing = view.kind === "settings";
+  const updateDraft = (value: PersonalAgentProfile) => { setDraft(value); setNotice(undefined); };
+  const reload = () => { setNotice(undefined); setRefresh(value => value + 1); };
 
-  return <dialog ref={dialog} className="personal-agent-panel" data-mobile-home={mobileHome || undefined} data-page={view.kind} data-task-page-overlay="" aria-labelledby={titleId}
+  return <dialog ref={dialog} className={editing ? "app-settings bot-settings" : "personal-agent-panel"}
+    data-mobile-home={mobileHome || undefined} data-page={view.kind} data-task-page-overlay="" aria-labelledby={titleId}
     open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
-    onCancel={event => { event.preventDefault(); dismissDialog(); }}
+    onCancel={event => { event.preventDefault(); if (!busy) dismissDialog(); }}
     onClick={event => {
-      if (event.target !== event.currentTarget) return;
+      if (busy || event.target !== event.currentTarget) return;
       const rect = event.currentTarget.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismissDialog();
     }}>
-    <header className="personal-agent-header">
-      <h2 id={titleId}>{title}</h2>
-      {view.kind === "conversations" && overview && <button type="button" className="ui-quiet-button" disabled={busy}
-        onClick={() => void newChat(overview.bot.id)}><Plus size={15} aria-hidden="true" />新建会话</button>}
-      <button type="button" className="ui-icon-button ui-icon-button--close ui-icon-button--danger" autoFocus onClick={dismissDialog} title="关闭" aria-label="关闭 Bot 面板">
-        <X size={16} aria-hidden="true" />
-      </button>
-    </header>
-    <div className="personal-agent-body">
-      {!ready && !notice && <SessionLoading label="正在打开 Bot" />}
-      {view.kind === "conversations" && overview && <ul className="personal-agent-list" aria-label={`${overview.bot.name} 的会话`}>
-        {overview.conversations.map(chat => <li key={chat.id} className="personal-agent-list-row sidebar-row">
-          <button type="button" className="personal-agent-open" disabled={busy} onClick={() => void openChat(overview.bot.id, chat.id)}>
-            <MessagesSquare size={16} aria-hidden="true" />
-            <span>{chat.title}{chat.main && <small>主会话</small>}</span>
-          </button>
-        </li>)}
-      </ul>}
-      {view.kind === "settings" && draft && <PersonalAgentSettings draft={draft} setDraft={setDraft}
-        isDefaultBot={view.botId === PERSONAL_AGENT_SESSION_ID}
-        busy={busy} formId={formId} onSave={save} onSelectAvatar={selectAvatar} />}
-    </div>
-    {(notice || view.kind === "settings" && draft) && <footer className="personal-agent-footer">
-      {notice && <p className="personal-agent-notice" data-error={notice.error} role={notice.error ? "alert" : "status"}>{notice.message}</p>}
-      {notice?.error && !creating && <button className="ui-quiet-button" type="button" disabled={busy}
-        onClick={() => { setNotice(undefined); setRefresh(value => value + 1); }}>{draft ? "重新加载设置" : "刷新"}</button>}
-      {view.kind === "settings" && draft && <button className="personal-agent-save sidebar-new-session-primary" form={formId}
-        type="submit" disabled={busy}>{busy ? "保存中…" : creating ? "创建 Bot" : "保存设置"}</button>}
-    </footer>}
-  </dialog>;
-}
-
-function PersonalAgentSettings({ draft, setDraft, busy, formId, onSave, onSelectAvatar, isDefaultBot }: {
-  draft: PersonalAgentProfile;
-  setDraft: (draft: PersonalAgentProfile) => void;
-  busy: boolean;
-  formId: string;
-  onSave: (event: FormEvent) => void;
-  onSelectAvatar: (file: File) => Promise<void>;
-  isDefaultBot: boolean;
-}) {
-  const avatarInput = useRef<HTMLInputElement>(null);
-  const selectedAgents = draft.agentTypes ?? DEFAULT_PERSONAL_AGENT_TYPES;
-  return <form id={formId} className="personal-agent-form" onSubmit={onSave}>
-    <div className="personal-agent-avatar-setting">
-      <PersonalAgentAvatar src={draft.avatarDataUrl} />
+    {editing ? <>
       <input ref={avatarInput} type="file" accept={avatarTypes.join(",")} aria-label="Bot 头像图片" hidden
         disabled={busy} onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
-          if (file) void onSelectAvatar(file);
+          if (file) void selectAvatar(file);
         }} />
-      <button type="button" className="ui-quiet-button" disabled={busy} onClick={() => avatarInput.current?.click()}>
-        {draft.avatarDataUrl ? "更换头像" : "上传头像"}
-      </button>
-      {draft.avatarDataUrl && <button type="button" className="ui-quiet-button" disabled={busy}
-        onClick={() => setDraft({ ...draft, avatarDataUrl: undefined })}>恢复默认</button>}
-    </div>
-    <label className="tool-policy-field">名称<input required maxLength={80} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-    <details className="personal-agent-setting-group">
-      <summary className="personal-agent-setting-row"><span>其他 Agent 的权限</span><ChevronDown size={15} aria-hidden="true" /></summary>
-      <label className="personal-agent-setting-row"><span>允许其他 Agent 调用此 Bot</span>
-        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
-          checked={draft.allowAgentDelegation === true}
-          onChange={event => setDraft({ ...draft, allowAgentDelegation: event.currentTarget.checked })} />
-      </label>
-      <label className="personal-agent-setting-row"><span>允许其他 Agent 管理此 Bot</span>
-        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
-          checked={draft.allowAgentManagement === true}
-          onChange={event => setDraft({ ...draft, allowAgentManagement: event.currentTarget.checked })} />
-      </label>
-      <p className="personal-agent-memory-help">管理权限允许修改名称和身份规则，也允许删除非默认 Bot。</p>
-      {isDefaultBot && <label className="personal-agent-setting-row"><span>允许其他 Agent 创建 Bot</span>
-        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
-          checked={draft.allowAgentBotCreation === true}
-          onChange={event => setDraft({ ...draft, allowAgentBotCreation: event.currentTarget.checked })} />
-      </label>}
-    </details>
-    <label className="personal-agent-setting-row">
-      <Monitor size={17} aria-hidden="true" /><span>操作电脑</span>
-      <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
-        checked={draft.computerEnabled ?? draft.skills.includes("computer-use")}
-        onChange={event => setDraft({ ...draft, computerEnabled: event.currentTarget.checked })} />
-    </label>
-    <label className="personal-agent-setting-row">
-      <span>对话引擎</span>
-      <select disabled={busy} value={draft.conversationEngine ?? DEFAULT_BOT_CONVERSATION_ENGINE} onChange={event => {
-        const engine = event.currentTarget.value;
-        if (isAgentType(engine)) setDraft({ ...draft, conversationEngine: engine });
-      }}>
-        {AGENT_TYPES.map(type => <option key={type} value={type}>{AGENT_LABELS[type]}</option>)}
-      </select>
-    </label>
-    <details className="personal-agent-setting-group">
-      <summary className="personal-agent-setting-row personal-agent-agent-summary"><Layers size={17} aria-hidden="true" /><span>可调用 Agent</span>
-        <small>{selectedAgents.map(type => AGENT_LABELS[type]).join("、") || "未启用"}</small><ChevronDown size={15} aria-hidden="true" />
-      </summary>
-      {NATIVE_AGENT_TYPES.map(type => <label className="personal-agent-choice sidebar-row" key={type}>
-        <span>{AGENT_LABELS[type]}</span>
-        <input type="checkbox" disabled={busy} checked={selectedAgents.includes(type)} onChange={event => setDraft({
-          ...draft, agentTypes: event.currentTarget.checked ? [...selectedAgents, type] : selectedAgents.filter(value => value !== type),
-        })} />
-      </label>)}
-    </details>
-    <label className="personal-agent-setting-row">
-      <span>派发权限</span>
-      <select disabled={busy} value={draft.dispatchPermissionMode ?? DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION} onChange={event => setDraft({
-        ...draft, dispatchPermissionMode: event.currentTarget.value === "full-access" ? "full-access" : "request-approval",
-      })}>
-        <option value="request-approval">请求审批</option>
-        <option value="full-access">完全访问</option>
-      </select>
-    </label>
-    <div className="personal-agent-setting-group">
-      <label className="personal-agent-setting-row">
-        <Database size={17} aria-hidden="true" /><span>长期记忆</span>
-        <input type="checkbox" role="switch" className="personal-agent-switch" disabled={busy}
-          checked={draft.memoryEnabled !== false}
-          onChange={event => setDraft({ ...draft, memoryEnabled: event.currentTarget.checked })} />
-      </label>
-      {draft.memoryEnabled === false
-        ? <p className="personal-agent-memory-help">关闭后保留已保存的记忆，从下一轮起停止使用。</p>
-        : <textarea className="personal-agent-setting-text" aria-label="已保存的长期记忆" placeholder="还没有长期记忆，可以在此添加"
-          maxLength={8000} rows={3} disabled={busy} value={draft.memory}
-          onChange={event => setDraft({ ...draft, memory: event.target.value })} />}
-    </div>
-    <details className="personal-agent-setting-group">
-      <summary className="personal-agent-setting-row"><UserRound size={17} aria-hidden="true" /><span>身份与规则</span><ChevronDown size={15} aria-hidden="true" /></summary>
-      <textarea className="personal-agent-setting-text" aria-label="身份与规则" maxLength={4000} rows={3} disabled={busy}
-        value={draft.instructions} onChange={event => setDraft({ ...draft, instructions: event.target.value })} />
-    </details>
-  </form>;
+      <BotSettingsFrame titleId={titleId} title={creating ? "新建 Bot" : mobile ? "编辑 Bot" : "Bot 设置"}
+        mobile={mobile} sections={botSections} active={active} onSelect={setActive} onSave={save}
+        ready={Boolean(draft)} busy={busy} creating={creating} notice={notice} onRetry={reload} onDismiss={dismissDialog}
+        profile={draft && <>
+          <button className="bot-settings__avatar" type="button" aria-label={draft.avatarDataUrl ? "更换头像" : "上传头像"}
+            disabled={busy} onClick={() => avatarInput.current?.click()}>
+            <PersonalAgentAvatar src={draft.avatarDataUrl} /><Pencil size={14} aria-hidden="true" />
+          </button>
+          <h1 id={titleId} title={draft.name}>{draft.name || "新建 Bot"}</h1>
+          <EnginePicker draft={draft} busy={busy} setDraft={updateDraft} />
+        </>}>
+        {draft && <PersonalAgentSettings draft={draft} setDraft={updateDraft}
+          isDefaultBot={view.botId === PERSONAL_AGENT_SESSION_ID} busy={busy} onSelectAvatar={() => avatarInput.current?.click()}
+          active={active} mobile={mobile} creating={creating} />}
+      </BotSettingsFrame>
+    </> : <>
+      <header className="personal-agent-header">
+        <h2 id={titleId}>{overview?.bot.name ?? "Bot 会话"}</h2>
+        {overview && <button type="button" className="ui-quiet-button" disabled={busy}
+          onClick={() => void newChat(overview.bot.id)}><Plus size={15} aria-hidden="true" />新建会话</button>}
+        <button type="button" className="ui-icon-button ui-icon-button--close ui-icon-button--danger" autoFocus onClick={dismissDialog} title="关闭" aria-label="关闭 Bot 面板">
+          <X size={16} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="personal-agent-body">
+        {!overview && !notice && <SessionLoading label="正在打开 Bot" />}
+        {overview && <ul className="personal-agent-list" aria-label={`${overview.bot.name} 的会话`}>
+          {overview.conversations.map(chat => <li key={chat.id} className="personal-agent-list-row sidebar-row">
+            <button type="button" className="personal-agent-open" disabled={busy} onClick={() => void openChat(overview.bot.id, chat.id)}>
+              <MessagesSquare size={16} aria-hidden="true" />
+              <span>{chat.title}{chat.main && <small>主会话</small>}</span>
+            </button>
+          </li>)}
+        </ul>}
+      </div>
+      {notice && <footer className="personal-agent-footer">
+        <p className="personal-agent-notice" data-error={notice.error} role={notice.error ? "alert" : "status"}>{notice.message}</p>
+        {notice.error && <button className="ui-quiet-button" type="button" disabled={busy} onClick={reload}>刷新</button>}
+      </footer>}
+    </>}
+  </dialog>;
 }

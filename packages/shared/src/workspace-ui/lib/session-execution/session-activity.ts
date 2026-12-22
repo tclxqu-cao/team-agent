@@ -18,7 +18,9 @@ export function applySessionActivity(rows: readonly CatalogSession[], activity: 
       fresh.delete(session.id);
       const catalogIsNewer = observed.status !== "running" && session.status !== "running"
         && Date.parse(session.updated) > Date.parse(observed.updated);
-      return catalogIsNewer ? session : observed;
+      if (catalogIsNewer) return session;
+      return session.lastUserMessage && !observed.lastUserMessage
+        ? { ...observed, lastUserMessage: session.lastUserMessage } : observed;
     }
     return known.has(session.agentType) && session.status === "running"
       ? { ...session, status: "idle" as const } : session;
@@ -46,6 +48,7 @@ export function createSessionActivityStore(
 ) {
   let server: SessionActivitySnapshot | null = null;
   let snapshot: SessionActivitySnapshot | null = null;
+  let connected = false;
   const seen = new Map<string, CatalogSession>();
   const local = new Map<string, { session: CatalogSession; at: number; revision: number }>();
   let revision = 0;
@@ -54,6 +57,11 @@ export function createSessionActivityStore(
   let pending: symbol | undefined;
   let unsubscribe: (() => void) | undefined;
   const active = () => [...subscribers].some(entry => entry.active);
+  const disconnect = () => {
+    if (!connected) return;
+    connected = false;
+    subscribers.forEach(entry => entry.notify());
+  };
   const publish = () => {
     if (server) {
       for (const session of applySessionActivity([...seen.values()], server)) seen.set(session.id, session);
@@ -109,15 +117,18 @@ export function createSessionActivityStore(
     try {
       const next = await read();
       if (pending !== token || !active()) return;
-      if (!Array.isArray(next.sessions) || !Array.isArray(next.agentTypes)) return;
+      if (!Array.isArray(next.sessions) || !Array.isArray(next.agentTypes)) return disconnect();
+      connected = true;
       server = next;
       const found = new Map(next.sessions.map(session => [session.id, session]));
       for (const [id, entry] of local) {
         if ((startedRevision >= entry.revision && found.get(id)?.status === entry.session.status) || Date.now() - entry.at > 30_000) local.delete(id);
       }
       publish();
-    } catch { /* Keep visible state; the ordinary catalog owns load-error notices. */ }
-    finally {
+    } catch {
+      // Keep the last catalog visible, but don't treat cached sessions as a live connection.
+      if (pending === token) disconnect();
+    } finally {
       if (pending === token) {
         pending = undefined;
         if (active()) timer = setTimeout(() => { void poll(); }, 2_000);
@@ -126,6 +137,7 @@ export function createSessionActivityStore(
   };
   return {
     getSnapshot: () => snapshot,
+    getConnected: () => connected,
     receive,
     subscribe(notify: () => void, enabled: boolean) {
       const entry = { notify, active: enabled };
@@ -134,7 +146,7 @@ export function createSessionActivityStore(
       if (enabled && !pending) { clearTimeout(timer); void poll(); }
       return () => {
         subscribers.delete(entry);
-        if (!active()) { clearTimeout(timer); pending = undefined; }
+        if (!active()) { clearTimeout(timer); pending = undefined; disconnect(); }
         if (!subscribers.size) { unsubscribe?.(); unsubscribe = undefined; }
       };
     },

@@ -69,11 +69,19 @@ async function indexFile(job) {
     const previous = progress.get(sessionId);
     const oversizedStamp = oversizedSnapshots.get(sessionId);
     if (oversizedStamp && transcriptStamp(await stat(job.path)).stamp === oversizedStamp) return;
-    for await (const update of fileSearchUpdates(job.agent, job.path, previous)) {
+    // On upgrade reuse the existing search terms. Only extract the missing preview once.
+    let preview = "";
+    for await (const update of fileSearchUpdates(job.agent, job.path, previous?.needs_preview ? undefined : previous)) {
       if (update.oversizedSnapshot) {
         oversizedSnapshots.set(sessionId, update.stamp);
         if (oversizedSnapshots.size > 1024) oversizedSnapshots.delete(oversizedSnapshots.keys().next().value);
         console.warn(`[session-search] ${job.agent} transcript exceeds snapshot indexing limit`);
+      } else if (previous?.needs_preview && (update.stamp === previous.stamp || update.stamp === previous.stamp + ":partial")) {
+        preview = update.messages.findLast(message => message.role === "user")?.text ?? preview;
+        if (update.stamp === previous.stamp) {
+          index.setPreview(sessionId, preview);
+          previous.needs_preview = false;
+        }
       } else {
         oversizedSnapshots.delete(sessionId);
         indexUpdate(update);
@@ -98,7 +106,8 @@ async function discoverFiles() {
         const info = await stat(path).catch(() => null);
         if (!info) continue;
         const { stamp } = transcriptStamp(info);
-        if (progress.get(sessionId)?.stamp !== stamp && oversizedSnapshots.get(sessionId) !== stamp) {
+        const previous = progress.get(sessionId);
+        if ((previous?.stamp !== stamp || previous.needs_preview) && oversizedSnapshots.get(sessionId) !== stamp) {
           jobs.push({ agent, path, priority: info.mtimeMs });
         }
       }
@@ -125,10 +134,19 @@ async function indexDatabases() {
         const sessionId = databaseSearchSessionId(agent, session.id);
         found.add(sessionId);
         const stamp = `${session.updated}:${session.tail ?? ""}`;
-        if (progress.get(sessionId)?.stamp === stamp) continue;
+        const previous = progress.get(sessionId);
+        if (previous?.stamp === stamp && !previous.needs_preview) continue;
         try {
           withReadOnlyHistory(path, db => {
-            indexUpdate({ sessionId, scope: agent, stamp, messages: databaseSearchMessages(db, agent, session.id) });
+            const messages = databaseSearchMessages(db, agent, session.id);
+            if (previous?.stamp === stamp) {
+              let preview = "";
+              for (const message of messages) if (message.role === "user") preview = message.text;
+              index.setPreview(sessionId, preview);
+              previous.needs_preview = false;
+            } else {
+              indexUpdate({ sessionId, scope: agent, stamp, messages });
+            }
           });
         } catch {
           // Native SQLite can be busy during schema upgrades or checkpoints.
@@ -151,6 +169,9 @@ async function drainFiles(limit) {
     const [entry] = changedFiles.size ? changedFiles : pendingFiles;
     if (!entry) return;
     const [path, job] = entry;
+    // A running backfill can drain this queue before the scheduled wake-up.
+    // Read after chokidar's 50ms change throttle so adjacent appends are included.
+    if (job.readyAt > Date.now()) return;
     changedFiles.delete(path);
     pendingFiles.delete(path);
     await indexFile(job);
@@ -165,7 +186,7 @@ function ingestObservedPages(limit) {
     observedBytes -= bytes;
     if (handled.get(key) === page.stamp) continue;
     const messages = page.messages.flatMap(({ locator, role, text, name }) => visibleSearchMessage(locator, role, text, name));
-    indexUpdate({ sessionId: page.sessionId, scope: "observed", stamp: page.stamp, messages, append: !page.complete });
+    indexUpdate({ sessionId: page.sessionId, scope: "observed", stamp: page.stamp, messages, append: !page.complete, latest: page.latest });
     handled.set(key, page.stamp);
     while (handled.size > 2048) handled.delete(handled.keys().next().value);
   }
@@ -207,7 +228,7 @@ for (const [agent, root] of Object.entries(roots.files)) {
   const refresh = path => {
     if (!path.endsWith(".jsonl") || !fileSearchSessionId(agent, path)) return;
     // Prioritize a notification about a new user message over startup backfill.
-    changedFiles.set(path, { agent, path });
+    if (!changedFiles.has(path)) changedFiles.set(path, { agent, path, readyAt: Date.now() + 60 });
     schedule(400);
   };
   const reconcile = () => {
@@ -219,6 +240,15 @@ for (const [agent, root] of Object.entries(roots.files)) {
 }
 
 parentPort.on("message", page => {
+  if (page.type === "preview") {
+    try {
+      if (page.input === null) index.removePreview(page.sessionId);
+      else index.setPreview(page.sessionId, page.input);
+    } catch {
+      // A busy index is reconciled during the next transcript scan.
+    }
+    return;
+  }
   if (page.type !== "observe") return;
   const key = `${page.sessionId}:${page.key}`;
   if (handled.get(key) === page.stamp) return;

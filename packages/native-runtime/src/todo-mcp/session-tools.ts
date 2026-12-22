@@ -29,10 +29,11 @@ export const sessionToolSchemas = [
   ...BOT_TOOLS,
 ];
 
-interface SessionScope { roleIds?: string[]; workspace?: string; allowBotTools?: false | "delegate" }
+interface SessionScope { roleIds?: string[]; workspace?: string; allowBotTools?: false | "self" | "delegate" }
 
 function botToolEnabled(scope: SessionScope, name: string): boolean {
-  return scope.allowBotTools !== false && (scope.allowBotTools !== "delegate" || isBotDelegationTool(name));
+  if (name === "bot_schedule") return scope.allowBotTools === "self" || scope.allowBotTools === "delegate";
+  return scope.allowBotTools === undefined || (scope.allowBotTools === "delegate" && isBotDelegationTool(name));
 }
 
 export function scopedSessionToolSchemas(scope: SessionScope) {
@@ -42,7 +43,8 @@ export function scopedSessionToolSchemas(scope: SessionScope) {
 export function sessionScope(env: Record<string, string | undefined>): SessionScope {
   const roleIds = JSON.parse(env.AGENTROAM_ROLE_IDS || "[]");
   if (!Array.isArray(roleIds) || roleIds.length > 20 || !roleIds.every(id => typeof id === "string")) throw new Error("智能体选择无效");
-  const allowBotTools = env.AGENTROAM_BOT_TOOLS === "0" ? false : env.AGENTROAM_BOT_TOOLS === "delegate" ? "delegate" : undefined;
+  const grant = env.AGENTROAM_BOT_TOOLS;
+  const allowBotTools = grant === "0" ? false : grant === "delegate" || grant === "self" ? grant : undefined;
   return { roleIds, workspace: env.AGENTROAM_WORKSPACE, ...(allowBotTools === undefined ? {} : { allowBotTools }) };
 }
 

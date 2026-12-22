@@ -15,6 +15,9 @@ export interface TodoReminderSchedule extends OwnedRecord {
 }
 export interface TodoExecutionTarget {
   agentType: string; model?: string; cwd: string; permissionMode: "default" | "acceptEdits" | "bypassPermissions";
+  /** A Bot executes in its own conversation. agentType identifies the actual engine in both modes. */
+  botId?: string;
+  botName?: string;
 }
 export interface TodoExecutionSchedule extends TodoReminderSchedule { target: TodoExecutionTarget }
 export interface TodoScheduleLink extends OwnedRecord { taskId: string; scheduleRef: string; label?: string }

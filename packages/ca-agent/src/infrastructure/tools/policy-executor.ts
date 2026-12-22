@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
-import { access, realpath } from "node:fs/promises";
+import { access, lstat, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { IToolExecutor, ToolContext, ToolResult } from "@agent/core";
 import type { ToolExecutionPolicy, ToolPolicyProgramRule } from "@agent/core";
 import { writePaths } from "@agent/core";
+import type { ToolPermissionGate } from "../../domain/tool/ToolPermissionGate.js";
 
 const READ_PATH_FIELDS: Record<string, string> = {
   read_file: "file_path",
@@ -23,6 +24,7 @@ export class PolicyAwareToolExecutor implements IToolExecutor {
   constructor(
     private readonly delegate: IToolExecutor,
     private readonly policy: ToolExecutionPolicy,
+    private readonly gate?: Pick<ToolPermissionGate, "authorize">,
   ) {
     this.allowedTools = new Set(policy.allowedTools);
   }
@@ -50,6 +52,7 @@ export class PolicyAwareToolExecutor implements IToolExecutor {
       const guardedArgs = await this.guardFilesystem(name, args, ctx);
       return this.delegate.execute(name, guardedArgs, ctx);
     } catch (error) {
+      if (error instanceof Error && error.message === "turn_aborted") throw error;
       return denied(error instanceof Error ? error.message : "tool request violates the selected policy");
     }
   }
@@ -131,6 +134,10 @@ export class PolicyAwareToolExecutor implements IToolExecutor {
       this.policy.filesystem.readRoots,
       this.policy.filesystem.followSymlinks,
     );
+    // Restricted commands spawn directly, without passing through the permission-aware delegate.
+    const decision = await this.gate?.authorize("bash", args, ctx);
+    if (decision === "cancel") throw new Error("turn_aborted");
+    if (decision === "deny") return denied("Permission denied by user: bash");
     const environment: NodeJS.ProcessEnv = {};
     for (const name of this.policy.commands.inheritedEnvironment) {
       if (process.env[name] !== undefined) environment[name] = process.env[name];
@@ -318,23 +325,24 @@ async function findProgramRule(
 }
 
 async function canonicalWriteTarget(target: string): Promise<string> {
-  try {
-    return await realpath(target);
-  } catch {
-    const missing: string[] = [];
-    let current = target;
-    while (true) {
-      const parent = dirname(current);
-      if (parent === current) throw new Error("write path has no existing parent");
-      missing.unshift(basename(current));
-      current = parent;
-      try {
-        const canonicalParent = await realpath(current);
-        return resolve(canonicalParent, ...missing);
-      } catch {
-        // Continue until an existing parent is found.
-      }
+  const missing: string[] = [];
+  let current = target;
+  while (true) {
+    try {
+      return resolve(await realpath(current), ...missing);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
+    // realpath also returns ENOENT for a dangling symlink. Never treat it as a new file.
+    const entry = await lstat(current).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    });
+    if (entry) throw new Error("cannot resolve existing write target");
+    const parent = dirname(current);
+    if (parent === current) throw new Error("write path has no existing parent");
+    missing.unshift(basename(current));
+    current = parent;
   }
 }
 

@@ -4,7 +4,8 @@ import type { UnifiedSessionSummary } from "@agent/native-runtime";
 import { agentHost } from "../../app/api/agent-host";
 import { getNativeRuntimeService } from "../native-runtime/native-runtime-service";
 import { getServerBaseDir } from "../host/server-data-dir";
-import { searchIndexedSessions, sessionSearchPath } from "../session-search/index.mjs";
+import { readSessionPreviews, searchIndexedSessions, sessionSearchPath } from "../session-search/index.mjs";
+import { updateSessionPreview } from "../session-search/observe";
 import { collaborationSessionIds } from "../collaboration/visibility";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
 import { getEngineSwitchRepository } from "../engine-switch/state";
@@ -171,6 +172,7 @@ const shared = globalThis as typeof globalThis & { __sessionCatalogSnapshots?: M
 const snapshots = shared.__sessionCatalogSnapshots ??= new Map();
 
 export function removeSessionFromCatalog(sessionId: string) {
+  updateSessionPreview(sessionId, null);
   const entry = liveHost.__liveNativeSessionCatalog;
   if (entry?.sessions) {
     liveHost.__liveNativeSessionCatalog = {
@@ -187,7 +189,7 @@ export function removeSessionFromCatalog(sessionId: string) {
 }
 
 /** Immutable five-minute result snapshots prevent reordering from skipping/duplicating pages. */
-export async function querySessionCatalog(input: { query?: string; cursor?: string; limit?: number; backgroundRefresh?: boolean; searchContent?: boolean }): Promise<SessionCatalogPage> {
+export async function querySessionCatalog(input: { query?: string; cursor?: string; limit?: number; backgroundRefresh?: boolean; searchContent?: boolean; includePreview?: boolean }): Promise<SessionCatalogPage> {
   const query = (input.query ?? "").trim().toLocaleLowerCase();
   const searchContent = input.searchContent === true;
   const limit = Math.min(100, Math.max(1, input.limit ?? 20));
@@ -231,8 +233,14 @@ export async function querySessionCatalog(input: { query?: string; cursor?: stri
       parentId = parent.parentSessionId;
     }
   }
-  return { data: visibleData, nextCursor: offset + data.length < snapshot.sessions.length ? `catalog.${id}.${offset + data.length}` : null,
-    total: snapshot.sessions.length, ...(ancestors.length ? { ancestors } : {}),
+  // Resolve only visible IDs after filtering. Don't copy message bodies into shared snapshots.
+  const previews = input.includePreview ? readSessionPreviews(sessionSearchPath(getServerBaseDir()), [...seen]) : undefined;
+  const withPreview = (row: CatalogSession) => {
+    const lastUserMessage = previews?.get(row.id);
+    return lastUserMessage ? { ...row, lastUserMessage } : row;
+  };
+  return { data: visibleData.map(withPreview), nextCursor: offset + data.length < snapshot.sessions.length ? `catalog.${id}.${offset + data.length}` : null,
+    total: snapshot.sessions.length, ...(ancestors.length ? { ancestors: ancestors.map(withPreview) } : {}),
     ...(refreshing ? { refreshing: true } : {}),
     ...(searchContent && query && indexingInBackground() ? { indexing: true } : {}) };
 }

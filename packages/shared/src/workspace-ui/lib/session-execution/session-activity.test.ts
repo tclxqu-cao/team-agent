@@ -10,6 +10,39 @@ const activity = (sessions: CatalogSession[], agentTypes = [...AGENT_TYPES]): Se
 afterEach(() => vi.useRealTimers());
 
 describe("live session activity", () => {
+  it("retains the last user message when the live status carries no preview", () => {
+    const current = row("codex");
+    const [updated] = applySessionActivity([{ ...current, status: "idle", lastUserMessage: "继续" }], activity([current]));
+    expect(updated).toMatchObject({ status: "running", lastUserMessage: "继续" });
+  });
+
+  it("reports server connectivity separately from running Bot sessions without a second poll", async () => {
+    vi.useFakeTimers();
+    const read = vi.fn().mockResolvedValueOnce(activity([]))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(activity([]));
+    const store = createSessionActivityStore(read, () => () => {});
+    const stopBadge = store.subscribe(vi.fn(), false);
+    expect(store.getConnected()).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+    const stopTracking = store.subscribe(vi.fn(), true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getConnected()).toBe(true);
+    const snapshot = store.getSnapshot();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(store.getConnected()).toBe(false);
+    expect(store.getSnapshot()).toBe(snapshot);
+    store.receive({ type: "session_summary", session: row("customer-agent") });
+    expect(store.getConnected()).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(store.getConnected()).toBe(true);
+    stopTracking();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(store.getConnected()).toBe(false);
+    stopBadge();
+  });
+
   it("updates every Agent in both the catalog and Dashboard without waiting for history discovery", () => {
     const sessions = AGENT_TYPES.map(type => row(type));
     const fresh = activity(sessions);

@@ -64,7 +64,8 @@ export function storedRuntimeTodoContext(sessionId: string, seed?: RuntimeTodoCo
     const scope = context.executionId ? "execution" : "manage";
     const credentialCurrent = currentDescriptor(context.descriptorPath, scope, context, sessionId);
     const relayCurrent = currentDescriptor(context.relayPath, "relay", context, sessionId);
-    if (!credentialCurrent) context = createRuntimeTodoContext(sessionId, context.executionId, context.model);
+    if (!credentialCurrent) context = { ...createRuntimeTodoContext(sessionId, context.executionId, context.model),
+      ...(context.botTools ? { botTools: context.botTools } : {}) };
     else {
       context = { ...context, discoveryDirectory: discoveryDirectory() };
       bindTodoCredentialSession(context.descriptorPath, sessionId);

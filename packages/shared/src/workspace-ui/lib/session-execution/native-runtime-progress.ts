@@ -28,7 +28,7 @@ export function reduceRuntimeProgressEvents(events: readonly AgentEvent[]): Runt
     if (event.type === "runtime_progress") {
       const { type: _type, ...value } = event;
       progress = upsertRuntimeProgress(progress, value);
-    } else if (event.type === "context_usage") {
+    } else if (event.type === "context_usage" || event.type === "compacted") {
       progress = progress.filter((entry) => entry.progressId !== CONTEXT_COMPACTION_PROGRESS_ID);
     } else if (event.type === "done" || event.type === "turn_aborted" || event.type === "error") {
       progress = [];

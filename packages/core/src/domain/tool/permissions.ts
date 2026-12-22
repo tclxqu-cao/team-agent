@@ -52,6 +52,7 @@ const SAFE_TOOLS = new Set([
   "todo_update",
   "todo_list",
   "memory_search",
+  "session_history",
   "memory_save",
   "memory_forget",
   "wait_agent",

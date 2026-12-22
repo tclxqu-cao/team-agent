@@ -1,5 +1,7 @@
 import { SyncButton, useSettingsFilter, useModelDraft } from "../settings/NativeSettings";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Bell, BellRing, CheckCheck, GitBranch, ListChecks, MessageCircleQuestion, Monitor, Volume2 } from "lucide-react";
 import { hasAutoCreateWorktreeChanges, hasTaskNotificationChanges, useSettingsStore } from "../../stores/settingsStore";
 import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../contracts/agent-api.d.ts";
 import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
@@ -37,7 +39,11 @@ function isStoredKey(apiKey: string) {
 
 export function ModelSettings() { return <SettingsPanel modelsOnly />; }
 
-export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boolean }) {
+export default function SettingsPanel({ modelsOnly = false, actions, links }: {
+  modelsOnly?: boolean;
+  actions?: HTMLDivElement | null;
+  links?: ReactNode;
+}) {
   const matches = useSettingsFilter();
   const initialModel = useModelDraft();
   const {
@@ -155,11 +161,15 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
     }
   };
 
+  const saveGeneral = <button type="button" className="settings-button settings-button--primary"
+    data-changed={hasTaskNotificationChanges(taskNotifications) || hasAutoCreateWorktreeChanges(autoCreateWorktree)}
+    disabled={savingReminders} onClick={handleSaveGeneral}>
+    {savingReminders ? "保存中…" : links ? "保存" : "保存设置"}
+  </button>;
   const feedback = notice && <p className="settings-notice" role={noticeType === "error" ? "alert" : "status"}>{notice}</p>;
 
   return (
     <div ref={panelRef} className="settings-page settings-general">
-      {!modelsOnly && <MacDesktopUnlockSettings />}
       {modelsOnly ? (
       <section className="settings-card" aria-label="模型提供商">
         <div className="settings-card__heading settings-head-row">
@@ -235,33 +245,37 @@ export default function SettingsPanel({ modelsOnly = false }: { modelsOnly?: boo
         </div>
         {!isNew && !editingId && feedback}
       </section>) : (
-      <section className="settings-card settings-reminders" aria-label="通用设置">
-        <div className="settings-card__heading"><h2>通用设置</h2></div>
-        {([
-          ["completionEnabled", "任务完成通知"],
-          ["approvalEnabled", "需要审批或回答时通知"],
-          ["todoEnabled", "待办提醒与执行结果"],
-          ["soundEnabled", "播放提示音"],
-          ["notifyWhileForeground", "应用在前台时也显示系统通知"],
-        ] as const).map(([key, label]) => (
-          <label key={key} className="settings-reminder">
-            {label}
-            <input type="checkbox" checked={taskNotifications[key] ?? true} disabled={savingReminders}
-              onChange={event => setField("taskNotifications", { ...taskNotifications, [key]: event.target.checked })} />
+      <>
+        <section className="settings-group settings-reminders" aria-label="通知与提醒">
+          <h3><Bell size={18} aria-hidden="true" />通知与提醒</h3>
+          <div className="settings-tiles">
+            {([
+              ["completionEnabled", "任务完成通知", CheckCheck],
+              ["approvalEnabled", "需要审批或回答时通知", MessageCircleQuestion],
+              ["todoEnabled", "待办提醒与执行结果", ListChecks],
+              ["soundEnabled", "播放提示音", Volume2],
+              ["notifyWhileForeground", "应用在前台时也显示系统通知", BellRing],
+            ] as const).map(([key, label, Icon]) => (
+              <label key={key} className="settings-row settings-tile">
+                <Icon size={18} aria-hidden="true" /><span>{label}</span>
+                <input type="checkbox" role="switch" className="settings-switch" checked={taskNotifications[key] ?? true} disabled={savingReminders}
+                  onChange={event => setField("taskNotifications", { ...taskNotifications, [key]: event.target.checked })} />
+              </label>
+            ))}
+          </div>
+        </section>
+        <section className="settings-group">
+          <h3><Monitor size={18} aria-hidden="true" />工作区</h3>
+          <label className="settings-row">
+            <GitBranch size={18} aria-hidden="true" /><span>新会话自动创建 Worktree</span>
+            <input type="checkbox" role="switch" className="settings-switch" checked={autoCreateWorktree} disabled={savingReminders}
+              onChange={event => setField("autoCreateWorktree", event.target.checked)} />
           </label>
-        ))}
-        <label className="settings-reminder">
-          新会话自动创建 Worktree
-          <input type="checkbox" checked={autoCreateWorktree} disabled={savingReminders}
-            onChange={event => setField("autoCreateWorktree", event.target.checked)} />
-        </label>
-        <div className="settings-actions">
-          <button type="button" className="settings-button settings-button--primary"
-            data-changed={hasTaskNotificationChanges(taskNotifications) || hasAutoCreateWorktreeChanges(autoCreateWorktree)} disabled={savingReminders} onClick={handleSaveGeneral}>
-            {savingReminders ? "保存中…" : "保存通用设置"}
-          </button>
-        </div>
-      </section>)}
+        </section>
+        {links}
+        <MacDesktopUnlockSettings />
+        {actions ? createPortal(saveGeneral, actions) : saveGeneral}
+      </>)}
       <AppActionNotice notice={actionNotice} onDismiss={setActionNotice}
         portalTarget={panelRef.current?.closest("dialog")} />
     </div>

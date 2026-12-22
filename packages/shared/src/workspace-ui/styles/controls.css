@@ -34,7 +34,7 @@
 
 /* Text actions carry the preview's soft raised surface. Small icon actions stay
    quiet until hovered, preserving the density of navigation and message tools. */
-:root :is(.ui-quiet-button, .settings-button, .agent-session-flyout-new, .all-sessions-more) {
+:root :is(.ui-quiet-button, .settings-button, .agent-session-flyout-new) {
   min-height: 36px;
   border: 1px solid var(--border-control);
   border-radius: 11px;
@@ -46,7 +46,7 @@
   line-height: 1.4;
   padding: 8px 12px;
 }
-:root :is(.ui-quiet-button, .settings-button, .agent-session-flyout-new, .all-sessions-more):enabled:hover {
+:root :is(.ui-quiet-button, .settings-button, .agent-session-flyout-new):enabled:hover {
   background: var(--surface-control-hover);
   color: var(--accent);
   border-color: var(--border-default);
@@ -179,6 +179,24 @@
   color: var(--text-secondary);
 }
 :root .app-sidebar .sidebar-session-row .sidebar-row-action { border-radius: 7px; }
+/* Share the title space with row actions. Keep the keyboard tab order and invalid-path recovery. */
+@media (hover: hover) and (pointer: fine) {
+  :root .app-sidebar .sidebar-row:not(.sidebar-project-row--invalid, :hover, :has(:focus-visible))
+    > :is(.sidebar-row-action, .sidebar-project-add-action):not([aria-expanded="true"]) {
+    position: absolute;
+    right: 4px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  :root .app-sidebar .sidebar-row:is(:hover, :has(:focus-visible))
+    > :is(.sidebar-row-action, .sidebar-project-add-action):enabled {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  :root .app-sidebar .sidebar-row > :is(.sidebar-row-action, .sidebar-project-add-action):enabled { pointer-events: auto; }
+}
 :root .app-sidebar .sidebar-session-row:hover:not(.sidebar-row-active) { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 :root .app-sidebar .sidebar-search-field { border-radius: 11px; min-height: 36px; border-color: var(--border-default); box-shadow: none; }
 :root .sidebar-search-field input { font-size: 13px; }
@@ -191,12 +209,12 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root :is(.ui-quiet-button, .settings-button, .sidebar-new-session-primary, .desktop-header-menu__item button,
-      .composer-agent-picker-button, .composer-workspace-picker-button, .all-sessions-more) {
+      .composer-agent-picker-button, .composer-workspace-picker-button) {
     transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out;
   }
 }
 @media (pointer: coarse) {
-  :root :is(.ui-quiet-button, .settings-button, .desktop-header-menu__item button, .all-sessions-more) { min-height: 44px; }
+  :root :is(.ui-quiet-button, .settings-button, .desktop-header-menu__item button) { min-height: 44px; }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root, :root[data-skin], [data-web-theme] { --surface-control: var(--bg-surface); --surface-menu: var(--bg-elevated); }

@@ -7,6 +7,13 @@ const session = (id: string): CatalogSession => ({
 });
 
 describe("all sessions first-page cache", () => {
+  it("never persists last messages in browser storage", () => {
+    let saved = "";
+    writeAllSessionsCache({ data: [{ ...session("one"), lastUserMessage: "private input" }], total: 1, nextCursor: null },
+      { setItem: (_key, value) => { saved = value; } });
+    expect(JSON.parse(saved).data).toEqual([session("one")]);
+  });
+
   it("does not restore successfully deleted sessions from a cached first page", () => {
     let saved = "";
     const storage = { getItem: () => saved, setItem: (_key: string, value: string) => { saved = value; } };

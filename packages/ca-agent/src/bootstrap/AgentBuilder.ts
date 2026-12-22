@@ -32,6 +32,7 @@ import { FileSystemMemoryStore } from '../infrastructure/persistence/FileSystemM
 import { ModelRegistry, type ProviderType } from './ModelRegistry.js';
 import { describeRemoteTool } from '../infrastructure/tools/builtin/RemoteProjectActionTool.js';
 import { ToolOutputStore } from '../infrastructure/persistence/tool-output.js';
+import { SessionHistoryTool } from '../infrastructure/tools/builtin/SessionHistoryTool.js';
 
 const hostOperatingSystem = `${type()} ${release()} (${arch()})`;
 
@@ -205,6 +206,7 @@ export class AgentBuilder {
     const canBackground = !this.runCheckpointStore &&
       (!this.toolExecutionPolicy || this.toolExecutionPolicy.commands.mode === "unrestricted");
     registerBuiltinTools(registry, this.toolOutputs, new BashTool(canBackground));
+    if (this.sessionStore) registry.register(new SessionHistoryTool(this.sessionStore));
     for (const tool of this.customTools) registry.register(tool);
     if (remoteToolStore) {
       registry.register(new RemoteProjectActionTool({ store: remoteToolStore, projectId }));
@@ -477,7 +479,7 @@ export class AgentBuilder {
       : registry;
     const decorated = this.decorateExecutor(approved);
     return this.toolExecutionPolicy
-      ? new PolicyAwareToolExecutor(decorated, this.toolExecutionPolicy)
+      ? new PolicyAwareToolExecutor(decorated, this.toolExecutionPolicy, gate)
       : decorated;
   }
 

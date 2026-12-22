@@ -20,7 +20,8 @@ export function completedPrediction(event: StreamEvent, message?: ChatMessage) {
   const assistant = message?.role === "assistant" ? message : undefined;
   if (assistant && !isFinalReply(assistant)) return;
   const reply = event.finalText?.trim() || assistant?.content.trim();
-  const nativeId = predictionId(event.forkPoint ?? assistant?.presentation?.forkPoint);
+  const nativeId = event.composerTurnId ?? assistant?.presentation?.composerTurnId
+    ?? predictionId(event.forkPoint ?? assistant?.presentation?.forkPoint);
   const turnId = nativeId ?? event._nativeRunId ?? event.runId ?? event._runId ?? assistant?.id;
   if (turnId && reply) return { turnId, reply, localOnly: !nativeId };
 }
@@ -29,7 +30,7 @@ export function completedPrediction(event: StreamEvent, message?: ChatMessage) {
 export function latestPredictionTurn(messages: readonly ChatMessage[]): string | undefined {
   const last = messages.at(-1);
   if (!last || !isFinalReply(last) || !last.content.trim() || messages.some(message => message.isQueued)) return;
-  return predictionId(last.presentation?.forkPoint);
+  return last.presentation?.composerTurnId ?? predictionId(last.presentation?.forkPoint);
 }
 
 /** Use only a follow-up already stated by the assistant when native predictions are unavailable. */

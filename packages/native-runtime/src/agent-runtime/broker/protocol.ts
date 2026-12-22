@@ -120,7 +120,7 @@ export function runOverridesParam(params: Record<string, unknown>): NativeRunOve
   const raw = params.runOverrides as Record<string, unknown> | undefined;
   const hostedCaRunToken = raw && stringParam(raw, "hostedCaRunToken");
   const roleIds = arrayOfStrings(raw?.roleIds);
-  const allowBotTools = raw?.allowBotTools === false || raw?.allowBotTools === "delegate" ? raw.allowBotTools : undefined;
+  const allowBotTools = raw?.allowBotTools === false || raw?.allowBotTools === "delegate" || raw?.allowBotTools === "self" ? raw.allowBotTools : undefined;
   if (!options && !hostedCaRunToken && !roleIds?.length && allowBotTools === undefined) return undefined;
   const { model, reasoningEffort, attachments, codexMode, profileId } = options ?? {};
   return {

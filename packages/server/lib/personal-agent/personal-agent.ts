@@ -13,6 +13,7 @@ import { removedWorkspaceStore } from "../file-workspace/removed-workspace-store
 import { insertPersonalAgentBot, listPersonalAgentBots, listPersonalAgentConversations, personalAgentBotForSession, personalAgentJobRepository, personalAgentProjectStore, personalAgentTypes, readPersonalAgentBot, readPersonalAgentProfile, updatePersonalAgentProfile } from "./personal-agent-store";
 import { todoServices } from "../todo/todo-service";
 import { anonymousPrincipal } from "../web-auth/anonymous";
+import { botDirectories } from "./bot-local-tools";
 
 const workspaceProjectPrefix = "workspace-directory-";
 type PersonalAgentProject = PersonalAgentDirectory["projects"][number];
@@ -84,10 +85,12 @@ export async function personalAgentSkillNames(): Promise<string[]> {
 }
 
 export async function savePersonalAgentProfile(profile: PersonalAgentProfile, previous: PersonalAgentProfile, botId = PERSONAL_AGENT_SESSION_ID): Promise<boolean> {
+  if (profile.localTools?.read || profile.localTools?.write) botDirectories(profile);
   return updatePersonalAgentProfile(botId, profile, previous);
 }
 
 export async function createPersonalAgentBot(profile: PersonalAgentProfile) {
+  if (profile.localTools?.read || profile.localTools?.write) botDirectories(profile);
   return insertPersonalAgentBot(profile);
 }
 

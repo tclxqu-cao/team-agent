@@ -70,7 +70,8 @@ export class AnthropicProvider implements IModelProvider {
       }));
     }
 
-    const requestSignal = AbortSignal.timeout(this.timeoutMs);
+    const deadline = AbortSignal.timeout(this.timeoutMs);
+    const requestSignal = options?.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/v1/messages`, {
@@ -84,7 +85,7 @@ export class AnthropicProvider implements IModelProvider {
         signal: requestSignal,
       });
     } catch (error) {
-      if (isModelRequestTimeout(error, requestSignal)) {
+      if (isModelRequestTimeout(error, deadline) && !options?.signal?.aborted) {
         yield modelRequestTimeoutEvent("Anthropic", this.timeoutMs);
         return;
       }
@@ -228,7 +229,7 @@ export class AnthropicProvider implements IModelProvider {
     } catch (err) {
       const usageEvent = usage.take(false, true);
       if (usageEvent) yield usageEvent;
-      if (isModelRequestTimeout(err, requestSignal)) {
+      if (isModelRequestTimeout(err, deadline) && !options?.signal?.aborted) {
         const reasoningEvent = takeReasoningBuffer();
         if (reasoningEvent) yield reasoningEvent;
         yield modelRequestTimeoutEvent("Anthropic", this.timeoutMs);

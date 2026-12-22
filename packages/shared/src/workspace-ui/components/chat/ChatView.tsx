@@ -61,6 +61,7 @@ import StructuredAgentMessage from "../messages/StructuredAgentMessage";
 import { presentPersonalAgentDispatches } from "../../lib/agents/personal-agent-dispatch";
 import { customerAgentDispatchNotice, presentCustomerAgentDispatches } from "../../lib/agents/customer-agent-dispatch";
 import AgentDispatchNotice from "../agents/AgentDispatchNotice";
+import { BotCompactions, BotThinking } from "../agents/BotRunFeedback";
 import {
   groupOpenCodeModels,
   isNativeAgentType,
@@ -1125,7 +1126,7 @@ export default function ChatView({
   );
   const turnResults = useMemo(() => new Map(sessionTurnResults(renderedMessages, isRunning)
     .map(turn => [turn.footerId, turn])), [renderedMessages, isRunning]);
-  const lastBotUserIndex = desktopBot
+  const lastBotUserIndex = personalAgentModel
     ? renderedMessages.reduce((last, message, index) => startsExecutionTurn(message) ? index : last, -1)
     : -1;
   const currentBotResultMessage = desktopBot?.files && renderedMessages.slice(lastBotUserIndex + 1)
@@ -1311,6 +1312,10 @@ export default function ChatView({
     () => sessionExecutionActivity(renderedMessages, isRunning && historyWindowMode === "latest"),
     [historyWindowMode, isRunning, renderedMessages],
   );
+  const botExecution = historyWindowMode === "latest" && !sessionNavigationPending ? desktopBot?.execution : null;
+  const botCompactions = useMemo(() => botExecution
+    ? renderedMessages.slice(lastBotUserIndex + 1).filter(message => message.isCompactionSummary)
+    : [], [botExecution, renderedMessages, lastBotUserIndex]);
   const [activeQueryMessageId, setActiveQueryMessageId] = useState<string | null>(null);
   const [loadingQueryMessageId, setLoadingQueryMessageId] = useState<string | null>(null);
   const [hasLatestHistoryUpdates, setHasLatestHistoryUpdates] = useState(false);
@@ -3000,6 +3005,14 @@ export default function ChatView({
     commitOccupiedRecovery(undefined, targetSessionId);
   };
 
+  const clearCompactionProgress = (eventSid?: string) => {
+    if (eventSid && !eventSid.startsWith("runtime:")) {
+      const current = useAgentStore.getState().runtimeProgressBySession[eventSid] ?? [];
+      const remaining = current.filter((progress) => progress.progressId !== CONTEXT_COMPACTION_PROGRESS_ID);
+      if (remaining.length !== current.length) setRuntimeProgress(remaining, eventSid);
+    }
+  };
+
   const handleEvent = (event: StreamEvent) => {
     // Route by _sid using always-current refs, not stale closure values.
     const viewedSid = selectedSessionIdRef.current || sessionIdRef.current;
@@ -3136,11 +3149,7 @@ export default function ChatView({
       case "context_usage":
         if (event.usage && "segments" in event.usage) {
           setContextUsage(event.usage, eventSid);
-          if (eventSid && !eventSid.startsWith("runtime:")) {
-            const remaining = (useAgentStore.getState().runtimeProgressBySession[eventSid] ?? [])
-              .filter((progress) => progress.progressId !== CONTEXT_COMPACTION_PROGRESS_ID);
-            setRuntimeProgress(remaining, eventSid);
-          }
+          clearCompactionProgress(eventSid);
         }
         break;
       case "text_chunk":
@@ -3372,10 +3381,12 @@ export default function ChatView({
         }
         break;
       case "compacted":
+        clearCompactionProgress(eventSid);
         addMessage({
           id: crypto.randomUUID(),
           role: "assistant",
           content: event.summary ?? "",
+          sourceOrdinals: event.sourceOrdinals,
           isCompactionSummary: true,
           timestamp: Date.now(),
         }, eventSid);
@@ -3475,13 +3486,14 @@ export default function ChatView({
             const offer = completedPrediction(event, completedMessage);
             if (offer) prediction.offer({ sessionId: eventSid, ...offer });
           }
-          if (completedMessage && (durationMs !== undefined || event.forkPoint)) {
+          if (completedMessage && (durationMs !== undefined || event.forkPoint || event.composerTurnId)) {
             updateMessage(completedMessage.id, (message) => ({
               ...message,
               presentation: {
                 ...message.presentation,
                 ...(durationMs !== undefined ? { completionDurationMs: durationMs } : {}),
                 ...(event.forkPoint ? { forkPoint: event.forkPoint } : {}),
+                ...(event.composerTurnId ? { composerTurnId: event.composerTurnId } : {}),
               },
             }), eventSid);
           }
@@ -5296,6 +5308,7 @@ export default function ChatView({
             const boundary = executionBoundaries.get(msg.id);
             const traceView = <CodexExecutionTrace
                 trace={chatMsg.executionTrace}
+                botView={personalAgentModel ? (inBotTurn && botExecution ? "execution" : "chat") : undefined}
                 boundary={boundary}
                 loadTrace={loadCodexExecutionTrace}
                 onActiveTraceLoaded={followRestoredTrace}
@@ -5328,7 +5341,20 @@ export default function ChatView({
           const runResult = chatMsg.presentation?.runResult;
 
           if (chatMsg.isCompactionSummary) {
-            return <CompactionBanner key={msg.id} />;
+            if (personalAgentModel) {
+              if (!botExecution || botCompactions[0] !== chatMsg) return null;
+              return createPortal(<BotCompactions count={botCompactions.length}
+                summaries={nativeBotEngine ? undefined : botCompactions}
+                entries={queryIndex?.sessionId === viewSessionId ? queryIndex.entries : undefined}
+                onSelect={activateQuery}
+              />, botExecution, msg.id);
+            }
+            return <CompactionBanner key={msg.id}
+              summary={(nativeBotEngine ?? sessionSummary?.agentType ?? activeAgentType) === "customer-agent" ? chatMsg.content : undefined}
+              sourceOrdinals={chatMsg.sourceOrdinals}
+              entries={queryIndex?.sessionId === viewSessionId ? queryIndex.entries : undefined}
+              onSelect={activateQuery}
+            />;
           }
 
           // ── Widget card ────────────────────────────────────────
@@ -5755,11 +5781,19 @@ export default function ChatView({
           );
         })}
 
-        {jobRuntimeProgress.map(progress => (
-          <RuntimeProgressRow key={progress.progressId} progress={progress} />
-        ))}
+        {jobRuntimeProgress.map(progress => {
+          const row = <RuntimeProgressRow key={progress.progressId} progress={progress} />;
+          return !personalAgentModel ? row : botExecution && createPortal(row, botExecution, progress.progressId);
+        })}
 
-        <SessionRunActivity running={executionActivity.kind === "pending"} progress={globalRuntimeProgress} />
+        {botExecution && isRunning && globalRuntimeProgress && globalRuntimeProgress.phase !== "thinking"
+          && globalRuntimeProgress.status !== "completed"
+          && createPortal(<RuntimeProgressRow progress={globalRuntimeProgress} />, botExecution)}
+        {personalAgentModel
+          ? !sessionNavigationPending && !displayedError && <BotThinking avatar={assistantAvatar}
+              activity={executionActivity} waitingForUser={pendingQuestionMessages.length > 0}
+              sendState={renderedMessages[lastBotUserIndex]?.sendState} />
+          : <SessionRunActivity running={executionActivity.kind === "pending"} progress={globalRuntimeProgress} />}
 
         {displayedError && (
           <RunFailureNotice

@@ -1040,7 +1040,7 @@ export class RuntimeCoordinator {
             if (workspace) config.env.AGENTROAM_WORKSPACE = workspace;
             if (roleIds.length) config.env.AGENTROAM_ROLE_IDS = JSON.stringify(roleIds);
             if (runOverrides?.allowBotTools !== undefined) {
-              config.env.AGENTROAM_BOT_TOOLS = runOverrides.allowBotTools === false ? "0" : "delegate";
+              config.env.AGENTROAM_BOT_TOOLS = runOverrides.allowBotTools === false ? "0" : runOverrides.allowBotTools;
             }
           }
           options.todoMcp = config;

@@ -28,4 +28,148 @@
 .all-sessions-list .sidebar-session-row { min-height: 40px; }
 .all-sessions-list .all-sessions-children .all-sessions-children { margin-inline-start: 14px; }
 .all-sessions-empty { padding: 20px 10px; color: var(--text-muted); font-size: 12px; text-align: center; }
-.all-sessions-more { width: 100%; padding: 12px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
+
+.has-all-sessions .sidebar-project-actions .ui-icon-button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+.has-all-sessions .sidebar-project-toolbar { gap: 4px; }
+.has-all-sessions .sidebar-project-actions { flex-shrink: 0; }
+.has-all-sessions .sidebar-project-heading { overflow: hidden; }
+.session-date-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 10px 6px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 12px/18px var(--font-body);
+  cursor: pointer;
+}
+.session-date-heading ~ .session-date-heading {
+  margin-top: 5px;
+  border-top: 1px solid var(--border-subtle);
+}
+.session-date-heading:hover { color: var(--accent); }
+.session-date-heading[aria-expanded="true"] svg { transform: rotate(90deg); }
+
+:root .app-sidebar .sidebar-session-row--preview { border-radius: 10px; }
+:root .app-sidebar .sidebar-session-row--preview > .sidebar-session-button {
+  padding: 9px 9px !important;
+  gap: 11px !important;
+}
+.session-preview-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 39px;
+  height: 39px;
+  border-radius: 10px;
+  --tile-color: var(--accent);
+  background: color-mix(in srgb, var(--tile-color) 14%, var(--bg-surface));
+}
+.session-preview-avatar[data-agent="codex"] { --tile-color: var(--success); }
+.session-preview-avatar[data-agent="claude-code"] { --tile-color: var(--warning); }
+.session-preview-avatar[data-agent="customer-agent"] { --tile-color: color-mix(in srgb, var(--accent), var(--danger)); }
+.session-preview-avatar .sidebar-session-agent { margin: 0; color: var(--text-primary); }
+.session-preview-avatar .sidebar-status-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  box-shadow: 0 0 0 2px var(--bg-surface);
+}
+.session-preview-avatar .sidebar-status-dot.is-completed:not(.is-unread-completion) { opacity: 0; }
+.session-preview-body { display: grid; flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.session-preview-heading { display: flex; align-items: center; gap: 6px; }
+.session-pin-marker { display: none; color: var(--accent); flex-shrink: 0; }
+.session-preview-heading .sidebar-session-title {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.session-preview-heading time {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.session-preview-message {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+.sidebar-session-row--preview.sidebar-row-active { background: var(--surface-selected, var(--accent-dim)); }
+.sidebar-row-active .session-preview-heading time { color: var(--accent); }
+.sidebar-row-active .session-preview-avatar {
+  --tile-color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* Preview rows share the timestamp slot with the desktop actions. */
+@media (hover: hover) and (pointer: fine) {
+  .app-sidebar .all-sessions-list .sidebar-session-row:not(:hover, :has(:focus-visible)) .session-pin-marker { display: block; }
+  .app-sidebar .sidebar-session-row--preview .sidebar-row-action {
+    position: absolute;
+    top: 5px;
+    right: 4px;
+  }
+  .sidebar-session-row--preview:has(.sidebar-session-delete) .sidebar-session-pin { right: 32px; }
+  .sidebar-session-row--preview:is(:hover, :has(:focus-visible)):has(.sidebar-row-action) time {
+    visibility: hidden;
+    min-width: 50px;
+  }
+  .sidebar-session-row--preview:has(.sidebar-session-toggle) .sidebar-row-action { margin-right: 28px; }
+}
+@media (hover: none), (pointer: coarse) {
+  .app-sidebar .sidebar-session-row--preview .sidebar-row-action {
+    position: absolute;
+    bottom: 0;
+    right: 1px;
+    width: 32px;
+    height: 32px;
+  }
+  .sidebar-session-row--preview:has(.sidebar-session-delete) .sidebar-session-pin { right: 33px; }
+  .sidebar-session-row--preview:has(.sidebar-row-action) .session-preview-message { padding-right: 30px; }
+  .sidebar-session-row--preview:has(.sidebar-session-pin):has(.sidebar-session-delete) .session-preview-message { padding-right: 62px; }
+  .sidebar-session-row--preview:has(.sidebar-session-toggle) .sidebar-row-action { margin-right: 32px; }
+}
+
+.all-sessions-boundary { min-height: 1px; }
+.all-sessions-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 7px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 10px;
+}
+.all-sessions-loading svg { color: var(--accent); }
+.session-preview-skeleton {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  align-items: center;
+  gap: 5px 11px;
+}
+.session-preview-skeleton i {
+  width: 76%;
+  height: 11px;
+  background: color-mix(in srgb, var(--text-muted) 20%, transparent);
+  border-radius: 9px;
+}
+.session-preview-skeleton i:first-child { grid-row: span 2; width: 38px; height: 38px; }
+.session-preview-skeleton i:last-child { width: 56%; }
+@media (prefers-reduced-motion: no-preference) {
+  .session-preview-skeleton { animation: session-preview-fade 1.2s ease-in-out infinite alternate; }
+  @keyframes session-preview-fade { to { opacity: .45; } }
+}

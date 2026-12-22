@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useListMotion } from "../../../motion/layout";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, ChevronRight, ListCollapse, LoaderCircle, Search, SlidersHorizontal } from "lucide-react";
 import {
   projectSessionActivity,
   type CatalogSession,
@@ -18,6 +18,8 @@ import { useSessionActivity } from "../../lib/session-execution/use-session-acti
 import { applySessionActivity } from "../../lib/session-execution/session-activity";
 import { buildSessionTree, includeSessionAncestors, type SessionTreeNode } from "../../lib/sessions/session-tree";
 import { useSessionDisclosure } from "../../lib/sessions/use-session-disclosure";
+import { sessionCalendar } from "../../lib/sessions/session-list-display";
+import { useUIStore } from "../../stores/uiStore";
 import "../../styles/all-sessions.css";
 
 interface Props {
@@ -48,9 +50,14 @@ export default function AllSessionsSidebar(props: Props) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [activeOnly, setActiveOnly] = useState(false);
+  const grouped = useUIStore(state => state.groupSessionsByDate);
+  const previews = useUIStore(state => state.showSessionPreviews);
+  const { expandedIds: collapsed, toggle: toggleDate, collapseAll: expandDates } = useSessionDisclosure();
   const disclosure = useSessionDisclosure();
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [appending, setAppending] = useState(false);
+  const [appendError, setAppendError] = useState<string | null>(null);
   const [discovering, setDiscovering] = useState(false);
   const [indexing, setIndexing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +67,7 @@ export default function AllSessionsSidebar(props: Props) {
   const snapshot = useRef({ query: "", rows: initialCache?.data ?? [], cursor: null as string | null, expanded: false });
   const firstPageRequest = useRef<{ query: string; promise: Promise<SessionCatalogPage> } | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const boundary = useRef<HTMLDivElement>(null);
   const receipts = useRef(new Map<string, CatalogSession>());
   const lastReceiptId = useRef<string | null>(null);
   if (props.pendingSession && props.pendingSession.id !== lastReceiptId.current) {
@@ -81,13 +89,18 @@ export default function AllSessionsSidebar(props: Props) {
     request.current = controller;
     requestQuery.current = search;
     const previous = snapshot.current;
-    setLoading(true); setError(null);
+    setLoading(true); setAppending(!reset); setError(null);
+    if (!reset || previous.query !== search) setAppendError(null);
     if (reset && previous.query !== search) {
       const cached = search ? null : readAllSessionsCache();
       snapshot.current = { query: search, rows: cached?.data ?? [], cursor: null, expanded: false };
       setSessions(cached?.data ?? []); setTotal(cached?.total ?? 0); setNextCursor(null);
       setShowingCache(cached !== null);
     }
+    const readPage = (cursor?: string) => collaborationRequest<SessionCatalogPage>({
+      action: "sessionCatalog", query: search, limit: 20, searchContent: true, includePreview: true,
+      ...(reset ? { backgroundRefresh: true } : { cursor }),
+    }, { signal: controller.signal });
     try {
       let page: SessionCatalogPage;
       if (reset) {
@@ -95,7 +108,7 @@ export default function AllSessionsSidebar(props: Props) {
         if (pending?.query === search) {
           page = await pending.promise;
         } else {
-          const promise = collaborationRequest<SessionCatalogPage>({ action: "sessionCatalog", query: search, limit: 20, backgroundRefresh: true, searchContent: true }, { signal: controller.signal });
+          const promise = readPage();
           const entry = { query: search, promise };
           firstPageRequest.current = entry;
           try {
@@ -106,16 +119,13 @@ export default function AllSessionsSidebar(props: Props) {
         }
         if (controller.signal.aborted) return;
       } else {
-        page = await readSessionCatalogPage(
-          cursor => collaborationRequest<SessionCatalogPage>({ action: "sessionCatalog", query: search, limit: 20, cursor, searchContent: true }, { signal: controller.signal }),
-          controller.signal, previous.cursor ?? undefined,
-        );
+        page = await readSessionCatalogPage(readPage, controller.signal, previous.cursor ?? undefined);
       }
       for (const session of page.data) receipts.current.delete(session.id);
       const pageRows = catalogPageSessions(page);
       const nextWindow = reset && previous.query === search
         ? page.refreshing
-          ? { rows: mergeCatalogSessions(previous.rows, pageRows), cursor: previous.cursor ?? page.nextCursor }
+          ? { rows: mergeCatalogSessions(previous.rows, pageRows), cursor: previous.expanded ? previous.cursor : previous.cursor ?? page.nextCursor }
           : refreshCatalogWindow(previous, page)
         : { rows: reset ? pageRows : mergeCatalogSessions(previous.rows, pageRows), cursor: page.nextCursor };
       snapshot.current = { query: search, ...nextWindow, expanded: !reset || (previous.query === search && previous.expanded) };
@@ -132,9 +142,13 @@ export default function AllSessionsSidebar(props: Props) {
       }
       if (reset && previous.query !== search && scroll.current) scroll.current.scrollTop = 0;
     } catch (err) {
-      if (!controller.signal.aborted) { setDiscovering(false); setIndexing(false); setError(err instanceof Error ? err.message : "会话加载失败"); }
+      if (!controller.signal.aborted) {
+        const message = err instanceof Error ? err.message : "会话加载失败";
+        if (reset) { setDiscovering(false); setIndexing(false); setError(message); }
+        else setAppendError(message);
+      }
     } finally {
-      if (request.current === controller) { request.current = null; setLoading(false); }
+      if (request.current === controller) { request.current = null; setLoading(false); setAppending(false); }
     }
   }, [search]);
 
@@ -164,13 +178,6 @@ export default function AllSessionsSidebar(props: Props) {
     return () => window.clearInterval(timer);
   }, [active, discovering, indexing, load]);
 
-  // A head refresh can finish while the phone is already at the scroll boundary.
-  useEffect(() => {
-    const node = scroll.current;
-    if (active && !loading && !error && nextCursor && node && node.scrollTop > 0
-      && node.scrollHeight - node.scrollTop - node.clientHeight < 120) void load(false);
-  }, [active, error, load, loading, nextCursor]);
-
   const merged = applySessionActivity(mergeCatalogReceipts(sessions, [...receipts.current.values()], search), activity, search, true);
   const needsInput = new Set(props.needsInput);
   const activeIds = merged.filter(session => session.id === props.runningSessionId
@@ -182,6 +189,27 @@ export default function AllSessionsSidebar(props: Props) {
   const filterActive = props.desktop && activeOnly;
   const activeMatches = filterActive ? visible.filter(session => session.status === "running" || activeIds.includes(session.id)) : [];
   const tree = buildSessionTree(filterActive ? includeSessionAncestors(activeMatches, visible) : visible);
+  const calendar = sessionCalendar(new Date());
+  const groups = grouped ? calendar.groupRows(tree) : null;
+  // Running sessions lead the catalog. Stop scanning once we reach idle rows in the filtered view.
+  const hasMore = !!nextCursor && (!filterActive || (activeMatches.length > 0 && activeMatches.length === visible.length))
+    && !(grouped && collapsed.has("更早") && groups?.some(([label]) => label === "更早"));
+  const canAppend = active && hasMore && !loading && !error && !appendError && query.trim() === search;
+  useEffect(() => {
+    const root = scroll.current;
+    const target = boundary.current;
+    if (!canAppend || !root || !target) return;
+    // Re-arm after a head refresh or a short page that didn't fill the viewport.
+    if (typeof IntersectionObserver === "undefined") {
+      if (root.clientHeight && root.scrollHeight - root.scrollTop - root.clientHeight < 120) void load(false);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void load(false);
+    }, { root, rootMargin: "0px 0px 120px 0px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [canAppend, load, nextCursor]);
   // Bound measurements even when the user has paged through thousands of sessions.
   useListMotion(scroll, tree.slice(0, 40).map(row => row.session.id).join(","),
     ":scope > .sidebar-session-tree:nth-child(-n+40)");
@@ -207,7 +235,8 @@ export default function AllSessionsSidebar(props: Props) {
         child, expanded,
         occupiedExternally: session.agentType !== "codex" && session.occupancy === "owned-externally",
         canDelete: activity !== "running" && activity !== "needs-input",
-      }} onSelect={() => props.onSelect(session)} onPin={child ? undefined : () => props.onPin(session.id)}
+      }} preview={previews ? { text: session.lastUserMessage, dateTime: session.updated, time: calendar.time(session.updated, grouped) } : undefined}
+        onSelect={() => props.onSelect(session)} onPin={child ? undefined : () => props.onPin(session.id)}
         onToggleChildren={children.length ? () => disclosure.toggle(session.id) : undefined}
         deleteLabel={child ? "删除子会话" : undefined} onDelete={anchor => props.onDelete(session, anchor)} />
       {expanded && children.length > 0 && <div className="all-sessions-children" role="group" aria-label={`${session.title}的子会话`}>
@@ -226,6 +255,17 @@ export default function AllSessionsSidebar(props: Props) {
     <div className="sidebar-project-toolbar">
       <div className="sidebar-project-heading"><span className="sidebar-project-title">所有会话</span><span className="sidebar-project-count">{count}</span></div>
       <div className="sidebar-project-actions">
+        <button type="button" className="ui-icon-button" title={previews ? "切换为单行列表" : "显示双行预览"}
+          aria-label="双行预览" aria-pressed={previews} onClick={() => useUIStore.getState().setShowSessionPreviews(!previews)}>
+          <ListCollapse size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className="ui-icon-button" title={grouped ? "取消日期分组" : "按日期分组"}
+          aria-label="按日期分组" aria-pressed={grouped} onClick={() => {
+            expandDates();
+            useUIStore.getState().setGroupSessionsByDate(!grouped);
+          }}>
+          <CalendarDays size={16} aria-hidden="true" />
+        </button>
         {props.desktop ? <button type="button" className="ui-icon-button" title={filterActive ? "显示所有会话" : "仅看进行中和待确认"}
           aria-label="仅看进行中和待确认" aria-pressed={filterActive} onClick={() => setActiveOnly(value => !value)}>
           <SlidersHorizontal size={15} aria-hidden="true" />
@@ -236,15 +276,28 @@ export default function AllSessionsSidebar(props: Props) {
     <div ref={scroll} className="app-sidebar-scroll all-sessions-list" aria-label="所有 Agent 会话" aria-busy={(loading || discovering) && !showingCache && !tree.length}
       onScroll={event => {
         const node = event.currentTarget;
-        if (node.scrollTop > 0 && node.scrollHeight - node.scrollTop - node.clientHeight < 120) void load(false);
+        if (canAppend && node.scrollTop > 0 && node.scrollHeight - node.scrollTop - node.clientHeight < 120) void load(false);
       }}>
       {error && <div role="alert" className="sidebar-load-error"><span>{error}</span><button onClick={() => void load(true)}>重试</button></div>}
       {(loading || discovering) && !tree.length && !showingCache && <p className="all-sessions-empty" role="status">正在加载所有会话…</p>}
       {(!loading || showingCache) && !discovering && !error && !tree.length && <p className="all-sessions-empty">{filterActive
         ? "当前列表没有进行中或待确认的会话" : normalized ? "没有匹配的会话" : "暂无会话，开始一个新任务吧"}</p>}
       {normalized && indexing && <p className="sidebar-cache-state" role="status">正在索引历史正文</p>}
-      {tree.map(renderSession)}
-      {nextCursor && <button className="all-sessions-more" disabled={loading} onClick={() => void load(false)}>{loading ? "正在加载…" : "加载更早的会话"}</button>}
+      {groups ? groups.map(([label, rows]) => <Fragment key={label}>
+        <button type="button" className="session-date-heading" aria-expanded={!collapsed.has(label)}
+          onClick={() => toggleDate(label)}>
+          <ChevronRight size={14} aria-hidden="true" />{label}
+        </button>
+        {!collapsed.has(label) && rows.map(renderSession)}
+      </Fragment>) : tree.map(renderSession)}
+      {hasMore && <div ref={boundary} className="all-sessions-boundary">
+        {appending && <div className="all-sessions-loading" role="status">
+          <div className="session-preview-skeleton" aria-hidden="true"><i /><i /><i /></div>
+          <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />正在加载更早的会话…
+        </div>}
+        {appendError && <div role="alert" className="sidebar-load-error"><span>{appendError}</span>
+          <button type="button" disabled={loading} onClick={() => void load(false)}>重试</button></div>}
+      </div>}
       {discovering && tree.length > 0 ? <p className="sidebar-cache-state" role="status">正在后台同步会话…</p>
         : showingCache && <p className="sidebar-cache-state" role="status">{loading ? "显示缓存，正在后台更新…" : "当前显示缓存"}</p>}
     </div>

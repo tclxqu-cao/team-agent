@@ -13,9 +13,10 @@ import { CONTEXT_COMPACTION_PROGRESS_ID } from '@agent/core';
 import type { Message, ToolCall } from '@agent/core';
 import type { ToolContext, ToolResult } from '@agent/core';
 import {
-  COMPACTION_ACKNOWLEDGEMENT,
-  COMPACTION_SUMMARY_PREFIX,
   ContextCompactor,
+  compactionBoundary,
+  recoverCompactionContext,
+  restoreCompactionHistory,
   type CompactResult,
 } from './ContextCompactor.js';
 import { estimateContextUsage } from './ContextUsageEstimator.js';
@@ -107,10 +108,13 @@ function recentMessageCount(messages: Message[], user: Message, budget: number):
   const current = messages.indexOf(user);
   let count = 0;
   let tokens = 0;
-  for (let index = messages.length - 1; index > 0; index--) {
-    tokens += estimateRequestTokens([messages[index]]);
-    if (tokens > budget && index < (current >= 0 ? current : messages.length - 1)) break;
-    count++;
+  for (let end = messages.length; end > 1;) {
+    // Price the whole batch before keeping it. A small tool result can have very large arguments.
+    const start = compactionBoundary(messages, messages.length - end + 1);
+    tokens += estimateRequestTokens(messages.slice(start, end));
+    if (tokens > budget && start < (current >= 0 ? current : messages.length - 1)) break;
+    count += end - start;
+    end = start;
   }
   return count;
 }
@@ -329,46 +333,19 @@ export class AgentLoop implements IAgentLoop {
     }
 
     // 1. Load session history
-    let history: Message[] = [];
     let msgCheckpoint = 0;
+    let rawHistory: Message[] = [];
     if (this.config.sessionStore) {
       const session = await this.config.sessionStore.get(sessionId);
       msgCheckpoint = session?.messages?.length ?? 0;
-      const rawHistory = (session?.messages ?? []).filter((m) => m.role !== "system");
-
-      // If a compaction checkpoint exists, restore context from it so we don't
-      // re-compress on every new run. The checkpoint contains the summary text
-      // and the "recent" tail messages that were kept during the last compaction.
-      const lastCheckpointIdx = rawHistory.map((m) => m.name).lastIndexOf("__compaction_checkpoint__");
-      if (lastCheckpointIdx >= 0) {
-        try {
-          const cp = JSON.parse(rawHistory[lastCheckpointIdx].content) as {
-            summary: string;
-            recentMessages: Message[];
-          };
-          history = [
-            { role: "user", content: `${COMPACTION_SUMMARY_PREFIX}\n${cp.summary}` },
-            { role: "assistant", content: COMPACTION_ACKNOWLEDGEMENT },
-            ...cp.recentMessages,
-            // All messages saved AFTER the checkpoint (from subsequent runs)
-            ...rawHistory.slice(lastCheckpointIdx + 1).filter((m) => m.name !== "__compaction_checkpoint__"),
-          ];
-        } catch {
-          // Corrupt checkpoint — fall back to full history
-          history = rawHistory.filter((m) => m.name !== "__compaction_checkpoint__");
-        }
-      } else {
-        history = rawHistory.filter((m) => m.name !== "__compaction_checkpoint__");
-      }
+      rawHistory = (session?.messages ?? []).filter((m) => m.role !== "system");
     }
-
-    // Sanitize history: remove orphaned tool_calls without matching tool responses
-    history = this.sanitizeHistory(history);
 
     // 2. Assemble context
     const provider = this.config.modelProvider;
     const runtimeLimit = await provider.getContextWindow?.();
     const tokenLimit = Math.max(1, Math.floor(Math.min(this.config.maxTokens, runtimeLimit ?? Infinity)));
+    const history = this.sanitizeHistory(restoreCompactionHistory(rawHistory, tokenLimit));
     const outputTokens = this.config.maxOutputTokens === undefined
       ? Math.min(16384, Math.max(1, Math.floor(tokenLimit / 8)))
       : Math.min(
@@ -411,7 +388,7 @@ export class AgentLoop implements IAgentLoop {
       // Providers already send the schemas via native tools. Do not duplicate them in system text.
       tools: "",
       memoryContext,
-      memoryToolNames: initialToolDefs.map(tool => tool.name).filter(name => name.startsWith("memory_")),
+      memoryToolNames: initialToolDefs.map(tool => tool.name).filter(name => name.startsWith("memory_") || name === "session_history"),
       // Ordinary runs discover skills through ephemeral tools. A trusted caller
       // may explicitly activate an already-authorized skill for this turn.
       skillPrompts: activatedSkillPrompts.join("\n\n"),
@@ -476,6 +453,7 @@ export class AgentLoop implements IAgentLoop {
       }
     }
     let recoveredOverflow = false;
+    let compactionFailed = false;
     let finalizeToolCycle = false;
     let continuedText = restored?.continuationText ?? "";
     let continuePromptPending = restored?.continuationText !== undefined;
@@ -537,6 +515,7 @@ export class AgentLoop implements IAgentLoop {
 
       const added = await readAddedMessages();
       msgCheckpoint += added.length;
+      rawHistory.push(...added);
       const injected = added.filter(isInjectedInput);
       messages.push(...injected);
       const finishedJobs = this.bash?.takeResults(sessionId, signal) ?? [];
@@ -579,6 +558,7 @@ export class AgentLoop implements IAgentLoop {
         return true;
       };
       const compactHistory = async function* (force: boolean, loop: AgentLoop): AsyncGenerator<AgentEvent, boolean> {
+        if (compactionFailed && !force && requestTokens <= inputBudget) return false;
         const tailBudget = Math.min(force || requestTokens > inputBudget ? 4_000 : 15_000,
           Math.max(256, Math.floor(inputBudget * 0.2)));
         const keepRecent = recentMessageCount(messages, currentUserMessage, tailBudget);
@@ -594,11 +574,31 @@ export class AgentLoop implements IAgentLoop {
         // model-only observations are deliberately excluded from summaries and
         // durable compaction checkpoints.
         runUsage.markPartial();
-        const result = await loop.compactor.compact(messages, keepRecent, tokenLimit);
-        if (result.removedMessages === 0 || signal.aborted) return false;
+        const result = compactionFailed ? null
+          : await loop.compactor.compact(messages, keepRecent, tokenLimit, rawHistory, signal);
+        if (signal.aborted) return false;
+        if (!result?.removedMessages) {
+          compactionFailed = true;
+          // A broken summarizer must not install a checkpoint. Reclaim old tool traffic
+          // in memory only, preserving original user requests and the current tool batch.
+          if (!force && requestTokens <= inputBudget) return false;
+          const split = compactionBoundary(messages, keepRecent);
+          const original = messages;
+          const head = original.slice(0, split);
+          const dialogue = head.filter(m => m.role !== "tool" && !m.toolCalls?.length);
+          if (head.length !== dialogue.length) {
+            messages = loop.sanitizeHistory([...dialogue, ...original.slice(split)]);
+            await recount();
+          }
+          if (requestTokens > hardInputBudget || (force && original === messages)) {
+            messages = recoverCompactionContext(original, rawHistory, split, tokenLimit);
+            await recount();
+          }
+          return original !== messages;
+        }
         messages = result.messages;
         await recount();
-        yield { type: "compacted", summary: result.summary, removedMessages: result.removedMessages };
+        yield { type: "compacted", summary: result.summary, removedMessages: result.removedMessages, sourceOrdinals: result.sourceOrdinals };
         await loop.persistCompactionCheckpoint(sessionId, result);
         return true;
       };
@@ -866,6 +866,10 @@ export class AgentLoop implements IAgentLoop {
       const toolResults: Array<import("@agent/core").ToolResult> = [];
       const settled = await Promise.allSettled(
         toolCalls.map(async (tc) => {
+          // Exact per-run permissions must also cover calls fabricated by a model.
+          if (this.config.allowUnlistedDynamicTools === false && !toolDefs.some(tool => tool.name === tc.name)) {
+            return { toolCallId: tc.id, content: "Tool is not enabled for this run: " + tc.name, isError: true };
+          }
           const ctx: ToolContext = {
             workingDirectory: this.config.workingDirectory,
             sessionId,
@@ -1027,7 +1031,7 @@ export class AgentLoop implements IAgentLoop {
     const tokenLimit = Math.max(1, Math.floor(Math.min(this.config.maxTokens, runtimeLimit ?? Infinity)));
     const messages = this.compactor.pruneToolResults(this.sanitizeHistory(rawHistory));
 
-    const result = await this.compactor.compact(messages, 8, tokenLimit);
+    const result = await this.compactor.compact(messages, 8, tokenLimit, rawHistory);
     if (result.removedMessages <= 0) return null;
     await this.persistCompactionCheckpoint(sessionId, result);
     return { summary: result.summary, removedMessages: result.removedMessages };
@@ -1043,7 +1047,7 @@ export class AgentLoop implements IAgentLoop {
     // Silently ignore FK errors — the session may have been deleted while running
     await this.config.sessionStore.addMessage(sessionId, {
       role: "user",
-      content: JSON.stringify({ summary: result.summary, recentMessages }),
+      content: JSON.stringify({ summary: result.summary, recentMessages, sourceOrdinals: result.sourceOrdinals }),
       name: "__compaction_checkpoint__",
     }).catch(() => {});
   }

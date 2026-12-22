@@ -43,6 +43,8 @@ export interface CalendarEntry {
   kind: CalendarEntryKind;
   source: CalendarSourceId;
   executionAgentType?: string;
+  executionBotId?: string;
+  executionBotName?: string;
   title: string;
   /** Placement timestamp (UTC ms). */
   at: number;

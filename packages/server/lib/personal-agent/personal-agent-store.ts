@@ -19,6 +19,7 @@ import {
 } from "@agent/shared/contracts/personal-agent";
 import { BOT_RUNTIME_IDS, BOT_RUNTIME_MARKER } from "./bot-conversation-engine";
 import { getServerBaseDir } from "../host/server-data-dir";
+import { cancelBotSchedules, refreshBotSchedules } from "./bot-schedules";
 import type { PersonalAgentDelegationRepository } from "./personal-agent-delegation";
 import type { PersonalAgentJobRecord, PersonalAgentJobRepository } from "./personal-agent-jobs";
 
@@ -44,6 +45,15 @@ export const personalAgentProfileSchema = z.object({
   memory: z.string().trim().max(8000),
   memoryEnabled: z.boolean().optional(),
   computerEnabled: z.boolean().optional(),
+  localTools: z.object({
+    shell: z.boolean(),
+    read: z.boolean(),
+    write: z.boolean(),
+    mode: z.enum(["request-approval", "full-access"]),
+    directories: z.array(z.string().trim().min(1).max(4096).regex(/^[^\r\n\0]+$/)).max(32)
+      .transform(paths => [...new Set(paths)]),
+  }).strict().optional(),
+  delegationEnabled: z.boolean().optional(),
   allowAgentDelegation: z.boolean().optional(),
   allowAgentManagement: z.boolean().optional(),
   allowAgentBotCreation: z.boolean().optional(),
@@ -64,6 +74,7 @@ export function personalAgentComputerEnabled(profile: PersonalAgentProfile): boo
 }
 
 export function personalAgentTypes(profile: PersonalAgentProfile): readonly NativeAgentType[] {
+  if (profile.delegationEnabled === false) return [];
   return profile.agentTypes ?? DEFAULT_PERSONAL_AGENT_TYPES;
 }
 
@@ -228,8 +239,12 @@ export function listPersonalAgentDelegates() {
 
 export function deletePersonalAgentBot(botId: string): void {
   if (botId === PERSONAL_AGENT_SESSION_ID) throw new Error("默认 Bot 无法删除");
-  personalAgentDatabase().prepare(`UPDATE personal_agent_bots SET deleted_at = ?
-    WHERE id = ? AND deleted_at IS NULL`).run(Date.now(), botId);
+  const db = personalAgentDatabase();
+  db.transaction(() => {
+    cancelBotSchedules(botId);
+    db.prepare(`UPDATE personal_agent_bots SET deleted_at = ?
+      WHERE id = ? AND deleted_at IS NULL`).run(Date.now(), botId);
+  }).immediate();
 }
 
 export function readPersonalAgentProfile(botId = PERSONAL_AGENT_SESSION_ID): PersonalAgentProfile {
@@ -343,6 +358,9 @@ export function updatePersonalAgentProfile(botId: string, profile: PersonalAgent
       if (profile.memory) insertMemory(db, botId, profile.memory);
     }
     if (current.name !== profile.name) db.prepare("UPDATE sessions SET title = ? WHERE id = ?").run(profile.name, botRow(botId).main_session_id);
+    if (current.name !== profile.name || current.conversationEngine !== profile.conversationEngine) {
+      refreshBotSchedules(botId, profile);
+    }
     return true;
   }).immediate();
 }
@@ -407,6 +425,7 @@ export function deletePersonalAgentConversation(botId: string, sessionId: string
       AND (id = ? OR json_extract(metadata, '$.personalAgentBotId') = ?)`)
       .get(sessionId, bot.mainSessionId, bot.id) as { metadata: string } | undefined;
     if (!owned) return false;
+    cancelBotSchedules(botId, sessionId);
     // Keep previously private native transcripts out of the general session catalog.
     db.prepare(`INSERT OR IGNORE INTO personal_agent_detached_threads
       SELECT value FROM json_each(?, ?) WHERE type = 'text'`).run(owned.metadata, "$." + BOT_RUNTIME_IDS);

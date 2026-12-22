@@ -27,8 +27,8 @@ export async function todoWrite(request: Request, taskId?: string) {
     if (command.type === "schedule" && command.enabled) {
       const { validateExecutionTarget } = await import("./scheduled-todo-runner");
       const target = command.target ?? todoServices().todos.get(taskId!, ownerId).schedule?.target;
-      await validateExecutionTarget(target);
+      if (!target?.botId || command.target) await validateExecutionTarget(target);
     }
-    return Response.json(todoServices().todos.execute(command, { ownerId, requestId: body.requestId }));
+    return Response.json(todoServices().todos.execute(command, { ownerId, requestId: body.requestId, fromCalendar: true }));
   } catch (error) { return todoHttpError(error); }
 }

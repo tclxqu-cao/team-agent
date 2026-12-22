@@ -1,6 +1,7 @@
 import type { TodoDetail } from "@agent/core";
 import {
   isNativeAgentType,
+  isAgentType,
   CALENDAR_SOURCES,
   CALENDAR_SOURCE_LABELS,
   localDateKey,
@@ -40,15 +41,23 @@ export function buildCalendarMonth(year: number, month: number): CalendarDay[] {
   });
 }
 
-export function calendarEntryIdentity({ source, executionAgentType }: Pick<CalendarEntry, "source" | "executionAgentType">) {
+export function calendarEntryIdentity({ source, executionAgentType, executionBotId, executionBotName }:
+  Pick<CalendarEntry, "source" | "executionAgentType" | "executionBotId" | "executionBotName">) {
+  const tone = executionAgentType === "claude-code" ? "claude"
+    : executionAgentType === "deepseek-harness" ? "deepseek"
+    : isNativeAgentType(executionAgentType) ? executionAgentType : source;
+  if (executionBotId) {
+    const engine = executionAgentType ?? "customer-agent";
+    const engineLabel = isAgentType(engine) ? AGENT_LABELS[engine] : engine;
+    return { key: "bot:" + executionBotId + ":" + engine, tone,
+      label: (executionBotName || "Bot") + " · " + engineLabel };
+  }
   if (!executionAgentType || executionAgentType === "customer-agent") {
     return { key: source, tone: source, label: CALENDAR_SOURCE_LABELS[source] };
   }
   if (!isNativeAgentType(executionAgentType)) {
     return { key: executionAgentType, tone: source, label: executionAgentType };
   }
-  const tone = executionAgentType === "claude-code" ? "claude"
-    : executionAgentType === "deepseek-harness" ? "deepseek" : executionAgentType;
   return { key: tone, tone, label: AGENT_LABELS[executionAgentType] };
 }
 
@@ -69,7 +78,9 @@ export function calendarEntryMatches(entry: CalendarEntry, type: CalendarTypeFil
 }
 
 export function calendarUndatedIdentity(detail: TodoDetail) {
-  return calendarEntryIdentity({ source: "customer-agent", executionAgentType: detail.schedule?.target.agentType });
+  const target = detail.schedule?.target;
+  return calendarEntryIdentity({ source: "customer-agent", executionAgentType: target?.agentType,
+    executionBotId: target?.botId, executionBotName: target?.botName });
 }
 
 export function calendarUndatedMatches(detail: TodoDetail, type: CalendarTypeFilter, agentKey: string): boolean {

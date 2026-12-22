@@ -1,5 +1,6 @@
 import { connectHostedCaSession, isHostedCaSession, sessionQueueBroker } from "../../../../lib/native-runtime/hosted-ca-runtime";
 import { getCustomerGoalCoordinator } from "../../../../lib/sessions/customer-goal-service";
+import { updateSessionPreview } from "../../../../lib/session-search/observe";
 import { NextResponse } from "next/server";
 import { agentHost } from "../../agent-host";
 import {
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
     const steered = brokerId
       ? await getNativeRuntimeService().steer(brokerId, body.input)
       : await agentHost.steer(body.input, body.sessionId);
+    if (steered) updateSessionPreview(body.sessionId, body.input);
     return NextResponse.json({ steered });
   } catch (err) {
     return NextResponse.json(

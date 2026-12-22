@@ -1,9 +1,10 @@
 import { useDialogDismiss } from "../../../motion/presence";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Box, ChevronDown, Network, Sparkles, X } from "lucide-react";
+import { Box, ChevronRight, Network, Sparkles } from "lucide-react";
 import type { ModelProfile } from "@agent/core/browser";
 import { profileIsConfigured, useSettingsStore } from "../../stores/settingsStore";
-import SessionLoading from "../sessions/SessionLoading";
+import { useSettingsViewport } from "../settings/useSettingsViewport";
+import BotSettingsFrame from "./BotSettingsFrame";
 
 type Capability = "enabledSkills" | "enabledMCPServers";
 type SharedDefaults = Partial<Record<Capability, string[]>> & {
@@ -17,11 +18,15 @@ const capabilityRows = [
   { key: "enabledMCPServers", label: "MCP 服务", Icon: Network },
 ] as const;
 
+const sections = [{ id: "model", label: "默认模型" },
+  ...capabilityRows.map(({ key, label }) => ({ id: key, label }))] as const;
+
 export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dismissDialog = useDialogDismiss(dialog, onClose);
   const titleId = useId();
-  const formId = useId();
+  const mobile = useSettingsViewport(dialog);
+  const [active, setActive] = useState<"model" | Capability>("model");
   const [draft, setDraft] = useState<SharedDefaults>();
   const [choices, setChoices] = useState<Record<Capability, Choice[]>>({ enabledSkills: [], enabledMCPServers: [] });
   const [error, setError] = useState("");
@@ -71,7 +76,7 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
     }
   }
 
-  return <dialog ref={dialog} className="personal-agent-panel" data-page="settings" data-mobile-home={mobileHome || undefined}
+  return <dialog ref={dialog} className="app-settings bot-settings" data-page="settings" data-mobile-home={mobileHome || undefined}
     data-task-page-overlay="" aria-labelledby={titleId}
     open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
     onCancel={event => { event.preventDefault(); if (!saving) dismissDialog(); }}
@@ -80,56 +85,60 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
       const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dismissDialog();
     }}>
-    <header className="personal-agent-header">
-      <div className="personal-agent-settings-heading">
-        <h2 id={titleId}>Bot 全局配置</h2>
-        <p>应用于所有 Bot 的默认设置</p>
-      </div>
-      <button type="button" className="ui-icon-button ui-icon-button--close ui-icon-button--danger" autoFocus disabled={saving}
-        onClick={dismissDialog} aria-label="关闭 Bot 全局配置"><X size={16} aria-hidden="true" /></button>
-    </header>
-    <div className="personal-agent-body">
-      {!draft && !error && <SessionLoading label="正在读取全局配置" />}
-      {draft && <form id={formId} className="personal-agent-form" onSubmit={save}>
-        <label className="personal-agent-setting-row">
-          <Box size={17} aria-hidden="true" /><span>默认模型</span>
-          <select value={draft.activeProfileId} disabled={saving} onChange={event => setDraft({ ...draft, activeProfileId: event.currentTarget.value })}>
-            <option value="">跟随系统</option>
-            {draft.profiles.map(profile => <option key={profile.id} value={profile.id} disabled={!profileIsConfigured(profile)}>
-              {profile.name || profile.modelId}
-            </option>)}
-          </select>
-        </label>
+    <BotSettingsFrame titleId={titleId} title="Bot 全局配置" mobile={mobile} sections={sections} active={active}
+      onSelect={setActive} onSave={save} ready={Boolean(draft)} busy={saving} onDismiss={dismissDialog}
+      notice={error ? { message: error, error: true } : undefined}
+      onRetry={() => { setError(""); setDraft(undefined); setReload(value => value + 1); }}>
+      {draft && <>
+        <p className="bot-settings__help">应用于所有 Bot 的默认设置</p>
+        {mobile ? <section className="settings-group">
+          <label className="settings-row">
+            <Box size={18} aria-hidden="true" /><span>默认模型</span>
+            <select value={draft.activeProfileId} disabled={saving} onChange={event => setDraft({ ...draft, activeProfileId: event.currentTarget.value })}>
+              <option value="">跟随系统</option>
+              {draft.profiles.map(profile => <option key={profile.id} value={profile.id} disabled={!profileIsConfigured(profile)}>
+                {profile.name || profile.modelId}
+              </option>)}
+            </select>
+          </label>
+        </section> : active === "model" && <section className="settings-tiles" aria-label="默认模型">
+          <label className="settings-row settings-tile">
+            <Box size={18} aria-hidden="true" /><span>跟随系统</span>
+            <input type="radio" name="model" disabled={saving} checked={!draft.activeProfileId}
+              onChange={() => setDraft({ ...draft, activeProfileId: "" })} />
+          </label>
+          {draft.profiles.map(profile => <label key={profile.id} className="settings-row settings-tile">
+            <Box size={18} aria-hidden="true" /><span>{profile.name || profile.modelId}</span>
+            <input type="radio" name="model" checked={draft.activeProfileId === profile.id} disabled={saving || !profileIsConfigured(profile)}
+              onChange={() => setDraft({ ...draft, activeProfileId: profile.id })} />
+          </label>)}
+        </section>}
         {capabilityRows.map(({ key, label, Icon }) => {
+          if (!mobile && active !== key) return null;
           const selected = draft[key] ?? choices[key].map(choice => choice.id);
-          return <details key={key} className="personal-agent-setting-group">
-            <summary className="personal-agent-setting-row"><Icon size={17} aria-hidden="true" /><span>{label}</span>
-              <small>{draft[key] === undefined ? "跟随系统" : `${choices[key].filter(choice => selected.includes(choice.id)).length} 项已选`}</small>
-              <ChevronDown size={15} aria-hidden="true" />
-            </summary>
-            <label className="personal-agent-choice sidebar-row">
+          const content = <>
+            <label className="settings-row">
               <span>跟随系统</span>
-              <input type="checkbox" checked={draft[key] === undefined} disabled={saving} onChange={event =>
-                setDraft({ ...draft, [key]: event.currentTarget.checked ? undefined : selected })} />
+              <input type="checkbox" role="switch" className="settings-switch" checked={draft[key] === undefined} disabled={saving}
+                onChange={event => setDraft({ ...draft, [key]: event.currentTarget.checked ? undefined : selected })} />
             </label>
-            {choices[key].map(choice => <label key={choice.id} className="personal-agent-choice sidebar-row">
+            {choices[key].map(choice => <label key={choice.id} className="settings-row">
               <span>{choice.label}</span>
               <input type="checkbox" checked={selected.includes(choice.id)} disabled={saving} onChange={event => setDraft({
                 ...draft, [key]: event.currentTarget.checked ? [...selected, choice.id] : selected.filter(id => id !== choice.id),
               })} />
             </label>)}
             {!choices[key].length && <p className="personal-agent-empty">暂无已启用的{label}</p>}
-          </details>;
+          </>;
+          return mobile ? <details key={key} className="settings-group">
+            <summary className="settings-row"><Icon size={18} aria-hidden="true" /><span>{label}</span>
+              <small>{draft[key] === undefined ? "跟随系统" : `${choices[key].filter(choice => selected.includes(choice.id)).length} 项已选`}</small>
+              <ChevronRight size={16} aria-hidden="true" />
+            </summary>
+            {content}
+          </details> : <section key={key} className="settings-group">{content}</section>;
         })}
-      </form>}
-    </div>
-    {(draft || error) && <footer className="personal-agent-footer">
-      {error && <p className="personal-agent-notice" data-error role="alert">{error}</p>}
-      {error && <button className="ui-quiet-button" type="button" disabled={saving}
-        onClick={() => { setError(""); setDraft(undefined); setReload(value => value + 1); }}>重新加载设置</button>}
-      {draft && <button className="personal-agent-save sidebar-new-session-primary" type="submit" form={formId} disabled={saving}>
-        {saving ? "保存中…" : "保存设置"}
-      </button>}
-    </footer>}
+      </>}
+    </BotSettingsFrame>
   </dialog>;
 }

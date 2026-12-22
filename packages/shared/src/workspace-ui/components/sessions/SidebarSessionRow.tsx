@@ -33,6 +33,7 @@ export interface SidebarDeleteAnchor {
 
 interface SidebarSessionRowProps {
   session: SidebarSessionRowModel;
+  preview?: { text?: string; dateTime: string; time: string };
   deleteLabel?: string;
   onSelect(): void;
   onToggleChildren?(): void;
@@ -42,6 +43,7 @@ interface SidebarSessionRowProps {
 
 export default function SidebarSessionRow({
   session,
+  preview,
   deleteLabel = "删除会话",
   onSelect,
   onToggleChildren,
@@ -49,9 +51,14 @@ export default function SidebarSessionRow({
   onDelete,
 }: SidebarSessionRowProps) {
   const title = sessionDisplayTitle(session.title);
+  const pinMarker = session.pinned && !session.child && <Pin size={11} className="session-pin-marker" aria-label="已置顶" />;
+  const status = <SessionStatusDot session={session} visualState={session.visualState} statusLabel={session.statusLabel} active={session.active} />;
+  const agent = session.agentType && <span className="sidebar-session-agent" role="img" aria-label={AGENT_LABELS[session.agentType]} title={AGENT_LABELS[session.agentType]}>
+    <AgentBrandIcon agentType={session.agentType} size={preview ? 22 : 18} />
+  </span>;
   return (
     <div
-      className={`sidebar-row sidebar-session-row${session.child ? " sidebar-session-row--child" : ""}${session.active ? " sidebar-row-active" : ""}`}
+      className={`sidebar-row sidebar-session-row${preview ? " sidebar-session-row--preview" : ""}${session.child ? " sidebar-session-row--child" : ""}${session.active ? " sidebar-row-active" : ""}`}
     >
       <button
         type="button"
@@ -60,11 +67,22 @@ export default function SidebarSessionRow({
         aria-pressed={session.active}
         title={[title, session.workspacePath].filter(Boolean).join("\n")}
       >
-        <SessionStatusDot session={session} visualState={session.visualState} statusLabel={session.statusLabel} active={session.active} />
-        <span className="sidebar-session-title">{title}</span>
-        {session.agentType && <span className="sidebar-session-agent" role="img" aria-label={AGENT_LABELS[session.agentType]} title={AGENT_LABELS[session.agentType]}>
-          <AgentBrandIcon agentType={session.agentType} size={18} />
-        </span>}
+        {preview ? <>
+          <span className="session-preview-avatar" data-agent={session.agentType}>{agent}{status}</span>
+          <span className="session-preview-body">
+            <span className="session-preview-heading">
+              {pinMarker}
+              <span className="sidebar-session-title">{title}</span>
+              {preview.time && <time dateTime={preview.dateTime}>{preview.time}</time>}
+            </span>
+            <span className="session-preview-message" title={preview.text}>{preview.text || "暂无消息预览"}</span>
+          </span>
+        </> : <>
+          {status}
+          {pinMarker}
+          <span className="sidebar-session-title">{title}</span>
+          {agent}
+        </>}
         {session.compatibility?.status === "checking" && (
           <span
             className="sidebar-session-compatibility"

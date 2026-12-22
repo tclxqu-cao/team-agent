@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { isNativeAgentType, NATIVE_AGENT_TYPES } from "@agent/core/browser";
 import type { TodoCommand, TodoDetail, TodoTrigger } from "@agent/core";
 import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
+import { calendarUndatedIdentity } from "../../lib/calendar/calendar-view";
 
 type SaveSchedule = (command: Extract<TodoCommand, { type: "schedule" }>) => Promise<void>;
 
@@ -23,12 +24,13 @@ export default function TodoScheduleEditor({ detail, onSave, onClose }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (schedule.target.botId) return;
     let active = true;
     void window.agentApi?.getRuntimeHealth?.().then(health => {
       if (active) setUnavailable(health.filter(agent => !agent.available).map(agent => agent.agentType));
     }).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [schedule.target.botId]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,12 +57,12 @@ export default function TodoScheduleEditor({ detail, onSave, onClose }: {
   }
 
   return <form className="cal-schedule-editor" onSubmit={submit} aria-label="编辑执行计划">
-    <label>执行 Agent
+    {schedule.target.botId ? <label>执行 Bot <span>{calendarUndatedIdentity(detail).label}</span></label> : <label>执行 Agent
       <select value={agentType} onChange={event => setAgentType(event.target.value)} disabled={saving}>
         {!isNativeAgentType(schedule.target.agentType) && <option value={schedule.target.agentType}>{schedule.target.agentType}</option>}
         {NATIVE_AGENT_TYPES.map(type => <option key={type} value={type} disabled={unavailable.includes(type) && type !== schedule.target.agentType}>{AGENT_LABELS[type]}</option>)}
       </select>
-    </label>
+    </label>}
     <label>{recurring ? `执行规则（${schedule.timeZone}）` : "执行时间（本地时间）"}
       <input type={recurring ? "text" : "datetime-local"} step={recurring ? undefined : 1} value={time} required disabled={saving} onChange={event => setTime(event.target.value)} />
     </label>

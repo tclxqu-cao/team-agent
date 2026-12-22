@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import CalendarView, { EntryRow, personalTodoCalendarTime } from "./CalendarView";
+import TodoScheduleEditor from "./TodoScheduleEditor";
 import type { CalendarEntry, CalendarOverview } from "../../../../../core/src/domain/calendar/entities";
 import type { TodoDetail, TodoExecutionSchedule } from "@agent/core";
 import { buildCalendarMonth, calendarAgentOptions, calendarEntryMatches, calendarUndatedMatches, hasCalendarExecution, sortCalendarUndated } from "../../lib/calendar/calendar-view";
@@ -28,6 +29,31 @@ describe("CalendarView", () => {
     expect(render("zcode")).toContain('data-source="zcode"');
     expect(render("claude-code")).toContain('data-source="claude"');
     expect(render()).toContain('class="cal-entry-src">AgentRoam</span>');
+  });
+
+  it("separates each Bot and engine pair from direct runs of the same engine", () => {
+    const first = { id: "one", kind: "cron", state: "upcoming", source: "customer-agent", at: 0, title: "日报",
+      executionBotName: "小管家", executionBotId: "a", executionAgentType: "codex" } as const;
+    const second = { ...first, id: "two", executionBotName: "情报员", executionBotId: "b" };
+    const switched = { ...first, id: "three", executionAgentType: "opencode" };
+    const native = { ...first, executionBotId: undefined, executionBotName: undefined };
+    const rows = [first, second, switched, native];
+    const options = calendarAgentOptions({ ...empty, days: { "2026-12-14": rows } }, [], null);
+    expect(options.get("bot:a:codex")).toBe("小管家 · Codex");
+    expect(options.get("bot:a:opencode")).toBe("小管家 · OpenCode");
+    expect(options.get("bot:b:codex")).toBe("情报员 · Codex");
+    expect(rows.filter(row => calendarEntryMatches(row, "scheduled", "bot:a:codex"))).toEqual([first]);
+    expect(rows.filter(row => calendarEntryMatches(row, "scheduled", "codex"))).toEqual([native]);
+    expect(renderToStaticMarkup(createElement(EntryRow, { entry: switched }))).toContain("小管家 · OpenCode");
+  });
+
+  it("allows editing the time without turning a Bot schedule into a project dispatch", () => {
+    const detail = { task: { id: "task", version: 1 }, schedule: { enabled: true, timeZone: "Asia/Shanghai",
+      trigger: { kind: "cron", expression: "0 8 * * *" }, target: { agentType: "customer-agent", botId: "daily", botName: "日报" } } } as TodoDetail & { schedule: TodoExecutionSchedule };
+    const html = renderToStaticMarkup(createElement(TodoScheduleEditor, { detail, onClose: () => {}, onSave: async () => {} }));
+    expect(html).toContain("日报 · Customer Agent");
+    expect(html).toContain("0 8 * * *");
+    expect(html).not.toContain("<select");
   });
 
   it("provides a return-to-chat action only when hosted as a desktop pane", () => {
@@ -66,8 +92,8 @@ describe("CalendarView", () => {
     expect(html).toContain("正在读取日程与待办");
     expect(html).toMatch(/class="cal-root"[^>]* hidden=""/);
     expect(html).toContain("智能体日历");
-    expect(html).toContain("所有 Agent");
-    expect(html.match(/aria-label="按 Agent 筛选"/g)).toHaveLength(1);
+    expect(html).toContain("全部执行方");
+    expect(html.match(/aria-label="按 Bot 和引擎筛选"/g)).toHaveLength(1);
     expect(html).toContain("AgentRoam");
     expect(html).toContain("Claude Code");
     expect(html).toContain("DeepSeek");

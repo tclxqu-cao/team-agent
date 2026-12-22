@@ -1,9 +1,10 @@
-import { type AgentEvent, type IAgentLoop, type ISessionStore, type NativeAgentType, type Session } from "@agent/core";
+import { BOT_SCHEDULE_INSTRUCTIONS, type AgentEvent, type IAgentLoop, type ISessionStore, type NativeAgentType, type Session } from "@agent/core";
 import type { NativeRuntimeService } from "../native-runtime/native-runtime-service";
 import type { PersonalAgentProfile } from "@agent/shared/contracts/personal-agent";
 
 export const BOT_RUNTIME_MARKER = "personalAgentRuntime";
 export const BOT_RUNTIME_IDS = "personalAgentRuntimeIds";
+export const BOT_EXECUTION_INSTRUCTIONS = "当前是已触发的定时任务，请直接执行任务，在原对话回复结果。禁止重复安排任务。在最终回复前调用 bot_schedule，action=report，summary 写明证据，有充分证据完成时 outcome=succeeded，否则 outcome=failed。";
 
 type BotRuntime = Pick<NativeRuntimeService, "create" | "run" | "abort" | "setPermissionMode" | "steer">;
 
@@ -11,7 +12,10 @@ function persona(profile: PersonalAgentProfile): string {
   return [
     "你是 AgentRoam 的 Bot：" + profile.name,
     "按原对话中的语言回复用户。仅在用户授权的范围内使用当前引擎的工具。",
-    "需要其他 Bot 协作时，先用 bot_list 查找已授权的目标，用 bot_delegate 交办，再用 bot_delegate_status 查询进展。",
+    BOT_SCHEDULE_INSTRUCTIONS,
+    "当前服务时间为 " + new Date().toISOString() + "，时区为 " + Intl.DateTimeFormat().resolvedOptions().timeZone + "。",
+    profile.delegationEnabled === false ? "此 Bot 已关闭任务委派。" :
+      "需要其他 Bot 协作时，先用 bot_list 查找已授权的目标，用 bot_delegate 交办，再用 bot_delegate_status 查询进展。",
     profile.instructions ? "用户设置的工作规则：\n" + profile.instructions : "",
     profile.memoryEnabled !== false && profile.memory ? "用户的记忆：\n" + profile.memory : "",
   ].filter(Boolean).join("\n\n");
@@ -46,6 +50,7 @@ export class BotConversationEngine implements IAgentLoop {
     private readonly cwd: string,
     private readonly store: Pick<ISessionStore, "get" | "update">,
     private readonly runtime: BotRuntime,
+    private readonly scheduled = false,
   ) {}
 
   private async startBackingSession(session: Session) {
@@ -61,7 +66,8 @@ export class BotConversationEngine implements IAgentLoop {
   }
 
   private async createBackingSession(sessionId: string) {
-    const created = await this.runtime.create({ agentType: this.engine, cwd: this.cwd, title: "Bot conversation" });
+    const created = await this.runtime.create({ agentType: this.engine, cwd: this.cwd, title: "Bot conversation",
+      botTools: this.bot.delegationEnabled === false ? "self" : "delegate" });
     const current = await this.store.get(sessionId);
     if (!current) throw new Error("Bot 会话已删除");
     const ids = Array.isArray(current.metadata[BOT_RUNTIME_IDS]) ? current.metadata[BOT_RUNTIME_IDS] : [];
@@ -84,15 +90,17 @@ export class BotConversationEngine implements IAgentLoop {
         if (this.aborted) { yield { type: "turn_aborted" }; return; }
         this.started = false;
         try {
-          if (!usesOwnPermissionPreset(this.engine)) await this.runtime.setPermissionMode(backing.id, "request-approval");
+          if (!usesOwnPermissionPreset(this.engine)) await this.runtime.setPermissionMode(backing.id, this.bot.localTools?.mode ?? "full-access");
           if (this.aborted) { yield { type: "turn_aborted" }; return; }
           const context = backing.fresh ? transferableHistory(session) : "";
           const prompt = [
             persona(this.bot),
+            this.scheduled && BOT_EXECUTION_INSTRUCTIONS,
             context && "以下是原 Bot 会话中最近的消息，供你续聊：\n" + context,
             "用户本轮消息：\n" + input,
           ].filter(Boolean).join("\n\n");
-          for await (const event of this.runtime.run(backing.id, prompt, images, undefined, undefined, "desktop", { allowBotTools: "delegate" })) {
+          const allowBotTools = this.bot.delegationEnabled === false ? "self" : "delegate";
+          for await (const event of this.runtime.run(backing.id, prompt, images, undefined, undefined, "desktop", { allowBotTools })) {
             this.started = true;
             if (this.aborted) this.stop();
             if (String(event.type) === "run_admitted") continue;

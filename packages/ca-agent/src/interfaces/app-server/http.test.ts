@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { duplexPair } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
-import type { AgentEvent, IAgentLoop } from "@agent/core";
+import { ComposerPredictions, type AgentEvent, type IAgentLoop } from "@agent/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { CaRunPlan } from "../host/run-plan.js";
@@ -114,7 +114,7 @@ describe("CA App Server host request lifetime", () => {
     directory = await mkdtemp(join(tmpdir(), "ca-host-http-"));
     vi.stubEnv("CA_AGENT_DATA_DIR", directory);
     vi.stubGlobal("fetch", fetchModel);
-    const service = { modelInfo: async () => null } as CaAgentService;
+    const service = { modelInfo: async () => null, predictions: new ComposerPredictions() } as CaAgentService;
     server = await serveCaAgent(directory, service, new CaSettings(directory), vi.fn());
   });
 
@@ -142,6 +142,36 @@ describe("CA App Server host request lifetime", () => {
       },
     });
   }
+
+  it("shares a lazy, tool-free suggestion for exactly the completed host turn", async () => {
+    const client = new CaAgentClient(directory);
+    const saved = vi.fn();
+    fetchModel.mockResolvedValueOnce(modelReply({ content: "有三处差异。" }))
+      .mockResolvedValueOnce(modelReply({ content: "具体是哪三处？" }))
+      .mockResolvedValueOnce(modelReply({ content: "列好了。" }));
+    const run = await plan().withSystemPrompt("private-system").withSessionStore({
+      get: async () => null, addMessage: saved,
+    }).build();
+    const events = await collect(run.run("对比一下", "chat", undefined, { turnId: "first" }));
+    expect(events.at(-1)).toMatchObject({ type: "done", composerTurnId: "first" });
+    const written = saved.mock.calls.length;
+    await expect(client.requestComposerPrediction("other", "first")).resolves.toBeNull();
+    await expect(client.requestComposerPrediction("chat", "old")).resolves.toBeNull();
+    expect(fetchModel).toHaveBeenCalledOnce();
+    const request = () => client.requestComposerPrediction("chat", "first");
+    expect(await Promise.all([request(), request()])).toEqual(["具体是哪三处？", "具体是哪三处？"]);
+    expect(fetchModel).toHaveBeenCalledTimes(2);
+    const sample = JSON.parse(String(fetchModel.mock.calls[1][1]?.body));
+    expect(sample).toMatchObject({ model: "transport-fixture", max_tokens: 128 });
+    expect(sample.tools).toBeUndefined();
+    expect(JSON.stringify(sample)).not.toContain("private-system");
+    expect(JSON.parse(sample.messages[1].content)).toEqual({ user: "对比一下", assistant: "有三处差异。" });
+    expect(saved.mock.calls).toHaveLength(written);
+    const next = await plan().build();
+    await collect(next.run("列一下", "chat", undefined, { turnId: "second" }));
+    await expect(request()).resolves.toBeNull();
+    expect(fetchModel).toHaveBeenCalledTimes(3);
+  });
 
   it.each([
     { status: "completed", exitCode: 0 },
@@ -247,6 +277,33 @@ describe("CA App Server host request lifetime", () => {
     } finally {
       health.mockRestore();
     }
+  });
+
+  it("lets a hosted CA run read an original question after compaction without republishing the reply", async () => {
+    const saved = vi.fn();
+    fetchModel.mockResolvedValueOnce(modelReply({ tool_calls: [{
+      index: 0, id: "recall", type: "function",
+      function: { name: "session_history", arguments: '{"question":1}' },
+    }] }, "tool_calls")).mockResolvedValueOnce(modelReply({ content: "已核对" }));
+    const run = await plan().withSessionStore({
+      get: async () => ({ messages: [
+        { role: "user", content: "两个长期 Bot" },
+        { role: "assistant", content: "PRIVATE_EARLY_REPLY" },
+        { role: "user", content: "按分类整理" },
+        { role: "assistant", content: "等待下一步" },
+        { role: "user", name: "__compaction_checkpoint__",
+          content: JSON.stringify({ summary: "已整理信息", recentMessages: [] }) },
+      ] }),
+      addMessage: saved,
+    }).build();
+    const events = await collect(run.run("之前说了什么", "host-recall"));
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "已核对" });
+    const request = (i: number) => String(fetchModel.mock.calls[i][1]?.body);
+    expect(request(0)).toContain("session_history");
+    expect(request(0)).toContain("[Q1] User");
+    expect(request(0)).not.toContain("PRIVATE_EARLY_REPLY");
+    expect(request(1)).toContain("PRIVATE_EARLY_REPLY");
+    expect(JSON.stringify({ events, saved: saved.mock.calls })).not.toContain("PRIVATE_EARLY_REPLY");
   });
 
   it("returns the host tool correction and keeps private observations out of history and events", async () => {

@@ -14,7 +14,8 @@ import { registerCustomerComputerSkill, registerCustomerComputerTool } from "../
 import { getEngineSwitchRepository } from "../../engine-switch/state";
 import { serverLogger } from "../../host/global-logger";
 import { getNativeRuntimeService } from "../../native-runtime/native-runtime-service";
-import { BOT_RUNTIME_MARKER, BotConversationEngine } from "../../personal-agent/bot-conversation-engine";
+import { BOT_EXECUTION_INSTRUCTIONS, BOT_RUNTIME_MARKER, BotConversationEngine } from "../../personal-agent/bot-conversation-engine";
+import { botDirectoryPolicy, botLocalToolNames, botPermissionGate } from "../../personal-agent/bot-local-tools";
 import { personalAgentBotForSession, personalAgentComputerEnabled, readPersonalAgentProfile } from "../../personal-agent/personal-agent-store";
 import { personalAgentInstructions, personalAgentTools } from "../../personal-agent/personal-agent-tools";
 import { businessCatalog } from "../../settings/business-catalog";
@@ -139,17 +140,24 @@ export async function executeHostedCaRun(
     const stored = await sessionStore.get(sessionId);
     if (stored) await sessionStore.update(sessionId, { metadata: { ...stored.metadata, [BOT_RUNTIME_MARKER]: undefined } });
   }
-  const personalTools = personal && !nativeBotEngine ? personalAgentTools(runId, sessionId, request => questions.createQuestion(request, sessionId), session.metadata.delegatedByPersonalAgentSession ? undefined : {
+  const delegation = personal?.delegationEnabled !== false;
+  const personalTools = personal && !nativeBotEngine ? personalAgentTools(runId, sessionId, request => questions.createQuestion(request, sessionId), !delegation || session.metadata.delegatedByPersonalAgentSession ? undefined : {
     start: (task, targetSessionId) => control.startDelegatedRun(task, targetSessionId),
     phase: targetSessionId => control.delegatedPhase(targetSessionId),
-  }) : [];
-  if (personal && !nativeBotEngine && options.allowBotTools !== false) personalTools.push(...customerBotSessionTools(sessionId));
+  }).filter(tool => delegation || !["personal_agent_dispatch", "personal_agent_schedule"].includes(tool.name)) : [];
+  if (personal && !nativeBotEngine && options.allowBotTools !== false) {
+    personalTools.push(...customerBotSessionTools(sessionId).filter(tool => delegation || tool.name === "bot_schedule"));
+  }
   const computerEnabled = !personal || personalAgentComputerEnabled(personal);
   const allowedPersonalTools = personal ? [
-    "ask_user", "skill_load", "skill_discover", ...personalTools.map(tool => tool.name), ...(computerEnabled ? ["computer", "desktop_lock", "desktop_unlock"] : []),
+    "ask_user", "skill_load", "skill_discover", "session_history",
+    ...botLocalToolNames(personal), ...personalTools.map(tool => tool.name),
+    ...(computerEnabled ? ["computer", "desktop_lock", "desktop_unlock"] : []),
   ] : [];
   if (personal) options = {
+    scheduledBot: options.scheduledBot,
     profileId: options.profileId,
+    toolExecutionPolicy: options.toolExecutionPolicy,
     agentIds: [],
     enabledTools: allowedPersonalTools,
     enabledSkills: settings.enabledSkills === undefined ? undefined : [
@@ -158,7 +166,8 @@ export async function executeHostedCaRun(
     ],
     skillsProjectDir: settings.workingDirectory,
     memoryEnabled: false,
-    instructions: personalAgentInstructions(personal, personalTools.some(tool => tool.name === "personal_agent_delegate")),
+    instructions: personalAgentInstructions(personal, personalTools.some(tool => tool.name === "personal_agent_delegate"))
+      + (options.scheduledBot ? "\n" + BOT_EXECUTION_INSTRUCTIONS : ""),
   };
   const runWorkingDirectory = personalBotId ? join(baseDir, ".agent-data", "personal-agent", personalBotId)
     : await workspaces.resolveSessionWorkingDirectory(session, settings.workingDirectory || workingDirectory);
@@ -250,7 +259,7 @@ export async function executeHostedCaRun(
     try {
       if (turnFiles?.some(file => file.uploadId !== undefined)) turnFiles = await stageCaFiles(turnFiles);
       if (personal && nativeBotEngine) {
-        agent = new BotConversationEngine(nativeBotEngine, personal, runWorkingDirectory, sessionStore, getNativeRuntimeService());
+        agent = new BotConversationEngine(nativeBotEngine, personal, runWorkingDirectory, sessionStore, getNativeRuntimeService(), options.scheduledBot);
       } else {
         const plan = ((personal ? null : plans.override()) ?? new CaRunPlan())
           .withDiagnosticObserver((sid, observation) => harness.observe(sid, observation))
@@ -261,7 +270,10 @@ export async function executeHostedCaRun(
           .withTool(new AskUserTool(async (request: AskUserRequest) => questions.createQuestion(request, sessionId)));
         if (personal) {
           allowedPersonalTools.push(...resources.mcpToolNames);
-          plan.withExactEnabledTools(allowedPersonalTools);
+          plan.withExactEnabledTools(allowedPersonalTools)
+            .withToolExecutionPolicy(botDirectoryPolicy(personal, allowedPersonalTools, options.toolExecutionPolicy))
+            .withToolPermissionGate(botPermissionGate(personal, toolPermissionGate,
+              request => harness.withUserWait(sessionId, () => questions.createQuestion(request, sessionId))));
           for (const tool of personalTools) plan.withTool(tool);
         } else {
           plan.withRemoteToolStore(remoteToolStore, runProjectId);

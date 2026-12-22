@@ -13,10 +13,12 @@ export {
   type ISessionStore,
 } from './entities.js';
 export { paginateSessionHistory } from './SessionHistory.js';
+export { isUsableCompactionSummary } from './compaction-summary.js';
 export { reconcileOpenCodeProjection } from './OpenCodeProjection.js';
 export {
   StaleSessionAnchorError,
   buildSessionQueryIndex,
+  isIndexedUserMessage,
   computeSessionHistoryRevision,
   decodeSessionHistoryAnchor,
   encodeSessionHistoryAnchor,

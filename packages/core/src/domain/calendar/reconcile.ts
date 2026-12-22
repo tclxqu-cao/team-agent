@@ -19,6 +19,8 @@ export function reconcileCalendarEntries(entries: CalendarEntry[], nowMs: number
     if (entry.kind === "cron" && run) {
       merged.add(id!);
       result.push({ ...entry, state: run.state, executedAt: run.executedAt ?? run.at,
+        ...(run.executionAgentType ? { executionAgentType: run.executionAgentType } : {}),
+        ...(run.executionBotId ? { executionBotId: run.executionBotId, executionBotName: run.executionBotName } : {}),
         sessionId: run.sessionId ?? entry.sessionId, detail: run.detail ?? entry.detail });
     } else {
       result.push(entry.kind === "cron" && entry.state === "upcoming" && entry.at < nowMs

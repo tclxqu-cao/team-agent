@@ -101,22 +101,19 @@ function projectMessagesFromEvents(events: AgentEvent[]): Message[] {
         && event.durationMs >= 0
         ? event.durationMs
         : undefined;
+      if (!streamingAssistant && event.finalText?.trim()) {
+        streamingAssistant = { role: "assistant", content: event.finalText };
+        messages.push(streamingAssistant);
+      }
       if (streamingAssistant) {
         streamingAssistant.content = event.finalText || streamingAssistant.content;
-        if (completionDurationMs !== undefined) {
+        if (completionDurationMs !== undefined || event.composerTurnId) {
           streamingAssistant.presentation = {
             ...streamingAssistant.presentation,
-            completionDurationMs,
+            ...(completionDurationMs !== undefined ? { completionDurationMs } : {}),
+            ...(event.composerTurnId ? { composerTurnId: event.composerTurnId } : {}),
           };
         }
-      } else if (event.finalText?.trim()) {
-        messages.push({
-          role: "assistant",
-          content: event.finalText,
-          ...(completionDurationMs === undefined
-            ? {}
-            : { presentation: { completionDurationMs } }),
-        });
       }
       streamingAssistant = null;
     }

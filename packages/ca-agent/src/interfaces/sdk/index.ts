@@ -114,6 +114,10 @@ export class CaAgentClient {
   renameSession(id: string, title: string) { return this.call<CaSessionSummary>("/session/rename", { id, title }); }
   deleteSession(id: string) { return this.call<{ deleted: boolean }>("/session/delete", { id }); }
   startRun(input: CaRunRequest) { return this.call<{ runId: string }>("/run/start", input); }
+  async requestComposerPrediction(id: string, turnId: string): Promise<string | null> {
+    const response = await this.request("/run/prediction", { id, turnId }, undefined, 30_000);
+    return (await decode<{ text: string | null }>(response)).text;
+  }
   abort(id: string) { return this.call<{ stopped: boolean }>("/run/abort", { id }); }
   answer(id: string, answer: string, selectedIndices?: number[]) {
     return this.call<{ answered: boolean }>("/run/answer", { id, answer, selectedIndices });

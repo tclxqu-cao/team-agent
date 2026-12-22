@@ -482,6 +482,10 @@ it('dispatches across three distinct sessions, survives restart, and does not bl
 it.each([
   { name: 'a context limit error', error: { code: 'context_limit', message: 'exceeded' } },
   { name: 'an unclassified Accio disconnect', error: { message: 'Accio（阿里）: connection lost mid-reply' } },
+  { name: 'a gateway 502 without a DNS failure', error: { message: 'LongCat: invalid response (502: you can retry your request)' } },
+  { name: 'a lookup failure for a different host', error: {
+    message: 'Post "https://model.example/v1/chat/completions": dial tcp: lookup internal.example: no such host',
+  } },
 ])('sends $name for immediate diagnosis without waiting for another session', async ({ error }) => {
   const dir = mkdtempSync(join(tmpdir(), 'quality-error-'));
   const repair = vi.fn(async (_task: HarnessTask, _message: string) => ({
@@ -571,14 +575,22 @@ it.each([
     name: 'Accio direct 402 unauthorized', providerId: 'magpie', modelId: 'accio/minimax-m4',
     message: 'Accio 额度或认证失败(error_code=402 Unauthorized)',
   },
+  {
+    name: 'LongCat upstream DNS failure wrapped in a 502', providerId: 'magpie', modelId: 'longcat/LongCat-2.6-Flash-Preview',
+    message: 'LongCat: Post "https://api.longcat.chat/openai/v1/chat/completions": dial tcp: lookup api.longcat.chat: no such host (502: you can retry your request)',
+  },
+  {
+    name: 'a chat completion DNS failure without the gateway wrapper', providerId: 'magpie', modelId: 'fixture',
+    message: 'Post "https://model.example/v1/chat/completions": dial tcp: lookup model.example: no such host',
+  },
 ])('records $name without dispatching a source repair', async ({ providerId, modelId, message }) => {
-  const dir = mkdtempSync(join(tmpdir(), 'quality-model-auth-error-'));
+  const dir = mkdtempSync(join(tmpdir(), 'quality-model-error-'));
   const repair = vi.fn(async () => ({ status: 'blocked' as const, runDirectory: dir, attempts: [], detail: 'review required' }));
   const store = new QualityStore(dir);
   const service = new HarnessCompanion({ sourceRoot: process.cwd(), idleTimeoutMs: 1000 } as HarnessConfig, () => {}, repair, store);
   try {
     for (let index = 0; index < 3; index++) {
-      const id = `auth-${index}`;
+      const id = `model-error-${index}`;
       service.receive({ type: 'begin', id, sessionId: id, input: 'test', workingDirectory: '/tmp', runtimeVersion: 'v1' });
       service.receive({ type: 'observation', sessionId: id, data: { type: 'request_context', iteration: 1, providerId, modelId } });
       service.receive({ type: 'progress', id, eventType: 'error', data: { type: 'error', message } });

@@ -11,6 +11,17 @@ describe("composer predictions across runtimes", () => {
     expect(latestPredictionTurn([{ ...answer, presentation: { forkPoint } }])).toBe(turn?.turnId);
   });
 
+  it("keeps a CA suggestion tied to the model turn across broker delivery and history", () => {
+    const turn = completedPrediction({
+      type: "done", composerTurnId: "ca-turn", _nativeRunId: "broker-run", finalText: "有三处差异。",
+    });
+    expect(turn).toEqual({ turnId: "ca-turn", reply: "有三处差异。", localOnly: false });
+    const reply = { ...answer, presentation: { composerTurnId: "ca-turn" } };
+    expect(latestPredictionTurn([reply])).toBe(turn?.turnId);
+    expect(latestPredictionTurn([reply, { id: "u", role: "user", timestamp: 2, content: "继续" }])).toBeUndefined();
+    expect(completedPrediction({ type: "done", turnId: "unregistered" }, answer)?.localOnly).toBe(true);
+  });
+
   it("uses only the completed reply locally for agents without a native sample API", () => {
     const reply = "如果你需要，我可以检查一下接口耗时。";
     const turn = completedPrediction({ type: "done", _nativeRunId: "run", finalText: reply });

@@ -36,6 +36,11 @@ describe("scoped Todo command bridge", () => {
     const request = { name: "bot_list", input: {} };
     await expect(runTodoCommandBridge(encode(launch), encode(request), () => ({ call }))).resolves.toEqual(request);
     expect(call).toHaveBeenLastCalledWith("bot_tool", request);
+    const schedule = { name: "bot_schedule", input: { action: "list" } };
+    const self = { ...launch, session: { AGENTROAM_BOT_TOOLS: "self" } };
+    await expect(runTodoCommandBridge(encode(self), encode(schedule), () => ({ call }))).resolves.toEqual(schedule);
+    expect(call).toHaveBeenLastCalledWith("bot_tool", schedule);
+    await expect(runTodoCommandBridge(encode(launch), encode(schedule), () => ({ call }))).rejects.toThrow("未启用");
   });
 
   it("maps a management write to the existing service command without changing request identity", async () => {
