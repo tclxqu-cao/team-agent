@@ -1,0 +1,392 @@
+packages/native-runtime/src/agent-runtime/acp/acp-cli-client.test.ts
+  s_6a791b86c1aca9::t_5d55627fdefe09 64-77
+packages/server/app/api/flow/v1/runs/route.ts
+  s_6a791b86c1aca9::t_67c7b6ccfad05e 15,35
+packages/ca-agent/src/application/run/AgentLoop.ts
+  s_6c0cb2a4581e04::t_c31e337b81bbe3 193,195,200-201,204,467,950-953,959-960
+  s_6c0cb2a4581e04::t_a77cde09c44298 79-84,503-504,510,513,994-995
+  s_6c0cb2a4581e04::t_7edefac90156e2 964
+  s_6c0cb2a4581e04::t_afc5ceef9ca46c 67,69-70,479,517,524-525,563,797,820,835,845,847,979
+  s_6c0cb2a4581e04::t_73380b83384384 192
+  s_6c0cb2a4581e04::t_bf762d036850c4 39-40,194,196-199,202-203,205-208,502,505-509,511-512,514-515,540-541,543,803-804,948-949,954-958,993,996-1000
+  s_6c0cb2a4581e04::t_d7014662eb7331 961
+  s_6c0cb2a4581e04::t_2a3d6635d95d62 1001
+packages/server/app/api/engine-threads/route.ts
+  s_6a791b86c1aca9::t_b5bdfd7c75e257 22
+  s_6a791b86c1aca9::t_eb7dfb146408ea 5,16
+packages/native-runtime/src/agent-runtime/copilot/copilot-client.ts
+  s_6c0cb2a4581e04::t_25af2791acd005 227-228
+  s_6c0cb2a4581e04::t_ccd7b29a92f6da 6,18,164-166,175,197,210-226,229-244,260,351
+packages/shared/src/workspace-ui/components/sessions/AllSessionsSidebar.tsx
+  s_6a791b86c1aca9::t_15cb37ec102573 31,181
+packages/native-runtime/src/agent-runtime/broker/socket-server.ts
+  s_6c0cb2a4581e04::t_62a537e80bd7a0 194
+  s_6a791b86c1aca9::t_dc584e793fe634 2,102-103
+packages/shared/src/contracts/personal-agent.ts
+  s_6a791b86c1aca9::t_6306d1ce3e32d1 23-26
+scripts/harness/supervisor.test.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 50
+scripts/harness/daemon-service.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 70,199
+packages/server/app/api/agent/stream/route.ts
+  s_6c0cb2a4581e04::t_62a537e80bd7a0 111,144
+packages/server/app/api/agent/run/run-options.test.ts
+  s_6a791b86c1aca9::t_f0e6a37f9b3bc6 14-15,18
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-client.ts
+  s_6c0cb2a4581e04::t_833fdf194321ab 26-29,240-244,246,249-250
+  s_6c0cb2a4581e04::t_99f07fe41d38d6 247-248
+packages/native-runtime/src/agent-runtime/broker/protocol.ts
+  s_6a791b86c1aca9::t_891df34806ad2c 123-124,127
+packages/ca-agent/src/interfaces/app-server/http.test.ts
+  s_6c0cb2a4581e04::t_11a369f89e8230 146-165,167-184,186,188-192,197-198,205-217
+  s_6c0cb2a4581e04::t_73380b83384384 193-196
+  s_6c0cb2a4581e04::t_276c8bb1fb7721 218-230
+  s_6c0cb2a4581e04::t_73d393662639b1 99-107,166,185,187,199-204
+packages/native-runtime/src/todo-mcp/session-tools.ts
+  s_6a791b86c1aca9::t_774abdb2bec48d 72,91
+  s_6a791b86c1aca9::t_891df34806ad2c 3,32,34-37,39,45-46,87
+  s_6a791b86c1aca9::t_67c7b6ccfad05e 33,38,40-41
+  s_6a791b86c1aca9::t_aefec1bebfc457 29,86,88-90
+  s_6a791b86c1aca9::t_139e67643bd640 92
+packages/webapp/src/infrastructure/local/local-settings-repository.test.ts
+  s_6c0cb2a4581e04::t_1c97303eeff649 31
+  s_6a791b86c1aca9::t_f0e6a37f9b3bc6 27,30,32-33
+scripts/harness/run.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 80
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-runtime-adapter.test.ts
+  s_6c0cb2a4581e04::t_0a0c446fba3d32 536-598
+  s_6a791b86c1aca9::t_aa23258a1b1a8c 1
+packages/native-runtime/src/agent-runtime/customer-agent/ca-runtime-adapter.ts
+  s_6c0cb2a4581e04::t_740ecd8e2d8731 5-6,15,190,197-231
+  s_6c0cb2a4581e04::t_90b50e6604ccee 232-233
+scripts/harness/quality.test.ts
+  s_6c0cb2a4581e04::t_cadef57aa843e3 55-95
+packages/shared/src/workspace-ui/lib/session-execution/run-result.test.ts
+  s_6c0cb2a4581e04::t_c873b666931666 126,130
+packages/server/app/api/agent/run/run-options.ts
+  s_6c0cb2a4581e04::t_afc5ceef9ca46c 10
+packages/native-runtime/src/agent-runtime/broker/subscription-recovery.test.ts
+  s_6c0cb2a4581e04::t_0a0c446fba3d32 2-43
+  s_6a791b86c1aca9::t_aa23258a1b1a8c 1
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-recovery.ts
+  s_6c0cb2a4581e04::t_833fdf194321ab 1-47
+packages/native-runtime/src/todo-mcp/command-bridge.ts
+  s_6a791b86c1aca9::t_67c7b6ccfad05e 1,114,121
+  s_6a791b86c1aca9::t_aefec1bebfc457 48,127
+packages/native-runtime/src/agent-runtime/zcode/zcode-runtime-adapter.test.ts
+  s_6c0cb2a4581e04::t_25af2791acd005 13,61-62,1397-1415
+  s_6c0cb2a4581e04::t_6909f57baca950 1416-1433
+packages/server/lib/native-runtime/native-runtime-service.ts
+  s_6a791b86c1aca9::t_4e94db1121f381 383,386-388
+  s_6a791b86c1aca9::t_891df34806ad2c 115,384-385,389-391
+  s_6c0cb2a4581e04::t_6b69eee3b075ea 131,431
+packages/native-runtime/src/agent-runtime/codex/codex-composer.test.ts
+  s_6a791b86c1aca9::t_aa23258a1b1a8c 84
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-client.test.ts
+  s_6a791b86c1aca9::t_aa23258a1b1a8c 1
+  s_6c0cb2a4581e04::t_daf175e85a7ed6 214-218,220-233,236-241,243-262,264-271
+  s_5697645a056bc1::t_e3f8b22cbc1575 219,234-235,242,263
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_6a791b86c1aca9::t_e6d3204ffd6af5 90,1492-1493,1522-1523,1525,1529,1721
+  s_6a791b86c1aca9::t_9b4a1401273a22 5233,5235
+  s_6a791b86c1aca9::t_eb7dfb146408ea 488,908,936
+  s_6a791b86c1aca9::t_65133e0e0a9a69 2439-2452,2523-2525
+  s_6a791b86c1aca9::t_e7be6d3f7fa003 24,5234
+packages/server/lib/sessions/session-catalog.ts
+  s_6a791b86c1aca9::t_eb7dfb146408ea 11,88
+  s_6a791b86c1aca9::t_ea5cc861079b67 10,90-91,95,108,145-147,220,222,224,228,234
+  s_6a791b86c1aca9::t_e7be6d3f7fa003 165,183-186,215,221
+  s_6a791b86c1aca9::t_d8cf15ba35ca7c 173-182,187-188
+packages/server/lib/personal-agent/bot-session-tools.ts
+  s_6a791b86c1aca9::t_ff119aab5c4fda 47,101
+  s_6a791b86c1aca9::t_45d9a8d951eda9 1,3-9,12,15-46,48-61,67-70,78-100,102-106,108-125,127-138
+  s_6a791b86c1aca9::t_45f2968d1a3cec 2,11,14,62-66,71-76,126
+  s_6a791b86c1aca9::t_f456bb50f6547e 13,107
+  s_6a791b86c1aca9::t_4660d5076c82c0 10,77
+packages/shared/src/workspace-ui/components/session-execution/CodexExecutionTrace.tsx
+  s_6a791b86c1aca9::t_e6d3204ffd6af5 22,63,136-137
+packages/native-runtime/src/todo-mcp/todo-mcp-server.test.ts
+  s_6a791b86c1aca9::t_cd88cd3244240d 34,45,62-64,67-68,72-74
+  s_6a791b86c1aca9::t_c7a7ea43be3517 4,27,35-44,46-61,65-66,76-82,151
+  s_6a791b86c1aca9::t_8cdf08af1507f0 69-71,75
+packages/server/app/api/sessions/[id]/route.ts
+  s_6a791b86c1aca9::t_d8cf15ba35ca7c 21,217,239
+  s_6a791b86c1aca9::t_b5bdfd7c75e257 20,216,233-238
+packages/server/lib/settings/shared-settings.test.ts
+  s_6c0cb2a4581e04::t_1c97303eeff649 24-26,37
+scripts/harness/quality-analysis.ts
+  s_6c0cb2a4581e04::t_847b64da69d109 4,71,89-99
+packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts
+  s_6c0cb2a4581e04::t_6909f57baca950 1025-1039,1046
+  s_6c0cb2a4581e04::t_25af2791acd005 10,27,50,56,980-1003,1040-1045
+  s_6a791b86c1aca9::t_aa23258a1b1a8c 61-62
+  s_6c0cb2a4581e04::t_cf4ea0e7c23d95 1004-1024
+  s_5697645a056bc1::t_178c238c5dc448 1047
+packages/native-runtime/src/agent-runtime/broker/runtime-coordinator.ts
+  s_6a791b86c1aca9::t_891df34806ad2c 1042-1044
+packages/shared/src/workspace-ui/stores/settingsStore.test.ts
+  s_6c0cb2a4581e04::t_1c97303eeff649 50
+packages/server/app/api/agent-host.test.ts
+  s_6a791b86c1aca9::t_4e94db1121f381 655
+  s_6a791b86c1aca9::t_056be143be568d 813-856
+packages/server/lib/engine-switch/history.ts
+  s_6a791b86c1aca9::t_eb7dfb146408ea 12,40
+  s_6a791b86c1aca9::t_9b4a1401273a22 14,28,122-124,129,131,133,135,164-168
+  s_6a791b86c1aca9::t_941c7bd0c3f1b0 7,200-203
+packages/core/src/index.ts
+  s_6a791b86c1aca9::t_a95c99abb9bcfd 106
+packages/webapp/src/infrastructure/http/agent-http-gateway.test.ts
+  s_6c0cb2a4581e04::t_1c97303eeff649 577,987,1285,1353,1401,1485,1513,1539,1595
+packages/server/app/api/agent/stream/route.test.ts
+  s_6c0cb2a4581e04::t_cf4ea0e7c23d95 19,42,44,104-110
+  s_6c0cb2a4581e04::t_74c2d1fa0f5eda 111-112
+packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts
+  s_6c0cb2a4581e04::t_6b69eee3b075ea 395-396,403-404
+  s_6c0cb2a4581e04::t_62a537e80bd7a0 19,316-319,329,331-374,376-378,397-399,410,413-417
+  s_6a791b86c1aca9::t_3dab0a1298b638 567-573
+packages/shared/src/workspace-ui/styles/sidebar-navigation.css
+  s_5697645a056bc1::t_b6b7d57b3f5227 14
+packages/server/app/api/internal/todo-mcp/route.ts
+  s_6a791b86c1aca9::t_ff119aab5c4fda 6-7,52-58,68-70
+scripts/harness/codex-repair.test.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 18,30
+  s_6c0cb2a4581e04::t_c873b666931666 21-23
+packages/native-runtime/src/agent-runtime/transport/run-event-recovery.test.ts
+  s_6c0cb2a4581e04::t_0a0c446fba3d32 1-2,4-47,96-97
+  s_6c0cb2a4581e04::t_e39b99a2df0ab3 3,48-95
+packages/shared/src/workspace-ui/lib/session-history/session-history.test.ts
+  s_6a791b86c1aca9::t_4d1fac5f7bf774 5,503-546
+packages/native-runtime/src/agent-runtime/copilot/copilot-runtime-adapter.test.ts
+  s_6c0cb2a4581e04::t_25af2791acd005 66-67,70,199-213
+  s_6c0cb2a4581e04::t_338bef06cbe289 214-215
+packages/server/lib/collaboration/runtime.test.ts
+  s_6c0cb2a4581e04::t_6b69eee3b075ea 55-67
+packages/native-runtime/src/agent-runtime/customer-agent/ca-runtime-adapter.test.ts
+  s_6c0cb2a4581e04::t_0a0c446fba3d32 2-26
+  s_6a791b86c1aca9::t_aa23258a1b1a8c 1
+packages/shared/src/workspace-ui/lib/agents/personal-agent-dispatch.ts
+  s_6a791b86c1aca9::t_aa23258a1b1a8c 18
+  s_6a791b86c1aca9::t_39b366822075c3 13,16-17,19
+  s_6a791b86c1aca9::t_4fd4d90e63606c 14
+packages/native-runtime/src/agent-runtime/types.ts
+  s_6a791b86c1aca9::t_891df34806ad2c 252
+packages/ca-agent/src/infrastructure/tools/builtin/BashTool.ts
+  s_6c0cb2a4581e04::t_587237422b5877 30-31
+packages/native-runtime/src/agent-runtime/codex/codex-app-server-client.ts
+  s_6c0cb2a4581e04::t_4880d349480875 92,131,162,165-180,556-557,564
+  s_6c0cb2a4581e04::t_dcb2d16e5b81ed 163-164
+packages/core/src/domain/engine-switch/thread-history.ts
+  s_6a791b86c1aca9::t_9602a696b3832f 120-121,123-124
+packages/server/lib/sessions/hosted-ca/execution.ts
+  s_6a791b86c1aca9::t_ff119aab5c4fda 225,273
+  s_6a791b86c1aca9::t_45f2968d1a3cec 28,142,146
+packages/server/lib/collaboration/runtime.ts
+  s_6c0cb2a4581e04::t_6b69eee3b075ea 186,201-202
+packages/shared/src/workspace-ui/lib/messages/message-actions.ts
+  s_6a791b86c1aca9::t_7f738ef3d829ea 42,54-56
+packages/shared/src/workspace-ui/lib/session-execution/session-execution-trace.ts
+  s_6a791b86c1aca9::t_15cb37ec102573 73,152
+packages/server/lib/engine-switch/history.test.ts
+  s_6a791b86c1aca9::t_d8cf15ba35ca7c 107-109,127,131,133-136,139
+  s_6a791b86c1aca9::t_941c7bd0c3f1b0 255-262,269
+  s_6a791b86c1aca9::t_3b7a0f01c046bc 13
+packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts
+  s_6a791b86c1aca9::t_e3e7a504df692c 1-2,4,370-388,393-395,402-405
+  s_6a791b86c1aca9::t_71a656dfcdeb34 389-392,396-401,777-786
+  s_6a791b86c1aca9::t_d6675fad628c13 406-408
+  s_6a791b86c1aca9::t_5f204c661e697c 787-788
+packages/core/src/infrastructure/persistence/agent/SQLiteAgentStore.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 42-43,69
+packages/server/lib/personal-agent/bot-conversation-engine.ts
+  s_6a791b86c1aca9::t_891df34806ad2c 14
+  s_6a791b86c1aca9::t_4e94db1121f381 95
+packages/server/lib/settings/business-catalog.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 111
+packages/shared/src/workspace-ui/components/chat/EngineSwitchDivider.test.tsx
+  s_6a791b86c1aca9::t_e6ddb6601567e9 1,3-5,7-24,26-39,44-48
+  s_6a791b86c1aca9::t_e6cefa1303e95a 25,40-41
+packages/shared/src/workspace-ui/App.tsx
+  s_6a791b86c1aca9::t_15cb37ec102573 342-344,936,941,2250
+  s_6a791b86c1aca9::t_eb7dfb146408ea 38,2877,2881-2886
+  s_6a791b86c1aca9::t_ea5cc861079b67 1888,2888
+packages/server/lib/personal-agent/personal-agent-store.ts
+  s_6a791b86c1aca9::t_4660d5076c82c0 202-203,205-217,306,323-326
+  s_6a791b86c1aca9::t_cd88cd3244240d 2
+  s_6a791b86c1aca9::t_6306d1ce3e32d1 47-49
+  s_6a791b86c1aca9::t_45f2968d1a3cec 20
+  s_6a791b86c1aca9::t_a95c99abb9bcfd 163-165,251-292
+  s_6a791b86c1aca9::t_785613e53e15c0 293
+packages/shared/src/workspace-ui/lib/agents/personal-agent-dispatch.test.ts
+  s_6a791b86c1aca9::t_39b366822075c3 3,38-43
+  s_6a791b86c1aca9::t_073d7aa48c0f9c 44
+packages/native-runtime/src/sub-agent-dispatcher.ts
+  s_6c0cb2a4581e04::t_afc5ceef9ca46c 395
+packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts
+  s_6c0cb2a4581e04::t_fb6bc496b6a9ba 41-42,74,76-77,123,638,681,988-993,1106-1107,1111,1113-1117
+  s_6c0cb2a4581e04::t_ed2e68c8358bb6 1152,1154
+  s_6c0cb2a4581e04::t_cf4ea0e7c23d95 75,915-921,976,1108-1110,1125-1128,1153,1157,1168-1169
+  s_6c0cb2a4581e04::t_3a20ff33b81c75 1112,1118-1124,1129-1151,1155-1156,1158-1167
+packages/native-runtime/src/agent-runtime/copilot/copilot-todo-tools.ts
+  s_6a791b86c1aca9::t_67c7b6ccfad05e 3,33,37-38
+packages/native-runtime/src/agent-runtime/opencode/opencode-v2-transport.ts
+  s_6c0cb2a4581e04::t_3a20ff33b81c75 196-199,201,203
+  s_6c0cb2a4581e04::t_ccebf68cfbae1a 200,202
+packages/native-runtime/src/agent-runtime/zcode/zcode-client.ts
+  s_6c0cb2a4581e04::t_3a20ff33b81c75 713-742,761-765
+  s_6c0cb2a4581e04::t_2b82d24a6ec241 6,43-46,175-179,650,653,701-712,767-768,980
+packages/server/lib/engine-switch/delete-session.test.ts
+  s_6a791b86c1aca9::t_b0cbd64ab40943 74,82-88
+  s_6a791b86c1aca9::t_9b741b3da434d3 1-73,75-81,89-90
+packages/shared/src/workspace-ui/components/chat/ChatHistoryStyle.test.ts
+  s_6a791b86c1aca9::t_65133e0e0a9a69 194-195
+  s_6a791b86c1aca9::t_097e18326472e9 22
+packages/server/lib/sessions/session-catalog.test.ts
+  s_6a791b86c1aca9::t_d8cf15ba35ca7c 10,43
+  s_6a791b86c1aca9::t_3b7a0f01c046bc 3,8-9,21,28-42,44-46
+packages/native-runtime/src/agent-runtime/broker/protocol.test.ts
+  s_6a791b86c1aca9::t_ad693568bd10b5 3-7
+packages/server/lib/engine-switch/delete-session.ts
+  s_6a791b86c1aca9::t_b5bdfd7c75e257 1,3,5-7,21-39,41-44,46,50,55-62
+  s_6a791b86c1aca9::t_e7be6d3f7fa003 4,47-48
+  s_6a791b86c1aca9::t_eb7dfb146408ea 8-20
+  s_6a791b86c1aca9::t_b0cbd64ab40943 2,40,45,49,51-54
+packages/native-runtime/src/agent-runtime/execution/runtime-tool-injection.ts
+  s_6a791b86c1aca9::t_aefec1bebfc457 55-58
+packages/shared/src/infrastructure/local/local-settings-repository.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 131,134
+packages/shared/src/workspace-ui/components/chat/EngineSwitchDivider.tsx
+  s_6a791b86c1aca9::t_e7be6d3f7fa003 1-7,11,14,16,18-22
+  s_6a791b86c1aca9::t_e6cefa1303e95a 8-10,12-13,15,17
+packages/ca-agent/src/application/run/AgentLoop.test.ts
+  s_6c0cb2a4581e04::t_a90a6468b9bb84 1203,1212,1215,1226,1234,1241-1245,1247-1250,1271,1274,1278,1292
+  s_6c0cb2a4581e04::t_7edefac90156e2 1204-1211,1213-1214,1216-1225,1227-1233,1235-1240,1251-1270,1272-1273,1275-1277,1279-1291,1293-1294
+  s_6c0cb2a4581e04::t_1c97303eeff649 947-948,954,960,1001,1353,1366,1372,1376,1384,1405,1418,1421,1428,1437-1440,1642,1653,1799,1809,1811,1838
+  s_6c0cb2a4581e04::t_c873b666931666 976
+  s_6c0cb2a4581e04::t_93aea436d32525 1246
+  s_6c0cb2a4581e04::t_93c325f39702c9 1295-1331
+  s_6a791b86c1aca9::t_f0e6a37f9b3bc6 1332
+packages/server/lib/personal-agent/personal-agent.test.ts
+  s_6a791b86c1aca9::t_cd88cd3244240d 125-168
+  s_6a791b86c1aca9::t_1c09e88f2bcd87 1,7-9,26,31-32,66-124
+packages/server/app/api/agent/run/route.ts
+  s_6a791b86c1aca9::t_ff119aab5c4fda 155
+  s_6a791b86c1aca9::t_67c7b6ccfad05e 91
+  s_6c0cb2a4581e04::t_6b69eee3b075ea 112-115
+packages/native-runtime/src/agent-runtime/transport/run-event-recovery.ts
+  s_6c0cb2a4581e04::t_e991e27f5d3d49 4-33,57,85-87,89,93-94
+  s_6c0cb2a4581e04::t_4498fdf7f0cd9a 1-3,34,42-56,58-60,66-67,70,72-78,80-82,88,90-92,95-99,101-104
+  s_6c0cb2a4581e04::t_740ecd8e2d8731 61-65,71
+  s_6c0cb2a4581e04::t_62a537e80bd7a0 79,83-84,100
+  s_6c0cb2a4581e04::t_6b69eee3b075ea 35-41,68-69
+packages/shared/src/workspace-ui/lib/session-history/session-history.ts
+  s_6a791b86c1aca9::t_4d1fac5f7bf774 299
+  s_6a791b86c1aca9::t_0c2754052ad413 693-700,711-712,740-742
+  s_6a791b86c1aca9::t_3605562541e098 701-710
+  s_6a791b86c1aca9::t_e6d3204ffd6af5 113-120,127-144,153,655
+packages/shared/src/workspace-ui/components/agents/PersonalAgentPanel.tsx
+  s_6a791b86c1aca9::t_f456bb50f6547e 211
+  s_6a791b86c1aca9::t_98fa17e364b122 11
+  s_6a791b86c1aca9::t_be0472bfd79a22 159,172,179,199-210,212-217
+packages/core/src/domain/engine-switch/thread-history.test.ts
+  s_6a791b86c1aca9::t_9602a696b3832f 2,17-29
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-runtime-adapter.ts
+  s_6c0cb2a4581e04::t_833fdf194321ab 12-13,27,324-325,331,337-339,344,348,352-353,378-380,382,384-396,406-409,419-429,451-452,456,508,520
+  s_6c0cb2a4581e04::t_740ecd8e2d8731 336,381
+  s_6c0cb2a4581e04::t_53486cba836256 383
+packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts
+  s_6c0cb2a4581e04::t_25af2791acd005 1024-1025,1042,1044,1047-1063
+  s_6c0cb2a4581e04::t_d7b080d0ec229f 1064
+packages/shared/src/workspace-ui/lib/session-execution/session-execution-trace.test.ts
+  s_6a791b86c1aca9::t_9b741b3da434d3 19-26
+packages/shared/src/workspace-ui/components/session-execution/CodexExecutionTrace.test.tsx
+  s_6a791b86c1aca9::t_65133e0e0a9a69 102
+  s_6a791b86c1aca9::t_4d1fac5f7bf774 221
+packages/server/lib/personal-agent/personal-agent-delegation.ts
+  s_6a791b86c1aca9::t_de1cf8d52b60d8 43-51
+packages/server/lib/settings/shared-run-config.ts
+  s_6a791b86c1aca9::t_ff119aab5c4fda 29-30
+scripts/harness/README.md
+  s_6c0cb2a4581e04::t_c873b666931666 19,47
+packages/server/lib/sessions/hosted-ca/tools.ts
+  s_6a791b86c1aca9::t_ff119aab5c4fda 10,12,20
+packages/shared/src/workspace-ui/stores/settingsStore.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 44
+scripts/harness/worker.ts
+  s_6c0cb2a4581e04::t_1b15475e2339fa 38
+packages/native-runtime/src/agent-runtime/opencode/opencode-v2-transport.test.ts
+  s_6c0cb2a4581e04::t_6909f57baca950 155-157,159-163
+  s_6c0cb2a4581e04::t_efe195428a94c0 158
+packages/server/app/api/agent-workspaces/[workspaceId]/sessions/route.ts
+  s_6a791b86c1aca9::t_ea5cc861079b67 7,35,65
+  s_6a791b86c1aca9::t_9b4a1401273a22 31
+packages/shared/src/workspace-ui/lib/sessions/engine-thread-index.ts
+  s_6a791b86c1aca9::t_eb7dfb146408ea 19-33
+packages/native-runtime/src/agent-runtime/session/unified-session-service.ts
+  s_6a791b86c1aca9::t_38e4f0bf50d8cf 253-259,265
+packages/server/lib/personal-agent/personal-agent-tools.ts
+  s_6a791b86c1aca9::t_4fd4d90e63606c 55
+packages/shared/src/workspace-ui/lib/messages/message-actions.test.ts
+  s_6a791b86c1aca9::t_7f738ef3d829ea 54-67
+packages/core/src/infrastructure/persistence/session/SQLiteEngineSwitchRepository.ts
+  s_6a791b86c1aca9::t_eb7dfb146408ea 125-134
+  s_6a791b86c1aca9::t_491fa2c21a2ac3 111-124,135-163
+packages/native-runtime/src/todo-mcp/stdio.ts
+  s_6a791b86c1aca9::t_67c7b6ccfad05e 1,7,11,14,39,44-45
+packages/native-runtime/src/todo-mcp/command-bridge.test.ts
+  s_6a791b86c1aca9::t_c698edd037655a 2,26-40,56
+packages/core/src/infrastructure/bot-tools.ts
+  s_6a791b86c1aca9::t_a95c99abb9bcfd 34-37
+  s_6a791b86c1aca9::t_6306d1ce3e32d1 1-33
+packages/native-runtime/src/todo-mcp/session-tools.test.ts
+  s_6c0cb2a4581e04::t_1c97303eeff649 58
+packages/native-runtime/src/agent-runtime/opencode/opencode-server-client.ts
+  s_6c0cb2a4581e04::t_fb6bc496b6a9ba 40,237-241,268-269,271,303
+packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts
+  s_6a791b86c1aca9::t_38e4f0bf50d8cf 763-778
+packages/shared/src/workspace-ui/components/agents/AgentManager.tsx
+  s_6c0cb2a4581e04::t_847b04dad6118b 372
+packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts
+  s_6c0cb2a4581e04::t_4880d349480875 38,262,357,361-365,384-393,395-409,1705-1706,1885,2039-2040
+  s_6c0cb2a4581e04::t_02d831d90091b0 394
+scripts/harness/supervisor.ts
+  s_6c0cb2a4581e04::t_847b04dad6118b 9,51
+  s_6c0cb2a4581e04::t_7dcdfdcfd36080 137
+packages/native-runtime/src/agent-runtime/codex/codex-app-server-client.test.ts
+  s_6c0cb2a4581e04::t_362fc6818305b2 214-231
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-interactions.ts
+  s_6c0cb2a4581e04::t_3198911aa9148f 30,32,36-37
+packages/shared/src/workspace-ui/styles/global.css
+  s_5697645a056bc1::t_d999173735c6bb 3650-3664
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "771884b44ea49a539e8ebb8449a39302f24e2298",
+  "prompts": {},
+  "sessions": {
+    "s_5697645a056bc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29bcf-1747-7aa2-9991-526468e7d0f5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_6a791b86c1aca9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29717-422a-74b3-a9e8-3ef2641dabec",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_6c0cb2a4581e04": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c5c-e768-7c31-b80e-73eaad0b31c3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
