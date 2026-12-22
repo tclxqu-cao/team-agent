@@ -130,7 +130,9 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
       if (controller.signal.aborted) return;
       const sessionTarget = target ?? await window.agentApi.openPersonalAgent(resolvedBotId, sessionId);
       if (controller.signal.aborted) return;
-      if (sessionId && sessionTarget.id !== sessionId) throw new Error("Bot 会话身份不匹配，请重试");
+      if (!isPersonalAgentSessionId(sessionTarget.id) || (sessionId && sessionTarget.id !== sessionId)) {
+        throw new Error("Bot 会话身份不匹配，请重试");
+      }
       const { session, initialHistory } = await resolveDashboardSession(window.agentApi, sessionTarget, controller.signal);
       if (!controller.signal.aborted) {
         setSelectedDesktopBot(resolvedBotId);
@@ -534,6 +536,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
           onOpenSettings: () => activeBot?.conversationEngine && activeBot.conversationEngine !== "customer-agent"
             ? setPanel({ kind: "settings", botId: current.botId }) : setGlobalSettingsOpen(true),
         }}
+        desktopWorkspaceActive={visible}
         sessionDesktopEnabled={visible}
         sessionNavigationPending={opening} onOpenArtifact={desktopBot ? openBotArtifact : openArtifact}
         chatHeaderLeading={mobileHome ? undefined : openListButton}

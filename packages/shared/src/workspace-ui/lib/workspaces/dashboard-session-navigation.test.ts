@@ -26,6 +26,21 @@ it("keeps the personal chat selected when the ordinary workspace list refreshes"
   expect(methods.listAgentWorkspaces).not.toHaveBeenCalled();
 });
 
+it("does not replace a Bot conversation with the active session of an Assistant thread", async () => {
+  const personal = { id: "personal-agent", cwd: "", title: "我的 Bot", agentType: "customer-agent" as const };
+  const assistantId = "assistant-session";
+  const api = {
+    getSession: vi.fn(async () => ({
+      ...personal, id: assistantId, activeSessionId: assistantId, threadKey: "assistant-thread",
+      messages: [{ role: "user", content: "Assistant message", images: ["assistant-image"] }],
+    })),
+    listAgentWorkspaces: vi.fn(),
+  } as unknown as AgentApi;
+
+  await expect(resolveDashboardSession(api, personal, new AbortController().signal)).rejects.toThrow("原会话身份不匹配");
+  expect(api.listAgentWorkspaces).not.toHaveBeenCalled();
+});
+
 it("uses the existing workspace catalog IDs when opening an original or hidden member session", async () => {
   const api = {
     listAgentWorkspaces: vi.fn(async () => ({ data: [{ workspaceId: "native-workspace", agentType: "codex", name: "project", roots: ["/project"], order: 0, source: "native" }], nextCursor: null })),

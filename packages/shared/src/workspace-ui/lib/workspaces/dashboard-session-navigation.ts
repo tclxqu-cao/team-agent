@@ -44,7 +44,7 @@ export async function resolveDashboardSession(api: AgentApi, target: MonitoredSe
     : { limit: LATEST_SESSION_HISTORY_PAGE_SIZE }, { signal }) as UnifiedSessionSummary & SessionHistoryDetail;
   signal.throwIfAborted();
   const switched = detail as typeof detail & { threadKey?: string; activeSessionId?: string };
-  if (switched?.threadKey && switched.activeSessionId === detail.id) {
+  if (!isPersonalAgentSessionId(target.id) && switched?.threadKey && switched.activeSessionId === detail.id) {
     target = { ...target, id: detail.id, agentType: detail.agentType };
   }
   if (!detail?.id || detail.id !== target.id || detail.agentType !== target.agentType) throw new Error("原会话身份不匹配，请刷新看板后重试");

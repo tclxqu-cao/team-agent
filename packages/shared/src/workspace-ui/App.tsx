@@ -2757,6 +2757,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
 
       <main aria-hidden={assistantHidden || undefined} ref={element => { if (element) element.inert = assistantHidden; }}
         className={`app-main${workspaceFileClasses}`} style={{
+        visibility: assistantHidden ? "hidden" : undefined,
         flex: 1,
         minWidth: 0,
         marginLeft: sidebarHidden ? 56 : 0,

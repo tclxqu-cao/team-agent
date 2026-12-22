@@ -34,6 +34,7 @@ interface CodexExecutionTraceProps {
   autoLoad?: boolean;
   isRunning?: boolean;
   active?: boolean;
+  expandWhileRunning?: boolean;
   durationMs?: number;
   boundary?: ExecutionBoundary;
 }
@@ -54,6 +55,7 @@ export default function CodexExecutionTrace({
   autoLoad = false,
   isRunning = false,
   active = isRunning,
+  expandWhileRunning,
   durationMs,
   boundary,
 }: CodexExecutionTraceProps) {
@@ -69,7 +71,7 @@ export default function CodexExecutionTrace({
   const [loadedRevision, setLoadedRevision] = useState<string | null>(null);
   const [loadedToolResults, setLoadedToolResults] = useState<Record<string, SessionToolResultBody>>({});
   const [error, setError] = useState<string | null>(null);
-  const { expanded, setExpanded } = useExecutionTraceDisclosure(scope, isRunning);
+  const { expanded, setExpanded } = useExecutionTraceDisclosure(scope, isRunning, expandWhileRunning);
 
   // A restored turn can fill the transcript after the parent has already
   // positioned the core messages. Notify it once the extra rows are mounted.

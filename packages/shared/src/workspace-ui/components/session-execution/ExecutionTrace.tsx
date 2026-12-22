@@ -9,12 +9,13 @@ import { formatSessionWorkDuration } from "../../lib/session-execution/session-e
 import { ToolCallActivity, type ToolCallGroupItem } from "../messages/ToolCallCard";
 import CompactionBanner from "../chat/CompactionBanner";
 
-export function useExecutionTraceDisclosure(scope: string, isRunning: boolean) {
-  const [expanded, setExpanded] = useState(isRunning);
+export function useExecutionTraceDisclosure(scope: string, isRunning: boolean, expandWhileRunning = true) {
+  const defaultExpanded = isRunning && expandWhileRunning;
+  const [expanded, setExpanded] = useState(defaultExpanded);
   // Completion closes once; message refreshes preserve manual reopening.
   useEffect(() => {
-    setExpanded(isRunning);
-  }, [isRunning, scope]);
+    setExpanded(defaultExpanded);
+  }, [defaultExpanded, isRunning, scope]);
   return { expanded, setExpanded };
 }
 

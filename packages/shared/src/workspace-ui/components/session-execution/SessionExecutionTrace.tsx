@@ -9,6 +9,7 @@ interface SessionExecutionTraceProps {
   boundary?: ExecutionBoundary;
   showWorkDuration: boolean;
   active?: boolean;
+  expandWhileRunning?: boolean;
   renderContent: (text: string) => ReactNode;
   runtimeProgress: RuntimeProgress[];
   nativeSubagents: Record<string, NativeSubagentActivity>;
@@ -18,8 +19,9 @@ interface SessionExecutionTraceProps {
   onOpenArtifact?: (path: string) => void;
 }
 
-export default function SessionExecutionTrace({ group, sessionId, boundary, showWorkDuration, active = group.isRunning, ...contentProps }: SessionExecutionTraceProps) {
-  const { expanded, setExpanded } = useExecutionTraceDisclosure(group.id, group.isRunning);
+export default function SessionExecutionTrace({ group, sessionId, boundary, showWorkDuration,
+  active = group.isRunning, expandWhileRunning, ...contentProps }: SessionExecutionTraceProps) {
+  const { expanded, setExpanded } = useExecutionTraceDisclosure(group.id, group.isRunning, expandWhileRunning);
   return (
     <ExecutionTrace
       messageId={group.id}

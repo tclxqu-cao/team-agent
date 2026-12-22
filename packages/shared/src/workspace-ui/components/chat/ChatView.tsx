@@ -648,7 +648,6 @@ export default function ChatView({
 }: ChatViewProps) {
   const sessionTitle = rawSessionTitle && sessionDisplayTitle(rawSessionTitle);
   const useAgentStore = agentStore;
-  const chatRootRef = useRef<HTMLDivElement>(null);
   const pageActive = usePageActive();
   const onSessionHistorySettledRef = useRef(onSessionHistorySettled);
   onSessionHistorySettledRef.current = onSessionHistorySettled;
@@ -773,6 +772,7 @@ export default function ChatView({
   );
   const nativeBotEngine = personalAgentModel?.conversationEngine && personalAgentModel.conversationEngine !== "customer-agent"
     ? personalAgentModel.conversationEngine : undefined;
+  const expandExecutionWhileRunning = !personalAgentModel || Boolean(desktopBot);
   const hasBotModelPicker = Boolean(mobileBot && personalAgentModel && !nativeBotEngine);
   const preferredProfileId = (desktopTaskPane || hasBotModelPicker) && viewSessionId ? modelProfileBySession[viewSessionId] : undefined;
   const botProfileOverride = hasBotModelPicker
@@ -2057,12 +2057,14 @@ export default function ChatView({
   const handleFiles = async (files: readonly File[]) => {
     if (files.length === 0) return;
 
+    const targetScope = composerScopeRef.current;
     const imageCount = files.filter((file) => file.type.toLowerCase().startsWith("image/")).length;
     if (imageCount > 0) setPendingImageReads((count) => count + 1);
     try {
       const prepared = await prepareComposerFiles(files, async (file) => (
         blobToDataUrl(await normalizeComposerImage(file))
       ));
+      if (composerScopeRef.current !== targetScope) return;
       if (prepared.attachments.length > 0) {
         setAttachedFiles((previous) => [...previous, ...prepared.attachments]);
       }
@@ -2123,38 +2125,22 @@ export default function ChatView({
     if (visionProfile) switchActiveProfile(visionProfile.id);
   };
 
-  /** Add a base64 data URL to the pending image list */
-  const addPendingImage = (dataUrl: string) => {
-    setPendingImages((prev) => [...prev, dataUrl]);
-  };
-
   const removePendingImage = (index: number) => {
     setPendingImages((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Global paste handler: intercept image pastes into the chat input
+  const handleChatPaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || !desktopWorkspaceActive || !pageActive || sessionNavigationPending || !canSubmitComposer) return;
+    const file = Array.from(event.clipboardData.items)
+      .find(item => item.type.startsWith("image/"))?.getAsFile();
+    if (!file) return;
+    event.preventDefault();
+    void handleFiles([file]);
+  };
+
   useEffect(() => {
-    const handlePaste = async (e: ClipboardEvent) => {
-      if (desktopTaskPane && (!(e.target instanceof Node) || !chatRootRef.current?.contains(e.target))) return;
-      if (!e.clipboardData) return;
-      const imageItem = Array.from(e.clipboardData.items).find((it) => it.type.startsWith("image/"));
-      if (!imageItem) return;
-      e.preventDefault();
-      const file = imageItem.getAsFile();
-      if (!file) return;
-      setPendingImageReads((count) => count + 1);
-      try {
-        addPendingImage(await blobToDataUrl(await normalizeComposerImage(file)));
-      } catch {
-        setError("无法添加图片。仅支持 JPG、PNG、GIF 和 WebP。");
-      } finally {
-        setPendingImageReads((count) => Math.max(0, count - 1));
-      }
-    };
-    window.addEventListener("paste", handlePaste);
-    return () => window.removeEventListener("paste", handlePaste);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profiles, activeProfileId, desktopTaskPane]);
+    if (!desktopWorkspaceActive) setPreviewedMessageImage(null);
+  }, [desktopWorkspaceActive]);
 
   useEffect(() => {
     const mode = nextAutoScrollRef.current;
@@ -5033,7 +5019,7 @@ export default function ChatView({
       }}>查看待确认事项</button>,
       desktopBot.execution,
     )}
-    <div ref={chatRootRef} className={`chat-view chat-view--unified-history${desktopTaskPane ? " chat-view--task-pane" : ""}`} style={{
+    <div onPaste={handleChatPaste} className={`chat-view chat-view--unified-history${desktopTaskPane ? " chat-view--task-pane" : ""}`} style={{
       display: "flex",
       flexDirection: "column",
       height: "100%",
@@ -5288,6 +5274,7 @@ export default function ChatView({
                 sessionId={viewSessionId}
                 boundary={boundary}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
+                expandWhileRunning={expandExecutionWhileRunning}
                 renderContent={renderMessageContent}
                 runtimeProgress={runtimeProgress}
                 nativeSubagents={nativeSubagents}
@@ -5309,6 +5296,7 @@ export default function ChatView({
             const traceView = <CodexExecutionTrace
                 trace={chatMsg.executionTrace}
                 botView={personalAgentModel ? (inBotTurn && botExecution ? "execution" : "chat") : undefined}
+                expandWhileRunning={expandExecutionWhileRunning}
                 boundary={boundary}
                 loadTrace={loadCodexExecutionTrace}
                 onActiveTraceLoaded={followRestoredTrace}
@@ -6789,13 +6777,13 @@ export default function ChatView({
           focused={pageActive} onClose={closeTerminalDock} />
       </Suspense>}
 
-      <MessageImageLightbox
+      {desktopWorkspaceActive && <MessageImageLightbox
         image={previewedMessageImage}
         onClose={() => setPreviewedMessageImage(null)}
-      />
+      />}
 
       {/* ── Picker overlays rendered via portal to escape overflow:hidden ancestors ── */}
-      <MotionPortal surface="menu">{atQuery !== null && pickerOptionCount > 0 && (
+      <MotionPortal surface="menu">{desktopWorkspaceActive && atQuery !== null && pickerOptionCount > 0 && (
         <div ref={mentionMenuRef} className="composer-picker" aria-label="引用" style={{
           position: "fixed",
           ...mentionMenuPosition,
@@ -6827,7 +6815,7 @@ export default function ChatView({
         </div>
       )}</MotionPortal>
 
-      <MotionPortal surface="menu">{filteredSkills.length > 0 && (
+      <MotionPortal surface="menu">{desktopWorkspaceActive && filteredSkills.length > 0 && (
         <div ref={slashMenuRef} className="composer-picker" role="region" aria-label={slashCommand ? "指令和技能" : "Codex 技能"} style={{
           position: "fixed",
           ...slashMenuPosition,

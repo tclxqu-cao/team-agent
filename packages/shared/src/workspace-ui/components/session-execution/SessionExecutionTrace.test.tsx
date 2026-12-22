@@ -32,6 +32,20 @@ function render(isRunning: boolean, durationMs?: number) {
 }
 
 describe("SessionExecutionTrace", () => {
+  it("keeps live mobile Bot details collapsed until opened", () => {
+    const html = renderToStaticMarkup(<SessionExecutionTrace
+      group={{ id: "bot-work", turnId: "bot-turn", isRunning: true, messages: [
+        { id: "progress", role: "assistant", content: "正在核对执行步骤", timestamp: 1,
+          presentation: { agentMessagePhase: "commentary" } },
+      ] }}
+      showWorkDuration expandWhileRunning={false}
+      renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} onLoadResult={vi.fn()}
+    />);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).not.toContain("正在核对执行步骤");
+  });
+
   it("restores both question splits and continues the same turn below the answers", () => {
     const work = (id: string): ChatMessage => ({ id, role: "assistant", content: "核对", timestamp: 1,
       presentation: { agentMessagePhase: "commentary" } });

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../stores/agentStore";
 import { applyCodexLiveExecutionEvent, reconcileCodexExecutionSegments } from "../session-execution/codex-execution-trace";
+import { groupSessionExecutionMessages } from "../session-execution/session-execution-trace";
 import {
   activeCodexExecutionTrace,
   loadCodexExecutionTracePage,
@@ -270,6 +271,28 @@ describe("native live/history ownership", () => {
     const afterCompaction = restoreSessionHistoryPage({ id: "native", messages: [checkpoint, ...source], history: { hasMore: false } });
     expect(afterCompaction[0].isCompactionSummary).toBe(true);
     expect(afterCompaction[1].historyPrefixId).toBe(complete[0].historyPrefixId);
+  });
+
+  it("folds Bot work after a checkpoint on a paginated history page", () => {
+    const history = restoreSessionHistoryPage({
+      id: "personal-agent", agentType: "customer-agent", history: { hasMore: true },
+      messages: [
+        { historyId: "checkpoint", role: "user", name: "__compaction_checkpoint__", content: '{"summary":"已压缩上下文"}' },
+        { historyId: "inspect", role: "assistant", content: "",
+          toolCalls: [{ id: "inspect-screen", name: "computer", arguments: {} }] },
+        { historyId: "check", role: "assistant", content: "",
+          toolCalls: [{ id: "check-job", name: "personal_agent_jobs", arguments: {} }] },
+        { historyId: "answer", role: "assistant", content: "这是最终回复",
+          presentation: { completionDurationMs: 2_000,
+            reasoning: [{ sectionIndex: 0, text: "这里是本轮思考" }] } },
+      ],
+    });
+    const grouped = groupSessionExecutionMessages(history, false);
+    expect(grouped).toHaveLength(3);
+    expect(grouped[0].isCompactionSummary).toBe(true);
+    expect(grouped[1].executionGroup?.messages.map(message => message.id)).toEqual(["inspect", "check", "answer:reasoning"]);
+    expect(grouped[2]).toMatchObject({ id: "answer", content: "这是最终回复" });
+    expect(grouped[2].presentation?.reasoning).toBeUndefined();
   });
 
   it("retains the native compaction marker identity when restoring a Codex core page", () => {

@@ -583,10 +583,12 @@ export function restoreSessionHistoryPage(detail: SessionHistoryDetail | null): 
     || (message.role === "assistant" && !message.askUser && !message.widget)
   ));
   const first = restored[prefixStart];
-  if (!isCodexCore && detail?.id && detail.history?.hasMore === false
+  const startsAfterCheckpoint = detail?.agentType === "customer-agent" && prefixStart > 0
+    && restored.slice(0, prefixStart).some(message => message.isCompactionSummary && message.name === "__compaction_checkpoint__");
+  if (!isCodexCore && detail?.id && (detail.history?.hasMore === false || startsAfterCheckpoint)
     && first?.role === "assistant" && !first.executionTrace && !first.presentation?.executionTrace) {
-    // The native branch itself can start after compaction. A complete prefix
-    // may be folded without fetching another page or inventing a user/turn.
+    // A real checkpoint also bounds the visible prefix when earlier pages
+    // exist. Group its remaining work without inventing a user message.
     const identity = first.presentation?.reasoning?.[0]?.itemId ?? first.id;
     restored[prefixStart] = { ...first, historyPrefixId: `history-prefix:${detail.id}:${identity}` };
   }
