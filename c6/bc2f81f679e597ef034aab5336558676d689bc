@@ -1,0 +1,46 @@
+packages/shared/src/workspace-ui/lib/session-history/session-history.test.ts
+  s_7d1ed93596b831::t_10c62a678ed0d4 2,6,25-70,92
+  s_7d1ed93596b831::t_c7fd34f127e8a4 71-91
+  s_7d1ed93596b831::t_fdf512a29f2920 1669
+  s_57b7033b6127ee::t_2c1946c93e4be2 93
+packages/ca-agent/src/infrastructure/tools/builtin/AskUserTool.ts
+  s_1c562cbc361fd1::t_9e6dc229e71ffe 75-79
+packages/shared/src/workspace-ui/lib/session-history/session-history.ts
+  s_7d1ed93596b831::t_fdf512a29f2920 183-189,226,234-237,611-613,623,631-633,860
+packages/ca-agent/src/interfaces/app-server/http.test.ts
+  s_1c562cbc361fd1::t_9f76ff03329655 334-338,340,342,345-346,361-362
+  s_1c562cbc361fd1::t_235e8d640957ab 16,339,341,343-344,347-360,363-368
+  s_1c562cbc361fd1::t_42fc4a7a36659d 369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c6bc2f81f679e597ef034aab5336558676d689bc",
+  "prompts": {},
+  "sessions": {
+    "s_1c562cbc361fd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a0a5-6ba9-75a0-a389-6dd97348b057",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_57b7033b6127ee": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d61f1be71ffejDYvQ99yGKAYpf",
+        "model": "deepseek-v4.1-flash-free"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_7d1ed93596b831": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29e55-cf8f-7372-b9f0-72da267978b1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
