@@ -190,6 +190,7 @@ export class CaRuntimeAdapter implements AgentRuntimeAdapter {
         id, input, images,
         ...(staged ? { attachments: staged } : {}),
         permissionMode: options?.permissionMode, modelId: options?.model?.id,
+        historyRecall: options?.historyRecall,
       });
       admitted = true;
       this.ownedRuns.add(id);

@@ -63,6 +63,7 @@ outputs/
 packages/desktop/release/
 packages/desktop/assets/bootstrap/
 packages/desktop/assets/runtime/
+packages/desktop/assets/memory-engines/
 packages/server/.agents/
 packages/server/remote-authorization.json
 

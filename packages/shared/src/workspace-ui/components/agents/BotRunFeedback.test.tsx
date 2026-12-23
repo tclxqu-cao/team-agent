@@ -16,7 +16,8 @@ describe("Bot run feedback", () => {
     const html = renderToStaticMarkup(<BotThinking avatar={<PersonalAgentAvatar connected={connected} />}
       activity={{ kind: "pending" }} waitingForUser={false} />);
     expect(html).toContain('role="status"');
-    expect(html).toContain("思考中");
+    expect(html).toContain('aria-label="思考中"');
+    expect(html).not.toContain(">思考中<");
     expect(html).toContain("personal-agent-thinking-spinner");
     expect(html).toContain(`data-connected="${connected}"`);
     expect(html).toContain(connected ? "已连接服务端" : "未连接服务端");
@@ -76,5 +77,14 @@ describe("Bot run feedback", () => {
     expect(render("execution")).not.toContain("<details");
     expect(render("chat")).toBe("");
     expect(render()).toContain("已工作");
+  });
+
+  it.each([true, false])("omits the work clock from the Bot inspector (running=%s)", isRunning => {
+    const html = renderToStaticMarkup(<CodexExecutionTrace botView="execution" isRunning={isRunning} durationMs={10_000}
+      trace={{ turnId: "bot-turn", revision: "rev-1" }}
+      loadTrace={vi.fn()} loadToolResult={vi.fn()} renderContent={text => text}
+      runtimeProgress={[]} nativeSubagents={{}} />);
+    expect(html).toContain("执行过程");
+    expect(html).not.toContain("已工作");
   });
 });

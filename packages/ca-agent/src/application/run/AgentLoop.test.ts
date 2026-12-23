@@ -6,7 +6,7 @@ import type { IModelProvider, StreamEvent, Message, StreamOptions } from '@agent
 import { estimateRequestTokens } from '@agent/core';
 import type { IToolRegistry, IToolExecutor, ToolContext, ToolResult } from '@agent/core';
 import type { IContextAssembler, AssembledContext } from '@agent/core';
-import type { IMemoryStore } from '@agent/core';
+import type { MemoryAccess } from '@agent/core';
 
 function createMockModel(): IModelProvider {
   return {
@@ -67,7 +67,7 @@ function createMockContextAssembler(): IContextAssembler {
   };
 }
 
-function createMockMemoryStore(): IMemoryStore {
+function createMockMemoryStore(): MemoryAccess {
   return {
     get: async () => null,
     set: async () => {},

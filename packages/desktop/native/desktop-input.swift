@@ -586,6 +586,7 @@ let permissionQueue = DispatchQueue(label: "desktop-input.permissions")
 // Credentials stay in the native remote component. Responses never include a password.
 let unlockService = "com.agentroam.desktop-unlock"
 let unlockPreferences = UserDefaults(suiteName: "com.agentroam.desktop-unlock")!
+let unlockEnabledKey = "enabled"
 func unlockLocked() -> Bool? {
     guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return nil }
     return (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue ?? false
@@ -642,14 +643,26 @@ func unlockFindField(pid: pid_t) -> AXUIElement? {
 func handleUnlock(_ command: [String: Any]) throws -> [String: Any] {
     let op = command["op"] as? String ?? ""
     if unlockLocked() == false { unlockPreferences.set(false, forKey: "submitted") }
-    if op == "unlock_status" { return ["configured": unlockConfigured()] }
+    if op == "unlock_status" {
+        let configured = unlockConfigured()
+        return ["configured": configured, "enabled": unlockPreferences.object(forKey: unlockEnabledKey) as? Bool ?? configured]
+    }
+    if op == "unlock_set_enabled" {
+        guard let enabled = command["enabled"] as? Bool else { throw HelperError("需要自动解锁开关状态") }
+        unlockPreferences.set(enabled, forKey: unlockEnabledKey)
+        return ["enabled": enabled]
+    }
     if op == "unlock_remove" {
         let status = SecItemDelete(unlockQuery() as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw HelperError("无法删除钥匙串密码") }
+        if unlockPreferences.object(forKey: unlockEnabledKey) != nil {
+            unlockPreferences.set(false, forKey: unlockEnabledKey)
+        }
         unlockPreferences.set(false, forKey: "submitted")
         return ["configured": false]
     }
     if op == "unlock_save" {
+        guard unlockPreferences.object(forKey: unlockEnabledKey) as? Bool != false else { throw HelperError("请先开启 Mac 自动解锁") }
         guard let password = command["password"] as? String, (1...128).contains(password.utf8.count),
               password.unicodeScalars.allSatisfy({ (32...126).contains($0.value) }),
               password.allSatisfy({ textKeycode($0) != nil }) else { throw HelperError("密码包含不支持的字符") }
@@ -673,6 +686,7 @@ func handleUnlock(_ command: [String: Any]) throws -> [String: Any] {
     }
     guard op == "unlock_saved" else { throw HelperError("不支持的自动解锁操作") }
     if unlockLocked() == false { return ["unlocked": true] }
+    guard unlockPreferences.object(forKey: unlockEnabledKey) as? Bool != false else { throw HelperError("Mac 自动解锁已关闭") }
     guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
           (session["kCGSSessionUserIDKey"] as? NSNumber)?.uint32Value == getuid(),
           (session["kCGSSessionOnConsoleKey"] as? NSNumber)?.boolValue == true else { throw HelperError("当前会话不属于已配置的用户") }
@@ -764,7 +778,7 @@ func handle(_ line: String) -> String? {
     let op = command["op"] as? String ?? ""
     do {
         switch op {
-        case "unlock_status", "unlock_save", "unlock_remove", "unlock_saved":
+        case "unlock_status", "unlock_set_enabled", "unlock_save", "unlock_remove", "unlock_saved":
             var payload = try handleUnlock(command); payload["ok"] = true
             return reply(id, payload)
         case "check":

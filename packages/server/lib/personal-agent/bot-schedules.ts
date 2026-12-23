@@ -6,6 +6,7 @@ import { DEFAULT_BOT_CONVERSATION_ENGINE, type PersonalAgentProfile } from "@age
 import { getServerBaseDir } from "../host/server-data-dir";
 import { todoServices } from "../todo/todo-service";
 import { anonymousPrincipal } from "../web-auth/anonymous";
+import { parseBotToolArguments } from "./bot-tool-arguments";
 
 const taskId = z.string().min(1).max(200);
 const requestId = z.string().trim().min(1).max(128);
@@ -82,7 +83,7 @@ export function cancelBotSchedules(botId: string, sessionId?: string) {
 
 /** Identity comes from the host or the authenticated live backing thread, never model arguments. */
 export function botSchedule(input: unknown, botId: string, sessionId: string, profile: BotIdentity) {
-  const op = operation.parse(input);
+  const op = parseBotToolArguments(operation, input);
   const ownerId = anonymousPrincipal().userId;
   const { db, todos, uow, executions } = todoServices();
   return db.transaction(() => {

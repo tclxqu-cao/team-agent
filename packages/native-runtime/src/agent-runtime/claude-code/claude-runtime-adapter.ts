@@ -1,3 +1,4 @@
+import { runtimeMcpExpectedTools, runtimeMcpServerName } from "../execution/runtime-tool-injection.js";
 import type { SessionForkPoint } from "@agent/core";
 import { completedForkMessageIndex } from "../session/session-fork-point.js";
 import { ComposerPredictions } from "../execution/composer-predictions.js";
@@ -713,7 +714,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
       prompt: inputQueue,
       options: {
         cwd: detail.cwd,
-        ...(todoMcp ? { mcpServers: { "agentroam-todo": todoMcp } } : {}),
+        ...(todoMcp ? { mcpServers: { [runtimeMcpServerName(todoMcp)]: todoMcp } } : {}),
         ...(isDraft ? { sessionId: nativeSessionId } : { resume: nativeSessionId }),
         includePartialMessages: true,
         promptSuggestions: true,
@@ -747,13 +748,15 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
         // can reach the model; a configured process is not a connected MCP.
         await activeQuery.initializationResult();
         if (this.abortedSessions.has(nativeSessionId)) { yield { type: "turn_aborted" }; return; }
-        const configured = await activeQuery.setMcpServers({ "agentroam-todo": todoMcp });
+        const serverName = runtimeMcpServerName(todoMcp);
+        const expectedTools = runtimeMcpExpectedTools(todoMcp);
+        const configured = await activeQuery.setMcpServers({ [serverName]: todoMcp });
         if (this.abortedSessions.has(nativeSessionId)) { yield { type: "turn_aborted" }; return; }
-        if (configured.errors["agentroam-todo"]) throw new RuntimeSessionError(`Claude Code Todo MCP: ${configured.errors["agentroam-todo"]}`, "NATIVE_PROTOCOL_ERROR");
-        const server = (await activeQuery.mcpServerStatus()).find(server => server.name === "agentroam-todo");
+        if (configured.errors[serverName]) throw new RuntimeSessionError(`Claude Code Todo MCP: ${configured.errors[serverName]}`, "NATIVE_PROTOCOL_ERROR");
+        const server = (await activeQuery.mcpServerStatus()).find(server => server.name === serverName);
         if (this.abortedSessions.has(nativeSessionId)) { yield { type: "turn_aborted" }; return; }
-        if (server?.status !== "connected" || !server.tools?.some(tool => tool.name === "todo_get" || tool.name.endsWith("__todo_get"))) {
-          throw new RuntimeSessionError("Claude Code Todo MCP is unavailable or did not expose todo_get", "NATIVE_PROTOCOL_ERROR");
+        if (server?.status !== "connected" || !expectedTools.every(name => server.tools?.some(tool => tool.name === name || tool.name.endsWith(`__${name}`)))) {
+          throw new RuntimeSessionError(`Claude Code MCP is unavailable or did not expose ${expectedTools.join(", ")}`, "NATIVE_PROTOCOL_ERROR");
         }
         inputQueue.push(initialMessage);
         this.todoMcpBySession.set(nativeSessionId, structuredClone(todoMcp));

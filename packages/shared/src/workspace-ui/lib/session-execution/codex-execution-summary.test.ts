@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../stores/agentStore";
-import { codexExecutionTurnDurations } from "./codex-execution-summary";
+import { codexExecutionTraceTiming, codexExecutionTurnDurations } from "./codex-execution-summary";
 import { formatSessionWorkDuration } from "./session-execution-summary";
 
 const message = (id: string, value: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -8,6 +8,17 @@ const message = (id: string, value: Partial<ChatMessage> = {}): ChatMessage => (
 });
 
 describe("Codex execution completion summaries", () => {
+  it("uses the active Broker run instead of an interrupted run's duration on the same turn", () => {
+    const running = { turnId: "turn-1", startedAt: 1_799_994_741_754 };
+    expect(codexExecutionTraceTiming("turn-1", true, 667_849, running)).toEqual({
+      isRunning: true, runStartedAt: running.startedAt, durationMs: undefined,
+    });
+    expect(codexExecutionTraceTiming("turn-2", true, 667_849, running).isRunning).toBe(false);
+    expect(codexExecutionTraceTiming("turn-1", false, 667_849, running)).toEqual({
+      isRunning: false, runStartedAt: undefined, durationMs: 667_849,
+    });
+  });
+
   it("keeps completion ownership when an accepted steer has no native trace yet", () => {
     expect([...codexExecutionTurnDurations([
       message("trace", { executionTrace: { turnId: "current", revision: "live:current" } }),

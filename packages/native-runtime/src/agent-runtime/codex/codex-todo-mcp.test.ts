@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentEvent } from "@agent/core";
 import { CodexRuntimeAdapter } from "./codex-runtime-adapter.js";
 import { assertCodexTodoMcpReady, codexTodoMcpConfiguration, resumeCodexThreadWithTodo } from "./codex-todo-mcp.js";
-import { TODO_NATIVE_INJECTION_SUPPORT, type NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
+import { TODO_NATIVE_INJECTION_SUPPORT, withSessionHistoryMcp, type NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 import type { RpcNotification } from "./codex-app-server-client.js";
 import type { CodexDesktopTools } from "./codex-desktop-tools.js";
 import { RuntimeSessionError } from "../types.js";
@@ -37,9 +37,10 @@ function fixture(options: { desktopTools?: Pick<CodexDesktopTools, "connect"> } 
       return { thread };
     }
     if (method === "mcpServerStatus/list") {
-      const applied = nativeConfiguration[`mcp_servers.${params.serverName}`];
+      const applied = nativeConfiguration[`mcp_servers.${params.serverName}`] as { env?: Record<string, string> } | undefined;
       return { data: applied ? [{ name: params.serverName, runtimeStatus: state.connected ? "connected" : "failed",
-        tools: { todo_get: { name: "todo_get" }, todo_create: { name: "todo_create" } } }] : [] };
+        tools: { ...(!applied.env?.AGENTROAM_HISTORY_THREAD_KEY || applied.env.AGENTROAM_TODO_DESCRIPTOR ? { todo_get: { name: "todo_get" }, todo_create: { name: "todo_create" } } : {}),
+          ...(applied.env?.AGENTROAM_HISTORY_THREAD_KEY ? { session_history: { name: "session_history" } } : {}) } }] : [] };
     }
     if (method === "turn/start") {
       fresh = false;
@@ -104,6 +105,16 @@ describe("Codex per-thread Todo MCP configuration", () => {
     await collect(adapter.run(session.nativeSessionId, "Use Todo again"));
     expect(request.mock.calls.filter(([method]) => method === "thread/resume")).toHaveLength(1);
     expect(state.sentConfigurations).toHaveLength(2);
+  });
+
+  it.each([undefined, configuration()])("mounts the scoped history lookup before the first switched turn", async todo => {
+    const { adapter, request, state } = fixture();
+    const config = withSessionHistoryMcp(todo, "thread-a", "record-a", "/tmp");
+    const session = await adapter.create({ title: "Switched", cwd: "/workspace", todoMcp: config });
+    const events = await collect(adapter.run(session.nativeSessionId, "Review the prior plan", undefined, undefined, undefined, { todoMcp: config }));
+    expect(events.some(event => event.type === "error")).toBe(false);
+    expect(request.mock.calls.some(([method]) => method === "thread/resume")).toBe(false);
+    expect(state.sentConfigurations).toEqual([codexTodoMcpConfiguration(config).config]);
   });
 
   it("drops only its own subscription before configured cold resume and validates readiness before sending", async () => {

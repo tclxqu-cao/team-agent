@@ -131,6 +131,7 @@ for (const platform of await readdir(nodePtyPrebuilds)) {
 // shipped here — missing one only shows up after release, never in dev.
 for (const { dir, dist } of [
   { dir: core, dist: resolve(core, "dist") },
+  ...["memory", "memory-providers", "memory-runtime"].map(name => ({ dir: resolve(root, "packages", name), dist: resolve(root, "packages", name, "dist") })),
   { dir: computerUse, dist: resolve(computerUse, "dist") },
   { dir: nativeRuntime, dist: resolve(nativeRuntime, "dist") },
 ]) {

@@ -122,6 +122,8 @@ export interface UnifiedSessionDetail extends UnifiedSessionSummary {
   snapshotRunId?: string | null;
   /** Status of the retained broker run, independent of externally started turns. */
   snapshotRunStatus?: "active" | "terminal" | null;
+  /** Start time of the active broker run in milliseconds since the epoch. */
+  snapshotRunStartedAt?: number;
   /** Latest native turn observed in snapshotRunId; may precede an external turn. */
   snapshotTurnId?: string | null;
 }
@@ -190,6 +192,8 @@ export interface WorkspaceSessionQuery {
 }
 
 export interface CreateRuntimeSessionOptions {
+  historyThreadKey?: string;
+  historyRecordId?: string;
   todoContext?: import("./execution/runtime-tool-injection").RuntimeTodoContext;
   todoMcp?: import("./execution/runtime-tool-injection").NativeTodoMcpConfiguration;
   title: string;
@@ -230,6 +234,8 @@ export interface RuntimeModelInfo {
 export interface RuntimeRunOptions {
   /** Broker-only, after matching this scheduled occurrence to the admitted queue item. */
   scheduledFullAccess?: boolean;
+  /** Broker-owned directory for standalone CA history lookup. */
+  historyRecall?: { socketPath: string; threadKey: string; recordId: string };
   /** ZCode and OpenCode use null to clear a previous turn's scoped Todo MCP configuration. */
   todoMcp?: import("./execution/runtime-tool-injection").NativeTodoMcpConfiguration | null;
   permissionMode?: ToolPermissionMode;
@@ -249,7 +255,7 @@ export interface RuntimeRunOptions {
   };
 }
 
-export type NativeRunOverrides = { roleIds?: string[]; allowBotTools?: false | "self" | "delegate" } & Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode" | "hostedCaRunToken" | "profileId">;
+export type NativeRunOverrides = { botMemoryId?: string; roleIds?: string[]; allowBotTools?: false | "self" | "delegate" } & Pick<RuntimeRunOptions, "model" | "reasoningEffort" | "attachments" | "codexMode" | "hostedCaRunToken" | "profileId">;
 
 export interface NativeComposerCatalog {
   skills: Array<{ name: string; description: string; displayName?: string }>;

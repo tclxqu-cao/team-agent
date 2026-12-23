@@ -1,6 +1,6 @@
 // ── SQLite Memory Store ──
 import type {
-  IMemoryStore,
+  MemoryAccess,
   MemoryEntry,
   MemoryEntryInput,
   MemoryQueryOptions,
@@ -47,7 +47,7 @@ function scopeRank(scope: MemoryScope): number {
   return index === -1 ? MEMORY_SCOPE_PRIORITY.length : index;
 }
 
-export class SQLiteMemoryStore implements IMemoryStore {
+export class SQLiteMemoryStore implements MemoryAccess {
   private readonly baseDir: string;
 
   constructor(baseDir: string) {

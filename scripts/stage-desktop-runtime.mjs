@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stageDesktopMemoryComponents } from "./memory-upstreams/stage-desktop-components.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const target = process.argv[process.argv.indexOf("--target") + 1];
@@ -28,4 +29,11 @@ for (const [directory, pkg] of [["cli", launcher], [runtimeDirectory, runtime]])
   packages.push({ name: pkg.name, version: pkg.version, file, sha256 });
 }
 await writeFile(resolve(destination, "manifest.json"), `${JSON.stringify({ schemaVersion: 1, target, launcherVersion: launcher.version, packages }, null, 2)}\n`);
+const memoryDestination = resolve(destination, "../memory-engines");
+await mkdir(memoryDestination, { recursive: true });
+const memorySource = process.env.AGENTROAM_BUILD_MEMORY_COMPONENTS?.trim();
+if (memorySource) {
+  if (resolve(memorySource) === memoryDestination) throw new Error("Memory component input and staging paths must differ");
+  await stageDesktopMemoryComponents(resolve(memorySource), memoryDestination, target);
+}
 console.log(`Staged verified desktop runtime bundle for ${target}`);

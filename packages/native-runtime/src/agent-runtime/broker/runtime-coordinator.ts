@@ -1,6 +1,8 @@
+import { join, resolve } from "node:path";
+import { configuredMemoryService, memoryRuntimeEnvironment, openVikingExtractionQueue, type ExtractionQueue } from "@agent/memory-providers";
 import { roleModel } from "../execution/role-model.js";
 import { nativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
-import { projectSessionDetail, projectSessionSummary, type SessionProjectionOptions } from "./session-projection.js";
+import { nativeMemoryMessages, projectSessionDetail, projectSessionSummary, type SessionProjectionOptions } from "./session-projection.js";
 import { canStartSessionRun } from "../execution/session-run-admission.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -9,9 +11,11 @@ import {
   sessionHistoryMessageId,
   sessionQueueItemKind,
   EngineSwitchDelivery,
+  EngineThreadHistoryRecall,
   renderContextHandoff,
   scopedHistory,
   SessionQueryIndexCache,
+  SQLiteMemoryStore,
   SessionFileChangeCache,
   type Message,
   type SessionGoal,
@@ -31,8 +35,10 @@ import {
   type NativeGoalMutation,
   type NativeSessionGoal,
 } from "../execution/native-session-goal.js";
+import { resolveNativeRuntimeSocketPath } from "./socket-server.js";
 import {
   prepareTodoInjection,
+  withSessionHistoryMcp,
   TODO_MCP_UNAVAILABLE_EVENT,
   type RuntimeTodoContext,
 } from "../execution/runtime-tool-injection";
@@ -105,6 +111,9 @@ interface ForkHistoryFiles {
 }
 
 export class RuntimeCoordinator {
+  private memoryExtraction?: ExtractionQueue;
+  private memoryExtractionFingerprint?: string;
+  private readonly memoryRefresh: ReturnType<typeof setInterval>;
   private readonly fileChanges = new SessionFileChangeCache();
   private readonly runtime: UnifiedSessionService;
   private readonly activeExecutions = new Map<string, Promise<void>>();
@@ -127,6 +136,7 @@ export class RuntimeCoordinator {
     runtime: UnifiedSessionService | ((onApprovalResolved: (questionId: string) => void) => UnifiedSessionService),
     private readonly publishSocketEvent: (sessionId: string, event: BrokerRunEvent) => void,
     private readonly forkHistoryFiles: ForkHistoryFiles,
+    private readonly runtimeDirectory: string,
   ) {
     this.runtime = typeof runtime === "function"
       ? runtime(questionId => this.handleApprovalResolved(questionId))
@@ -134,6 +144,27 @@ export class RuntimeCoordinator {
     const pendingSessions = this.state.listPendingSessions();
     for (const pending of pendingSessions) this.pendingCreations.set(pending.id, pending);
     this.runtime.restoreDrafts?.(pendingSessions);
+    this.refreshMemoryExtraction();
+    this.memoryRefresh = setInterval(() => this.refreshMemoryExtraction(), 15_000);
+    this.memoryRefresh.unref();
+  }
+
+  private refreshMemoryExtraction(): ExtractionQueue | undefined {
+    const dataDir = process.env.AGENT_DATA_DIR;
+    const env = dataDir ? memoryRuntimeEnvironment(dataDir) : process.env;
+    const fingerprint = JSON.stringify([
+      env.AGENTROAM_MEMORY_ENGINE, env.AGENTROAM_OPENVIKING_URL, env.AGENTROAM_OPENVIKING_API_KEY,
+      env.AGENTROAM_OPENVIKING_AUTO_EXTRACT, env.AGENTROAM_OPENVIKING_SCOPED, env.AGENTROAM_OPENVIKING_INSTANCE,
+    ]);
+    if (fingerprint === this.memoryExtractionFingerprint) return this.memoryExtraction;
+    this.memoryExtractionFingerprint = fingerprint;
+    this.memoryExtraction?.stop();
+    this.memoryExtraction = openVikingExtractionQueue(join(this.runtimeDirectory, "memory-jobs"), async source => {
+      const snapshot = this.state.memoryRun?.(source.sessionId, source.runId);
+      return snapshot ? nativeMemoryMessages(snapshot.run, snapshot.events) : null;
+    }, () => logGlobal("warn", "native-broker", "OpenViking extraction will retry"), env);
+    this.memoryExtraction?.start();
+    return this.memoryExtraction;
   }
 
   protected recoverInterruptedRuns(endInterruptedGoals?: boolean): void {
@@ -158,6 +189,8 @@ export class RuntimeCoordinator {
 
   protected beginStop(): void {
     this.stopped = true;
+    clearInterval(this.memoryRefresh);
+    this.memoryExtraction?.stop();
     for (const timer of this.abortFallbackTimers) clearTimeout(timer);
     this.abortFallbackTimers.clear();
     this.localSubscribers.clear();
@@ -320,7 +353,10 @@ export class RuntimeCoordinator {
     try {
       const injection = options.todoContext && options.agentType !== "customer-agent" ? await prepareTodoInjection(options.todoContext, options.agentType).catch(error => { if (options.todoContext?.executionId) throw error; return undefined; }) : undefined;
       if (options.todoContext?.executionId && injection?.status !== "configured") throw new Error("Scheduled Todo MCP injection is unavailable for this Agent");
-      const created = await this.runtime.create({ ...options, ...(injection?.status === "configured" ? { todoMcp: injection.configuration } : {}) });
+      const configured = injection?.status === "configured" ? injection.configuration : options.todoMcp;
+      const todoMcp = options.historyThreadKey && options.historyRecordId && options.agentType !== "customer-agent" && !options.todoContext?.executionId
+        ? withSessionHistoryMcp(configured, options.historyThreadKey, options.historyRecordId, this.runtimeDirectory) : configured;
+      const created = await this.runtime.create({ ...options, ...(todoMcp ? { todoMcp } : {}) });
       if (options.todoContext) this.state.todoOutbox.set(created.id, options.todoContext);
       console.log(`[broker-host ${new Date().toISOString().slice(11,23)}] create exit: ${created.id}`);
       this.pendingCreations.set(created.id, created);
@@ -427,6 +463,13 @@ export class RuntimeCoordinator {
     const detail = await this.readHistory(id, query);
     const messages = this.fileChanges.project(id, detail.messages, detail.cwd);
     return messages === detail.messages ? detail : { ...detail, messages };
+  }
+
+  recallSessionHistory(threadKey: string, recordId: string, input: unknown, expectedSessionId?: string) {
+    const thread = this.state.engineSwitch.threads.get(threadKey);
+    const record = this.state.engineSwitch.records.list(threadKey, false).find(item => item.id === recordId);
+    if (!thread || !record || record.toSessionId !== thread.currentSessionId || (expectedSessionId && thread.currentSessionId !== expectedSessionId)) throw new RuntimeSessionError("History tool belongs to another engine phase", "STALE_THREAD");
+    return new EngineThreadHistoryRecall(this.state.engineSwitch, sessionId => this.get(sessionId)).lookup(thread.currentSessionId, input);
   }
 
   private async readHistory(id: string, query?: SessionHistoryQuery): Promise<UnifiedSessionDetail> {
@@ -1048,6 +1091,7 @@ export class RuntimeCoordinator {
             if (roleIds.length) config.env.AGENTROAM_ROLE_IDS = JSON.stringify(roleIds);
             if (runOverrides?.allowBotTools !== undefined) {
               config.env.AGENTROAM_BOT_TOOLS = runOverrides.allowBotTools === false ? "0" : runOverrides.allowBotTools;
+              if (runOverrides.botMemoryId) config.env.AGENTROAM_BOT_MEMORY_ID = runOverrides.botMemoryId;
             }
           }
           options.todoMcp = config;
@@ -1080,8 +1124,39 @@ export class RuntimeCoordinator {
           }
         }
       }
+      const historyThreadKey = this.state.engineSwitch.records.threadOfSession(run.sessionId);
+      if (!todoContext?.executionId && historyThreadKey
+        && this.state.engineSwitch.threads.get(historyThreadKey)?.currentSessionId === run.sessionId) {
+        const record = this.state.engineSwitch.records.list(historyThreadKey, false).find(item => item.toSessionId === run.sessionId);
+        if (record && run.agentType !== "customer-agent") {
+          options.todoMcp = withSessionHistoryMcp(options.todoMcp, historyThreadKey, record.id, this.runtimeDirectory);
+        } else if (record) {
+          options.historyRecall = { socketPath: resolveNativeRuntimeSocketPath(this.runtimeDirectory), threadKey: historyThreadKey, recordId: record.id };
+        }
+      }
       const observeFileChanges = this.fileChanges.startRun(run.sessionId, workspace);
-      for await (const event of this.runtime.run(run.sessionId, delivery.input, delivery.images, agentIds, agentName, options)) {
+      const botTools = runOverrides?.allowBotTools;
+      const isNativeConversation = run.agentType !== "customer-agent" && botTools !== "self" && botTools !== "delegate";
+      let runtimeInput = delivery.input;
+      const dataDir = process.env.AGENT_DATA_DIR;
+      const memoryEnv = dataDir ? memoryRuntimeEnvironment(dataDir) : undefined;
+      const botMemoryId = runOverrides?.botMemoryId;
+      if ((isNativeConversation || botMemoryId) && dataDir && workspace && memoryEnv?.AGENTROAM_MEMORY_ENGINE && !runtimeInput.startsWith("/")) {
+        try {
+          const memory = configuredMemoryService(new SQLiteMemoryStore(dataDir), memoryEnv);
+          const context = await memory.generateContext(run.input, 800, { scopes: [
+            { scope: "project", scopeId: resolve(workspace) },
+            ...(botMemoryId ? [botMemoryId] : runOverrides?.roleIds ?? agentIds ?? []).map(scopeId => ({ scope: "agent" as const, scopeId })),
+            { scope: "global", scopeId: "" },
+          ] });
+          if (context) runtimeInput = `[AgentRoam historical reference]
+${context}
+[/AgentRoam historical reference]
+
+${runtimeInput}`;
+        } catch { logGlobal("warn", "native-broker", "Memory recall skipped for this turn"); }
+      }
+      for await (const event of this.runtime.run(run.sessionId, runtimeInput, delivery.images, agentIds, agentName, options)) {
         try { delivery.confirm(event); }
         catch (error) { logGlobal("warn", "native-broker", "Failed to persist context delivery; retained for retry", error, { runId: run.runId }); }
         if (event.type === "error" && event.code === "CANCEL_CONFIRMATION_TIMEOUT") {
@@ -1102,6 +1177,11 @@ export class RuntimeCoordinator {
         if (recorded && isTerminalEvent(recorded.event)) {
           terminalSeen = true;
           completed = recorded.event.type === "done";
+          if (completed && recorded.event.result?.status === "completed" && isNativeConversation && workspace) {
+            await this.refreshMemoryExtraction()?.enqueue({ sessionId: run.sessionId, runId: run.runId }, {
+              scope: "project", scopeId: resolve(workspace),
+            }).catch(() => logGlobal("warn", "native-broker", "Could not queue OpenViking extraction"));
+          }
         }
       }
       if (!terminalSeen) {

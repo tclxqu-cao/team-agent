@@ -947,6 +947,24 @@ describe("Mac password settings endpoint", () => {
       expect(f.helper.request).not.toHaveBeenCalled();
     } finally { await f.close(); }
   });
+  it("toggles automatic unlock without forwarding credentials and reads back both settings", async () => {
+    const f = await fixture({platform: "darwin"});
+    let enabled = true;
+    try {
+      f.helper.request.mockImplementation(async (command: { op: string; enabled?: boolean }) => {
+        if (command.op === "unlock_set_enabled") enabled = command.enabled === true;
+        return { ok: true, configured: true, enabled };
+      });
+      expect((await send(f, {action: "set-enabled", enabled: false}, false)).status).toBe(403);
+      expect((await send(f, {action: "set-enabled", enabled: "false"})).status).toBe(400);
+      expect(f.helper.request).not.toHaveBeenCalled();
+      expect(await send(f, {action: "set-enabled", enabled: false, password: "ignored"})).toEqual({status: 200, body: {enabled: false}});
+      expect(f.helper.request).toHaveBeenLastCalledWith({op: "unlock_set_enabled", enabled: false});
+      expect((await send(f)).body).toMatchObject({configured: true, enabled: false});
+      expect(await send(f, {action: "set-enabled", enabled: true})).toEqual({status: 200, body: {enabled: true}});
+      expect((await send(f)).body).toMatchObject({configured: true, enabled: true});
+    } finally { await f.close(); }
+  });
   it("redacts native errors that could contain sensitive text", async () => {
     const f = await fixture({platform: "darwin"});
     try {

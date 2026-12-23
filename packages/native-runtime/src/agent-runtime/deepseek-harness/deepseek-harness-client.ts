@@ -8,6 +8,12 @@ import { resolveNativeCliCommand } from "../transport/native-cli-command.js";
 import { RuntimeSessionError } from "../types.js";
 
 export type HarnessRecord = Record<string, unknown>;
+export class HarnessHttpError extends RuntimeSessionError {
+  constructor(readonly status: number) {
+    super(`DeepSeek Harness 接口不可用 (${status})`, "RUNTIME_UNAVAILABLE");
+  }
+}
+
 export function harnessRecord(value: unknown): HarnessRecord {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new RuntimeSessionError("DeepSeek Harness 返回了无效的数据", "NATIVE_PROTOCOL_ERROR");
   return value as HarnessRecord;
@@ -205,7 +211,7 @@ export class DeepSeekHarnessClient implements HarnessConnection {
       throw new RuntimeSessionError("DeepSeek Harness 接口连接失败，下次请求将重新连接", "RUNTIME_UNAVAILABLE");
     });
     if (!response.ok) {
-      throw new RuntimeSessionError(`DeepSeek Harness 接口不可用 (${response.status})`, "RUNTIME_UNAVAILABLE");
+      throw new HarnessHttpError(response.status);
     }
     const envelope = harnessRecord(await response.json());
     if (envelope.type !== "server-response" || envelope.rpcId !== rpcId) throw new RuntimeSessionError("DeepSeek Harness 响应标识不匹配", "NATIVE_PROTOCOL_ERROR");

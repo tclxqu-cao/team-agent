@@ -4,13 +4,19 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { TodoServiceClient } from "@agent/core";
 import { TODO_EXECUTION_INSTRUCTIONS, TODO_TOOLS, TODO_TOOL_INSTRUCTIONS, todoToolOperation } from "@agent/core";
-export function createTodoMcpServer(client: Pick<TodoServiceClient, "call">, scope: string, session?: ReturnType<typeof sessionTools>, schemas = sessionToolSchemas) {
+import { sessionHistoryTool } from "../agent-runtime/execution/session-history-mcp.js";
+export function createTodoMcpServer(client: Pick<TodoServiceClient, "call">, scope: string, session?: ReturnType<typeof sessionTools>, schemas = sessionToolSchemas, history?: ReturnType<typeof sessionHistoryTool>) {
   const bridge = scope === "manage" ? session : undefined;
   const allowed = scope === "execution" ? TODO_TOOLS.filter(t => ["todo_get", "todo_report_execution"].includes(t.name)) : TODO_TOOLS.filter(t => t.name !== "todo_report_execution");
-  const server = new Server({ name: "agentroam-todo", version: "1.0.0" }, { capabilities: { tools: {} }, instructions: scope === "execution" ? TODO_EXECUTION_INSTRUCTIONS : TODO_TOOL_INSTRUCTIONS });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: bridge ? [...allowed, ...schemas] : allowed }));
+  const historyTool = scope === "manage" ? history : undefined;
+  const instructions = scope === "execution" ? TODO_EXECUTION_INSTRUCTIONS : [TODO_TOOL_INSTRUCTIONS, historyTool?.description].filter(Boolean).join("\n");
+  const server = new Server({ name: "agentroam-todo", version: "1.0.0" }, { capabilities: { tools: {} }, instructions });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [...allowed, ...(bridge ? schemas : []), ...(historyTool ? [{ name: historyTool.name, description: historyTool.description, inputSchema: historyTool.inputSchema }] : [])] }));
   server.setRequestHandler(CallToolRequestSchema, async request => {
     try {
+      if (historyTool && request.params.name === historyTool.name) {
+        return { content: [{ type: "text", text: JSON.stringify(await historyTool.execute(request.params.arguments ?? {})) }] };
+      }
       if (bridge && schemas.some(t => t.name === request.params.name)) {
         const result = await bridge(request.params.name, request.params.arguments ?? {});
         return { content: [{ type: "text", text: JSON.stringify(result ?? null) }] };
@@ -42,7 +48,7 @@ export async function runTodoMcpStdio(options: { serviceId: string; descriptorPa
       const identity = await client.call("identity");
       return identity.scope === "manage" && identity.serviceId === options.serviceId;
     }, interactiveScope, client) : undefined;
-  await createTodoMcpServer(client, scope, session, scopedSessionToolSchemas(interactiveScope)).connect(new StdioServerTransport());
+  await createTodoMcpServer(client, scope, session, scopedSessionToolSchemas(interactiveScope), interactiveLaunch ? sessionHistoryTool(process.env) : undefined).connect(new StdioServerTransport());
 }
 
 /** A manually exported LSP snapshot exposes only language queries. No gateway

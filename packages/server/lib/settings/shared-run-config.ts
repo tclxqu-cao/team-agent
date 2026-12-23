@@ -5,7 +5,7 @@ import {
   SkillLoader,
   LSPManager,
   readPromptAttachments,
-  type IMemoryStore,
+  type MemoryAccess,
   type SettingsData,
   type ToolExecutionPolicy,
 } from "@agent/core";
@@ -52,6 +52,7 @@ export interface SharedRunOptions {
   skillsProjectDir?: string;
   /** Disable long-term memory context and writes for this run only. */
   memoryEnabled?: boolean;
+  memoryAgentId?: string;
   /** Skills explicitly activated for this run after Agent allowlist validation. */
   activatedSkills?: string[];
   /** Validated, bounded per-run data. It is treated as untrusted context. */
@@ -72,7 +73,7 @@ export interface SharedRunOptions {
   source?: "user" | "goal";
 }
 
-const disabledMemoryStore: IMemoryStore = {
+const disabledMemoryStore: MemoryAccess = {
   async get() { return null; },
   async set() {},
   async delete() {},
@@ -221,11 +222,11 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
     }
   } catch (error) { await close(); throw error; }
   if (memoryEnabled) {
-    const memoryOptions = { agentId: definitionId };
+    const memoryOptions = { agentId: options.memoryAgentId ?? definitionId, defaultScope: options.memoryAgentId ? "agent" as const : undefined };
     builder.withTool(new MemorySearchTool(catalog.memory, memoryOptions))
       .withTool(new MemorySaveTool(catalog.memory, memoryOptions))
       .withTool(new MemoryForgetTool(catalog.memory, memoryOptions));
-    if (definitionId) builder.withMemoryScope({ scope: "agent", scopeId: definitionId });
+    if (memoryOptions.agentId) builder.withMemoryScope({ scope: "agent", scopeId: memoryOptions.agentId });
   }
   const getConfigs = () => catalog.lsp.list();
   builder.withTool(new LspDiagnosticsTool(lsp, getConfigs)).withTool(new LspHoverTool(lsp, getConfigs))

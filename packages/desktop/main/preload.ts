@@ -269,6 +269,7 @@ contextBridge.exposeInMainWorld("desktopDeviceApi", {
 
   // Desktop live view (screen capture + remote control)
   desktopUnlockStatus: () => ipcRenderer.invoke("desktop-unlock:status"),
+  desktopUnlockSetEnabled: (enabled: boolean) => ipcRenderer.invoke("desktop-unlock:set-enabled", enabled),
   desktopUnlockSave: (password: string) => ipcRenderer.invoke("desktop-unlock:save", password),
   desktopUnlockRemove: () => ipcRenderer.invoke("desktop-unlock:remove"),
   desktopLiveSetup: () => ipcRenderer.invoke("desktop-live:setup"),

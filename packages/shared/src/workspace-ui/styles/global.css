@@ -3249,6 +3249,12 @@ input:focus, select:focus, textarea:focus {
   box-shadow: var(--focus-ring);
 }
 
+.execution-trace__duration {
+  color: var(--chat-history-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .compaction-banner__line {
   display: flex;
   align-items: center;

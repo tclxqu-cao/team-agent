@@ -9,6 +9,7 @@ interface SessionExecutionTraceProps {
   boundary?: ExecutionBoundary;
   showWorkDuration: boolean;
   active?: boolean;
+  showLiveReasoning?: boolean;
   expandWhileRunning?: boolean;
   renderContent: (text: string) => ReactNode;
   runtimeProgress: RuntimeProgress[];

@@ -1222,9 +1222,9 @@ async function captureDesktopSources(thumbnailSize: { width: number; height: num
   });
 }
 
-async function desktopUnlockRequest(action?: string, password?: string) {
-  const response = await sharedService.json("/api/desktop-unlock", action ? "POST" : "GET",
-    action ? JSON.stringify({ action, ...(password === undefined ? {} : { password }) }) : undefined);
+async function desktopUnlockRequest(input?: { action: "save"; password: string } | { action: "remove" | "unlock" } | { action: "set-enabled"; enabled: boolean }) {
+  const response = await sharedService.json("/api/desktop-unlock", input ? "POST" : "GET",
+    input ? JSON.stringify(input) : undefined);
   const result = JSON.parse(response.body);
   if (response.status !== 200) throw new Error(result.error || "Mac 自动解锁请求失败");
   return result;
@@ -1236,11 +1236,16 @@ ipcMain.handle("desktop-unlock:status", async (event) => {
 ipcMain.handle("desktop-unlock:save", async (event, password: unknown) => {
   trustedServiceSender(event);
   if (typeof password !== "string") throw new Error("请输入 Mac 登录密码");
-  await desktopUnlockRequest("save", password);
+  await desktopUnlockRequest({ action: "save", password });
 });
 ipcMain.handle("desktop-unlock:remove", async (event) => {
   trustedServiceSender(event);
-  await desktopUnlockRequest("remove");
+  await desktopUnlockRequest({ action: "remove" });
+});
+ipcMain.handle("desktop-unlock:set-enabled", async (event, enabled: unknown) => {
+  trustedServiceSender(event);
+  if (typeof enabled !== "boolean") throw new Error("需要自动解锁开关状态");
+  await desktopUnlockRequest({ action: "set-enabled", enabled });
 });
 
 async function startComputerRelay(): Promise<ComputerRelayServer | null> {
@@ -1269,9 +1274,9 @@ async function startComputerRelay(): Promise<ComputerRelayServer | null> {
     unlock: async (signal) => {
       signal?.throwIfAborted();
       const status = await desktopUnlockRequest();
-      if (!status.configured || !status.ready) return;
+      if (status.enabled === false || !status.configured || !status.ready) return;
       signal?.throwIfAborted();
-      await desktopUnlockRequest("unlock");
+      await desktopUnlockRequest({ action: "unlock" });
       signal?.throwIfAborted();
     },
   });

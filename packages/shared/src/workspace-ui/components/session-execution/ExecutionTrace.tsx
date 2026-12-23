@@ -28,6 +28,7 @@ interface ExecutionTraceProps {
   nativeTurn?: boolean;
   isRunning: boolean;
   durationMs?: number;
+  runStartedAt?: number;
   summaryLabel?: string;
   expanded: boolean;
   onToggle: () => void;
@@ -57,13 +58,14 @@ function saveClock(key: string, value: number) {
 }
 
 /** A turn shares one start time. Only a segment observed live can leave a split time. */
-function WorkDuration({ scope, segmentIndex, running, boundary, durationMs, nativeTurn }: {
+function WorkDuration({ scope, segmentIndex, running, boundary, durationMs, nativeTurn, runStartedAt }: {
   scope: string;
   segmentIndex: number;
   running: boolean;
   boundary?: ExecutionBoundary;
   nativeTurn?: boolean;
   durationMs?: number;
+  runStartedAt?: number;
 }) {
   const startKey = `agentroam.execution-clock:${scope}`;
   const splitKey = `agentroam.execution-split:${scope}:${segmentIndex}`;
@@ -71,7 +73,7 @@ function WorkDuration({ scope, segmentIndex, running, boundary, durationMs, nati
   const [elapsed, setElapsed] = useState<number | undefined>(() => {
     if (!running) return boundary ? readClock(splitKey) : undefined;
     const now = Date.now();
-    const saved = readClock(startKey);
+    const saved = validClockStart(runStartedAt, now) ?? readClock(startKey);
     return saved && saved <= now ? now - saved : 0;
   });
   useEffect(() => {
@@ -85,16 +87,21 @@ function WorkDuration({ scope, segmentIndex, running, boundary, durationMs, nati
       return;
     }
     const now = Date.now();
-    const saved = readClock(startKey);
+    const saved = validClockStart(runStartedAt, now) ?? readClock(startKey);
     const start = saved && saved <= now ? saved : now;
     startedAt.current = start;
     saveClock(startKey, start);
     setElapsed(now - start);
     const timer = window.setInterval(() => setElapsed(Math.max(0, Date.now() - start)), 1000);
     return () => window.clearInterval(timer);
-  }, [running, boundary, startKey, splitKey]);
+  }, [running, boundary, startKey, splitKey, runStartedAt]);
 
-  if (running) return <>{formatSessionWorkDuration(elapsed ?? 0, true)}</>;
+  if (running) {
+    const now = Date.now();
+    const authoritativeStart = validClockStart(runStartedAt, now);
+    const duration = authoritativeStart !== undefined ? now - authoritativeStart : elapsed ?? 0;
+    return <span className="execution-trace__duration">{formatSessionWorkDuration(duration, true)}</span>;
+  }
   // Codex attaches the whole turn's duration to every input. A restored
   // segment preceding a steer has no independent timing unless observed live.
   if (nativeTurn && boundary === "steer" && elapsed === undefined) return <>执行过程</>;
@@ -102,11 +109,14 @@ function WorkDuration({ scope, segmentIndex, running, boundary, durationMs, nati
   return <>{formatSessionWorkDuration(duration)}</>;
 }
 
+function validClockStart(value: number | undefined, now: number): number | undefined {
+  return value !== undefined && value > 0 && value <= now ? value : undefined;
+}
+
 export default function ExecutionTrace({
-  messageId, sessionId, turnId, segmentIndex = 0, boundary, nativeTurn, isRunning, durationMs, summaryLabel, expanded, onToggle, children,
+  messageId, sessionId, turnId, segmentIndex = 0, boundary, nativeTurn, isRunning, durationMs, runStartedAt, summaryLabel, expanded, onToggle, children,
 }: ExecutionTraceProps) {
   const contentId = useId();
-  const showRunningClock = isRunning && summaryLabel === undefined;
   // Ordinary history IDs can repeat for the same prompt at the same position in different sessions.
   const identity = turnId ?? messageId ?? contentId;
   const clockScope = sessionId ? JSON.stringify([sessionId, identity]) : identity;
@@ -124,9 +134,10 @@ export default function ExecutionTrace({
           aria-busy={isRunning || undefined}
           onClick={onToggle}
         >
-          <span className={showRunningClock ? "execution-activity-block__preview--active" : undefined}>
+          <span>
             {summaryLabel ?? <WorkDuration key={`${clockScope}:${segmentIndex}`} scope={clockScope}
-              segmentIndex={segmentIndex} running={isRunning} boundary={boundary} durationMs={durationMs} nativeTurn={nativeTurn} />}
+              segmentIndex={segmentIndex} running={isRunning} boundary={boundary} durationMs={durationMs} nativeTurn={nativeTurn}
+              runStartedAt={runStartedAt} />}
           </span>
           <ChevronRight className="execution-trace__chevron" size={14} aria-hidden="true" />
       </button>
@@ -138,6 +149,7 @@ export default function ExecutionTrace({
 interface ExecutionTraceContentProps {
   messages: ChatMessage[];
   active?: boolean;
+  showLiveReasoning?: boolean;
   renderContent: (text: string) => ReactNode;
   runtimeProgress: RuntimeProgress[];
   nativeSubagents: Record<string, NativeSubagentActivity>;
@@ -157,10 +169,10 @@ function ExecutionActivityPreview({ summary, active }: { summary: string; active
   return <span className={`execution-activity-block__preview${active ? " execution-activity-block__preview--active" : ""}`}>{summary}</span>;
 }
 
-export function ExecutionActivityPlaceholder({ summary = "正在处理这条消息" }: { summary?: string }) {
+export function ExecutionActivityPlaceholder({ summary = "正在处理这条消息", active = true }: { summary?: string; active?: boolean }) {
   return <div className="execution-activity-block">
-    <div className="execution-activity-block__summary" role="status" aria-busy="true" aria-label={`${summary}，执行中`}>
-      <ExecutionActivityPreview summary={summary} active />
+    <div className="execution-activity-block__summary" role="status" aria-busy={active || undefined} aria-label={active ? `${summary}，执行中` : summary}>
+      <ExecutionActivityPreview summary={summary} active={active} />
     </div>
   </div>;
 }
@@ -187,6 +199,7 @@ export function ExecutionActivityBlock({ id, summary = "执行操作", items, ac
 export function ExecutionTraceContent({
   messages,
   active = false,
+  showLiveReasoning = false,
   renderContent,
   runtimeProgress,
   nativeSubagents,
@@ -195,9 +208,10 @@ export function ExecutionTraceContent({
   onOpenArtifact,
   onLoadResult,
 }: ExecutionTraceContentProps) {
+  const orderedReasoning = active && showLiveReasoning;
   const rows = useMemo(() => {
     const previousReadResults = new Map<string, string>();
-    return executionActivityRows(messages).map((row) => {
+    return executionActivityRows(messages, orderedReasoning).map((row) => {
       if (row.kind !== "activity") return row;
       const items = row.toolCalls.map((toolCall) => {
         const filePath = typeof toolCall.arguments.file_path === "string"
@@ -218,10 +232,11 @@ export function ExecutionTraceContent({
       });
       return { ...row, items };
     });
-  }, [messages, nativeSubagents, runtimeProgress]);
+  }, [messages, nativeSubagents, runtimeProgress, orderedReasoning]);
 
   const lastRow = rows.at(-1);
-  const pendingSummary = active && lastRow?.kind !== "activity";
+  const pendingSummary = active && lastRow?.kind !== "activity" && lastRow?.kind !== "reasoning"
+    && (!orderedReasoning || lastRow?.kind !== "commentary");
   const summaryStart = lastRow ? messages.findIndex((message) => message.id === lastRow.id) : 0;
   if (rows.length === 0) {
     return active
@@ -237,6 +252,7 @@ export function ExecutionTraceContent({
           role="img" aria-label="电脑操作已完成" title={`电脑操作已完成 · ${row.title}`}>
           <MonitorCheck size={15} aria-hidden="true" />
         </span>}
+        {row.kind === "reasoning" && <ExecutionActivityPlaceholder summary={row.summary} active={active && row === lastRow} />}
         {row.kind === "commentary"
           ? <div className="execution-trace__commentary">{renderContent(row.content)}</div>
           : row.kind === "activity" && <ExecutionActivityBlock id={row.id} summary={row.summary} items={row.items} active={active && row === lastRow}

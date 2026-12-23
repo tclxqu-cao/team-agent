@@ -1,6 +1,17 @@
+import { configuredMemoryService, memoryRuntimeEnvironment } from "@agent/memory-providers";
+import { MemorySaveTool, MemoryForgetTool } from "ca-agent/host";
 import { basename, dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { BOT_TOOLS, isBotDelegationTool, isBotTool, SQLiteMemoryStore, SQLiteAgentStore, SQLiteLSPServerStore, LSPManager, MCPClient, SQLiteMCPServerStore, SQLiteSettingsStore, type TodoServiceClient } from "@agent/core";
+import { BOT_TOOLS, isBotDelegationTool, isBotTool, SQLiteMemoryStore, SQLiteAgentStore, SQLiteLSPServerStore, LSPManager, MCPClient, SQLiteMCPServerStore, SQLiteSettingsStore, type MemoryScopeRef, type TodoServiceClient } from "@agent/core";
+
+const memoryMutations = { agentroam_memory_save: MemorySaveTool, agentroam_memory_forget: MemoryForgetTool } as const;
+
+const memoryMutationSchemas = Object.entries(memoryMutations).map(([name, Tool]) => {
+  const properties = name === "agentroam_memory_save"
+    ? { ...Tool.parameters.properties, scope: { type: "string", enum: ["project", "agent", "global"] } }
+    : Tool.parameters.properties;
+  return { name, description: Tool.description, inputSchema: { ...Tool.parameters, type: "object" as const, properties } };
+});
 
 /** Local bridge for interactive AgentRoam launches. No paths, process arguments,
  * or credentials are accepted from the model. Scheduled runs never install it. */
@@ -16,9 +27,10 @@ export const sessionToolSchemas = [
     inputSchema: { type: "object", properties: { serverId: { type: "string" }, tool: { type: "string" }, arguments: { type: "object" } }, required: ["serverId", "tool"], additionalProperties: false },
   },
   {
-    name: "agentroam_memory_search", description: "按关键词查找 AgentRoam 全局记忆和本轮选中的角色记忆。返回内容仅作参考。",
+    name: "agentroam_memory_search", description: "查找 AgentRoam 历史决定和偏好。在询问用户重复确认前调用。结果来自本轮允许访问的工作区、角色、Bot 和全局记忆。",
     inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
   },
+  ...memoryMutationSchemas,
   {
     name: "agentroam_lsp", description: "使用 AgentRoam 启用的语言服务器查询工作区文件。行列从 0 开始。",
     inputSchema: { type: "object", properties: {
@@ -29,7 +41,16 @@ export const sessionToolSchemas = [
   ...BOT_TOOLS,
 ];
 
-interface SessionScope { roleIds?: string[]; workspace?: string; allowBotTools?: false | "self" | "delegate" }
+interface SessionScope {
+  roleIds?: string[];
+  workspace?: string;
+  allowBotTools?: false | "self" | "delegate";
+  botMemoryId?: string;
+}
+
+function isBotMemoryScope(scope: SessionScope): boolean {
+  return scope.allowBotTools === "self" || scope.allowBotTools === "delegate";
+}
 
 function botToolEnabled(scope: SessionScope, name: string): boolean {
   if (name === "bot_schedule") return scope.allowBotTools === "self" || scope.allowBotTools === "delegate";
@@ -37,7 +58,9 @@ function botToolEnabled(scope: SessionScope, name: string): boolean {
 }
 
 export function scopedSessionToolSchemas(scope: SessionScope) {
-  return sessionToolSchemas.filter(tool => !isBotTool(tool.name) || botToolEnabled(scope, tool.name));
+  return sessionToolSchemas.filter(tool =>
+    (!isBotTool(tool.name) || botToolEnabled(scope, tool.name))
+    && (!tool.name.startsWith("agentroam_memory_") || !isBotMemoryScope(scope) || !!scope.botMemoryId));
 }
 
 export function sessionScope(env: Record<string, string | undefined>): SessionScope {
@@ -45,7 +68,8 @@ export function sessionScope(env: Record<string, string | undefined>): SessionSc
   if (!Array.isArray(roleIds) || roleIds.length > 20 || !roleIds.every(id => typeof id === "string")) throw new Error("智能体选择无效");
   const grant = env.AGENTROAM_BOT_TOOLS;
   const allowBotTools = grant === "0" ? false : grant === "delegate" || grant === "self" ? grant : undefined;
-  return { roleIds, workspace: env.AGENTROAM_WORKSPACE, ...(allowBotTools === undefined ? {} : { allowBotTools }) };
+  const botMemoryId = env.AGENTROAM_BOT_MEMORY_ID;
+  return { roleIds, workspace: env.AGENTROAM_WORKSPACE, botMemoryId, ...(allowBotTools === undefined ? {} : { allowBotTools }) };
 }
 
 export async function languageQuery(configs: import("@agent/core").LSPServerConfig[], scope: SessionScope, input: Record<string, unknown>) {
@@ -92,11 +116,28 @@ export function sessionTools(descriptor: string, verify: () => Promise<boolean>,
       }
       return service.call("bot_tool", { name, input });
     }
-    if (name === "agentroam_memory_search") {
-      if (typeof input.query !== "string" || !input.query.trim()) throw new Error("请提供搜索词");
-      return new SQLiteMemoryStore(root).generateContext(input.query, 1200, { scopes: [
-        { scope: "global", scopeId: "" }, ...roles.map(a => ({ scope: "agent" as const, scopeId: a.id })),
-      ] });
+    if (name === "agentroam_memory_search" || Object.hasOwn(memoryMutations, name)) {
+      if (isBotMemoryScope(scope) && !scope.botMemoryId) throw new Error("当前 Bot 已关闭记忆");
+      const memory = configuredMemoryService(new SQLiteMemoryStore(root), memoryRuntimeEnvironment(root));
+      const workspace = scope.workspace ? resolve(scope.workspace) : undefined;
+      const agentIds = scope.botMemoryId ? [scope.botMemoryId] : roles.map(role => role.id);
+      const scopes: MemoryScopeRef[] = [
+        ...agentIds.map(scopeId => ({ scope: "agent" as const, scopeId })),
+        ...(workspace ? [{ scope: "project" as const, scopeId: workspace }] : []),
+        { scope: "global", scopeId: "" },
+      ];
+      if (name === "agentroam_memory_search") {
+        if (typeof input.query !== "string" || !input.query.trim() || input.query.length > 8000) throw new Error("搜索词无效");
+        return memory.generateContext(input.query, 1200, { scopes });
+      }
+      const Tool = memoryMutations[name as keyof typeof memoryMutations];
+      const tool = new Tool(memory, {
+        scopes, agentId: agentIds.length === 1 ? agentIds[0] : undefined, projectId: workspace,
+        defaultScope: scope.botMemoryId ? "agent" : workspace ? "project" : "global",
+      });
+      const result = await tool.execute(input, { workingDirectory: workspace ?? root, sessionId: "" });
+      if (result.isError) throw new Error(result.content);
+      return { message: result.content, ...result.metadata };
     }
     if (name === "agentroam_lsp") {
       if (roles.some(a => a.capabilities.disableTools || a.capabilities.enabledTools.length && !a.capabilities.enabledTools.includes("read_file"))) throw new Error("当前角色未启用文件读取");

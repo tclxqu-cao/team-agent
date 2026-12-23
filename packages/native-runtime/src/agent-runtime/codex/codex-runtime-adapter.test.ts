@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as filesystem from "node:fs/promises";
 import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { cleanEngineHistory, HANDOFF_INPUT_SEPARATOR, paginateSessionHistory } from "@agent/core";
 import {
   CodexRuntimeAdapter,
@@ -3735,6 +3735,49 @@ describe("Codex native paged history", () => {
     expect(requests.some((request) => request.params.itemsView === "full" || request.params.includeTurns === true)).toBe(false);
   });
 
+  it("keeps a generated image before a later steering input in core and full history", async () => {
+    const root = await mkdtemp(join(tmpdir(), "codex-steered-images-"));
+    temporaryDirectories.push(root);
+    const directory = join(root, "generated_images", "cx-paged");
+    await mkdir(directory, { recursive: true });
+    const before = join(directory, "before.png");
+    const after = join(directory, "after.png");
+    await Promise.all([before, after].map(path => writeFile(path, "image")));
+    const source = turn("steered-images", 1);
+    const steer = {
+      type: "userMessage",
+      id: "steer",
+      content: [{ type: "text", text: "use the first option", text_elements: [] }],
+    };
+    source.items.splice(1, 0, steer);
+    const record = (item: Record<string, unknown>) => JSON.stringify({
+      type: "event_msg", payload: { type: "item_completed", turn_id: source.id, item },
+    });
+    const user = (item: Record<string, unknown>) => record({ ...item, type: "UserMessage" });
+    const image = (path: string) => record({
+      type: "Extension", kind: "image_gen.generation", id: basename(path), status: "completed", savedPath: path,
+    });
+    const rollout = join(root, "rollout.jsonl");
+    await writeFile(rollout, [user(source.items[0]), image(before), user(steer), image(after), ""].join("\n"));
+    const adapter = new CodexRuntimeAdapter({
+      environment: { CODEX_HOME: root },
+      client: pagingClientFor([], { sourceTurns: [source], threadPath: rollout }) as never,
+    });
+    const core = await adapter.getSessionPaged("cx-paged", { limit: 10, view: "core", imageView: "source" });
+    const full = await adapter.getSessionPaged("cx-paged", { limit: 10 });
+    for (const detail of [core, full]) {
+      expect(detail.history?.totalItems).toBe(4);
+      expect(detail.messages.map(message => [message.role, message.content, message.presentation?.attachments?.map(a => a.name)])).toEqual([
+        ["user", "q-steered-images", undefined],
+        ["assistant", "", ["before.png"]],
+        ["user", "use the first option", undefined],
+        ["assistant", "s-steered-images", ["after.png"]],
+      ]);
+      expect(detail.messages.every(message => message.historyId)).toBe(true);
+    }
+    expect(full.messages.map(message => message.historyId)).toEqual(core.messages.map(message => message.historyId));
+  });
+
   it("returns native image sources for display without reading or withholding original image bodies", async () => {
     const root = await mkdtemp(join(tmpdir(), "codex-image-sources-"));
     temporaryDirectories.push(root);
@@ -3903,6 +3946,35 @@ describe("Codex native paged history", () => {
       content: "out-t4",
       byteSize: 6,
     });
+  });
+
+  it("fetches one full native turn for the latest trace and keeps earlier paging reachable", async () => {
+    const requests: Array<{ method: string; params: any }> = [];
+    const tail = turn("tail", 5, true);
+    tail.items.splice(1, 0,
+      { type: "agentMessage", id: "tail-commentary", text: "检查工作区", phase: "commentary" } as never,
+      ...Array.from({ length: 12 }, (_, index) => ({
+        type: "commandExecution", id: "tail-extra-" + index, command: "pwd", cwd: "/repo", aggregatedOutput: "result-" + index,
+      })),
+    );
+    const sourceTurns = [...turns.slice(0, -1), tail];
+    const adapter = new CodexRuntimeAdapter({ client: pagingClientFor(requests, { sourceTurns }) as never });
+    const core = await adapter.getSessionPaged("cx-paged", { limit: 1, view: "core" });
+    const latest = await adapter.getSessionPaged("cx-paged", { view: "trace", revision: core.history?.revision, turnId: "tail" });
+    expect(latest.messages.flatMap(message => message.toolCalls ?? []).map(call => call.id))
+      .toEqual([...Array.from({ length: 12 }, (_, index) => "tail-extra-" + index), "call-tail"]);
+    expect(latest.messages.some(message => message.content === "检查工作区")).toBe(true);
+    expect(core.messages.filter(message => message.role === "user").some(message => message.content === "q-tail")).toBe(true);
+    expect(core.messages.some(message => message.content === "s-tail")).toBe(true);
+    expect(core.history?.hasMore).toBe(true);
+    const fullRequests = requests.filter(request => request.params.itemsView === "full");
+    expect(fullRequests).toHaveLength(1);
+    expect(fullRequests[0].params.limit).toBe(1);
+    const earlier = await adapter.getSessionPaged("cx-paged", { view: "trace", revision: core.history?.revision, turnId: "t4" });
+    expect(earlier.messages.flatMap(message => message.toolCalls ?? []).map(call => call.id)).toEqual(["call-t4"]);
+    const olderCore = await adapter.getSessionPaged("cx-paged", { view: "core", limit: 1, before: core.history!.nextCursor! });
+    expect(olderCore.messages.some(message => message.content === "q-t4")).toBe(true);
+    expect(olderCore.messages.some(message => message.content === "s-t4")).toBe(true);
   });
 
   it("hydrates only the selected turn for an on-demand execution trace", async () => {

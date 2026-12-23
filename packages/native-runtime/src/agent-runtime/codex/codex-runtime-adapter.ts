@@ -51,7 +51,7 @@ import { CodexDesktopTools } from "./codex-desktop-tools.js";
 import { CodexDesktopContinuation } from "./codex-desktop-continuation.js";
 import { CodexTurnFileIndex } from "./codex-turn-file-index.js";
 import { assertCodexTodoMcpReady, codexTodoMcpConfiguration, resumeCodexThreadWithTodo } from "./codex-todo-mcp.js";
-import type { NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
+import { runtimeMcpExpectedTools, type NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 import { codexAsyncQuestionId, codexQuestionHistory, codexQuestionReply, parseCodexAsyncQuestionId } from "./codex-questions.js";
 import {
   CodexRolloutActivityReader,
@@ -153,7 +153,7 @@ interface CodexTurn {
   id: string;
   status: string;
   items: CodexItem[];
-  generatedImagePaths?: string[];
+  generatedImagePaths?: Map<string | undefined, string[]>;
   completionDurationMs?: number;
   error?: { message?: string } | null;
 }
@@ -161,7 +161,7 @@ interface CodexTurn {
 type CodexItem = Record<string, unknown> & { type: string; id?: string };
 
 type CodexRolloutHistoryReader = Pick<CodexRolloutUserMessageReader, "read"> & Partial<
-  Pick<CodexRolloutUserMessageReader, "readTimelineItems" | "readCompletionDurations" | "readGeneratedImages" | "cachedFileChanges">
+  Pick<CodexRolloutUserMessageReader, "readSnapshot" | "readTimelineItems" | "readCompletionDurations" | "readGeneratedImages" | "cachedFileChanges">
 >;
 
 interface PendingApproval {
@@ -475,7 +475,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   getComposerCatalog(cwd: string, fileQuery?: string): Promise<NativeComposerCatalog> {
-    this.ensureAvailable();
+    if (fileQuery === undefined) this.ensureAvailable();
     return loadCodexComposerCatalog(this.client, cwd, fileQuery);
   }
 
@@ -737,9 +737,13 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     for (const turn of ascTurns) {
       const legacyFinalAgentMessage = codexLegacyFinalAgentMessage(turn);
       let hasFinalAnswer = false;
+      const images = codexGeneratedImageTimeline(turn);
       for (const item of turn.items ?? []) {
-        if (item.type === "userMessage") skeleton.push({ turnId: turn.id, role: "user" });
-        else if (item.type === "contextCompaction") skeleton.push({ turnId: turn.id, role: "assistant", compaction: true });
+        if (item.type === "userMessage") {
+          if (images.beforeInput(item)) skeleton.push({ turnId: turn.id, role: "assistant" });
+          skeleton.push({ turnId: turn.id, role: "user" });
+          hasFinalAnswer = false;
+        } else if (item.type === "contextCompaction") skeleton.push({ turnId: turn.id, role: "assistant", compaction: true });
         else if (item.id && questionHistory.has(item.id)) {
           skeleton.push(...questionHistory.get(item.id)!.map(() => ({ turnId: turn.id, role: "assistant" as const })));
         } else if (codexPlanText(item)) {
@@ -752,7 +756,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
           hasFinalAnswer = true;
         }
       }
-      if (!hasFinalAnswer && turn.generatedImagePaths?.length) {
+      if (!hasFinalAnswer && images.remaining().paths.length) {
         skeleton.push({ turnId: turn.id, role: "assistant" });
       }
     }
@@ -770,6 +774,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       await this.hydrateTurnRange(nativeSessionId, ascTurns, turn.id, turn.id, {
         refreshTurnId: ascTurns.at(-1)?.id === turn.id ? turn.id : undefined,
         preserveRefreshedItems: summary.status === "running",
+        singleTurnPage: ascTurns.at(-1)?.id === turn.id,
       });
       let hydratedItems = this.pagedTurnItems.get(nativeSessionId)?.turns.get(turn.id) ?? turn.items ?? [];
       if (meta.thread.path) {
@@ -999,11 +1004,13 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       rolloutPath = detail.thread.path;
     }
     if (!rolloutPath) return this.withGeneratedImages(turns, nativeSessionId, rolloutPath);
-    const userMessages = await this.rolloutUserMessageReader.read(rolloutPath);
+    const snapshot = await this.rolloutUserMessageReader.readSnapshot?.(rolloutPath);
+    const userMessages = snapshot?.userMessages ?? await this.rolloutUserMessageReader.read(rolloutPath);
     const merged = mergeCodexSummaryUserMessages(turns, userMessages, readHandoffs);
-    const timelineItems = await this.rolloutUserMessageReader.readTimelineItems?.(rolloutPath) ?? [];
+    const timelineItems = snapshot?.timelineItems ?? await this.rolloutUserMessageReader.readTimelineItems?.(rolloutPath) ?? [];
+    const byTurnId = new Map(merged.map(turn => [turn.id, turn]));
     for (const message of [...timelineItems].reverse()) {
-      const turn = merged.find(candidate => candidate.id === message.turnId);
+      const turn = byTurnId.get(message.turnId);
       if (!turn) continue;
       const existing = turn.items.findIndex(item => item.id === message.item.id);
       const item = existing >= 0 ? { ...turn.items[existing], ...message.item } : message.item;
@@ -1015,26 +1022,37 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       const beforeInput = item.type === "contextCompaction" && !message.afterUserItemId;
       turn.items.splice(beforeInput ? 0 : (userIndex >= 0 ? userIndex : lastUserIndex) + 1, 0, item);
     }
-    return this.withGeneratedImages(await this.withCompletionDurations(merged, rolloutPath), nativeSessionId, rolloutPath);
+    return this.withGeneratedImages(
+      await this.withCompletionDurations(merged, rolloutPath, snapshot?.completionDurations),
+      nativeSessionId, rolloutPath, snapshot?.generatedImages,
+    );
   }
 
   private async withGeneratedImages(
     turns: CodexTurn[],
     nativeSessionId: string,
     rolloutPath: string | null,
+    knownImages?: Awaited<ReturnType<CodexRolloutUserMessageReader["readGeneratedImages"]>>,
   ): Promise<CodexTurn[]> {
     if (!nativeSessionId || basename(nativeSessionId) !== nativeSessionId || nativeSessionId === "." || nativeSessionId === "..") {
       return turns;
     }
-    const fromRollout = rolloutPath
+    const fromRollout = knownImages ?? (rolloutPath
       ? await this.rolloutUserMessageReader.readGeneratedImages?.(rolloutPath)
-      : undefined;
-    const pathsByTurn = turns.map((turn) => [...new Set([
-      ...(fromRollout?.get(turn.id) ?? []),
-      ...(turn.items ?? []).flatMap((item) => item.type === "imageGeneration" && item.status === "completed"
-        && typeof item.savedPath === "string" ? [item.savedPath] : []),
-    ])]);
-    if (!pathsByTurn.some((paths) => paths.length)) return turns;
+      : undefined);
+    const pathsByTurn = turns.map((turn) => {
+      const images = new Map(fromRollout?.get(turn.id)?.map(({ path, afterUserItemId }) => [path, afterUserItemId]));
+      let lastUserItemId: string | undefined;
+      for (const item of turn.items ?? []) {
+        if (item.type === "userMessage") lastUserItemId = item.id;
+        if (item.type === "imageGeneration" && item.status === "completed"
+          && typeof item.savedPath === "string" && !images.has(item.savedPath)) {
+          images.set(item.savedPath, lastUserItemId);
+        }
+      }
+      return images;
+    });
+    if (!pathsByTurn.some((paths) => paths.size)) return turns;
 
     const generatedRoot = join(this.codexHome, "generated_images");
     const threadRoot = join(generatedRoot, nativeSessionId);
@@ -1042,14 +1060,20 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     if (!canonicalRoot) return turns;
     const canonicalThreadRoot = join(canonicalRoot, nativeSessionId);
     return Promise.all(turns.map(async (turn, index) => {
-      const images: string[] = [];
-      for (const path of pathsByTurn[index]) {
+      const images = new Map<string | undefined, string[]>();
+      const seen = new Set<string>();
+      for (const [path, afterUserItemId] of pathsByTurn[index]) {
         if (!isAbsolute(path) || !resolve(path).startsWith(threadRoot + sep)) continue;
         const canonicalPath = await realpath(path).catch(() => null);
         if (canonicalPath?.startsWith(canonicalThreadRoot + sep)
-          && IMAGE_MIME_TYPES[extname(canonicalPath).toLowerCase()]) images.push(canonicalPath);
+          && !seen.has(canonicalPath) && IMAGE_MIME_TYPES[extname(canonicalPath).toLowerCase()]) {
+          const group = images.get(afterUserItemId) ?? [];
+          group.push(canonicalPath);
+          images.set(afterUserItemId, group);
+          seen.add(canonicalPath);
+        }
       }
-      return images.length ? { ...turn, generatedImagePaths: [...new Set(images)] } : turn;
+      return images.size ? { ...turn, generatedImagePaths: images } : turn;
     }));
   }
 
@@ -1058,9 +1082,12 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     return () => handoffs ??= this.threadHandoffs?.(encodeUnifiedSessionId(this.agentType, nativeSessionId)) ?? [];
   }
 
-  private async withCompletionDurations(turns: CodexTurn[], rolloutPath: string | null): Promise<CodexTurn[]> {
-    if (!rolloutPath || !this.rolloutUserMessageReader.readCompletionDurations) return turns;
-    const durations = await this.rolloutUserMessageReader.readCompletionDurations(rolloutPath);
+  private async withCompletionDurations(
+    turns: CodexTurn[], rolloutPath: string | null, knownDurations?: Map<string, number>,
+  ): Promise<CodexTurn[]> {
+    const durations = knownDurations ?? (rolloutPath
+      ? await this.rolloutUserMessageReader.readCompletionDurations?.(rolloutPath) : undefined);
+    if (!durations) return turns;
     return turns.map((turn) => {
       const duration = durations.get(turn.id);
       return duration === undefined ? turn : { ...turn, completionDurationMs: duration };
@@ -1077,7 +1104,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     const newestFirstPaths: string[] = [];
     const seen = new Set<string>();
     for (const turn of [...turns].reverse()) {
-      for (const path of [...(turn.generatedImagePaths ?? [])].reverse()) {
+      for (const path of [...(turn.generatedImagePaths?.values() ?? [])].flat().reverse()) {
         if (seen.has(path)) continue;
         seen.add(path);
         newestFirstPaths.push(path);
@@ -1241,7 +1268,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     ascTurns: CodexTurn[],
     firstTurnId: string,
     lastTurnId: string,
-    options: { refreshTurnId?: string; preserveRefreshedItems?: boolean } = {},
+    options: { refreshTurnId?: string; preserveRefreshedItems?: boolean; singleTurnPage?: boolean } = {},
   ): Promise<void> {
     let state = this.pagedTurnItems.get(nativeSessionId);
     if (!state) {
@@ -1291,7 +1318,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       const page = await this.client.request<{ data?: CodexTurn[]; nextCursor?: string | null }>("thread/turns/list", {
         threadId: nativeSessionId,
         itemsView: "full",
-        limit: 5,
+        limit: options.singleTurnPage ? 1 : 5,
         sortDirection: "desc",
         ...(cursor ? { cursor } : {}),
       });
@@ -1413,7 +1440,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     });
     if (injection && options.todoMcp) {
       if (options.todoMcp.readiness !== "background") {
-        try { await assertCodexTodoMcpReady(this.client, response.thread.id, injection.serverName); }
+        try { await assertCodexTodoMcpReady(this.client, response.thread.id, injection.serverName, undefined, runtimeMcpExpectedTools(options.todoMcp)); }
         catch (error) {
           await this.client.request("thread/unsubscribe", { threadId: response.thread.id }).catch(() => undefined);
           throw error;
@@ -1522,7 +1549,13 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
     if ((compact || review) && (images?.length || options?.attachments?.length)) {
       throw new RuntimeSessionError("请先移除附件，再执行 Codex 指令", "OPERATION_NOT_SUPPORTED");
     }
-    const todoMcp = options?.todoMcp ?? this.todoMcp.get(nativeSessionId);
+    const mountedMcp = this.todoMcp.get(nativeSessionId);
+    const requestedMcp = options?.todoMcp ?? mountedMcp;
+    // A never-sent thread already mounted its switch-scoped history tool at
+    // creation. Keep that resident even if the host adds per-run Todo hints.
+    const todoMcp = this.freshTodoThreads.has(nativeSessionId) && mountedMcp?.env.AGENTROAM_HISTORY_THREAD_KEY
+      && mountedMcp.env.AGENTROAM_HISTORY_RECORD_ID === requestedMcp?.env.AGENTROAM_HISTORY_RECORD_ID
+      ? mountedMcp : requestedMcp;
     const requiresTodoMcp = Boolean(todoMcp && todoMcp.readiness !== "background");
     if (requiresTodoMcp && detail.status === "running") {
       throw new RuntimeSessionError("Codex 会话正在运行，不能替换该会话的待办工具配置。", "SESSION_OCCUPIED");
@@ -1548,7 +1581,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       try {
         if (todoMcp) {
           if (this.freshTodoThreads.has(nativeSessionId)) {
-            if (requiresTodoMcp) await assertCodexTodoMcpReady(this.client, nativeSessionId, codexTodoMcpConfiguration(todoMcp).serverName, todoPreparation?.signal);
+            if (requiresTodoMcp) await assertCodexTodoMcpReady(this.client, nativeSessionId, codexTodoMcpConfiguration(todoMcp).serverName, todoPreparation?.signal, runtimeMcpExpectedTools(todoMcp));
           } else if (requiresTodoMcp) {
             await resumeCodexThreadWithTodo(this.client, nativeSessionId, todoMcp, todoPreparation?.signal);
           } else {
@@ -3001,6 +3034,10 @@ function codexSummaryTurnsToMessages(
   for (const turn of turns) {
     let segmentIndex = 0;
     let answer: Message | undefined;
+    const images = codexGeneratedImageTimeline(turn);
+    const imageAttachment = (path: string): MessageAttachment => (
+      imageAttachments?.get(path) ?? { type: "image", name: basename(path), unavailable: true }
+    );
     const legacyFinalAgentMessage = codexLegacyFinalAgentMessage(turn);
     for (const item of turn.items ?? []) {
       const planText = codexPlanText(item);
@@ -3008,6 +3045,11 @@ function codexSummaryTurnsToMessages(
         const entries = item.content as Array<Record<string, unknown>> | undefined;
         const sourceText = codexUserMessageText(entries);
         if (!sourceText) continue;
+        answer = undefined;
+        const preceding = images.beforeInput(item);
+        if (preceding) {
+          messages.push(codexGeneratedImageMessage(turn, preceding.paths.map(imageAttachment), preceding.afterUserItemId));
+        }
         const normalized = normalizeCodexUserText(sourceText);
         const imagePaths = codexUserImagePaths(entries);
         messages.push({
@@ -3049,13 +3091,34 @@ function codexSummaryTurnsToMessages(
         if (!notice) answer = message;
       }
     }
-    if (turn.generatedImagePaths?.length) {
-      attachCodexGeneratedImages(messages, turn, answer, turn.generatedImagePaths.map((path) => (
-        imageAttachments?.get(path) ?? { type: "image", name: basename(path), unavailable: true }
-      )));
+    const remaining = images.remaining();
+    if (remaining.paths.length) {
+      attachCodexGeneratedImages(messages, turn, answer, remaining.paths.map(imageAttachment), remaining.afterUserItemId);
     }
   }
   return messages;
+}
+
+function codexGeneratedImageTimeline(turn: CodexTurn) {
+  const remaining = new Map(turn.generatedImagePaths);
+  let lastUserItemId: string | undefined;
+  return {
+    beforeInput(item: CodexItem) {
+      const afterUserItemId = lastUserItemId;
+      lastUserItemId = item.id;
+      if (!afterUserItemId) return undefined;
+      const paths = remaining.get(afterUserItemId);
+      if (!paths) return undefined;
+      remaining.delete(afterUserItemId);
+      return { paths, afterUserItemId };
+    },
+    remaining() {
+      return {
+        paths: [...remaining.values()].flat(),
+        afterUserItemId: remaining.size === 1 ? remaining.keys().next().value : undefined,
+      };
+    },
+  };
 }
 
 function attachCodexGeneratedImages(
@@ -3063,20 +3126,30 @@ function attachCodexGeneratedImages(
   turn: CodexTurn,
   answer: Message | undefined,
   attachments: MessageAttachment[],
+  afterUserItemId?: string,
 ): void {
   if (answer) {
     answer.presentation = { ...answer.presentation, attachments };
     return;
   }
-  messages.push({
+  messages.push(codexGeneratedImageMessage(turn, attachments, afterUserItemId, true));
+}
+
+function codexGeneratedImageMessage(
+  turn: CodexTurn,
+  attachments: MessageAttachment[],
+  afterUserItemId?: string,
+  trailing = false,
+): Message {
+  return {
     role: "assistant",
     content: "",
     presentation: {
-      nativeMessageId: `codex-generated-images:${turn.id}`,
+      nativeMessageId: `codex-generated-images:${turn.id}${afterUserItemId ? `:${afterUserItemId}` : ""}`,
       attachments,
-      ...(turn.status === "completed" ? { forkPoint: { turnId: turn.id } } : {}),
+      ...(trailing && turn.status === "completed" ? { forkPoint: { turnId: turn.id } } : {}),
     },
-  });
+  };
 }
 
 function truncateUtf8(value: string, maxBytes: number): string {
@@ -3160,6 +3233,7 @@ export async function codexTurnsToMessages(
   for (const turn of turns) {
     let segmentIndex = -1;
     let answer: Message | undefined;
+    const images = codexGeneratedImageTimeline(turn);
     const legacyFinalAgentMessage = codexLegacyFinalAgentMessage(turn);
     for (const item of turn.items ?? []) {
       const planText = codexPlanText(item);
@@ -3171,6 +3245,12 @@ export async function codexTurnsToMessages(
         const entries = item.content as Array<Record<string, unknown>> | undefined;
         const sourceText = codexUserMessageText(entries);
         if (sourceText) {
+          answer = undefined;
+          const preceding = images.beforeInput(item);
+          if (preceding) {
+            const attachments = await Promise.all(preceding.paths.map(loadCodexImageAttachment));
+            messages.push(codexGeneratedImageMessage(turn, attachments, preceding.afterUserItemId));
+          }
           segmentIndex += 1;
           const normalized = normalizeCodexUserText(sourceText);
           const imagePaths = codexUserImagePaths(entries);
@@ -3293,9 +3373,10 @@ export async function codexTurnsToMessages(
         }
       }
     }
-    if (turn.generatedImagePaths?.length) {
-      const attachments = await Promise.all(turn.generatedImagePaths.map(loadCodexImageAttachment));
-      attachCodexGeneratedImages(messages, turn, answer, attachments);
+    const remaining = images.remaining();
+    if (remaining.paths.length) {
+      const attachments = await Promise.all(remaining.paths.map(loadCodexImageAttachment));
+      attachCodexGeneratedImages(messages, turn, answer, attachments, remaining.afterUserItemId);
     }
   }
   return messages;

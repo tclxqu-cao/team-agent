@@ -666,6 +666,22 @@ describe("Codex execution trace projection", () => {
     ]);
   });
 
+  it("merges persisted execution with a replay of the same native events", () => {
+    const progress = message({ id: "codex-trace:turn-1:agent:progress", role: "assistant",
+      content: "正在检查工作区", presentation: { agentMessagePhase: "commentary" } });
+    const history = [progress, message({ id: "persisted-tool", role: "assistant", toolCalls: [{
+      id: "native-command", name: "shell", arguments: { command: "pwd" },
+      resultRef: { turnId: "turn-1", itemId: "native-command", revision: "rev-1", byteSize: 4 },
+    }] })];
+    const replay = [{ ...progress, content: "正在检查" }, message({ id: "streamed-tool", role: "assistant",
+      toolCalls: [{ id: "native-command", name: "shell", arguments: { command: "pwd" }, result: "/repo" }] }),
+      { ...progress, id: "codex-trace:turn-1:agent:another-progress" }];
+    const result = mergeCodexExecutionMessages(history, replay);
+    expect(result.filter(row => row.id === progress.id)).toHaveLength(1);
+    expect(result.filter(row => row.content === progress.content)).toHaveLength(2);
+    expect(result.flatMap(row => row.toolCalls ?? [])).toEqual([expect.objectContaining({ id: "native-command", result: "/repo" })]);
+  });
+
   it("keeps independent commentary with native item IDs even when text overlaps", () => {
     const history = [message({
       id: "codex-trace:turn-1:agent:commentary-1",

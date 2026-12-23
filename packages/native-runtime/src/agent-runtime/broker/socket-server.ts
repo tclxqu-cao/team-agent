@@ -231,6 +231,8 @@ export class BrokerSocketServer {
       case "refresh": return this.application.refresh(stringParam(request.params, "projectId") || undefined);
       case "create": return this.application.create({
         ...(request.params.todoContext ? { todoContext: request.params.todoContext as RuntimeTodoContext } : {}),
+        ...(stringParam(request.params, "historyThreadKey") ? { historyThreadKey: stringParam(request.params, "historyThreadKey")! } : {}),
+        ...(stringParam(request.params, "historyRecordId") ? { historyRecordId: stringParam(request.params, "historyRecordId")! } : {}),
         agentType: request.params.agentType === "customer-agent" ? "customer-agent" : nativeAgentTypeParam(request.params, "agentType"),
         title: stringParam(request.params, "title") || "New session",
         cwd: stringParam(request.params, "cwd") || "",
@@ -240,6 +242,7 @@ export class BrokerSocketServer {
       case "forkAt": return this.application.fork(requireSessionId(sessionId), parseSessionForkPoint(request.params.point));
       case "delete": return this.application.delete(requireSessionId(sessionId));
       case "get": return this.application.get(requireSessionId(sessionId), queryParam(request.params));
+      case "recallSessionHistory": return this.application.recallSessionHistory(requiredStringParam(request.params, "threadKey"), requiredStringParam(request.params, "recordId"), request.params.input, stringParam(request.params, "sessionId") ?? undefined);
       case "getSummary": return this.application.getSummary(requireSessionId(sessionId));
       case "getToolResult": return this.application.getSessionToolResult(
         requireSessionId(sessionId),

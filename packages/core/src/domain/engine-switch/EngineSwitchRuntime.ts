@@ -23,5 +23,8 @@ export interface EngineSwitchRuntime {
     cwd: string;
     projectId?: string;
     title: string;
+    /** Scope for the target's read-only history tool, known before creation. */
+    historyThreadKey?: string;
+    historyRecordId?: string;
   }): Promise<EngineSwitchCreatedSession>;
 }

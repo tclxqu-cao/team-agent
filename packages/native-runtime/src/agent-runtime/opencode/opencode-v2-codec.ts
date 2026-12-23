@@ -69,12 +69,16 @@ export function v2Message(value: unknown, sessionID: string): OpenCodeRecord | n
   const parts: OpenCodeRecord[] = [];
   const base = { sessionID, messageID };
   if (message.type === "assistant") {
-    array(message.content).forEach((item, index) => {
+    // SSE ordinals count text and reasoning independently, even when the
+    // native history interleaves them with tools.
+    const ordinals = { text: 0, reasoning: 0 };
+    array(message.content).forEach((item) => {
       const content = record(item);
       if (content.type === "tool") parts.push(v2Tool(content, sessionID, messageID));
       else if (content.type === "text" || content.type === "reasoning") {
         const time = optionalRecord(content.time);
-        parts.push({ ...base, id: `${sessionID}:${messageID}:${content.type}:${index}`, type: content.type,
+        const ordinal = ordinals[content.type]++;
+        parts.push({ ...base, id: `${sessionID}:${messageID}:${content.type}:${ordinal}`, type: content.type,
           text: content.text, time: { start: time.created ?? 0, end: time.completed } });
       }
     });

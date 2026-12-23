@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 import { NextResponse } from "next/server";
-import { decodeUnifiedSessionId } from "@agent/native-runtime";
+import { decodeUnifiedSessionId, workspaceReferences } from "@agent/native-runtime";
 import { getNativeRuntimeService, runtimeErrorStatus } from "../../../../lib/native-runtime/native-runtime-service";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "无效的工作目录或文件搜索词" }, { status: 400 });
   }
   try {
-    return NextResponse.json(await getNativeRuntimeService().getCodexComposerCatalog(cwd, fileQuery));
+    if (fileQuery !== undefined) return NextResponse.json({ skills: [], files: await workspaceReferences(cwd, fileQuery) });
+    return NextResponse.json(await getNativeRuntimeService().getCodexComposerCatalog(cwd));
   } catch (error) {
     return NextResponse.json({ error: "无法载入 Codex 输入选项" }, { status: runtimeErrorStatus(error) });
   }

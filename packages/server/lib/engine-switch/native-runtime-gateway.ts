@@ -90,12 +90,16 @@ export function createNativeRuntimeEngineSwitchGateway(): EngineSwitchRuntime {
       cwd: string;
       projectId?: string;
       title: string;
+      historyThreadKey?: string;
+      historyRecordId?: string;
     }): Promise<EngineSwitchCreatedSession> {
       const summary = await createEngineSession({
         agentType: options.agentType,
         cwd: options.cwd,
         ...(options.projectId ? { projectId: options.projectId } : {}),
         title: options.title,
+        historyThreadKey: options.historyThreadKey,
+        historyRecordId: options.historyRecordId,
       });
       return {
         id: summary.id,

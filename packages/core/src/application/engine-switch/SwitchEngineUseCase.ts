@@ -151,8 +151,10 @@ export class SwitchEngineUseCase {
         }
       }
       const strategy = target ? "resume" : "create";
+      const id = this.newId();
+      const recordId = this.newId();
       if (!target) target = await runtime.createSession({ agentType: targetAgentType, cwd: source.cwd,
-        ...(source.projectId ? { projectId: source.projectId } : {}), title: source.title?.trim() || "接续会话" });
+        ...(source.projectId ? { projectId: source.projectId } : {}), title: source.title?.trim() || "接续会话", historyThreadKey: threadKey, historyRecordId: recordId });
       if (target.agentType !== targetAgentType) throw new EngineSwitchError("RUNTIME_UNAVAILABLE", "目标引擎身份不匹配");
       const known = new Set<string>();
       if (strategy === "resume") {
@@ -164,7 +166,6 @@ export class SwitchEngineUseCase {
         }
       }
       const candidates = allMessages.filter((message) => !message.historyId || !known.has(message.historyId));
-      const id = this.newId();
       const workStateText = `工作目录：${source.cwd}\n${source.workStateText || "源会话当前没有运行中的回合。"}`;
       const historyFile = await runtime.materializeHistory({ id, messages: allMessages, workStateText });
       const rendered = renderContextHandoff(candidates, `${source.agentType} 会话 ${sourceSessionId}`, targetAgentType,
@@ -179,7 +180,7 @@ export class SwitchEngineUseCase {
       };
       const snapshot = cleanEngineHistory(source.messages, handoffs);
       const record: EngineSwitchRecord = {
-        id: this.newId(), threadKey, fromSessionId: sourceSessionId, fromAgentType: source.agentType,
+        id: recordId, threadKey, fromSessionId: sourceSessionId, fromAgentType: source.agentType,
         toSessionId: target.id, toAgentType: targetAgentType, strategy, handoffId: id,
         coveredThroughHistoryId: source.messages.at(-1)?.historyId ?? null,
         sourceSnapshot: snapshot, phaseMessages: phases.at(-1)?.messages ?? [], at: now,

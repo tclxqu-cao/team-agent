@@ -36,6 +36,7 @@ interface CodexExecutionTraceProps {
   active?: boolean;
   expandWhileRunning?: boolean;
   durationMs?: number;
+  runStartedAt?: number;
   boundary?: ExecutionBoundary;
 }
 
@@ -57,6 +58,7 @@ export default function CodexExecutionTrace({
   active = isRunning,
   expandWhileRunning,
   durationMs,
+  runStartedAt,
   boundary,
 }: CodexExecutionTraceProps) {
   const segmentIndex = trace.segmentIndex ?? 0;
@@ -201,6 +203,7 @@ export default function CodexExecutionTrace({
       || trace.historyItemKeys.some((key) => key.startsWith("agent:") || key.startsWith("tool:")
         || (!botView && key.startsWith(`${CONTEXT_COMPACTION_PROGRESS_ID}:`))));
   const compactions = checkpoints ? <BotCompactions count={checkpoints} /> : null;
+  const loadingHistory = (needsHistory || loading) && !error;
   if (!isRunning && !hasActivity && !hasUnloadedHistory && !error) return compactions;
 
   const execution = (
@@ -211,16 +214,23 @@ export default function CodexExecutionTrace({
       boundary={boundary}
       isRunning={isRunning}
       durationMs={durationMs}
+      runStartedAt={runStartedAt}
+      summaryLabel={botView === "execution" ? "执行过程"
+        : !isRunning && durationMs === undefined && !boundary && !hasActivity && hasUnloadedHistory
+          ? "执行过程"
+          : undefined}
       expanded={expanded}
       onToggle={() => setExpanded((value) => !value)}
     >
-      {hasMessages && needsHistory && !error && (
+      {loadingHistory && (
         <div className="execution-trace__status" role="status" aria-live="polite" aria-busy="true">
-          <LoaderCircle size={14} strokeWidth={2} aria-hidden="true" />
+          <span className="execution-trace__icon" aria-hidden="true">
+            <LoaderCircle size={14} strokeWidth={2} />
+          </span>
           <span className="execution-trace__label">正在加载执行过程</span>
         </div>
       )}
-      {hasMessages ? (
+      {hasMessages && (!loadingHistory || hasActivity) ? (
         <ExecutionTraceContent
           messages={displayMessages}
           active={active && isRunning}
@@ -232,20 +242,8 @@ export default function CodexExecutionTrace({
           onOpenArtifact={onOpenArtifact}
           onLoadResult={loadLocalToolResult}
         />
-      ) : active && isRunning && !error ? (
+      ) : loadingHistory ? null : active && isRunning && !error ? (
         <ExecutionActivityPlaceholder />
-      ) : (autoLoad || needsHistory) && !error ? (
-        <div
-          className="execution-trace__status"
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-        >
-          <span className="execution-trace__icon" aria-hidden="true">
-            <LoaderCircle size={14} strokeWidth={2} />
-          </span>
-          <span className="execution-trace__label">正在加载会话</span>
-        </div>
       ) : (
         <button
           type="button"

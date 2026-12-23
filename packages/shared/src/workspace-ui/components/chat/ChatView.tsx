@@ -20,7 +20,7 @@ import {
   createTaskCompletionNotification,
   WEB_SHELL_OPEN_BROWSER_LIVE_TYPE,
 } from "@agent/core/browser";
-import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, GitFork, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Send, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
+import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, Folder, Image as ImageIcon, GitFork, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Send, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
 import EngineSwitchDivider from "./EngineSwitchDivider";
 import { SkillText, UserMessageText } from "./SkillText";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
@@ -155,6 +155,9 @@ import {
   composerSkillName,
   composerSourceOffset,
   projectComposerSkills,
+  composerReferenceKind,
+  composerReferenceLabel,
+  sourceComposerLabel,
   updateComposerSkillText,
   type ComposerSkillLabel,
   type ComposerSkillOption,
@@ -404,7 +407,7 @@ import CodexExecutionTrace from "../session-execution/CodexExecutionTrace";
 import CompactionBanner from "./CompactionBanner";
 import SessionExecutionTrace from "../session-execution/SessionExecutionTrace";
 import { executionInputBoundaries, groupSessionExecutionMessages, sessionExecutionActivity, sessionExecutionTraceProps, startsExecutionTurn, type SessionExecutionMessage } from "../../lib/session-execution/session-execution-trace";
-import { codexExecutionTurnDurations } from "../../lib/session-execution/codex-execution-summary";
+import { codexExecutionTraceTiming, codexExecutionTurnDurations } from "../../lib/session-execution/codex-execution-summary";
 import RuntimeProgressRow from "../session-execution/RuntimeProgressRow";
 import SessionBackgroundJobs from "../session-execution/SessionBackgroundJobs";
 import ChatHeaderActions from "./ChatHeaderActions";
@@ -773,7 +776,6 @@ export default function ChatView({
   );
   const nativeBotEngine = personalAgentModel?.conversationEngine && personalAgentModel.conversationEngine !== "customer-agent"
     ? personalAgentModel.conversationEngine : undefined;
-  const expandExecutionWhileRunning = !personalAgentModel || Boolean(desktopBot);
   const hasBotModelPicker = Boolean(mobileBot && personalAgentModel && !nativeBotEngine);
   const preferredProfileId = (desktopTaskPane || hasBotModelPicker) && viewSessionId ? modelProfileBySession[viewSessionId] : undefined;
   const botProfileOverride = hasBotModelPicker
@@ -1098,6 +1100,8 @@ export default function ChatView({
       && previous.occupancy === observation.occupancy
       && previous.occupancyRevision === observation.occupancyRevision
       && previous.controllableRunId === observation.controllableRunId
+      && previous.turnId === observation.turnId
+      && previous.startedAt === observation.startedAt
       ? previous : observation);
   }, []);
 
@@ -1336,6 +1340,7 @@ export default function ChatView({
   const composerScope = composerScopeRef.current;
   const skillProjection = projectComposerSkills(input, composerSkills?.scope === composerScope ? composerSkills.labels : []);
   const hasStyledSkills = skillProjection.tokens.length > 0;
+  const hasStyledReferences = skillProjection.tokens.some(token => token.referenceKind);
   const syncSkillMirror = useCallback(() => {
     const input = inputRef.current;
     const mirror = skillMirrorRef.current;
@@ -1896,10 +1901,9 @@ export default function ChatView({
     const completion = completeComposerSlashToken(input, slashToken, skill.name);
     const labels = skillProjection.tokens
       .filter(token => token.start + token.command.length <= slashToken.start || token.start >= slashToken.end)
-      .map(({ start, command, label }) => ({
-        start: start >= slashToken.end ? start + skill.name.length + 1 - (slashToken.end - slashToken.start) : start,
-        command,
-        label,
+      .map(token => ({
+        ...sourceComposerLabel(token),
+        start: token.start >= slashToken.end ? token.start + skill.name.length + 1 - (slashToken.end - slashToken.start) : token.start,
       }));
     if (skill.isSkill) {
       labels.push({
@@ -1917,10 +1921,14 @@ export default function ChatView({
 
   const selectComposerFile = (path: string) => {
     if (atQuery === null) return;
-    const ticks = "`".repeat(1 + Math.max(0, ...(path.match(/`+/g) ?? []).map(run => run.length)));
-    setInput(input.slice(0, -atQuery.length - 1) + ticks + path + ticks + " ");
+    const start = input.length - atQuery.length - 1;
+    const label = composerReferenceLabel(path, start);
+    const labels = [...skillProjection.tokens.map(sourceComposerLabel), label];
+    const value = input.slice(0, start) + label.command + " ";
+    setComposerSkills({ scope: composerScope, labels });
+    setInput(value);
     setAtQuery(null);
-    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    placeComposerCaret(projectComposerSkills(value, labels), value.length, value.length, true);
   };
 
   const updateSlashToken = (value: string, caret: number, selectionEnd: number, labels: readonly ComposerSkillLabel[] = []) => {
@@ -1963,6 +1971,14 @@ export default function ChatView({
     handleComposerChange(edited.text, edited.caret, edited.selectionEnd, edited.labels);
     const display = projectComposerSkills(edited.text, edited.labels);
     if (restoreSelection || display.value !== value) placeComposerCaret(display, edited.caret, edited.selectionEnd);
+  };
+
+  const removeComposerReference = (token: ComposerSkillProjection["tokens"][number]) => {
+    if (!canSubmitComposer) return;
+    const end = token.displayEnd + (skillProjection.value[token.displayEnd] === " " ? 1 : 0);
+    const value = skillProjection.value.slice(0, token.displayStart) + skillProjection.value.slice(end);
+    editComposerText(value, token.displayStart, token.displayStart, true);
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
   };
 
   const copyComposerText = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -2295,9 +2311,12 @@ export default function ChatView({
               nextAutoScrollRef.current = "instant";
               setMessages(nextMessages, targetSid, restoredWindow.window);
               hydrateActiveCodexRun(targetSid, detail);
-              // Prefetch one core page in the background even when the latest
-              // completed trace stays collapsed and is never opened.
-              prefetchOlderHistory(targetSid, restoredWindow.window.olderCursor);
+              // The latest running trace owns foreground hydration. Its
+              // completion triggers the existing older-page prefetch.
+              // Completed conversations can prefetch immediately.
+              if (!(detail?.agentType === "codex" && detail.history?.delivery === "core" && isActiveNativeSession(detail))) {
+                prefetchOlderHistory(targetSid, restoredWindow.window.olderCursor);
+              }
               setRuntimeProgress(restoredRuntimeProgress, targetSid);
               setNativeSubagentActivities(restoredNativeSubagents, targetSid);
               // Broker snapshots track native runs independently of this pane's own submissions.
@@ -2410,9 +2429,12 @@ export default function ChatView({
     if (!targetSid || isInitialHistoryLoading || !window.agentApi?.getSessionQueryIndex) return;
     let cancelled = false;
     const run = () => {
-      if (!cancelled && selectedSessionIdRef.current === targetSid) {
-        void loadSessionQueryIndex(targetSid);
-      }
+      const load = () => {
+        if (!cancelled && selectedSessionIdRef.current === targetSid) void loadSessionQueryIndex(targetSid);
+      };
+      const pendingTraces = [...codexTraceLoadsRef.current.values()];
+      if (pendingTraces.length) void Promise.allSettled(pendingTraces).then(load);
+      else load();
     };
     const host = window as typeof window & {
       requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
@@ -2434,23 +2456,23 @@ export default function ChatView({
     try {
       const detail = await agentApi.getSession(targetSid, { view: "core", limit: 1 }) as SessionHistoryDetail | null;
       if (selectedSessionIdRef.current !== targetSid || detail?.history?.delivery !== "core") return;
+      if (!detail.engineSwitchRecovery) observeNativeRun(targetSid, detail);
       hydrateActiveCodexRun(targetSid, detail);
       scheduleCodexTraceRefresh(targetSid);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       console.warn("[chat] failed to inspect active Codex snapshot", { sessionId: targetSid, error });
     }
-  }, [hydrateActiveCodexRun, scheduleCodexTraceRefresh]);
+  }, [hydrateActiveCodexRun, observeNativeRun, scheduleCodexTraceRefresh]);
 
   const refreshLatestHistory = useCallback(async (targetSid: string) => {
     if (!window.agentApi || !isPageActive()) return;
-    if (shouldDeferLiveHistoryRefresh(historyAgentType(targetSid), targetSid, useAgentStore.getState().runningSessionId, managedRunSessionsRef.current.has(targetSid))) {
-      if (historyAgentType(targetSid) === "codex") {
-        void hydrateActiveCodexRunFromSnapshot(targetSid);
-      }
-      return;
-    }
-    if (historyWindowModeRef.current === "anchored") {
+    const deferLiveHistory = () => shouldDeferLiveHistoryRefresh(
+      historyAgentType(targetSid), targetSid, useAgentStore.getState().runningSessionId,
+      managedRunSessionsRef.current.has(targetSid),
+    );
+    if (deferLiveHistory() && historyAgentType(targetSid) !== "codex") return;
+    if (!deferLiveHistory() && historyWindowModeRef.current === "anchored") {
       setHasLatestHistoryUpdates(true);
       return;
     }
@@ -2470,6 +2492,16 @@ export default function ChatView({
     try {
       do {
         historyRefreshPendingRef.current = false;
+        // Locally managed Codex turns still inspect native history, but share
+        // the same single-flight refresh as ordinary history requests.
+        if (deferLiveHistory()) {
+          if (historyAgentType(targetSid) === "codex") await hydrateActiveCodexRunFromSnapshot(targetSid);
+          continue;
+        }
+        if (historyWindowModeRef.current === "anchored") {
+          setHasLatestHistoryUpdates(true);
+          break;
+        }
         const isCurrentSnapshot = historyRequestsRef.current.capture(targetSid);
         // The queue may finish before the stream reconnects. A latest-turn
         // page alone would skip the reply just before the queued input.
@@ -2484,9 +2516,11 @@ export default function ChatView({
           },
           (detail, phase) => {
             if (!isCurrentSnapshot()) return;
-            if (shouldDeferLiveHistoryRefresh(historyAgentType(targetSid), targetSid, useAgentStore.getState().runningSessionId, managedRunSessionsRef.current.has(targetSid))) {
-              if (historyAgentType(targetSid) === "codex") {
-                void hydrateActiveCodexRunFromSnapshot(targetSid);
+            if (deferLiveHistory()) {
+              if (historyAgentType(targetSid) === "codex" && detail?.history?.delivery === "core") {
+                if (!detail.engineSwitchRecovery) observeNativeRun(targetSid, detail);
+                hydrateActiveCodexRun(targetSid, detail);
+                scheduleCodexTraceRefresh(targetSid);
               }
               return;
             }
@@ -2561,7 +2595,8 @@ export default function ChatView({
           undefined,
           getMessagesForSession(targetSid),
         );
-      } while (historyRefreshPendingRef.current);
+      } while (historyRefreshPendingRef.current && historyRefreshSessionRef.current === targetSid
+        && selectedSessionIdRef.current === targetSid && sessionLoadGenerationRef.current === loadGeneration);
     } catch (refreshError) {
       console.error("[chat] failed to refresh native session history", {
         sessionId: targetSid,
@@ -5249,9 +5284,10 @@ export default function ChatView({
             onOpenArtifact={onOpenArtifact}
             deliverablesOnly={Boolean(mobileBot)}
           />;
-          const inBotTurn = desktopBot && i > lastBotUserIndex;
-          const renderTrace = (trace: React.ReactNode) => !inBotTurn ? trace
-            : desktopBot.execution && trace ? createPortal(trace, desktopBot.execution, msg.id) : null;
+          const traceTarget = personalAgentModel && i > lastBotUserIndex ? botExecution : null;
+          const showTrace = !personalAgentModel || Boolean(traceTarget);
+          const renderTrace = (trace: React.ReactNode) => trace && traceTarget
+            ? createPortal(trace, traceTarget, msg.id) : trace;
           if (chatMsg.askUser) {
             return chatMsg.askUser.answered || chatMsg.askUser.cancelled
               ? <div key={msg.id} data-message-id={msg.id}>{renderQuestionCard(chatMsg)}</div>
@@ -5269,7 +5305,7 @@ export default function ChatView({
               return toolCalls?.length || message.content || message.presentation?.reasoning?.length ? [{ ...message, toolCalls }] : [];
             }) : group.messages;
             const boundary = executionBoundaries.get(msg.id);
-            const trace = executionMessages.length > 0 && sessionExecutionTraceProps({
+            const trace = showTrace && executionMessages.length > 0 && sessionExecutionTraceProps({
               ...group, messages: executionMessages, isRunning: historyWindowMode === "latest" && group.isRunning && !boundary,
             }, timedExecutionTurns);
             const traceView = trace && <SessionExecutionTrace
@@ -5277,7 +5313,8 @@ export default function ChatView({
                 sessionId={viewSessionId}
                 boundary={boundary}
                 active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
-                expandWhileRunning={expandExecutionWhileRunning}
+                showLiveReasoning={Boolean(viewSessionId && historyAgentType(viewSessionId) === "deepseek-harness")}
+                showWorkDuration={trace.showWorkDuration && !personalAgentModel}
                 renderContent={renderMessageContent}
                 runtimeProgress={runtimeProgress}
                 nativeSubagents={nativeSubagents}
@@ -5295,11 +5332,18 @@ export default function ChatView({
             );
           }
           if (chatMsg.executionTrace) {
+            if (!showTrace) return <Fragment key={msg.id}>{turnFooter}</Fragment>;
             const boundary = executionBoundaries.get(msg.id);
+            const active = executionActivity.kind === "message" && executionActivity.messageId === msg.id;
+            const timing = codexExecutionTraceTiming(
+              chatMsg.executionTrace.turnId,
+              isRunning && !boundary && historyWindowMode === "latest" && chatMsg.id === latestCodexExecutionMessageId,
+              codexTurnDurations.get(chatMsg.executionTrace.turnId),
+              nativeRunObservation?.sessionId === viewSessionId ? nativeRunObservation : undefined,
+            );
             const traceView = <CodexExecutionTrace
                 trace={chatMsg.executionTrace}
-                botView={personalAgentModel ? (inBotTurn && botExecution ? "execution" : "chat") : undefined}
-                expandWhileRunning={expandExecutionWhileRunning}
+                botView={traceTarget ? "execution" : undefined}
                 boundary={boundary}
                 loadTrace={loadCodexExecutionTrace}
                 onActiveTraceLoaded={followRestoredTrace}
@@ -5314,10 +5358,8 @@ export default function ChatView({
                   ? codexTraceRefreshSignal
                   : 0}
                 autoLoad={historyWindowMode === "latest" && !chatMsg.executionTrace.turnId.startsWith("engine-frozen:") && chatMsg.executionTrace.turnId === latestCodexExecutionTurnId}
-                isRunning={isRunning && !boundary && historyWindowMode === "latest" && chatMsg.id === latestCodexExecutionMessageId
-                  && !codexTurnDurations.has(chatMsg.executionTrace.turnId)}
-                active={executionActivity.kind === "message" && executionActivity.messageId === msg.id}
-                durationMs={codexTurnDurations.get(chatMsg.executionTrace.turnId)}
+                {...timing}
+                active={active}
               />;
             return (
               <Fragment key={msg.id}>
@@ -5396,6 +5438,7 @@ export default function ChatView({
             : "你";
 
           const isLastAssistant = !isUser && i === renderedMessages.length - 1;
+          const alignBotAvatar = !isUser && personalAgentModel && assistantAvatar && displayContent && !mobileBot;
 
           // Use larger bottom margin when the NEXT message switches role (turn boundary).
           const nextMsg = renderedMessages[i + 1] as import("../../stores/agentStore").ChatMessage | undefined;
@@ -5444,7 +5487,7 @@ export default function ChatView({
             {dispatchNotices}
             {/* Main message row */}
           <div
-            className={`chat-message-row chat-message-row--${isUser ? "user" : "assistant"}`}
+            className={`chat-message-row chat-message-row--${isUser ? "user" : "assistant"}${alignBotAvatar ? " chat-message-row--bot-reply" : ""}`}
             style={{
               display: "flex",
               flexDirection: isUser ? "row-reverse" : "row",
@@ -6421,9 +6464,9 @@ export default function ChatView({
           )}
 
           <div className="composer-edit-area">
-          {hasStyledSkills && <div className="composer-skill-overlay" aria-hidden="true">
+          {hasStyledSkills && <div className="composer-skill-overlay" data-reference-labels={hasStyledReferences || undefined} aria-hidden={hasStyledReferences ? undefined : true}>
             <div ref={skillMirrorRef} className="composer-text-input web-native-composer-textarea composer-skill-mirror">
-              <SkillText projection={skillProjection} mirror />
+              <SkillText projection={skillProjection} mirror onRemoveReference={canSubmitComposer ? removeComposerReference : undefined} />
             </div>
           </div>}
           <textarea
@@ -6807,11 +6850,13 @@ export default function ChatView({
               {agent.description && <small>{agent.description}</small>}
             </button>
           ))}
-          {codexComposer.files.length > 0 && <div className="composer-picker-label">工作区文件</div>}
+          {codexComposer.files.length > 0 && <div className="composer-picker-label">工作区文件和文件夹</div>}
           {codexComposer.files.map((path, index) => (
-            <button key={path} type="button" className="composer-picker-option"
+            <button key={path} type="button" className="composer-picker-option composer-picker-path"
               aria-current={index + filteredAgents.length === activeComposerOption}
               onMouseDown={event => event.preventDefault()} onClick={() => selectComposerFile(path)}>
+              {composerReferenceKind(path) === "folder" ? <Folder size={16} aria-hidden="true" />
+                : composerReferenceKind(path) === "image" ? <ImageIcon size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />}
               <strong title={path}>{path}</strong>
             </button>
           ))}

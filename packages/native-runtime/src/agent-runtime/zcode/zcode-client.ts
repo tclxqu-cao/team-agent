@@ -28,7 +28,7 @@ import { ComposerPredictions } from "../execution/composer-predictions.js";
 import { ZCodeDesktopBridge, type ZCodeDesktopGuide } from "./zcode-desktop-bridge.js";
 import type { NativeJsonPacket } from "../transport/native-stdio-channel.js";
 import type { NativeProtocolSession, NativeSessionProtocol } from "../transport/stdio-native-runtime-adapter.js";
-import type { NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
+import { runtimeMcpServerName, type NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 import { RuntimeSessionError, type CreateRuntimeSessionOptions, type NativeReasoningEffort, type RuntimeModelInfo, type RuntimeQuestionAnswer, type RuntimeRunOptions } from "../types.js";
 
 interface Run {
@@ -65,7 +65,7 @@ const nativeReasoningLevel = (value: unknown): ZCodeReasoningLevel | undefined =
   return [...reasoningEfforts, "enabled", "disabled"].find(candidate => candidate === level) as ZCodeReasoningLevel | undefined;
 };
 const todoMcpServers = (configuration: NativeTodoMcpConfiguration): NativeJsonPacket[] => [{
-  name: "agentroam-todo", command: configuration.command, args: [...configuration.args],
+  name: runtimeMcpServerName(configuration), command: configuration.command, args: [...configuration.args],
   env: Object.entries(configuration.env).sort(([left], [right]) => left.localeCompare(right)).map(([name, value]) => ({ name, value })),
   isolation: "session", alwaysLoad: true,
 }];

@@ -7,6 +7,7 @@ export interface NativeSessionViewState {
   snapshotRunId?: string | null;
   snapshotTurnId?: string | null;
   snapshotRunStatus?: "active" | "terminal" | null;
+  snapshotRunStartedAt?: number;
 }
 
 /** History navigation defers transcript updates, never run lifecycle updates. */
@@ -38,6 +39,8 @@ export interface NativeRunObservation {
   occupancy?: NativeSessionViewState["occupancy"];
   occupancyRevision?: number;
   controllableRunId?: string;
+  turnId?: string;
+  startedAt?: number;
 }
 
 export function getNativeRunObservation(sessionId: string, session: NativeSessionViewState): NativeRunObservation {
@@ -47,7 +50,10 @@ export function getNativeRunObservation(sessionId: string, session: NativeSessio
     && session.snapshotRunStatus === "active"
     ? session.snapshotRunId ?? undefined
     : undefined;
-  return { sessionId, running, occupancy: session.occupancy, occupancyRevision: session.occupancyRevision, controllableRunId };
+  return {
+    sessionId, running, occupancy: session.occupancy, occupancyRevision: session.occupancyRevision, controllableRunId,
+    ...(controllableRunId ? { turnId: session.snapshotTurnId ?? undefined, startedAt: session.snapshotRunStartedAt } : {}),
+  };
 }
 
 export function resolveNativeSessionOccupancy(

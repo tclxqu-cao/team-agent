@@ -406,7 +406,7 @@
 .settings-row + .settings-row, .settings-group h3 + .settings-row,
 .settings-group h3 + .settings-tiles, .settings-group .settings-row + details, .settings-group details + details { border-top: 1px solid var(--border-subtle); }
 
-.settings-row .settings-switch {
+:is(.settings-row, .mac-unlock-heading) .settings-switch {
   appearance: none;
   flex: none;
   position: relative;
@@ -428,7 +428,7 @@
   content: "";
 }
 .settings-switch:disabled { opacity: .55; cursor: default; }
-.settings-row .settings-switch:checked { background: var(--accent); }
+:is(.settings-row, .mac-unlock-heading) .settings-switch:checked { background: var(--accent); }
 .settings-switch:checked::after { inset-inline: auto 3px; background: var(--text-inverse); }
 
 .settings-notice {
@@ -526,7 +526,21 @@
     background: transparent;
     box-shadow: none;
   }
-  .app-settings__header .settings-button--primary { font-weight: 650; }
+  .app-settings .app-settings__header-action {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .app-settings .app-settings__header-action--save { color: var(--settings-ink); }
+  .app-settings .app-settings__header-action:disabled { opacity: .5; cursor: default; }
+  .app-settings .app-settings__header-action:focus-visible { outline: none; color: var(--text-primary); }
+  .app-settings .app-settings__header-action:focus-visible > svg { stroke-width: 2.75; }
   .app-settings__content {
     scroll-padding-block: 12px;
     padding-bottom: env(safe-area-inset-bottom);
@@ -549,7 +563,7 @@
     border-radius: var(--radius-sm);
     background: var(--settings-quiet);
   }
-  .settings-row .settings-switch { width: 44px; height: 26px; }
+  :is(.settings-row, .mac-unlock-heading) .settings-switch { width: 44px; height: 26px; }
   .settings-links button { width: 100%; background: none; border: 0; padding-inline: 0; text-align: left; }
   .settings-links .settings-row + .settings-row { border-top: 1px solid var(--border-subtle); }
   .app-settings > .app-action-notice { grid-area: 2 / 1; }

@@ -3,6 +3,7 @@ import { BOT_TOOLS, isBotDelegationTool, TodoError, type ITool } from "@agent/co
 import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId, type PersonalAgentProfile } from "@agent/shared/contracts/personal-agent";
 import { z } from "zod";
 import { botSchedule } from "./bot-schedules";
+import { parseBotToolArguments } from "./bot-tool-arguments";
 import { dispatchPersonalAgentTask, inspectPersonalAgentDelegation, type PersonalAgentDelegationHost } from "./personal-agent-delegation";
 import {
   deletePersonalAgentBot,
@@ -75,7 +76,7 @@ export async function callBotSessionTool(tool: string, args: unknown, callerSess
   }
   switch (tool) {
     case "bot_list":
-      z.object({}).strict().parse(args);
+      parseBotToolArguments(z.object({}).strict(), args);
       if (sourceBotId) {
         const chain = personalAgentDelegationChain(sourceSessionId);
         const bots = listPersonalAgentToolAccess().filter(bot => bot.canDelegate && !chain.has(bot.botId))
@@ -84,13 +85,13 @@ export async function callBotSessionTool(tool: string, args: unknown, callerSess
       }
       return { bots: listPersonalAgentToolAccess(), canCreate: readPersonalAgentProfile().allowAgentBotCreation === true };
     case "bot_get": {
-      const { botId } = get.parse(args);
+      const { botId } = parseBotToolArguments(get, args);
       const profile = readPersonalAgentProfile(botId);
       if (!profile.allowAgentDelegation && !profile.allowAgentManagement) throw new TodoError("FORBIDDEN", "此 Bot 未授权给其他 Agent");
       return visibleBot(botId, profile);
     }
     case "bot_create": {
-      const input = create.parse(args);
+      const input = parseBotToolArguments(create, args);
       if (!readPersonalAgentProfile().allowAgentBotCreation) throw new TodoError("FORBIDDEN", "请先在默认 Bot 的设置中允许其他 Agent 创建 Bot");
       const id = "created-" + digest([sourceSessionId, input.requestId]);
       const existing = listPersonalAgentBots().find(bot => bot.id === id);
@@ -103,7 +104,7 @@ export async function callBotSessionTool(tool: string, args: unknown, callerSess
       return visibleBot(id, readPersonalAgentProfile(id));
     }
     case "bot_update": {
-      const { botId, version, ...patch } = update.parse(args);
+      const { botId, version, ...patch } = parseBotToolArguments(update, args);
       const previous = manageableBot(botId, version);
       if (!updatePersonalAgentProfile(botId, { ...previous, ...patch }, previous)) {
         throw new TodoError("VERSION_CONFLICT", "Bot 已更新，请重新读取后再操作");
@@ -111,20 +112,20 @@ export async function callBotSessionTool(tool: string, args: unknown, callerSess
       return visibleBot(botId, readPersonalAgentProfile(botId));
     }
     case "bot_delete": {
-      const { botId, version } = remove.parse(args);
+      const { botId, version } = parseBotToolArguments(remove, args);
       if (botId === PERSONAL_AGENT_SESSION_ID) throw new TodoError("FORBIDDEN", "默认 Bot 无法删除");
       manageableBot(botId, version);
       deletePersonalAgentBot(botId);
       return { botId, deleted: true };
     }
     case "bot_delegate": {
-      const input = delegate.parse(args);
+      const input = parseBotToolArguments(delegate, args);
       const host = await delegationHost();
       if (!readPersonalAgentProfile(input.botId).allowAgentDelegation) throw new TodoError("FORBIDDEN", "请先在 Bot 设置中允许其他 Agent 调用");
       return dispatchPersonalAgentTask({ ...input, sourceSessionId }, host, personalAgentDelegationRepository);
     }
     case "bot_delegate_status":
-      return inspectPersonalAgentDelegation(sourceSessionId, status.parse(args).sessionId, await delegationHost(), personalAgentDelegationRepository);
+      return inspectPersonalAgentDelegation(sourceSessionId, parseBotToolArguments(status, args).sessionId, await delegationHost(), personalAgentDelegationRepository);
     default:
       throw new TodoError("INVALID_ARGUMENT", "未知 Bot 工具");
   }

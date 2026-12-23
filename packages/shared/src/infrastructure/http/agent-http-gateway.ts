@@ -26,7 +26,7 @@ import type {
   WorkspaceGitHead,
 } from "../../domain/ports/agent-port";
 import type { DictationPort } from "../../domain/ports/dictation-port";
-import type { MagpieConnectionInput, MagpieModel } from "../../contracts/agent-api";
+import type { DesktopUnlockStatus, MagpieConnectionInput, MagpieModel } from "../../contracts/agent-api";
 import { isPersonalAgentSessionId } from "../../contracts/personal-agent";
 import type { ModelQuotaRequest, ModelQuotaResponse } from "../../contracts/model-quota";
 import { ApiError, HttpClient, RequestTimeoutError, listOf } from "./http-client";
@@ -113,7 +113,8 @@ export interface AgentHttpGatewayOptions {
  * voice service through the authenticated gateway. Wake remains browser-handled.
  */
 export class AgentHttpGateway {
-  desktopUnlockStatus() { return this.http.get<{ supported: boolean; configured: boolean; ready: boolean; unpaired?: boolean }>("/api/desktop-unlock"); }
+  desktopUnlockStatus() { return this.http.get<DesktopUnlockStatus>("/api/desktop-unlock"); }
+  async desktopUnlockSetEnabled(enabled: boolean): Promise<void> { await this.http.post("/api/desktop-unlock", { action: "set-enabled", enabled }); }
   async desktopUnlockSave(password: string): Promise<void> { await this.http.post("/api/desktop-unlock", { action: "save", password }); }
   async desktopUnlockRemove(): Promise<void> { await this.http.post("/api/desktop-unlock", { action: "remove" }); }
 

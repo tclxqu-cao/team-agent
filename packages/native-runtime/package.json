@@ -2,7 +2,9 @@
   "name": "@agent/native-runtime",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": ">=22.22.0" },
+  "engines": {
+    "node": ">=22.22.0"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "exports": "./dist/index.js",
@@ -21,7 +23,8 @@
     "@microsoft/agent-host-protocol": "1.0.0",
     "@opencode-ai/sdk": "1.18.27",
     "ws": "^8.21.3",
-    "yaml": "^2.8.1"
+    "yaml": "^2.8.1",
+    "@agent/memory-providers": "*"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1"

@@ -1,5 +1,5 @@
 import type {
-  IMemoryStore,
+  MemoryAccess,
   MemoryEntry,
   MemoryEntryInput,
   MemoryQueryOptions,
@@ -16,7 +16,7 @@ const MEMORY_INDEX = "MEMORY.md";
  * entry it holds is treated as global; callers that pass explicit scopes are
  * honoured only when `global` is among them.
  */
-export class FileSystemMemoryStore implements IMemoryStore {
+export class FileSystemMemoryStore implements MemoryAccess {
   private readonly memoryDir: string;
 
   constructor(baseDir: string) {

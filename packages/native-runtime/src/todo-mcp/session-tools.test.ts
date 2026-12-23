@@ -62,6 +62,14 @@ it("limits the selected role's MCP and memories and resolves its native model wi
     expect(await call("agentroam_mcp_list", {})).toEqual([{ id: "a", name: "a" }]);
     expect(await call("agentroam_memory_search", { query: "style" })).toContain("role a");
     expect(await call("agentroam_memory_search", { query: "style" })).not.toContain("role b");
+    expect(await call("agentroam_memory_save", {
+      name: "agent-preference", scope: "agent", type: "user",
+      description: "Mobile QA preference", content: "Mobile reports include an actual device screenshot",
+    })).toMatchObject({ scope: "agent", name: "agent-preference" });
+    expect(await memory.get("agent-preference", { scopes: [{ scope: "agent", scopeId: "a" }] })).not.toBeNull();
+    expect(await memory.get("agent-preference", { scopes: [{ scope: "agent", scopeId: "b" }] })).toBeNull();
+    await expect(call("agentroam_memory_forget", { name: "agent-preference" })).resolves.toMatchObject({ scope: "agent" });
+    expect(await memory.get("agent-preference", { scopes: [{ scope: "agent", scopeId: "a" }] })).toBeNull();
     expect(await roleModel(descriptor, ["a"], async () => [{ id: "m", providerID: "native" }])).toEqual({ id: "m", providerID: "native" });
     await expect(roleModel(descriptor, ["a"], async () => [{ id: "m", providerID: "a" }, { id: "m", providerID: "b" }])).rejects.toThrow("唯一");
     store.set("activeAgentIds", "[]");

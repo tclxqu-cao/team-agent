@@ -66,7 +66,7 @@ export async function engineSessionQueryIndex(id: string) {
     run?.running ? agentHost.pendingQuestionIds(id) : undefined));
 }
 
-export async function createEngineSession(options: { agentType: AgentType; cwd: string; projectId?: string; title: string }) {
+export async function createEngineSession(options: { agentType: AgentType; cwd: string; projectId?: string; title: string; historyThreadKey?: string; historyRecordId?: string }) {
   if (options.agentType !== "customer-agent" || process.env.AGENTROAM_CA_RUNTIME === "standalone") {
     return getNativeRuntimeService().create(options);
   }

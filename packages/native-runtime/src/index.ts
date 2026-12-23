@@ -15,6 +15,8 @@ export { CronTasksLock } from "./cron/cronTasksLock.js";
 export { SubAgentDispatcher } from "./sub-agent-dispatcher.js";
 export type { EmitFn, RegisterSessionToolsFn } from "./sub-agent-dispatcher.js";
 export { runLanguageMcpStdio, runTodoMcpStdio, createTodoMcpServer } from "./todo-mcp/stdio";
+export { runSessionHistoryMcpStdio } from "./agent-runtime/execution/session-history-mcp.js";
+export { workspaceReferences } from "./agent-runtime/codex/codex-composer.js";
 export { TodoServiceClient } from "@agent/core";
 export { TODO_TOOLS, TODO_TOOL_INSTRUCTIONS, todoToolOperation } from "@agent/core";
 export { TODO_NATIVE_INJECTION_SUPPORT, languageMcpLaunch } from "./agent-runtime/execution/runtime-tool-injection";

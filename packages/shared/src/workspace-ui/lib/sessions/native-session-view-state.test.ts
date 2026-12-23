@@ -126,8 +126,9 @@ describe("native session view state", () => {
     expect(shouldFollowNativeHistory(session, "session-1", "session-1")).toBe(true);
     const observation = getNativeRunObservation("session-1", {
       ...session, snapshotRunId: "run-1", snapshotRunStatus: "active",
+      snapshotTurnId: "turn-1", snapshotRunStartedAt: 123_000,
     });
-    expect(observation.controllableRunId).toBe("run-1");
+    expect(observation).toMatchObject({ controllableRunId: "run-1", turnId: "turn-1", startedAt: 123_000 });
     expect(shouldQueueMessageForActiveRun("session-1", false, observation)).toBe(true);
     expect(shouldQueueMessageForActiveRun("session-2", false, observation)).toBe(false);
   });

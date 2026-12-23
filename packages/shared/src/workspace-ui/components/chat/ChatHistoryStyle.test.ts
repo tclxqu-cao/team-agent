@@ -129,7 +129,7 @@ describe("shared Codex-style message history", () => {
     expect(chatView).toMatch(/coalesceAdjacentToolCallMessages\(\s*presentQuestionAnswers\(\s*hideQueuedGoalMessages\(/);
     expect(chatView).toContain("latestExecutionSummary([chatMsg])");
     expect(chatView).not.toContain("renderToolCallsIndividually");
-    expect(executionTrace).toContain("executionActivityRows(messages)");
+    expect(executionTrace).toContain("executionActivityRows(messages, orderedReasoning)");
     expect(executionTrace).toContain("<ExecutionActivityBlock");
     expect(chatView).toContain("<ExecutionActivityBlock");
     expect(toolCallCard).toContain('className="tool-call-group__summary"');

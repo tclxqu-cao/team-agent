@@ -1,8 +1,9 @@
+import { enqueueHostedMemory } from "../../memory/hosted-extraction";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
 import {
-  CUSTOMER_AGENT_ACTIVE_RUN_KEY, EngineSwitchDelivery, GOAL_MESSAGE_NAME,
+  CUSTOMER_AGENT_ACTIVE_RUN_KEY, EngineSwitchDelivery, EngineThreadHistoryRecall, EngineThreadHistoryTool, GOAL_MESSAGE_NAME,
   readCustomerAgentRunMarker, type AgentEvent, type CustomerAgentRunMarker,
   type HarnessServiceClient, type IAgentLoop, type ITool, type RunResult, type RunTerminalEvent,
   type SQLiteRemoteToolStore, type SQLiteSessionRunStore, type SQLiteSessionStore,
@@ -12,6 +13,7 @@ import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent
 import { AskUserTool, CaRunPlan, type AskUserRequest, type ToolPermissionGate } from "ca-agent/host";
 import { registerCustomerComputerSkill, registerCustomerComputerTool } from "../../computer-use/computer-use";
 import { getEngineSwitchRepository } from "../../engine-switch/state";
+import { engineSessionDetail } from "../../engine-switch/session-access";
 import { serverLogger } from "../../host/global-logger";
 import { getNativeRuntimeService } from "../../native-runtime/native-runtime-service";
 import { BOT_EXECUTION_INSTRUCTIONS, BOT_RUNTIME_MARKER, BotConversationEngine } from "../../personal-agent/bot-conversation-engine";
@@ -132,6 +134,8 @@ export async function executeHostedCaRun(
   });
   const engineDelivery = personalBotId ? undefined
     : new EngineSwitchDelivery(getEngineSwitchRepository()).prepare(sessionId, input, images);
+  const historyRecall = personalBotId ? undefined
+    : new EngineThreadHistoryRecall(getEngineSwitchRepository(), id => engineSessionDetail(id));
   control.clearStopIntent();
   const personal = personalBotId ? readPersonalAgentProfile(personalBotId) : null;
   const nativeBotEngine = personal?.conversationEngine && personal.conversationEngine !== "customer-agent"
@@ -154,6 +158,7 @@ export async function executeHostedCaRun(
   const allowedPersonalTools = personal ? [
     "ask_user", "skill_load", "skill_discover", "session_history",
     ...botLocalToolNames(personal), ...personalTools.map(tool => tool.name),
+    ...(personal.memoryEnabled !== false ? ["memory_search", "memory_save", "memory_forget"] : []),
     ...(computerEnabled ? ["computer", "desktop_lock", "desktop_unlock"] : []),
   ] : [];
   if (personal) options = {
@@ -167,7 +172,8 @@ export async function executeHostedCaRun(
       ...(computerEnabled ? [COMPUTER_USE_SKILL_NAME] : []),
     ],
     skillsProjectDir: settings.workingDirectory,
-    memoryEnabled: false,
+    memoryEnabled: personal.memoryEnabled !== false,
+    memoryAgentId: personalBotId ?? undefined,
     instructions: personalAgentInstructions(personal, personalTools)
       + (options.scheduledBot ? "\n" + BOT_EXECUTION_INSTRUCTIONS : ""),
   };
@@ -261,7 +267,8 @@ export async function executeHostedCaRun(
     try {
       if (turnFiles?.some(file => file.uploadId !== undefined)) turnFiles = await stageCaFiles(turnFiles);
       if (personal && nativeBotEngine) {
-        agent = new BotConversationEngine(nativeBotEngine, personal, runWorkingDirectory, sessionStore, getNativeRuntimeService(), options.scheduledBot);
+        agent = new BotConversationEngine(nativeBotEngine, personal, runWorkingDirectory, sessionStore, getNativeRuntimeService(),
+          options.scheduledBot, personal.memoryEnabled !== false ? personalBotId ?? undefined : undefined);
       } else {
         const plan = ((personal ? null : plans.override()) ?? new CaRunPlan())
           .withDiagnosticObserver((sid, observation) => harness.observe(sid, observation))
@@ -279,6 +286,7 @@ export async function executeHostedCaRun(
           for (const tool of personalTools) plan.withTool(tool);
         } else {
           plan.withRemoteToolStore(remoteToolStore, runProjectId);
+          if (historyRecall?.available(sessionId)) plan.withTool(new EngineThreadHistoryTool(historyRecall, sessionId));
         }
         agent = await plan.build();
         await resources.applySkills();
@@ -393,6 +401,13 @@ export async function executeHostedCaRun(
             await history.commitRun(sessionId, marker, intermediateDone ? "active"
               : result?.status === "cancelled" ? "aborted" : runFailed ? "failed" : "completed");
             terminalCommitted = true;
+            if (!intermediateDone && !runFailed && options.memoryEnabled !== false && marker.messageStart !== undefined) {
+              const scope = personalBotId
+                ? { scope: "agent" as const, scopeId: personalBotId }
+                : { scope: "project" as const, scopeId: runWorkingDirectory };
+              try { await enqueueHostedMemory(sessionStore, baseDir, sessionId, runId, marker.messageStart, scope); }
+              catch { serverLogger().warn("Could not enqueue hosted memory extraction", undefined, { sessionId, runId }); }
+            }
           } else if (firstResult?.status !== "completed") {
             // Some loops yield error/abort followed by done with a partial final.
             // Reproject only the uncommitted suffix, keeping the first result.

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { projectComposerSkills, SKILL_ICON_SPACE } from "../../lib/composer/composer-skill-labels";
+import { composerReferenceLabel, projectComposerSkills, SKILL_ICON_SPACE } from "../../lib/composer/composer-skill-labels";
 import { hasMessageSkillCommand, indexComposerSkills, messageSkillLabels } from "../../lib/composer/message-skills";
 import { SkillText, UserMessageText } from "./SkillText";
 
@@ -62,4 +62,23 @@ describe("inline user message skills", () => {
     expect(visible(render(`/${plugin} 后面的内容`, 5))).toBe("Research…");
     expect(render("123456", 5)).toBe("12345…");
   });
+});
+
+it("renders selectable reference chips with type-specific icons and remove buttons", () => {
+  const paths = ["AGENTS.md", "packages/shared/", "icon-240.png"];
+  let source = "";
+  const labels = paths.map(path => {
+    const label = composerReferenceLabel(path, source.length);
+    source += label.command + " ";
+    return label;
+  });
+  const html = renderToStaticMarkup(createElement(SkillText, {
+    projection: projectComposerSkills(source, labels), mirror: true, onRemoveReference: () => {},
+  }));
+  expect(html).toContain('data-reference-kind="file"');
+  expect(html).toContain('data-reference-kind="folder"');
+  expect(html).toContain('data-reference-kind="image"');
+  for (const icon of ["lucide-file-text", "lucide-folder", "lucide-image"]) expect(html).toContain(icon);
+  expect(html).toContain('aria-label="移除图片 icon-240.png"');
+  expect(html).toContain('aria-label="移除文件夹 packages/shared/"');
 });

@@ -1,20 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CodexComposerPredictions, loadCodexComposerCatalog } from "./codex-composer.js";
 
 describe("Codex composer", () => {
-  it("uses runtime skills and workspace file matches", async () => {
+  it("uses runtime skills and reads workspace references without an app-server search", async () => {
     const request = vi.fn(async (method: string) => method === "skills/list"
       ? { data: [{ skills: [
           { name: "maintainer", path: "/repo/maintainer/SKILL.md", description: "Maintain this repo", enabled: true },
           { name: "review-changes", path: "/repo/review-changes/SKILL.md", description: "Review changes", interface: { displayName: " 审查变更 " } },
           { name: "disabled", path: "/repo/disabled/SKILL.md", description: "", enabled: false },
         ] }] }
-      : { files: [
-          { path: "src/main.ts", match_type: "file" },
-          { path: "src", match_type: "directory" },
-          { path: "../external.ts", match_type: "file" },
-          { path: "src/main.ts", match_type: "file" },
-        ] });
+      : Promise.reject(new Error("native file search timed out")));
     const client = { request } as never;
     await expect(loadCodexComposerCatalog(client, "/repo")).resolves.toEqual({
       skills: [
@@ -23,12 +21,26 @@ describe("Codex composer", () => {
       ],
       files: [],
     });
-    await expect(loadCodexComposerCatalog(client, "/repo", "main")).resolves.toEqual({
-      skills: [], files: ["src/main.ts"],
-    });
-    expect(request).toHaveBeenCalledWith("fuzzyFileSearch", {
-      query: "main", roots: ["/repo"], cancellationToken: null,
-    }, expect.any(Number));
+    const root = await mkdtemp(join(tmpdir(), "codex-composer-"));
+    try {
+      await mkdir(join(root, "src"));
+      await writeFile(join(root, "README.md"), "# Test");
+      await writeFile(join(root, "src", "main.ts"), "");
+      await expect(loadCodexComposerCatalog(client, root, "")).resolves.toEqual({
+        skills: [], files: ["README.md", "src/"],
+      });
+      await expect(loadCodexComposerCatalog(client, root, "main")).resolves.toEqual({
+        skills: [], files: ["src/main.ts"],
+      });
+      await expect(loadCodexComposerCatalog(client, root, "src")).resolves.toMatchObject({
+        files: expect.arrayContaining(["src/"]),
+      });
+      await expect(loadCodexComposerCatalog(client, root, "src/")).resolves.toEqual({
+        skills: [], files: ["src/main.ts"],
+      });
+      await expect(loadCodexComposerCatalog(client, root, "../")).resolves.toEqual({ skills: [], files: [] });
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally { await rm(root, { recursive: true, force: true }); }
   });
 
   it("samples only the last completed turn and shares the result across views", async () => {

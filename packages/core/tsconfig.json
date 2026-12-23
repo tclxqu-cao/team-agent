@@ -2,8 +2,18 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src"
+    "rootDir": "./src",
+    "paths": {
+      "@agent/memory": [
+        "../memory/dist"
+      ]
+    }
   },
-  "include": ["src"],
-  "exclude": ["src/**/__tests__", "src/**/*.test.ts"]
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/**/__tests__",
+    "src/**/*.test.ts"
+  ]
 }

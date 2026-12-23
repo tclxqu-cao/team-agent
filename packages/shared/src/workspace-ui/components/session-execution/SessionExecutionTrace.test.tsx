@@ -32,7 +32,40 @@ function render(isRunning: boolean, durationMs?: number) {
 }
 
 describe("SessionExecutionTrace", () => {
-  it("keeps live mobile Bot details collapsed until opened", () => {
+  it.each([false, true])("keeps DeepSeek thinking above the streaming answer (separate rows: %s)", separate => {
+    const reasoning = [{ itemId: "attempt-5", sectionIndex: 0, text: "Since they have programming proficiency" }];
+    const answer: ChatMessage = { id: "answer", role: "assistant", content: "明白了：每天 30 分钟。", timestamp: 2 };
+    const messages: ChatMessage[] = separate
+      ? [{ id: "thought", role: "assistant", content: "", timestamp: 1, presentation: { reasoning } }, answer]
+      : [{ ...answer, presentation: { reasoning } }];
+    const grouped = groupSessionExecutionMessages([{ id: "user", role: "user", content: "3 个月吧", timestamp: 0 }, ...messages], true);
+    const group = grouped.at(-1)?.executionGroup!;
+    const html = renderToStaticMarkup(<SessionExecutionTrace group={group} showWorkDuration showLiveReasoning
+      renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} onLoadResult={vi.fn()} />);
+
+    expect(html).toContain('class="execution-activity-block__preview">Since they have programming proficiency');
+    expect(html.indexOf("Since they have programming proficiency")).toBeLessThan(html.indexOf(answer.content));
+    expect(html.match(/class="execution-activity-block__preview"/g)).toHaveLength(1);
+    expect(html).not.toContain("execution-activity-block__preview--active");
+  });
+
+  it("highlights a genuinely later DeepSeek thought after the answer without replaying older thinking", () => {
+    const messages: ChatMessage[] = [
+      { id: "answer", role: "assistant", content: "明白了。", timestamp: 1,
+        presentation: { agentMessagePhase: "commentary", reasoning: [{ itemId: "first", sectionIndex: 0, text: "Earlier thought" }] } },
+      { id: "next", role: "assistant", content: "", timestamp: 2,
+        presentation: { reasoning: [{ itemId: "second", sectionIndex: 0, text: "Next thought" }] } },
+    ];
+    const html = renderToStaticMarkup(<ExecutionTraceContent messages={messages} active showLiveReasoning
+      renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} onLoadResult={vi.fn()} />);
+
+    expect(html.indexOf("Earlier thought")).toBeLessThan(html.indexOf("明白了。"));
+    expect(html.indexOf("Next thought")).toBeGreaterThan(html.indexOf("明白了。"));
+    expect(html).toContain('execution-activity-block__preview--active">Next thought');
+    expect(html.match(/execution-activity-block__preview--active/g)).toHaveLength(1);
+  });
+
+  it("can keep a running trace collapsed until opened", () => {
     const html = renderToStaticMarkup(<SessionExecutionTrace
       group={{ id: "bot-work", turnId: "bot-turn", isRunning: true, messages: [
         { id: "progress", role: "assistant", content: "正在核对执行步骤", timestamp: 1,
@@ -197,10 +230,10 @@ describe("SessionExecutionTrace", () => {
     expect(html).toContain('data-message-id="session-execution:user:0"');
     expect(html).toContain("核对发送入口");
     expect(html).toContain("execution-activity-block");
-    expect(html.match(/execution-activity-block__preview--active/g)).toHaveLength(2);
+    expect(html.match(/execution-activity-block__preview--active/g)).toHaveLength(1);
+    expect(html).toContain('class="execution-trace__duration">已工作 0 秒');
     expect(html).not.toContain("rg sendTurn");
     expect(html).toContain("execution-trace__summary");
-    expect(html).toContain("已工作 0 秒");
   });
 
   it("unmounts a completed process and shows an accessible disclosure with timing", () => {

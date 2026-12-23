@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DeepSeekHarnessRuntimeAdapter } from "./deepseek-harness-runtime-adapter.js";
 import { decodeHarnessHistory } from "./deepseek-harness-codec.js";
-import { harnessRecord, type HarnessConnection, type HarnessRecord } from "./deepseek-harness-client.js";
+import { HarnessHttpError, harnessRecord, type HarnessConnection, type HarnessRecord } from "./deepseek-harness-client.js";
 import { AsyncEventQueue } from "../transport/async-event-queue.js";
 import { RuntimeSessionError } from "../types.js";
 
@@ -119,6 +119,33 @@ describe("DeepSeek Harness mid-turn steering", () => {
 });
 
 describe("DeepSeek Harness native adapter", () => {
+  it.each([false, true])("reads the model catalog on current and legacy hosts (legacy: %s)", async legacy => {
+    const mock = mockConnection([]);
+    const catalog = { groups: [{ id: "magpie", name: "Magpie", models: [
+      { id: "group/free-model", name: "free-model", reasoning: { efforts: [{ id: "max" }] } },
+    ] }] };
+    mock.request.mockImplementation(async method => {
+      if (legacy && method === "models/catalog") throw new HarnessHttpError(404);
+      return catalog;
+    });
+
+    await expect(new DeepSeekHarnessRuntimeAdapter(mock.client).listModels()).resolves.toEqual([
+      { id: "group/free-model", displayName: "free-model", providerID: "magpie", providerDisplayName: "Magpie",
+        description: undefined, reasoningEfforts: ["max"] },
+    ]);
+    expect(mock.request.mock.calls).toEqual(legacy
+      ? [["models/catalog", {}], ["session/modelCatalog", {}]]
+      : [["models/catalog", {}]]);
+  });
+
+  it.each([401, 500])("preserves model catalog HTTP errors without falling back (%s)", async status => {
+    const mock = mockConnection([]);
+    mock.request.mockRejectedValue(new HarnessHttpError(status));
+
+    await expect(new DeepSeekHarnessRuntimeAdapter(mock.client).listModels()).rejects.toMatchObject({ status });
+    expect(mock.request.mock.calls).toEqual([["models/catalog", {}]]);
+  });
+
   it.each([false, true])("registers the session in the Harness workspace returned for cwd (created: %s)", async created => {
     const mock = mockConnection([]);
     mock.request.mockImplementation(async method => {

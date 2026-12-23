@@ -2,7 +2,8 @@ import { ActionType, ToolResultContentType, type ActiveTurn, type SessionActiveC
 import { readFile } from "node:fs/promises";
 import { scopedSessionToolSchemas, sessionScope, sessionTools, sessionToolSchemas } from "../../todo-mcp/session-tools.js";
 import { provisionedTodoTools, TodoServiceClient } from "@agent/core";
-import { TODO_TOOLS } from "@agent/core";
+import { SESSION_HISTORY_TOOL, TODO_TOOLS } from "@agent/core";
+import { sessionHistoryTool } from "../execution/session-history-mcp.js";
 import type { CopilotAhpConnection } from "./copilot-ahp-connection.js";
 import type { NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 import { RuntimeSessionError } from "../types.js";
@@ -25,9 +26,10 @@ export class CopilotTodoTools {
 
   async attach(host: CopilotAhpConnection, session: string, chat: string, turnId: string, config: NativeTodoMcpConfiguration, onFailure?: (error: Error) => void): Promise<() => Promise<void>> {
     const descriptor = config.env.AGENTROAM_TODO_DESCRIPTOR;
-    if (!descriptor) throw new RuntimeSessionError("Copilot Todo 工具缺少会话凭据", "OPERATION_NOT_SUPPORTED");
-    const tools: TodoTools = [...await this.provision(descriptor, config.env.AGENTROAM_DISCOVERY_DIR)];
-    if (config.env.AGENTROAM_SESSION_TOOLS === "1" && tools.some(t => t.name === "todo_list")) {
+    const history = sessionHistoryTool(config.env);
+    if (!descriptor && !history) throw new RuntimeSessionError("Copilot 工具缺少会话范围", "OPERATION_NOT_SUPPORTED");
+    const tools: TodoTools = descriptor ? [...await this.provision(descriptor, config.env.AGENTROAM_DISCOVERY_DIR)] : [];
+    if (descriptor && config.env.AGENTROAM_SESSION_TOOLS === "1" && tools.some(t => t.name === "todo_list")) {
       const { serviceId } = JSON.parse(await readFile(descriptor, "utf8"));
       const client = new TodoServiceClient({ serviceId, descriptorPath: descriptor, registry: config.env.AGENTROAM_DISCOVERY_DIR });
       const scope = sessionScope(config.env);
@@ -40,6 +42,10 @@ export class CopilotTodoTools {
         async execute(input) { return { content: JSON.stringify(await call(tool.name, input) ?? null) }; },
       });
     }
+    if (history) tools.push({
+      name: history.name, description: history.description, parameters: history.inputSchema,
+      async execute(input) { return { content: JSON.stringify(await history.execute(input)) }; },
+    });
     const bySession = this.sessions.get(host) ?? new Map<string, SessionRegistration>();
     this.sessions.set(host, bySession);
     let entry = bySession.get(session);
@@ -77,7 +83,7 @@ export class CopilotTodoTools {
         if (closed || part.kind !== "toolCall") continue;
         const call = part.toolCall;
         if (call.status !== "running" || call.contributor?.kind !== "client" || call.contributor.clientId !== host.clientId
-          || ![...TODO_TOOLS, ...sessionToolSchemas].some(tool => tool.name === call.toolName) || seen.has(call.toolCallId)) continue;
+          || ![...TODO_TOOLS, ...sessionToolSchemas, SESSION_HISTORY_TOOL].some(tool => tool.name === call.toolName) || seen.has(call.toolCallId)) continue;
         seen.add(call.toolCallId);
         const allowed = tools.find(tool => tool.name === call.toolName);
         let content: string;

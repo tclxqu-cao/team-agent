@@ -4,13 +4,41 @@ export interface ComposerSkillOption {
   displayName?: string;
 }
 
+export type ComposerReferenceKind = "file" | "folder" | "image";
+
 export interface ComposerSkillLabel {
   start: number;
   command: string;
   label: string;
+  referenceKind?: ComposerReferenceKind;
 }
 
 export const SKILL_ICON_SPACE = "\u3000\u00a0";
+// All horizontal space is part of the textarea's display string so the
+// mirror and native caret use the same glyph widths.
+const REFERENCE_ICON_SPACE = "\u00a0".repeat(7);
+const REFERENCE_REMOVE_SPACE = "\u00a0".repeat(6);
+const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|tiff?|heic|heif)$/i;
+
+export function composerReferenceKind(path: string): ComposerReferenceKind {
+  if (path.endsWith("/")) return "folder";
+  return IMAGE_PATH.test(path) ? "image" : "file";
+}
+
+export function composerReferenceLabel(path: string, start: number): ComposerSkillLabel {
+  const ticks = "`".repeat(1 + Math.max(0, ...(path.match(/`+/g) ?? []).map(run => run.length)));
+  const name = path.length > 38 && path.replace(/\/$/, "").includes("/")
+    ? "…/" + (path.replace(/\/$/, "").split("/").at(-1) ?? path) + (path.endsWith("/") ? "/" : "")
+    : path;
+  const characters = Array.from(name);
+  const label = characters.length > 38 ? characters.slice(0, 23).join("") + "…" + characters.slice(-13).join("") : name;
+  return { start, command: ticks + path + ticks, label, referenceKind: composerReferenceKind(path) };
+}
+
+export function sourceComposerLabel({ start, command, label, referenceKind }: ComposerSkillLabel): ComposerSkillLabel {
+  return { start, command, label, ...(referenceKind ? { referenceKind } : {}) };
+}
+
 const HAN = /\p{Script=Han}/u;
 export const PLUGIN_SKILL = /^app-[a-f0-9]{32}:([-\p{L}\p{N}_.]+)$/u;
 
@@ -37,7 +65,9 @@ export function projectComposerSkills(input: string, labels: readonly ComposerSk
     if ((label.start > 0 && /\S/.test(input[label.start - 1])) || /\S/.test(input[end] ?? "")) continue;
     value += input.slice(cursor, label.start);
     const displayStart = value.length;
-    value += SKILL_ICON_SPACE + label.label;
+    value += label.referenceKind
+      ? Array.from(REFERENCE_ICON_SPACE + label.label.replaceAll(" ", "\u00a0") + REFERENCE_REMOVE_SPACE).join("\u2060")
+      : SKILL_ICON_SPACE + label.label;
     tokens.push({ ...label, displayStart, displayEnd: value.length });
     cursor = end;
   }
@@ -75,7 +105,7 @@ export function updateComposerSkillText(
   const { value: previous, tokens } = projection;
   if (previous === nextDisplay) return {
     text: projection.text,
-    labels: tokens.map(({ start, command, label }) => ({ start, command, label })),
+    labels: tokens.map(sourceComposerLabel),
     caret: composerSourceOffset(projection, selectionStart),
     selectionEnd: composerSourceOffset(projection, selectionEnd, selectionEnd !== selectionStart),
   };
@@ -112,7 +142,7 @@ export function updateComposerSkillText(
   const caret = composerSourceOffset(editedProjection, Math.max(0, selectionStart - selectionShift));
   return {
     text,
-    labels: projectComposerSkills(text, labels).tokens.map(({ start, command, label }) => ({ start, command, label })),
+    labels: projectComposerSkills(text, labels).tokens.map(sourceComposerLabel),
     caret,
     selectionEnd: composerSourceOffset(editedProjection, Math.max(0, selectionEnd - selectionShift), selectionEnd !== selectionStart),
   };
@@ -124,7 +154,7 @@ function replaceDisplaySkills(display: string, tokens: ComposerSkillProjection["
   const labels: ComposerSkillLabel[] = [];
   for (const token of tokens) {
     text += display.slice(cursor, token.displayStart);
-    labels.push({ start: text.length, command: token.command, label: token.label });
+    labels.push({ ...sourceComposerLabel(token), start: text.length });
     text += token.command;
     cursor = token.displayEnd;
   }

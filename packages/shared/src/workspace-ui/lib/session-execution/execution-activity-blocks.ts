@@ -30,6 +30,7 @@ export function latestExecutionSummary(messages: readonly ChatMessage[]): string
 
 export type ExecutionActivityRow =
   | { kind: "commentary"; id: string; content: string }
+  | { kind: "reasoning"; id: string; summary: string }
   | { kind: "computer-completed"; id: string; title: string }
   | { kind: "compaction"; id: string }
   | { kind: "activity"; id: string; summary: string; toolCalls: ChatToolCall[] };
@@ -44,9 +45,10 @@ function computerCompletionTitle(content: string): string | undefined {
 }
 
 /** Fold mixed operations between visible paragraphs without rewriting native history. */
-export function executionActivityRows(messages: readonly ChatMessage[]): ExecutionActivityRow[] {
+export function executionActivityRows(messages: readonly ChatMessage[], showLiveReasoning = false): ExecutionActivityRow[] {
   const rows: ExecutionActivityRow[] = [];
   let pending: Extract<ExecutionActivityRow, { kind: "activity" }> | undefined;
+  let unshownReasoning: Extract<ExecutionActivityRow, { kind: "reasoning" }> | undefined;
   let summary: string | undefined;
   let scope: string | undefined;
   const flush = () => {
@@ -61,6 +63,7 @@ export function executionActivityRows(messages: readonly ChatMessage[]): Executi
       || message.images?.length || message.presentation?.attachments?.length || message.agentName;
     if (boundary || (scope !== undefined && nextScope !== undefined && nextScope !== scope)) {
       flush();
+      unshownReasoning = undefined;
       summary = undefined;
       scope = nextScope;
       if (boundary) {
@@ -69,29 +72,38 @@ export function executionActivityRows(messages: readonly ChatMessage[]): Executi
       }
     }
     if (nextScope !== undefined) scope = nextScope;
+    const preview = reasoningPreview(message);
+    if (showLiveReasoning && preview && !message.toolCalls?.length && !pending) {
+      unshownReasoning = { kind: "reasoning", id: message.id, summary: preview };
+    }
     if (message.presentation?.agentMessagePhase === "commentary" && message.content.trim()) {
       const hadActivity = pending !== undefined;
       flush();
       // Persisted thinking can precede the paragraph introducing its tools.
       // Keep it for those tools, but never reuse a finished block's summary.
       if (hadActivity) summary = undefined;
+      // A native assistant message may carry both its earlier thinking and
+      // the answer now streaming. Keep that thinking before the text.
+      if (unshownReasoning) rows.push(unshownReasoning);
+      unshownReasoning = undefined;
       const content = message.content.trim();
       const title = computerCompletionTitle(content);
       rows.push(title
         ? { kind: "computer-completed", id: message.id, title }
         : { kind: "commentary", id: message.id, content });
     }
-    const preview = reasoningPreview(message);
     if (preview) {
       summary = preview;
       if (pending) pending.summary = preview;
     }
     if (message.toolCalls?.length) {
+      unshownReasoning = undefined;
       pending ??= { kind: "activity", id: message.toolCalls[0].id,
         summary: summary || "", toolCalls: [] };
       pending.toolCalls.push(...message.toolCalls);
     }
   }
   flush();
+  if (unshownReasoning) rows.push(unshownReasoning);
   return rows;
 }

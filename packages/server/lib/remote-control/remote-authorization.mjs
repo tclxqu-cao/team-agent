@@ -647,15 +647,21 @@ export class RemoteAuthorization {
         if (req.method === 'GET') {
           await this.helper.start();
           const status = await this.helper.request({ op: 'unlock_status' });
-          send(200, { supported: true, configured: status.configured === true, ready: allowed, unpaired: req.desktopUnlockUnpaired === true });
+          send(200, {
+            supported: true, configured: status.configured === true, ready: allowed, unpaired: req.desktopUnlockUnpaired === true,
+            ...(typeof status.enabled === 'boolean' ? { enabled: status.enabled } : {}),
+          });
         } else if (req.method === 'POST') {
           if (!allowed) { send(403, { error: '当前连接无法修改 Mac 密码，请使用已配对的 HTTPS 连接或本机已开启的免配对模式' }); return true; }
           if (!req.headers['content-type']?.startsWith('application/json')) throw new Error('需要 JSON 请求');
           let body = ''; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 2048) throw new Error('请求过大'); }
           const input = JSON.parse(body);
-          const op = { save: 'unlock_save', remove: 'unlock_remove', unlock: 'unlock_saved', lock: 'lock' }[input.action];
+          const op = { save: 'unlock_save', remove: 'unlock_remove', 'set-enabled': 'unlock_set_enabled', unlock: 'unlock_saved', lock: 'lock' }[input.action];
           if (!op) throw new Error('未知操作');
           if (['unlock', 'lock'].includes(input.action) && !req.desktopUnlockLocal) { send(403, { error: '自动解锁仅由本机桌面任务调用' }); return true; }
+          if (input.action === 'set-enabled' && typeof input.enabled !== 'boolean') {
+            send(400, { error: '需要自动解锁开关状态' }); return true;
+          }
           if (input.action === 'save' && (typeof input.password !== 'string' || !/^[ -~]{1,128}$/.test(input.password))) {
             send(400, { error: '请输入 1 至 128 位英文字符、数字或符号，支持首尾空格' }); return true;
           }
@@ -676,6 +682,11 @@ export class RemoteAuthorization {
             if (state.locked !== true) throw new Error('未确认锁屏成功');
             this.lastPermissionCheck = 0;
             send(200, { locked: true }); return true;
+          }
+          if (input.action === 'set-enabled') {
+            const result = await this.helper.request({ op, enabled: input.enabled });
+            if (result.enabled !== input.enabled) throw new Error('自动解锁开关状态未保存');
+            send(200, { enabled: result.enabled }); return true;
           }
           const result = await this.helper.request({ op, ...(input.action === 'save' ? { password: input.password } : {}) });
           send(200, { configured: result.configured === true, unlocked: result.unlocked === true });

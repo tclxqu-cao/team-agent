@@ -570,7 +570,7 @@ func remoteCommand(_ line: String) {
     guard let data = line.data(using: .utf8), let cmd = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
     let id = (cmd["id"] as? NSNumber)?.intValue
     switch cmd["op"] as? String {
-    case "unlock_status", "unlock_save", "unlock_remove", "unlock_saved":
+    case "unlock_status", "unlock_set_enabled", "unlock_save", "unlock_remove", "unlock_saved":
         do { var result = try handleUnlock(cmd); result["ok"] = true; respond(id, result) }
         catch { respond(id, ["ok": false, "error": "Mac 自动解锁失败，请检查钥匙串、密码及锁屏输入法"]) }
 

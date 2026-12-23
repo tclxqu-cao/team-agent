@@ -1,3 +1,4 @@
+import { configuredMemoryService } from "@agent/memory-providers";
 import { existsSync } from "node:fs";
 import { importedSkill } from "./skill-bundle";
 import { nativeSettings } from "./native-settings";
@@ -23,7 +24,7 @@ export class BusinessCatalog {
     this.mcp = new SQLiteMCPServerStore(baseDir);
     this.skills = new SQLiteSkillStore(baseDir);
     this.uploads = new SQLiteUploadStore(baseDir);
-    this.memory = new SQLiteMemoryStore(baseDir);
+    this.memory = configuredMemoryService(new SQLiteMemoryStore(baseDir));
   }
   async call(method: string, args: unknown[]): Promise<unknown> {
     const id = () => requiredString(args[0]);

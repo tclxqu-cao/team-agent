@@ -57,6 +57,7 @@ function isRuntimeErrorCode(value: string): value is ConstructorParameters<typeo
     "QUESTION_ANSWER_FAILED",
     "CODEX_SESSION_VERSION_INCOMPATIBLE",
     "STALE_SESSION_ANCHOR",
+    "STALE_THREAD",
     "NATIVE_GOAL_CONFLICT",
     "NATIVE_PROTOCOL_ERROR",
   ].includes(value);
@@ -120,11 +121,12 @@ export function runOverridesParam(params: Record<string, unknown>): NativeRunOve
   const raw = params.runOverrides as Record<string, unknown> | undefined;
   const hostedCaRunToken = raw && stringParam(raw, "hostedCaRunToken");
   const roleIds = arrayOfStrings(raw?.roleIds);
+  const botMemoryId = raw && stringParam(raw, "botMemoryId");
   const allowBotTools = raw?.allowBotTools === false || raw?.allowBotTools === "delegate" || raw?.allowBotTools === "self" ? raw.allowBotTools : undefined;
   if (!options && !hostedCaRunToken && !roleIds?.length && allowBotTools === undefined) return undefined;
   const { model, reasoningEffort, attachments, codexMode, profileId } = options ?? {};
   return {
-    ...(allowBotTools === undefined ? {} : { allowBotTools }),
+    ...(allowBotTools === undefined ? {} : { allowBotTools, ...(botMemoryId ? { botMemoryId } : {}) }),
     ...(roleIds?.length ? { roleIds } : {}),
     ...(model ? { model } : {}), ...(reasoningEffort ? { reasoningEffort } : {}),
     ...(attachments?.length ? { attachments } : {}), ...(codexMode ? { codexMode } : {}),

@@ -1,7 +1,7 @@
 import { SyncButton, useSettingsFilter, useModelDraft } from "../settings/NativeSettings";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Bell, BellRing, CheckCheck, GitBranch, ListChecks, MessageCircleQuestion, Monitor, Volume2 } from "lucide-react";
+import { Bell, BellRing, Check, CheckCheck, GitBranch, ListChecks, MessageCircleQuestion, Monitor, Volume2 } from "lucide-react";
 import { hasAutoCreateWorktreeChanges, hasTaskNotificationChanges, useSettingsStore } from "../../stores/settingsStore";
 import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../contracts/agent-api.d.ts";
 import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
@@ -161,10 +161,12 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
     }
   };
 
-  const saveGeneral = <button type="button" className="settings-button settings-button--primary"
+  const saveGeneral = <button type="button"
+    className={links ? "app-settings__header-action app-settings__header-action--save" : "settings-button settings-button--primary"}
+    aria-label={savingReminders ? "保存中" : "保存设置"}
     data-changed={hasTaskNotificationChanges(taskNotifications) || hasAutoCreateWorktreeChanges(autoCreateWorktree)}
     disabled={savingReminders} onClick={handleSaveGeneral}>
-    {savingReminders ? "保存中…" : links ? "保存" : "保存设置"}
+    {links ? <Check size={22} aria-hidden="true" /> : savingReminders ? "保存中…" : "保存设置"}
   </button>;
   const feedback = notice && <p className="settings-notice" role={noticeType === "error" ? "alert" : "status"}>{notice}</p>;
 

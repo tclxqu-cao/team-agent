@@ -662,7 +662,7 @@ describe("agentHost singleton", () => {
     expect(botRuntime.create).toHaveBeenCalledWith(expect.objectContaining({ agentType: "codex" }));
     expect(botRuntime.setPermissionMode).toHaveBeenCalledWith(nativeThread, "full-access");
     expect(botRuntime.run.mock.calls.map(([id]) => id)).toEqual([nativeThread, nativeThread]);
-    expect(botRuntime.run).toHaveBeenCalledWith(nativeThread, expect.any(String), undefined, undefined, undefined, "desktop", { allowBotTools: "delegate" });
+    expect(botRuntime.run).toHaveBeenCalledWith(nativeThread, expect.any(String), undefined, undefined, undefined, "desktop", { allowBotTools: "delegate", botMemoryId: bot.id });
     expect(botRuntime.run.mock.calls[0]?.[1]).toContain("Earlier CA response");
     expect(botRuntime.run.mock.calls[0]?.[1]).toContain("Follow the user's project rules");
     expect(botRuntime.run.mock.calls[0]?.[1]).toContain("The user prefers concise replies");
@@ -685,6 +685,8 @@ describe("agentHost singleton", () => {
     await agentHost.startRun("Continue without memory", session.id).completion;
     expect(botRuntime.run.mock.calls[2]?.[0]).toBe(nativeWithoutMemory);
     expect(botRuntime.run.mock.calls[2]?.[1]).not.toContain("The user prefers concise replies");
+    expect(botRuntime.run).toHaveBeenLastCalledWith(nativeWithoutMemory, expect.any(String), undefined, undefined, undefined,
+      "desktop", { allowBotTools: "delegate", botMemoryId: undefined });
     expect(botRuntime.run.mock.calls[2]?.[1]).toContain("Same Codex thread");
 
     const disabled = readPersonalAgentProfile(bot.id);
@@ -712,13 +714,13 @@ describe("agentHost singleton", () => {
       expect(botRuntime.run).toHaveBeenCalledTimes(3);
       expect(provider.messages.some(message => message.content.includes("Same Codex thread"))).toBe(true);
       expect(provider.messages.find(message => message.role === "system")?.content).not.toContain("The user prefers concise replies");
-      expect(provider.options?.tools?.map(tool => tool.name)).not.toContain("personal_agent_remember");
+      expect(provider.options?.tools?.map(tool => tool.name)).not.toContain("memory_save");
 
       const current = readPersonalAgentProfile(bot.id);
       expect(updatePersonalAgentProfile(bot.id, { ...current, memoryEnabled: true }, current)).toBe(true);
       await agentHost.startRun("Enable memory again", session.id).completion;
       expect(provider.messages.find(message => message.role === "system")?.content).toContain("The user prefers concise replies");
-      expect(provider.options?.tools?.map(tool => tool.name)).toContain("personal_agent_remember");
+      expect(provider.options?.tools?.map(tool => tool.name)).toEqual(expect.arrayContaining(["memory_search", "memory_save", "memory_forget"]));
     } finally {
       withModel.mockRestore();
       database.transaction(() => {

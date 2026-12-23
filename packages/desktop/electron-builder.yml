@@ -19,11 +19,22 @@ files:
   - "!node_modules/@agent/computer-use/dist/**/*.js.map"
   - "!node_modules/@agent/native-runtime/dist/**/*.d.ts.map"
   - "!node_modules/@agent/native-runtime/dist/**/*.js.map"
+  # SQLite loads the platform addon from prebuilds.
+  - "!**/node_modules/better-sqlite3/{deps,src}{,/**/*}"
+  # The renderer bundles Mermaid with Vite. Markdown file previews load its standalone browser script.
+  - from: node_modules/mermaid
+    to: node_modules/mermaid
+    filter:
+      - package.json
+      - LICENSE
+      - dist/mermaid.min.js
 extraResources:
   - from: assets/notification-sounds
     to: notification-sounds
   - from: assets/runtime
     to: runtime
+  - from: assets/memory-engines
+    to: memory-engines
   - from: assets/bootstrap
     to: bootstrap
   - from: chrome-extension
@@ -36,6 +47,12 @@ extraResources:
   - from: assets/bin
     to: bin
 mac:
+  # An exclusion-only FileSet makes Builder add a wildcard for the app directory.
+  files:
+    - from: .
+      filter:
+        - node_modules/better-sqlite3/prebuilds/darwin-${arch}.node
+        - "!**/node_modules/better-sqlite3/prebuilds/!(darwin-${arch}).node"
   icon: assets/app-icon.icns
   target:
     - target: dmg
@@ -45,6 +62,11 @@ mac:
   gatekeeperAssess: false
   artifactName: AgentRoam-${version}-arm64.dmg
 win:
+  files:
+    - from: .
+      filter:
+        - node_modules/better-sqlite3/prebuilds/win32-${arch}.node
+        - "!**/node_modules/better-sqlite3/prebuilds/!(win32-${arch}).node"
   icon: assets/app-icon.ico
   target:
     - target: nsis

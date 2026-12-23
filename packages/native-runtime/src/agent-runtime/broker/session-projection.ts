@@ -1,3 +1,4 @@
+import { selectedMemoryDecision } from "@agent/memory-providers";
 import {
   cleanEngineHistory,
   mergeNativeTextDelta,
@@ -246,6 +247,20 @@ function runMessages(
     }
   }
   return rows;
+}
+
+export function nativeMemoryMessages(run: BrokerRunRecord, events: BrokerRunEvent[]): Array<{ role: "user" | "assistant"; content: string }> {
+  const choices = events.flatMap(({ event }) => {
+    const question = event.type === "approval_resolved" ? event.resolvedQuestion : undefined;
+    const choice = question?.status === "answered"
+      ? selectedMemoryDecision(question.question, question.options, question.fields, question.answer)
+      : undefined;
+    return choice ? [choice] : [];
+  });
+  return [{ role: "user", content: run.input }, ...choices,
+    ...runMessages(run, events, new Map(), new Set(), [])
+      .filter(row => Boolean(row.content.trim()))
+      .map(row => ({ role: "assistant" as const, content: row.content }))];
 }
 
 // Streams without item IDs may split or join native rows. Consume their text
@@ -766,6 +781,7 @@ export function projectSessionDetail(
     snapshotRevision: projection.run?.nextSequence ?? 0,
     snapshotRunId: projection.run?.runId ?? null,
     snapshotRunStatus: projection.run?.status ?? null,
+    ...(projection.run?.status === "active" ? { snapshotRunStartedAt: projection.run.createdAt } : {}),
     snapshotTurnId,
   };
 }

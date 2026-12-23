@@ -145,6 +145,7 @@ export class NativeRuntimeBrokerHost extends RuntimeCoordinator {
         materialize: input => materializeContextHistory(directory, input),
         remove: id => rmSync(join(directory, ".agent-data", "engine-handoffs", id), { recursive: true, force: true }),
       },
+      directory,
     );
     this.transport = transport = new BrokerSocketServer(directory, this, hostedCa, packageVersion);
   }
@@ -250,6 +251,12 @@ export class NativeRuntimeBrokerClient {
 
   async get(id: string, query?: SessionHistoryQuery): Promise<UnifiedSessionDetail> {
     return this.request("get", { sessionId: id, ...(query ?? {}) });
+  }
+
+  async recallSessionHistory(threadKey: string, recordId: string, input: unknown): Promise<unknown> {
+    // A history tool belongs to an already running turn. A disconnected tool
+    // must not start a separate Broker implicitly.
+    return this.requestRaw("recallSessionHistory", { threadKey, recordId, input });
   }
 
   async getSummary(id: string): Promise<EngineThreadSessionSummary> {

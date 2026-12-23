@@ -87,7 +87,9 @@ export default function SettingsDialog({ tab, onSelect, onClose }: {
         if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dismiss();
       }}>
       <header className="app-settings__header">
-        {mobile && (general ? <button className="settings-button" onClick={dismiss}>关闭</button>
+        {mobile && (general ? <button type="button" className="app-settings__header-action" aria-label="关闭设置" onClick={dismiss}>
+          <X size={21} aria-hidden="true" />
+        </button>
           : <button className="settings-button" onClick={back}><ChevronLeft size={18} />设置</button>)}
         <h2 id={labelId}>{!mobile && <SlidersHorizontal size={24} aria-hidden="true" />}{general || !mobile ? "设置" : label}</h2>
         {mobile && general ? <div ref={setActions} /> : close}

@@ -7,7 +7,7 @@ export {
   type MemoryEntryInput,
   type MemorySearchResult,
   type MemoryQueryOptions,
-  type IMemoryStore,
+  type MemoryAccess,
 } from './entities.js';
 export {
   normalizeMemoryText,

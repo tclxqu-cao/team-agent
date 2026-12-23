@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   composerDisplayOffset,
+  composerReferenceKind,
+  composerReferenceLabel,
   composerSkillName,
   composerSourceOffset,
   preferComposerSkillName,
@@ -57,5 +59,37 @@ describe("composer skill labels", () => {
     const projection = projectComposerSkills("/create-branch 草稿", [skill]);
     const edited = updateComposerSkillText(projection, displayName + "草稿", displayName.length);
     expect(edited).toEqual({ text: "/create-branch草稿", labels: [], caret: skill.command.length, selectionEnd: skill.command.length });
+  });
+});
+
+describe("composer file references", () => {
+  it("distinguishes folders, pictures and files and retains the source path", () => {
+    expect(composerReferenceKind("packages/shared/")).toBe("folder");
+    expect(composerReferenceKind("artwork.PNG")).toBe("image");
+    expect(composerReferenceKind("AGENTS.md")).toBe("file");
+    const label = composerReferenceLabel("packages/shared/src/workspace-ui/components/chat/ChatView.tsx", 0);
+    expect(label.label).toBe("…/ChatView.tsx");
+    expect(label.command).toBe("`packages/shared/src/workspace-ui/components/chat/ChatView.tsx`");
+    expect(composerReferenceLabel("my file`name.png", 0)).toMatchObject({ command: "``my file`name.png``", referenceKind: "image" });
+  });
+
+  it("keeps reference kinds after typing, copying, and deleting one token", () => {
+    const file = composerReferenceLabel("AGENTS.md", 0);
+    const folder = composerReferenceLabel("packages/shared/", file.command.length + 1);
+    const picture = composerReferenceLabel("icon-240.png", folder.start + folder.command.length + 1);
+    const labels = [file, folder, picture];
+    const source = labels.map(item => item.command).join(" ") + " ";
+    const projection = projectComposerSkills(source, labels);
+    expect(projection.tokens.map(token => token.referenceKind)).toEqual(["file", "folder", "image"]);
+    const typed = updateComposerSkillText(projection, projection.value + "查看", projection.value.length + 2);
+    expect(typed.text).toBe(source + "查看");
+    expect(typed.labels).toEqual(labels);
+    expect(composerSourceOffset(projection, projection.tokens[1].displayStart + 2, true)).toBe(folder.start + folder.command.length);
+    const last = projection.tokens[1];
+    const removed = updateComposerSkillText(projection,
+      projection.value.slice(0, last.displayStart) + projection.value.slice(last.displayEnd + 1),
+      last.displayStart);
+    expect(removed.text).toBe(file.command + " " + picture.command + " ");
+    expect(removed.labels).toEqual([file, { ...picture, start: file.command.length + 1 }]);
   });
 });

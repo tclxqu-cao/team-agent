@@ -33,6 +33,7 @@ export function affectedPackages(path) {
   if (shared.some((prefix) => path === prefix || (prefix.endsWith("/") && path.startsWith(prefix)))) return names.slice();
   if (/^packages\/tui(?:\/|-)/.test(path)) return names.slice(0, 2);
   if (["packages/ca-agent/", "packages/core/", "packages/desktop/", "packages/sdk/"].some((prefix) => path.startsWith(prefix))) return names.slice(0, 2);
+  if (path.startsWith("packages/memory/") || path.startsWith("packages/memory-providers/") || path.startsWith("packages/memory-runtime/")) return names.slice(0, 2);
   if (path.startsWith("packages/computer-use/")) return [names[0], names[1]];
   if (path.startsWith("packages/native-runtime/")) return [names[0], names[1]];
   if (["packages/server/", "packages/webapp/", "packages/shared/"].some((prefix) => path.startsWith(prefix))) return names.slice(0, 2);
@@ -121,6 +122,9 @@ export function buildCommands(plan) {
   if (runtime) commands.push(
     ["bun", ["run", "--cwd", "packages/webapp", "build"]],
     // Workspace packages type-check against built declarations in dependency order.
+    ["bun", ["run", "--cwd", "packages/memory", "build"]],
+    ["bun", ["run", "--cwd", "packages/memory-providers", "build"]],
+    ["bun", ["run", "--cwd", "packages/memory-runtime", "build"]],
     ["bun", ["run", "--cwd", "packages/core", "build"]],
     ["bun", ["run", "--cwd", "packages/ca-agent", "build"]],
     ["bun", ["run", "--cwd", "packages/computer-use", "build"]],

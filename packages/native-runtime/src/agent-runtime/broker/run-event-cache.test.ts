@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SQLiteDatabase } from "@agent/core";
 import { describe, expect, it, vi } from "vitest";
 import { RunEventCache } from "./run-event-cache.js";
 import { SQLiteBrokerState } from "./sqlite-state.js";
@@ -10,6 +11,40 @@ function row(sequence: number) {
 }
 
 describe("incremental run events", () => {
+  it("persists an OpenCode event when another connection tries to write after the run lookup", () => {
+    const directory = mkdtempSync(join(tmpdir(), "ar-concurrent-events-"));
+    let afterRunLookup: (() => void) | undefined;
+    const state = new SQLiteBrokerState(directory, () => {
+      afterRunLookup?.();
+      return Date.now();
+    });
+    const other = new SQLiteDatabase(directory);
+    try {
+      other.db.pragma("busy_timeout = 0");
+      const write = other.db.prepare("INSERT INTO settings(key, value) VALUES ('concurrent-test', '1')");
+      const { run } = state.admit({
+        sessionId: "opencode:chat", agentType: "opencode", nativeSessionId: "chat",
+        message: "hello", controller: "web",
+      });
+      let writerError: unknown;
+      afterRunLookup = () => {
+        afterRunLookup = undefined;
+        try { write.run(); }
+        catch (error) { writerError = error; }
+      };
+
+      expect(state.appendEvent(run.runId, { type: "text_chunk", text: "hello" })?.sequence).toBe(1);
+      expect(writerError).toMatchObject({ code: "SQLITE_BUSY" });
+      expect(write.run().changes).toBe(1);
+      expect(state.appendTerminal(run.runId, { type: "done", finalText: "hello" })?.sequence).toBe(2);
+      expect(state.getSnapshot(run.sessionId).events.map(event => event.event.type)).toEqual(["text_chunk", "done"]);
+    } finally {
+      other.close();
+      state.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("reads only appended rows across a long run, retaining previous snapshots and sequence gaps", () => {
     const cache = new RunEventCache();
     const load = vi.fn((after: number) => after === 0

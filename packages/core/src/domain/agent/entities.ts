@@ -202,7 +202,7 @@ export interface AgentConfig {
   toolExecutor: import("../tool/entities.js").IToolExecutor;
   contextAssembler: import("../context/entities.js").IContextAssembler;
   skillRegistry: import("../skill/entities.js").ISkillRegistry;
-  memoryStore: Pick<import("../memory/entities.js").IMemoryStore, "generateContext">;
+  memoryStore: Pick<import("../memory/entities.js").MemoryAccess, "generateContext">;
   /** Memory scopes this run may read, narrowest first. Omitted means every scope. */
   memoryScopes?: readonly import("../memory/entities.js").MemoryScopeRef[];
   sessionStore?: {

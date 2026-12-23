@@ -50,7 +50,8 @@ describe("CodexExecutionTrace", () => {
       loadTrace={loadTrace} loadToolResult={vi.fn()}
       renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}}
     />);
-    expect(html).toContain("已工作");
+    expect(html).toContain("执行过程");
+    expect(html).not.toContain("已工作");
     expect(loadTrace).not.toHaveBeenCalled();
   });
 
@@ -80,7 +81,8 @@ describe("CodexExecutionTrace", () => {
     }));
 
     expect(loadTrace).not.toHaveBeenCalled();
-    expect(html).toContain("已工作");
+    expect(html).toContain("执行过程");
+    expect(html).not.toContain("已工作");
     expect(html).toContain("execution-trace__summary");
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("execution-trace__timeline");
@@ -100,13 +102,29 @@ describe("CodexExecutionTrace", () => {
     }));
 
     expect(loadTrace).not.toHaveBeenCalled();
-    expect(html).toContain('class="execution-activity-block"');
+    expect(html).toContain('class="execution-trace__status"');
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("正在处理这条消息");
+    expect(html).toContain("正在加载执行过程");
     expect(html).not.toContain("查看执行过程");
     expect(html).toContain("execution-trace__summary");
     expect(html).toContain("已工作 0 秒");
+  });
+
+  it("uses the authoritative time on the first loading frame", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(500_000);
+    try {
+      const html = renderToStaticMarkup(<CodexExecutionTrace
+        trace={{ turnId: "running", revision: "current" }}
+        isRunning autoLoad runStartedAt={380_000}
+        loadTrace={vi.fn(async () => [])} loadToolResult={vi.fn()} renderContent={text => text}
+        runtimeProgress={[]} nativeSubagents={{}}
+      />);
+      expect(html).toContain("已工作 2 分 0 秒");
+      expect(html).toContain("正在加载执行过程");
+      expect(html).toContain("execution-trace__icon");
+      expect(html).not.toContain("正在处理这条消息");
+    } finally { now.mockRestore(); }
   });
 
   it("loads on demand, reuses loaded messages, and exposes retry state", () => {
@@ -316,7 +334,7 @@ describe("Codex resumed execution display", () => {
 
   it("waits for native ownership before displaying a run replay beneath a follow-up", () => {
     const html = render(1, "rev");
-    expect(html).toContain("正在处理这条消息");
+    expect(html).toContain("正在加载执行过程");
     expect(html).not.toContain(live.content);
     expect(render(1, "rev", ["agent:" + live.id])).toContain(live.content);
   });

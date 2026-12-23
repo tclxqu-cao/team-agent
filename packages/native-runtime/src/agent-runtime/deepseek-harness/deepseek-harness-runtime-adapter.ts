@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import type { AgentEvent } from "@agent/core";
-import { DeepSeekHarnessClient, harnessRecord, type HarnessConnection, type HarnessRecord } from "./deepseek-harness-client.js";
+import { DeepSeekHarnessClient, HarnessHttpError, harnessRecord, type HarnessConnection, type HarnessRecord } from "./deepseek-harness-client.js";
 import { decodeHarnessHistory, harnessChunkEvent, harnessMessage, harnessToolCall } from "./deepseek-harness-codec.js";
 import { restoreHarnessUserImages } from "./deepseek-harness-history-images.js";
 import { decodeHarnessGoal } from "./deepseek-harness-goal-codec.js";
@@ -512,9 +512,34 @@ export class DeepSeekHarnessRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async listModels(): Promise<RuntimeModelInfo[]> {
-    const catalog = harnessRecord(await this.client.request("session/modelCatalog", {}));
+    const result = await this.client.request("models/catalog", {}).catch(error => {
+      // Earlier Harness hosts exposed the same catalog under the session namespace.
+      if (error instanceof HarnessHttpError && error.status === 404) {
+        return this.client.request("session/modelCatalog", {});
+      }
+      throw error;
+    });
+    const catalog = harnessRecord(result);
     if (!Array.isArray(catalog.groups)) return [];
-    return catalog.groups.flatMap(raw => { const group = harnessRecord(raw); return Array.isArray(group.models) ? group.models.map(rawModel => { const model = harnessRecord(rawModel); const reasoning = model.reasoning ? harnessRecord(model.reasoning) : {}; return { id: String(model.id), displayName: String(model.name), providerID: String(group.id), providerDisplayName: String(group.name), description: typeof model.description === "string" ? model.description : undefined, reasoningEfforts: Array.isArray(reasoning.efforts) ? reasoning.efforts.map(rawEffort => String(harnessRecord(rawEffort).id)).filter((id): id is "low" | "high" | "max" => ["low", "high", "max"].includes(id)) : undefined }; }) : []; });
+    return catalog.groups.flatMap(raw => {
+      const group = harnessRecord(raw);
+      if (!Array.isArray(group.models)) return [];
+      return group.models.map(rawModel => {
+        const model = harnessRecord(rawModel);
+        const reasoning = model.reasoning ? harnessRecord(model.reasoning) : {};
+        return {
+          id: String(model.id),
+          displayName: String(model.name),
+          providerID: String(group.id),
+          providerDisplayName: String(group.name),
+          description: typeof model.description === "string" ? model.description : undefined,
+          reasoningEfforts: Array.isArray(reasoning.efforts)
+            ? reasoning.efforts.map(rawEffort => String(harnessRecord(rawEffort).id))
+              .filter((id): id is "low" | "high" | "max" => ["low", "high", "max"].includes(id))
+            : undefined,
+        };
+      });
+    });
   }
 
   dispose(): Promise<void> { for (const admission of this.admissions.values()) { admission.cancelled = true; admission.recovery?.stop(); } this.interactions.dispose(); return this.client.dispose(); }

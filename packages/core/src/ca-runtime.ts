@@ -1,5 +1,6 @@
 // Shared contracts and utilities embedded in the standalone CA distribution.
 // Keep platform services, adapters and SQLite repositories outside this entry.
+export { EngineThreadHistoryTool } from "./application/engine-switch/EngineThreadHistoryRecall.js";
 export { ThreadGoalService } from "./application/goal/ThreadGoalService.js";
 export * from "./application/agent-run/composer-predictions.js";
 export { createThreadGoalTools } from "./application/goal/ThreadGoalTools.js";

@@ -270,17 +270,30 @@ describe("OpenCode 2 message and event conversion", () => {
       .toMatchObject({ parts: [{ type: "text" }, { type: "file", mime: "image/png" }] });
   });
 
-  it("uses identical part identities for live reasoning and native history", () => {
+  it("uses the per-type SSE ordinal for interleaved native history parts", () => {
     const codec = new OpenCodeV2EventCodec(new Map([["ses_1", "/repo"]]));
-    const content = [{ type: "reasoning", text: "inspect" }, { type: "text", text: "reply" }, { type: "reasoning", text: "verify" }];
+    const content = [
+      { type: "reasoning", text: "inspect" },
+      { type: "text", text: "reply" },
+      { type: "tool", id: "call_1", name: "read", state: { status: "completed", input: {}, content: [] } },
+      { type: "reasoning", text: "verify" },
+      { type: "text", text: "reply" },
+    ];
     const history = v2Message({ id: "msg_1", type: "assistant", content }, "ses_1")!;
     const parts = history.parts as Array<{ id: string }>;
-    for (const [ordinal, part] of content.entries()) {
-      const live = codec.convert({ type: `session.${part.type}.ended`, data: {
-        sessionID: "ses_1", assistantMessageID: "msg_1", ordinal, text: part.text,
+    const eventParts = [
+      { index: 0, type: "reasoning", ordinal: 0, text: "inspect" },
+      { index: 1, type: "text", ordinal: 0, text: "reply" },
+      { index: 3, type: "reasoning", ordinal: 1, text: "verify" },
+      { index: 4, type: "text", ordinal: 1, text: "reply" },
+    ];
+    for (const { index, type, ordinal, text } of eventParts) {
+      const live = codec.convert({ type: `session.${type}.ended`, data: {
+        sessionID: "ses_1", assistantMessageID: "msg_1", ordinal, text,
       } });
-      expect(live[0]).toMatchObject({ payload: { properties: { part: { id: parts[ordinal].id } } } });
+      expect(live[0]).toMatchObject({ payload: { properties: { part: { id: parts[index].id } } } });
     }
+    expect(new Set(parts.map(part => part.id)).size).toBe(content.length);
     const other = v2Message({ id: "msg_1", type: "assistant", content }, "ses_2")!;
     expect((other.parts as Array<{ id: string }>)[0].id).not.toBe(parts[0].id);
   });

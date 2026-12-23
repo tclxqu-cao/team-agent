@@ -51,6 +51,7 @@ export class BotConversationEngine implements IAgentLoop {
     private readonly store: Pick<ISessionStore, "get" | "update">,
     private readonly runtime: BotRuntime,
     private readonly scheduled = false,
+    private readonly botMemoryId?: string,
   ) {}
 
   private async startBackingSession(session: Session) {
@@ -100,7 +101,9 @@ export class BotConversationEngine implements IAgentLoop {
             "用户本轮消息：\n" + input,
           ].filter(Boolean).join("\n\n");
           const allowBotTools = this.bot.delegationEnabled === false ? "self" : "delegate";
-          for await (const event of this.runtime.run(backing.id, prompt, images, undefined, undefined, "desktop", { allowBotTools })) {
+          for await (const event of this.runtime.run(backing.id, prompt, images, undefined, undefined, "desktop", {
+            allowBotTools, botMemoryId: this.botMemoryId,
+          })) {
             this.started = true;
             if (this.aborted) this.stop();
             if (String(event.type) === "run_admitted") continue;

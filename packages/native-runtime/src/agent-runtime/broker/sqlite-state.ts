@@ -1008,7 +1008,9 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
       }
       return { runId, sequence, event: recordedEvent } satisfies BrokerRunEvent;
     });
-    return append();
+    // Reserve the writer before reading the run. In WAL mode, a concurrent
+    // commit can invalidate a deferred transaction's snapshot before the insert.
+    return append.immediate();
   }
 
   appendTerminal(runId: string, event: RunTerminalEvent): BrokerRunEvent | null {
@@ -1057,6 +1059,12 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
   }
   clearStopIntent(sessionId: string): void {
     this.database.db.prepare("DELETE FROM native_runtime_stop_intent WHERE session_id=?").run(sessionId);
+  }
+
+  memoryRun(sessionId: string, runId: string) {
+    const run = this.getRunById(runId);
+    if (!run || run.sessionId !== sessionId || run.status !== "terminal") return null;
+    return { run, events: this.readRunEvents(run.runId, run.nextSequence, 0) };
   }
 
   projection(sessionId: string, afterSequence = 0): SnapshotProjection {

@@ -1,3 +1,4 @@
+import { runtimeMcpServerName } from "../execution/runtime-tool-injection.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { AgentEvent, Message } from "@agent/core";
@@ -49,7 +50,7 @@ export class QoderClient implements NativeSessionProtocol {
   private readonly sessions = new Map<string, NativeProtocolSession>();
   private readonly loaded = new Set<string>();
   private readonly todoMcp = new Map<string, import("../execution/runtime-tool-injection").NativeTodoMcpConfiguration>();
-  private mcpServers(id: string) { const c = this.todoMcp.get(id); return c ? [{ name: "agentroam-todo", command: c.command, args: c.args, env: Object.entries(c.env).map(([name, value]) => ({ name, value })) }] : []; }
+  private mcpServers(id: string) { const c = this.todoMcp.get(id); return c ? [{ name: runtimeMcpServerName(c), command: c.command, args: c.args, env: Object.entries(c.env).map(([name, value]) => ({ name, value })) }] : []; }
   private readonly unpersistedSessions = new Set<string>();
   private readonly histories = new Map<string, Message[]>();
   private readonly historyLoads = new Map<string, Promise<void>>();
@@ -199,7 +200,7 @@ export class QoderClient implements NativeSessionProtocol {
   async create(options: CreateRuntimeSessionOptions): Promise<NativeProtocolSession> {
     await this.available();
     const c = options.todoMcp;
-    const result = await this.rpc.request("session/new", { cwd: options.cwd, mcpServers: c ? [{ name: "agentroam-todo", command: c.command, args: c.args, env: Object.entries(c.env).map(([name, value]) => ({ name, value })) }] : [] });
+    const result = await this.rpc.request("session/new", { cwd: options.cwd, mcpServers: c ? [{ name: runtimeMcpServerName(c), command: c.command, args: c.args, env: Object.entries(c.env).map(([name, value]) => ({ name, value })) }] : [] });
     const session = this.session({ ...result, cwd: options.cwd, title: options.title });
     if (c) this.todoMcp.set(session.id, structuredClone(c));
     this.captureOptions(session.id, result); this.loaded.add(session.id); this.histories.set(session.id, []); this.unpersistedSessions.add(session.id);

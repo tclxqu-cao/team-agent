@@ -29,6 +29,8 @@ extraResources:
     to: notification-sounds
   - from: assets/runtime
     to: runtime
+  - from: assets/memory-engines
+    to: memory-engines
   - from: assets/bootstrap
     to: bootstrap
 mac:

@@ -13,6 +13,7 @@ import type { EngineSwitchRepository } from "../../domain/engine-switch/EngineSw
 import type { EngineSwitchRuntime } from "../../domain/engine-switch/EngineSwitchRuntime.js";
 import { EngineSwitchError, SwitchEngineUseCase } from "./SwitchEngineUseCase.js";
 import { EngineSwitchLedger } from "./EngineSwitchLedger.js";
+import { EngineThreadHistoryRecall, EngineThreadHistoryTool } from "./EngineThreadHistoryRecall.js";
 
 // ── Fakes (in-memory repository + scripted runtime) ─────────────────────────
 
@@ -165,6 +166,40 @@ function wiring(): {
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe("SwitchEngineUseCase", () => {
+  it("recalls omitted original messages across switched phases only on tool calls", async () => {
+    const { useCase, runtime, repository } = wiring();
+    const plan = "OpenViking original plan: " + "完整约定。".repeat(1300);
+    const source = sessionView("runtime:opencode:source", "opencode", {
+      messages: [message("user", "design OpenViking", "u1"), message("assistant", plan, "a1")],
+    });
+    runtime.sessions.set(source.id, source);
+    const switched = await useCase.execute({ sourceSessionId: source.id, targetAgentType: "codex", budgetTokens: 1024 });
+    expect(switched.handoff?.summaryText).not.toContain(plan);
+    runtime.sessions.get(switched.targetSession.id)!.messages = [message("user", "revise it", "u2"), message("assistant", "Codex reviewed the plan", "a2")];
+    const load = vi.fn(id => runtime.getSession(id));
+    const recall = new EngineThreadHistoryRecall(repository, load);
+    expect(recall.available(switched.targetSession.id)).toBe(true);
+    expect(recall.available(source.id)).toBe(false);
+    expect(load).not.toHaveBeenCalled();
+    const found = await recall.lookup(switched.targetSession.id, { query: "OpenViking original plan" });
+    expect(found).toMatchObject({ totalMatches: 1, matches: [{ agentType: "opencode", role: "assistant", question: 1 }] });
+    if (!("matches" in found)) throw new Error("Expected search results");
+    const id = found.matches[0].historyId;
+    let original = "";
+    let offset: number | null = 0;
+    do {
+      const result = await recall.lookup(switched.targetSession.id, { historyId: id, offset });
+      if (!("content" in result)) throw new Error("Expected original content");
+      original += result.content;
+      offset = result.nextOffset;
+    } while (offset !== null);
+    expect(JSON.parse(original)).toMatchObject([{ agentType: "opencode", content: plan }]);
+    expect(await recall.lookup(switched.targetSession.id, { query: "Codex reviewed" })).toMatchObject({ matches: [{ agentType: "codex", question: 2 }] });
+    await expect(recall.lookup(source.id, { query: "OpenViking" })).rejects.toThrow("active phase");
+    expect((await new EngineThreadHistoryTool(recall, switched.targetSession.id).execute({ query: "OpenViking" }, { sessionId: "unrelated", workingDirectory: "/tmp" })).isError).toBe(true);
+    expect(repository.handoffs.byRecord(switched.record.id)?.status).toBe("pending");
+  });
+
   it("recovers a missing ZCode switch into the same Qoder session and preserves the ledger", async () => {
     const { useCase, runtime, repository } = wiring();
     const qoderId = "runtime:qoder:origin";

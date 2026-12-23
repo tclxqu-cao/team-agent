@@ -91,6 +91,7 @@ export interface BrokerState {
   resolveApproval(questionId: string): BrokerRunEvent | null;
   restoreApproval(questionId: string): void;
   changeController(sessionId: string, controller: NativeRuntimeController): NativeRuntimeBrokerSnapshot;
+  memoryRun?(sessionId: string, runId: string): { run: BrokerRunRecord; events: BrokerRunEvent[] } | null;
   activeRun(sessionId: string): BrokerRunRecord | null;
   sessionRunActivity(sessionId: string): { runId: string; active: boolean; updated: string } | null;
   sessionIdForRun(runId: string): string | null;

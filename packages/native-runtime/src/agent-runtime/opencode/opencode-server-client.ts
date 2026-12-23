@@ -17,7 +17,7 @@ import { RuntimeSessionError } from "../types.js";
 import { createOpenCodeV2Client, type OpenCodeRuntimeClient } from "./opencode-v2-transport.js";
 import { OPENCODE_INTERRUPTED_EVENT } from "./opencode-v2-codec.js";
 import { createOpenCodeQuestionClient, type OpenCodeQuestionEvent } from "./opencode-questions.js";
-import type { NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
+import { runtimeMcpServerName, type NativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -60,6 +60,7 @@ export class OpenCodeServerClient {
 
   async waitForTodoMcp(directory: string, signal?: AbortSignal): Promise<void> {
     if (!this.todoMcp) return;
+    const serverName = runtimeMcpServerName(this.todoMcp);
     signal?.throwIfAborted();
     await this.client();
     signal?.throwIfAborted();
@@ -81,8 +82,8 @@ export class OpenCodeServerClient {
         if (!response.ok) throw new Error(`OpenCode Todo MCP discovery HTTP ${response.status}`);
         const body = await response.json() as Record<string, unknown>;
         const servers = Array.isArray(body.data) ? body.data as Array<{ name?: string; status?: { status?: string } }> : [];
-        const state = connection.v2 ? servers.find(server => server.name === "agentroam-todo")?.status
-          : body["agentroam-todo"] as { status?: string } | undefined;
+        const state = connection.v2 ? servers.find(server => server.name === serverName)?.status
+          : body[serverName] as { status?: string } | undefined;
         if (state?.status === "connected") return;
         if (state?.status && state.status !== "pending") throw new Error(`OpenCode Todo MCP is ${state.status}`);
         await delay(250, undefined, { signal: readiness });
@@ -261,8 +262,8 @@ export function openCodeTodoConfig(content: string | undefined, configuration: N
   const server = { type: "local", command: [configuration.command, ...configuration.args], environment: { ...configuration.env },
     ...(v2 ? { disabled: false, pool: false } : { enabled: true }) };
   return JSON.stringify({ ...source, mcp: v2
-    ? { ...mcp, servers: { ...(mcp.servers as Record<string, unknown> | undefined), "agentroam-todo": server } }
-    : { ...mcp, "agentroam-todo": server } });
+    ? { ...mcp, servers: { ...(mcp.servers as Record<string, unknown> | undefined), [runtimeMcpServerName(configuration)]: server } }
+    : { ...mcp, [runtimeMcpServerName(configuration)]: server } });
 }
 
 export class OpenCodeStreamDisconnect extends Error {}

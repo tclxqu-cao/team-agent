@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -65,6 +65,17 @@ function cliEnvironment(): NodeJS.ProcessEnv {
 
 async function prepareRuntime(target: "darwin-arm64" | "windows-amd64", runtimeVersion: string, directory: string, previous: Awaited<ReturnType<typeof readServiceConfig>>) {
   const dataDir = previous?.dataDir ?? resolveServicePaths().dataDir;
+  const memoryDirectory = resolve(directory, "../memory-engines");
+  const componentManifests = await Promise.all(["openviking", "wiki"].map(engine =>
+    readFile(join(memoryDirectory, engine, "component.json"), "utf8").then(() => true).catch(() => false)));
+  if (componentManifests.some(Boolean)) {
+    await mkdir(dataDir, { recursive: true });
+    const pointer = join(dataDir, "memory-components-location.json");
+    const temporaryPointer = pointer + "." + process.pid;
+    await writeFile(temporaryPointer, JSON.stringify({ directory: memoryDirectory }), { mode: 0o600 });
+    await rename(temporaryPointer, pointer);
+  }
+
   let bundled: string[];
   try {
     bundled = await bundledRuntimePackages(directory, target, cliPackage.version, runtimeVersion);

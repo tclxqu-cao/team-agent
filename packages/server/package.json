@@ -41,7 +41,10 @@
     "ws": "^8.21.3",
     "zod": "^3.23.0",
     "zstd-codec": "0.1.5",
-    "@agent/shared": "*"
+    "@agent/shared": "*",
+    "@agent/memory": "*",
+    "@agent/memory-providers": "*",
+    "@agent/memory-runtime": "*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",

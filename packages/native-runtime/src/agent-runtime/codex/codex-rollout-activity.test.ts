@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -234,6 +234,25 @@ describe("CodexRolloutCommentaryReader", () => {
 describe("CodexRolloutUserMessageReader", () => {
   const goalEvent = (type: string, fields: Record<string, unknown> = {}) => JSON.stringify({
     type: "event_msg", payload: { type, ...fields },
+  });
+
+  it("collects history metadata using one existing incremental read", async () => {
+    const path = await temporaryRollout([
+      goalEvent("task_started", { turn_id: "t" }),
+      goalEvent("task_complete", { turn_id: "t", duration_ms: 1000 }),
+      "",
+    ].join("\n"));
+    const reader = new CodexRolloutUserMessageReader();
+    const read = vi.spyOn(reader, "read");
+    const snapshot = await reader.readSnapshot(path);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(snapshot.completionDurations.get("t")).toBe(1000);
+    expect(snapshot.timelineItems).toEqual([]);
+    expect(snapshot.generatedImages.size).toBe(0);
+    await appendFile(path, goalEvent("task_complete", { turn_id: "next", duration_ms: 2000 }) + "\n");
+    const next = await reader.readSnapshot(path);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect([...next.completionDurations]).toEqual([["t", 1000], ["next", 2000]]);
   });
 
   it("rebuilds compact file indexes on restart and tracks appended turns without caching patch bodies", async () => {

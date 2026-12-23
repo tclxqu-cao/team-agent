@@ -7,6 +7,9 @@
     "node": ">=22.22.0"
   },
   "workspaces": [
+    "packages/memory",
+    "packages/memory-providers",
+    "packages/memory-runtime",
     "packages/core",
     "packages/ca-agent",
     "packages/computer-use",
@@ -45,7 +48,7 @@
     "dev:webapp": "bun run --cwd packages/webapp dev",
     "dev:sdk": "bun run --cwd packages/sdk dev",
     "tui": "bun packages/ca-agent/src/interfaces/tui/legacy/agent-tui.mjs",
-    "build:workspaces": "node --input-type=module -e \"import { assertSupportedNodeVersion } from './packages/cli/bin/runtime-policy.mjs'; assertSupportedNodeVersion()\" && bun run --cwd packages/core build && bun run --cwd packages/ca-agent build && bun run --cwd packages/computer-use build && bun run --cwd packages/native-runtime build",
+    "build:workspaces": "node --input-type=module -e \"import { assertSupportedNodeVersion } from './packages/cli/bin/runtime-policy.mjs'; assertSupportedNodeVersion()\" && bun run --cwd packages/memory build && bun run --cwd packages/memory-providers build && bun run --cwd packages/memory-runtime build && bun run --cwd packages/core build && bun run --cwd packages/ca-agent build && bun run --cwd packages/computer-use build && bun run --cwd packages/native-runtime build",
     "build": "bun run build:workspaces && bun run --cwd packages/webapp build && bun run --cwd packages/server build && bun run --cwd packages/desktop build",
     "build:sdk": "bun run --cwd packages/sdk build",
     "build:cli": "npm run build:cli:shared",

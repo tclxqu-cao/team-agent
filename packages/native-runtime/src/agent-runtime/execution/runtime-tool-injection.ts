@@ -18,6 +18,38 @@ export interface NativeTodoMcpConfiguration {
   env: Record<string, string>;
   readiness?: "required" | "optional" | "background";
 }
+
+export function historyOnlyMcp(configuration: NativeTodoMcpConfiguration): boolean {
+  return !!configuration.env.AGENTROAM_HISTORY_THREAD_KEY && !configuration.env.AGENTROAM_TODO_DESCRIPTOR;
+}
+
+export function runtimeMcpServerName(configuration: NativeTodoMcpConfiguration): string {
+  return historyOnlyMcp(configuration) ? "agentroam-history" : "agentroam-todo";
+}
+
+export function runtimeMcpExpectedTools(configuration: NativeTodoMcpConfiguration): string[] {
+  if (historyOnlyMcp(configuration)) return ["session_history"];
+  return configuration.env.AGENTROAM_HISTORY_THREAD_KEY ? ["todo_get", "session_history"] : ["todo_get"];
+}
+
+/** Mount a read-only history tool on just this switched session. When an
+ * interactive Todo bridge already exists, share its transport. */
+export function withSessionHistoryMcp(
+  configuration: NativeTodoMcpConfiguration | null | undefined,
+  threadKey: string,
+  recordId: string,
+  directory: string,
+): NativeTodoMcpConfiguration {
+  const historyEnv = { AGENTROAM_HISTORY_THREAD_KEY: threadKey, AGENTROAM_HISTORY_RECORD_ID: recordId, AGENTROAM_HISTORY_RUNTIME_DIR: directory };
+  if (configuration) return { ...configuration, readiness: "required", env: { ...configuration.env, ...historyEnv } };
+  const entry = createRequire(import.meta.url).resolve("@agent/native-runtime");
+  const command = process.env.AGENT_NATIVE_NODE_BIN?.trim() || process.execPath;
+  return {
+    command,
+    args: ["--input-type=module", "-e", `import(${JSON.stringify(pathToFileURL(entry).href)}).then(m=>m.runSessionHistoryMcpStdio()).catch(e=>{console.error(e.message);process.exitCode=1})`],
+    env: { ...historyEnv, ...(command === process.execPath && process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
+  };
+}
 export interface RuntimeTodoContext {
   /** Some clients only mount MCP at session creation. */
   botTools?: "self" | "delegate";

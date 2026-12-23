@@ -6,7 +6,7 @@ import {
   type SQLiteAgentStore,
   type SQLiteSessionStore,
   type SQLiteSettingsStore,
-  type SQLiteMemoryStore,
+  type MemoryAccess,
   normalizeToolPermissionMode,
 } from "@agent/core";
 import {
@@ -83,7 +83,7 @@ export class SubAgentDispatcher {
     private readonly agentStore: SQLiteAgentStore,
     private readonly sessionStore: SQLiteSessionStore,
     private readonly settingsStore: SQLiteSettingsStore,
-    private readonly memoryStore: SQLiteMemoryStore,
+    private readonly memoryStore: MemoryAccess,
     private readonly registerSessionTools: RegisterSessionToolsFn,
     private readonly emit: EmitFn,
     private readonly toolPermissionGate?: ToolPermissionGate,

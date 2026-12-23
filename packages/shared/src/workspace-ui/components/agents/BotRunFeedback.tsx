@@ -12,10 +12,9 @@ export function BotThinking({ avatar, activity, waitingForUser, sendState }: {
   sendState?: ChatMessage["sendState"];
 }) {
   if (activity.kind === "none" || waitingForUser || sendState === "failed" || sendState === "unconfirmed") return null;
-  return <div className="personal-agent-thinking" role="status">
+  return <div className="personal-agent-thinking" role="status" aria-label="思考中">
     {avatar}
     <LoaderCircle className="personal-agent-thinking-spinner" size={18} strokeWidth={2.5} aria-hidden="true" />
-    <span>思考中</span>
   </div>;
 }
 

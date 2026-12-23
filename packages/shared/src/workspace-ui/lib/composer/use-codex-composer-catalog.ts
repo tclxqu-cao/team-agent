@@ -17,7 +17,7 @@ function useCatalogRequest(cwd: string, active: boolean, query?: string, loadFor
         .then(catalog => {
           if (!controller.signal.aborted) setResult({ key, catalog });
         }).catch(() => undefined);
-    }, query === undefined ? 0 : 180);
+    }, query ? 180 : 0);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -32,6 +32,6 @@ export function useCodexComposerCatalog(
   // A file search must not cancel or replace the skills used to render history.
   const { skills } = useCatalogRequest(cwd, showSkills, undefined, loadForHistory);
   const query = fileQuery?.trim();
-  const { files } = useCatalogRequest(cwd, Boolean(!showSkills && cwd && query), query);
+  const { files } = useCatalogRequest(cwd, Boolean(!showSkills && cwd && query !== undefined), query);
   return { skills, files };
 }

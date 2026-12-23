@@ -251,6 +251,9 @@
   .personal-agent-thinking-spinner { animation: none; }
 }
 .chat-message-avatar--custom .personal-agent-avatar { width: 100%; height: 100%; }
+.chat-message-row--bot-reply .chat-message-content--assistant > .chat-message-bubble--assistant.message-card {
+  padding-top: max(0px, calc((var(--chat-avatar-size) - 1lh) / 2)) !important;
+}
 .personal-agent-avatar-setting { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .personal-agent-avatar-setting .personal-agent-avatar { --bot-avatar-size: 48px; }
 .personal-agent-workspace .personal-agent-workspace-menu,

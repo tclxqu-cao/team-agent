@@ -17,7 +17,8 @@
     "better-sqlite3": "13.0.3",
     "fzstd": "0.1.1",
     "ws": "^8.18.0",
-    "zod": "^3.23.0"
+    "zod": "^3.23.0",
+    "@agent/memory": "*"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0"

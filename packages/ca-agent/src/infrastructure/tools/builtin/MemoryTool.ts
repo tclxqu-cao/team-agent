@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type {
-  IMemoryStore,
+  MemoryAccess,
   ITool,
   MemoryEntry,
   MemoryQueryOptions,
@@ -21,8 +21,11 @@ const MAX_CONTENT_CHARS = 8000;
 export interface MemoryToolOptions {
   /** Agent definition id. Required for the `agent` scope. */
   agentId?: string;
+  defaultScope?: MemoryScope;
   /** Project root. Defaults to the run's working directory. */
   projectId?: string;
+  /** An adapter may supply the scopes already authorized for this run. */
+  scopes?: MemoryScopeRef[];
 }
 
 /** Project memories key off the working directory so each project keeps its own set. */
@@ -36,7 +39,7 @@ function projectScope(ctx: ToolContext, options: MemoryToolOptions): MemoryScope
 
 /** Widening read order: this session → this agent → this project → global. */
 function readScopes(ctx: ToolContext, options: MemoryToolOptions): MemoryScopeRef[] {
-  return memoryScopesForRun({
+  return options.scopes ?? memoryScopesForRun({
     projectRoot: options.projectId ?? ctx.workingDirectory,
     sessionId: ctx.sessionId,
     agentId: options.agentId,
@@ -48,7 +51,7 @@ function resolveWriteScope(
   ctx: ToolContext,
   options: MemoryToolOptions,
 ): MemoryScopeRef {
-  switch (requested ?? "project") {
+  switch (requested ?? options.defaultScope ?? "project") {
     case "global":
       return { scope: "global", scopeId: "" };
     case "session":
@@ -98,7 +101,7 @@ export class MemorySearchTool implements ITool {
   };
 
   constructor(
-    private readonly store: IMemoryStore,
+    private readonly store: MemoryAccess,
     private readonly options: MemoryToolOptions = {},
   ) {}
 
@@ -129,10 +132,11 @@ export class MemorySearchTool implements ITool {
 
 export class MemorySaveTool implements ITool {
   readonly name = "memory_save";
-  readonly description =
+  static readonly description =
     "Save a durable memory so later sessions can reuse it. Save user preferences, project conventions, " +
     "non-obvious decisions and recurring pitfalls. Do not save secrets, credentials, one-off task state, " +
     "or anything already in the repository. Reusing the same name updates the existing memory.";
+  readonly description = MemorySaveTool.description;
   readonly networkAccess = "none" as const;
   readonly schema = z.object({
     name: z.string().regex(MEMORY_NAME).describe("Stable kebab-case identifier, e.g. build-and-test"),
@@ -142,7 +146,7 @@ export class MemorySaveTool implements ITool {
     scope: z.enum(SAVABLE_SCOPES).optional().describe("Defaults to project"),
     tags: z.array(z.string()).max(8).optional().describe("Optional keywords for later recall"),
   });
-  readonly parameters = {
+  static readonly parameters = {
     type: "object",
     properties: {
       name: { type: "string", description: "Stable kebab-case identifier, e.g. build-and-test" },
@@ -155,8 +159,10 @@ export class MemorySaveTool implements ITool {
     required: ["name", "description", "type", "content"],
   };
 
+  readonly parameters = MemorySaveTool.parameters;
+
   constructor(
-    private readonly store: IMemoryStore,
+    private readonly store: MemoryAccess,
     private readonly options: MemoryToolOptions = {},
   ) {}
 
@@ -165,7 +171,7 @@ export class MemorySaveTool implements ITool {
     if (!parsed.success) {
       return { toolCallId: "", content: `Invalid params: ${parsed.error.message}`, isError: true };
     }
-    if (parsed.data.scope === "agent" && !this.options.agentId) {
+    if ((parsed.data.scope ?? this.options.defaultScope) === "agent" && !this.options.agentId) {
       return {
         toolCallId: "",
         content: "The agent scope is unavailable for this run; use project or global.",
@@ -174,6 +180,9 @@ export class MemorySaveTool implements ITool {
     }
 
     const target = resolveWriteScope(parsed.data.scope, ctx, this.options);
+    if (this.options.scopes && !this.options.scopes.some(scope => scope.scope === target.scope && scope.scopeId === target.scopeId)) {
+      return { toolCallId: "", content: "The requested memory scope is unavailable for this run.", isError: true };
+    }
     const existing = await this.store.get(parsed.data.name, { scopes: [target] });
     const now = new Date().toISOString();
 
@@ -199,14 +208,15 @@ export class MemorySaveTool implements ITool {
 
 export class MemoryForgetTool implements ITool {
   readonly name = "memory_forget";
-  readonly description =
+  static readonly description =
     "Delete a memory that is wrong, obsolete, or that the user asked you to forget. " +
     "Searches the current session, agent and project scopes, then global, and removes the first match.";
+  readonly description = MemoryForgetTool.description;
   readonly networkAccess = "none" as const;
   readonly schema = z.object({
     name: z.string().min(1).describe("Exact memory name to delete"),
   });
-  readonly parameters = {
+  static readonly parameters = {
     type: "object",
     properties: {
       name: { type: "string", description: "Exact memory name to delete" },
@@ -214,8 +224,10 @@ export class MemoryForgetTool implements ITool {
     required: ["name"],
   };
 
+  readonly parameters = MemoryForgetTool.parameters;
+
   constructor(
-    private readonly store: IMemoryStore,
+    private readonly store: MemoryAccess,
     private readonly options: MemoryToolOptions = {},
   ) {}
 

@@ -2,9 +2,10 @@ import { AgentBuilder } from "./AgentBuilder.js";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { recallSwitchedHistory } from "../infrastructure/tools/switched-history.js";
 import { AskUserTool } from "../infrastructure/tools/builtin/AskUserTool.js";
 import {
-  MCPManager,
+  EngineThreadHistoryTool, MCPManager,
   TOOL_APPROVAL_OPTIONS, toolApprovalDecisionFromAnswer,
 } from "@agent/core";
 import { ToolPermissionGate } from "../domain/tool/ToolPermissionGate.js";
@@ -41,6 +42,12 @@ export async function buildRuntime(directory: string) {
       .withSkillsDirectory(join(directory, "skills"))
       .withToolPermissionGate(gate)
       .withTool(new AskUserTool(input => ask({ ...input, type: "ask_user", questionId: randomUUID() })));
+    if (request.historyRecall) {
+      const scope = request.historyRecall;
+      builder.withTool(new EngineThreadHistoryTool({
+        lookup: (_id, input) => recallSwitchedHistory(scope, session.id, input),
+      }, session.id));
+    }
     const agent = await builder.build();
     const manager = new MCPManager(builder.getToolRegistry());
     const connected: string[] = [];

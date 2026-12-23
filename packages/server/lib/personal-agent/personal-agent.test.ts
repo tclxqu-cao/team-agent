@@ -77,6 +77,75 @@ describe("Bot schedules", () => {
     const { taskId, expectedVersion } = await call(id, create) as { taskId: string; expectedVersion: number };
     return { bot, id, taskId, expectedVersion, ...todoServices() };
   }
+  it("explains a missing schedule requestId and accepts an idempotent correction", async () => {
+    const { id, taskId, expectedVersion, todos } = await setup();
+    const schedule = customerBotSessionTools(id).find(tool => tool.name === "bot_schedule")!;
+    const context = { sessionId: id, workingDirectory: fixtures.dir };
+    const update = { action: "update", taskId, expectedVersion, task: "修改日报" };
+    const rejected = await schedule.execute(update, context);
+    expect(rejected.isError).toBe(true);
+    expect(rejected.content).toContain("requestId");
+    expect(rejected.content).toContain("Required");
+    expect(rejected.content).not.toContain(update.task);
+    expect(todos.get(taskId, "owner").task.version).toBe(expectedVersion);
+
+    const corrected = { ...update, requestId: "edit" };
+    const result = await schedule.execute(corrected, context);
+    expect(result.isError).not.toBe(true);
+    expect(JSON.parse(result.content)).toMatchObject({ taskId, task: update.task });
+    expect(await schedule.execute(corrected, context)).toEqual(result);
+  });
+
+  it.each(["taskId", "sessionId"])("rejects %s on report and accepts the correction only in a bound run", async field => {
+    const { id, taskId, todos, scheduler, executions } = await setup();
+    const schedule = customerBotSessionTools(id).find(tool => tool.name === "bot_schedule")!;
+    const context = { sessionId: id, workingDirectory: fixtures.dir };
+    const report = { action: "report", outcome: "succeeded", summary: "private summary" };
+    const denied = await schedule.execute(report, context);
+    expect(denied.isError).toBe(true);
+    expect(JSON.parse(denied.content).code).toBe("TOOL_POLICY_DENIED");
+
+    scheduler.tick(todos.get(taskId, "owner").schedule!.nextFireAt!);
+    const runId = "scheduled-run";
+    executions.bind("owner", executions.pending()[0].id, id, runId);
+    const store = new SQLiteSessionStore(fixtures.dir);
+    const session = await store.get(id);
+    await store.update(id, { metadata: { ...session!.metadata,
+      customerAgentActiveRun: { runId, eventStart: 0, startedAt: new Date().toISOString() },
+    } });
+    const rejected = await schedule.execute({ ...report, [field]: "private identifier" }, context);
+    expect(rejected.isError).toBe(true);
+    expect(rejected.content).toContain("允许的字段：action, outcome, summary, requestId");
+    expect(rejected.content).not.toContain(field);
+    expect(rejected.content).not.toContain("private");
+    expect(executions.pending()[0].report).toBeUndefined();
+
+    const accepted = await schedule.execute(report, context);
+    expect(accepted.isError).not.toBe(true);
+    expect(JSON.parse(accepted.content)).toEqual({ taskId, outcome: report.outcome });
+    expect(executions.pending()[0]).toMatchObject({ status: "running", summary: report.summary });
+  });
+
+  it("derives feedback for other schedule actions and invalid values from their schemas", async () => {
+    const { id, taskId } = await setup();
+    const schedule = customerBotSessionTools(id).find(tool => tool.name === "bot_schedule")!;
+    const context = { sessionId: id, workingDirectory: fixtures.dir };
+    const result = await schedule.execute({
+      action: "pause", taskId, requestId: "", expectedVersion: "private version", "private field": true,
+    }, context);
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("允许的字段：action, taskId, expectedVersion, requestId");
+    expect(result.content).toContain("requestId: String must contain at least 1 character");
+    expect(result.content).toContain("expectedVersion: Expected number");
+    expect(result.content).not.toContain("private");
+
+    const report = await schedule.execute({ action: "report", outcome: "private outcome", summary: "" }, context);
+    expect(report.isError).toBe(true);
+    expect(report.content).toContain("outcome: 允许的值：succeeded, failed");
+    expect(report.content).toContain("summary: String must contain at least 1 character");
+    expect(report.content).not.toContain("private");
+  });
+
   it("scopes CRUD to one Bot across conversations and prevents ordinary agents changing the execution", async () => {
     const { bot, id, taskId, expectedVersion, todos } = await setup();
     expect(await call(id, create)).toMatchObject({ taskId, expectedVersion });
@@ -190,6 +259,11 @@ describe("personal agent", () => {
     };
     expect((await nativeCall("execution", "bot_tool", { name: "bot_create", input: create })).status).toBe(403);
     expect((await nativeCall("manage", "bot_tool", { name: "bot_list", input: {} }, "another-owner")).status).toBe(403);
+    const invalid = await nativeCall("manage", "bot_tool", { name: "bot_create", input: { name: "" } });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      code: "INVALID_ARGUMENT", error: expect.stringContaining("requestId: Required"),
+    });
     const created = await nativeCall("manage", "bot_tool", { name: "bot_create", input: create });
     expect(created.status).toBe(200);
     const bot = await created.json();
@@ -198,6 +272,10 @@ describe("personal agent", () => {
     expect((await (await get("?view=directory")).json()).bots.map((item: { id: string }) => item.id)).toEqual([defaultBotId, bot.botId]);
     const update = customerBotSessionTools("regular-ca").find(tool => tool.name === "bot_update")!;
     const change = { botId: bot.botId, version: bot.version, name: "日报助手" };
+    const invalidUpdate = await update.execute({ ...change, "private key": true }, { sessionId: "regular-ca", workingDirectory: fixtures.dir });
+    expect(invalidUpdate.isError).toBe(true);
+    expect(invalidUpdate.content).toContain("允许的字段：botId, version, name, instructions");
+    expect(invalidUpdate.content).not.toContain("private key");
     const result = await update.execute(change, { sessionId: "regular-ca", workingDirectory: fixtures.dir });
     expect(result.isError).not.toBe(true);
     const updated = JSON.parse(result.content);
@@ -504,19 +582,16 @@ describe("personal agent", () => {
     const { bot } = await created.json();
     const read = async () => (await (await get(`?botId=${bot.id}`)).json()).profile;
     const legacy = await read();
-    const remember = personalAgentTools("enabled-turn", bot.mainSessionId).find(tool => tool.name === "personal_agent_remember")!;
     const disable = await post({ action: "configure", botId: bot.id, previous: legacy, profile: { ...legacy, memoryEnabled: false } });
     expect(disable.status).toBe(200);
     const disabled = await read();
     expect(disabled).toMatchObject({ memory: "原有记忆", memoryEnabled: false });
     expect(personalAgentTools("disabled-turn", bot.mainSessionId).map(tool => tool.name)).not.toContain("personal_agent_remember");
-    expect(await remember.execute({ note: "关闭后尝试写入" }, { sessionId: bot.mainSessionId, workingDirectory: fixtures.dir }))
-      .toMatchObject({ isError: true, content: expect.stringContaining("已关闭") });
 
     const enable = await post({ action: "configure", botId: bot.id, previous: disabled, profile: { ...disabled, memoryEnabled: true, memory: "更新后的记忆" } });
     expect(enable.status).toBe(200);
     expect(await read()).toMatchObject({ memory: "更新后的记忆", memoryEnabled: true });
-    expect(personalAgentTools("enabled-again", bot.mainSessionId).map(tool => tool.name)).toContain("personal_agent_remember");
+    expect(personalAgentTools("enabled-again", bot.mainSessionId).map(tool => tool.name)).not.toContain("personal_agent_remember");
   });
 
   it("persists and resets a raster avatar while preserving the existing Bot identity", async () => {

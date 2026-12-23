@@ -32,6 +32,18 @@ export interface CodexRolloutTimelineItem {
   item: Record<string, unknown> & { type: string; id: string };
 }
 
+export interface CodexRolloutGeneratedImage {
+  path: string;
+  afterUserItemId?: string;
+}
+
+export interface CodexRolloutHistorySnapshot {
+  userMessages: Map<string, CodexRolloutUserMessage[]>;
+  timelineItems: CodexRolloutTimelineItem[];
+  completionDurations: Map<string, number>;
+  generatedImages: Map<string, CodexRolloutGeneratedImage[]>;
+}
+
 interface CommentaryTurnCache {
   commentary: Map<string, CodexRolloutCommentary>;
   itemOrder: string[];
@@ -59,7 +71,7 @@ interface UserMessageCacheEntry {
   itemIds: Set<string>;
   timelineItems: Map<string, CodexRolloutTimelineItem>;
   completionDurations: Map<string, number>;
-  generatedImages: Map<string, Set<string>>;
+  generatedImages: Map<string, Map<string, CodexRolloutGeneratedImage>>;
   fileIndexes: Map<string, CodexTurnFileIndex>;
   completedTurns: Set<string>;
   activeTurnId?: string;
@@ -416,6 +428,18 @@ export class CodexRolloutUserMessageReader {
     }
   }
 
+  /** A single incremental read provides all metadata for a history request. */
+  async readSnapshot(path: string): Promise<CodexRolloutHistorySnapshot> {
+    const userMessages = await this.read(path);
+    const entry = this.cache.get(path);
+    return {
+      userMessages,
+      timelineItems: [...(entry?.timelineItems.values() ?? [])],
+      completionDurations: new Map(entry?.completionDurations),
+      generatedImages: new Map(Array.from(entry?.generatedImages ?? [], ([turnId, images]) => [turnId, [...images.values()]])),
+    };
+  }
+
   async readTimelineItems(path: string): Promise<CodexRolloutTimelineItem[]> {
     await this.read(path);
     return [...(this.cache.get(path)?.timelineItems.values() ?? [])];
@@ -426,9 +450,9 @@ export class CodexRolloutUserMessageReader {
     return new Map(this.cache.get(path)?.completionDurations);
   }
 
-  async readGeneratedImages(path: string): Promise<Map<string, string[]>> {
+  async readGeneratedImages(path: string): Promise<Map<string, CodexRolloutGeneratedImage[]>> {
     await this.read(path);
-    return new Map(Array.from(this.cache.get(path)?.generatedImages ?? [], ([turnId, paths]) => [turnId, [...paths]]));
+    return new Map(Array.from(this.cache.get(path)?.generatedImages ?? [], ([turnId, images]) => [turnId, [...images.values()]]));
   }
 
   /** Called after read() on the same core page. Never open the rollout again here. */
@@ -580,9 +604,11 @@ export class CodexRolloutUserMessageReader {
       }
       if (item.status === "completed" && typeof item.savedPath === "string" && item.savedPath
         && (itemType === "imagegeneration" || (itemType === "extension" && item.kind === "image_gen.generation"))) {
-        const paths = entry.generatedImages.get(turnId) ?? new Set<string>();
-        paths.add(item.savedPath);
-        entry.generatedImages.set(turnId, paths);
+        const images = entry.generatedImages.get(turnId) ?? new Map<string, CodexRolloutGeneratedImage>();
+        if (!images.has(item.savedPath)) {
+          images.set(item.savedPath, { path: item.savedPath, afterUserItemId: entry.turns.get(turnId)?.at(-1)?.itemId });
+        }
+        entry.generatedImages.set(turnId, images);
         return;
       }
       const isCompaction = itemType === "contextcompaction";

@@ -17,4 +17,5 @@ export interface CaRunRequest {
   }>;
   permissionMode?: "full-access" | "auto-approval" | "request-approval";
   modelId?: string;
+  historyRecall?: { socketPath: string; threadKey: string; recordId: string };
 }

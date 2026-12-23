@@ -1,3 +1,4 @@
+import { sessionHistoryTool } from "../execution/session-history-mcp.js";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -4044,10 +4045,14 @@ describe("NativeRuntimeBrokerHost native paged get", () => {
     const path = await directory();
     const runtime = new FakeNativeRuntime();
     runtime.eventsBeforeApproval = [{ type: "text_chunk", text: "previous output", turnId: "previous-turn" }];
-    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    const startedAt = 21_000;
+    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService, () => startedAt);
     try {
       await host.startRun(sessionId, "previous input");
       await waitFor(() => expect(host.snapshot(sessionId).events.some(({ event }) => event.type === "ask_user")).toBe(true));
+      expect(await host.get(sessionId)).toMatchObject({
+        snapshotRunStatus: "active", snapshotRunStartedAt: startedAt, snapshotTurnId: "previous-turn",
+      });
       const question = host.snapshot(sessionId).events.find(({ event }) => event.type === "ask_user")!;
       await host.answerQuestion((question.event as Extract<AgentEvent, { type: "ask_user" }>).questionId, { answer: "allow" });
       await waitFor(() => expect(host.snapshot(sessionId).events.some(({ event }) => event.type === "done")).toBe(true));
@@ -4061,6 +4066,7 @@ describe("NativeRuntimeBrokerHost native paged get", () => {
       const detail = await host.get(sessionId, { limit: 1, view: "core" });
       expect(detail.snapshotRunId).toBe(question.runId);
       expect(detail.snapshotRunStatus).toBe("terminal");
+      expect(detail.snapshotRunStartedAt).toBeUndefined();
       expect(detail.snapshotTurnId).toBe("previous-turn");
       expect(detail.messages).toEqual([expect.objectContaining({ content: "external input" })]);
       expect(detail.events).toEqual([]);
@@ -4248,15 +4254,31 @@ describe("NativeRuntimeBrokerHost native paged get", () => {
 
 
 describe("single-agent engine handoff at broker admission", () => {
-  function seed(path: string) {
+  function seed(path: string, snapshot?: import("@agent/core").Message[]) {
     const db = new SQLiteDatabase(path);
     const repository = new SQLiteEngineSwitchRepository(db.db);
     const source = encodeUnifiedSessionId("claude-code", "old-engine");
     repository.threads.ensure({ threadKey: "switch-thread", currentSessionId: sessionId, currentAgentType: "codex", created: "now", updated: "now" });
-    repository.records.append({ id: "switch-record", threadKey: "switch-thread", fromSessionId: source, fromAgentType: "claude-code", toSessionId: sessionId, toAgentType: "codex", strategy: "create", handoffId: "handoff", coveredThroughHistoryId: null, at: "now" });
+    repository.records.append({ id: "switch-record", threadKey: "switch-thread", fromSessionId: source, fromAgentType: "claude-code", toSessionId: sessionId, toAgentType: "codex", strategy: "create", handoffId: "handoff", coveredThroughHistoryId: null, at: "now", ...(snapshot ? { sourceSnapshot: snapshot } : {}) });
     repository.handoffs.insert({ id: "handoff", threadKey: "switch-thread", fromSessionId: source, fromAgentType: "claude-code", toSessionId: sessionId, toAgentType: "codex", strategy: "full", summaryText: "ORIGINAL_CONTEXT", images: ["data:image/png;base64,aGVsbG8="], omittedHistoryIds: [], includedHistoryIds: ["original"], status: "pending", createdBy: "system", created: "now", consumedAt: null });
     return { db, repository, source };
   }
+
+  it("recalls the original snapshot through the scoped broker tool and rejects a superseded target", async () => {
+    const path = await directory(), runtime = new FakeNativeRuntime();
+    const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    const original = { role: "assistant" as const, content: "original plan from Claude", historyId: "original" };
+    const fixture = seed(path, [original]);
+    try {
+      await host.start();
+      const tool = sessionHistoryTool({ AGENTROAM_HISTORY_THREAD_KEY: "switch-thread",
+        AGENTROAM_HISTORY_RECORD_ID: "switch-record", AGENTROAM_HISTORY_RUNTIME_DIR: path })!;
+      expect(await tool.execute({ query: "original plan" })).toMatchObject({ matches: [{ agentType: "claude-code", preview: "original plan from Claude" }] });
+      const other = encodeUnifiedSessionId("codex", "another-target");
+      fixture.repository.threads.setSession("switch-thread", other, "codex");
+      await expect(tool.execute({ query: "original plan" })).rejects.toMatchObject({ code: "STALE_THREAD" });
+    } finally { fixture.db.close(); await host.stop(); }
+  });
 
   it.each(["direct", "goal", "message"] as const)("delivers context and images through %s without changing the user's objective", async kind => {
     const path = await directory(), runtime = new FakeNativeRuntime();

@@ -536,7 +536,8 @@ export interface AgentApi {
   onHubChromeEvent(callback: (event: import("./chrome-bridge-types").ChromeBridgeEvent) => void): () => void;
 
   // Desktop live view (screen capture + remote control)
-  desktopUnlockStatus?(): Promise<{ supported: boolean; configured: boolean; ready: boolean; unpaired?: boolean }>;
+  desktopUnlockStatus?(): Promise<DesktopUnlockStatus>;
+  desktopUnlockSetEnabled?(enabled: boolean): Promise<void>;
   desktopUnlockSave?(password: string): Promise<void>;
   desktopUnlockRemove?(): Promise<void>;
   desktopLiveSetup(): Promise<{ supported: boolean; needsSetup: boolean; status: DesktopLiveStatus }>;
@@ -681,6 +682,14 @@ export interface GoogleReauthResult {
 }
 
 export type BrowserLiveSession = BrowserLiveSessionView;
+
+export interface DesktopUnlockStatus {
+  supported: boolean;
+  configured: boolean;
+  ready: boolean;
+  enabled?: boolean;
+  unpaired?: boolean;
+}
 
 export interface DesktopLiveStatus {
   enabled: boolean;

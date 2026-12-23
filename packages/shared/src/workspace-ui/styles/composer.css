@@ -152,6 +152,45 @@
   overflow: hidden;
   pointer-events: none;
 }
+.composer-skill-overlay[data-reference-labels="true"] {
+  z-index: 2;
+}
+.composer-reference-name {
+  position: relative;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-surface));
+  color: var(--text-primary);
+  padding-block: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.composer-reference-icon {
+  position: absolute;
+  inset-inline-start: 5px;
+  top: calc(50% - 7.5px);
+  color: var(--accent);
+}
+.composer-reference-remove {
+  position: absolute;
+  inset-inline-end: 2px;
+  top: calc(50% - 9px);
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.composer-reference-remove:hover,
+.composer-reference-remove:focus-visible {
+  background: var(--control-active);
+  color: var(--text-primary);
+}
 .composer-edit-area .composer-skill-mirror {
   min-height: 0;
   max-height: none;
@@ -238,6 +277,15 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
+}
+.composer-picker-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.composer-picker-path svg {
+  flex: 0 0 auto;
+  color: var(--text-muted);
 }
 .composer-picker-option strong,
 .composer-picker-option small {

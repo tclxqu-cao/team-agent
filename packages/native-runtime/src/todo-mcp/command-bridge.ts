@@ -3,8 +3,9 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import type { NativeTodoMcpConfiguration } from "../agent-runtime/execution/runtime-tool-injection";
-import { TodoServiceClient, type TodoClientOptions } from "@agent/core";
+import { SESSION_HISTORY_TOOL, TodoServiceClient, type TodoClientOptions } from "@agent/core";
 import { TODO_TOOLS, todoToolOperation } from "@agent/core";
+import { sessionHistoryScope, sessionHistoryTool } from "../agent-runtime/execution/session-history-mcp.js";
 
 type TodoCaller = Pick<TodoServiceClient, "call">;
 type ClientFactory = (options: TodoClientOptions) => TodoCaller;
@@ -12,6 +13,7 @@ const createClient: ClientFactory = options => new TodoServiceClient(options);
 const PROMPT_PREFIX = "[AGENTROAM_INTERNAL_TODO_COMMAND_BRIDGE_V1:";
 const PROMPT_END = "\n[/AGENTROAM_INTERNAL_TODO_COMMAND_BRIDGE_V1]\n";
 const INSTRUCTION_TITLE = "AgentRoam personal Todo command bridge (not native MCP registration).";
+const HISTORY_INSTRUCTION_TITLE = "AgentRoam session history command bridge (not native MCP registration).";
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Todo bridge expects a JSON object");
@@ -36,12 +38,17 @@ function decode(value: string): unknown {
  * Credentials stay in their descriptor file, never in command text or prompts. */
 export async function runTodoCommandBridge(encodedOptions: string, encodedRequest: string, clientFactory: ClientFactory = createClient): Promise<unknown> {
   const options = object(decode(encodedOptions));
+  const request = object(decode(encodedRequest));
+  if (request.name === SESSION_HISTORY_TOOL.name && options.history) {
+    const history = sessionHistoryTool(object(options.history) as Record<string, string>);
+    if (!history) throw new Error("Session history is unavailable for this conversation");
+    return history.execute(object(request.input));
+  }
   if (typeof options.serviceId !== "string" || !options.serviceId || typeof options.descriptorPath !== "string" || !options.descriptorPath
     || (options.registry !== undefined && typeof options.registry !== "string")) throw new Error("Invalid Todo bridge service descriptor");
   const client = clientFactory({ serviceId: options.serviceId, descriptorPath: options.descriptorPath,
     ...(typeof options.registry === "string" ? { registry: options.registry } : {}) });
   const identity = await client.call("identity");
-  const request = object(decode(encodedRequest));
   if (identity.scope === "manage" && options.session && typeof request.name === "string"
     && sessionToolSchemas.some(t => t.name === request.name)) {
     const call = sessionTools(options.descriptorPath, async () => identity.serviceId === options.serviceId,
@@ -74,7 +81,7 @@ interface TodoCommandRuntime {
 }
 
 /** Quote each argv item for the native shell; JSON is encoded data, never shell. */
-export function todoCommandLaunch(options: TodoClientOptions, runtime: TodoCommandRuntime): TodoCommandLaunch {
+export function todoCommandLaunch(options: TodoClientOptions | { history: Record<string, string> }, runtime: TodoCommandRuntime): TodoCommandLaunch {
   if (!runtime.executable || /[\0\r\n]/.test(runtime.executable)) throw new Error("Invalid Todo bridge runtime executable");
   const encodedOptions = encode(options), encodedModule = Buffer.from(runtime.moduleUrl, "utf8").toString("base64url");
   const script = `import(Buffer.from('${encodedModule}','base64url').toString('utf8')).then(async m=>{const result=await m.runTodoCommandBridge('${encodedOptions}',process.argv[1]);process.stdout.write(JSON.stringify(result)+'\\n')}).catch(e=>{console.error(e.message);process.exitCode=1})`;
@@ -104,6 +111,17 @@ export async function prepareTodoCommandBridge(configuration: NativeTodoMcpConfi
   runtime?: TodoCommandRuntime;
 } = {}): Promise<TodoPromptBridge> {
   const descriptorPath = configuration.env.AGENTROAM_TODO_DESCRIPTOR;
+  const history = sessionHistoryScope(configuration.env);
+  const runtime = dependencies.runtime ?? { executable: configuration.command,
+    moduleUrl: pathToFileURL(createRequire(import.meta.url).resolve("@agent/native-runtime")).href, platform: process.platform,
+    ...(configuration.env.ELECTRON_RUN_AS_NODE ? { env: { ELECTRON_RUN_AS_NODE: configuration.env.ELECTRON_RUN_AS_NODE } } : {}) };
+  if (!descriptorPath && history) {
+    const launch = todoCommandLaunch({ history }, runtime);
+    const instructions = [HISTORY_INSTRUCTION_TITLE, SESSION_HISTORY_TOOL.description,
+      `To call session_history, encode UTF-8 JSON {"name":"session_history","input":{"query":"keyword"}} as base64url and substitute the single REQUEST_BASE64URL argument; inspect JSON stdout. Never place raw user text into the command.\n${launch.command}`,
+      JSON.stringify(SESSION_HISTORY_TOOL.inputSchema)].join("\n\n");
+    return { wrap(input) { return `${PROMPT_PREFIX}${instructions.length}]\n${instructions}${PROMPT_END}${input}`; } };
+  }
   if (!descriptorPath) throw new Error("A scoped Todo credential descriptor is required for the command bridge");
   const descriptor = object(JSON.parse(await readFile(descriptorPath, "utf8")));
   if (typeof descriptor.serviceId !== "string" || !descriptor.serviceId) throw new Error("Todo descriptor has no service identity");
@@ -111,16 +129,14 @@ export async function prepareTodoCommandBridge(configuration: NativeTodoMcpConfi
     ...(configuration.env.AGENTROAM_DISCOVERY_DIR ? { registry: configuration.env.AGENTROAM_DISCOVERY_DIR } : {}) };
   const identity = await (dependencies.clientFactory ?? createClient)(options).call("identity");
   const interactive = identity.scope === "manage" && configuration.env.AGENTROAM_SESSION_TOOLS === "1";
-  const tools = [...toolsForScope(identity.scope), ...(interactive ? scopedSessionToolSchemas(sessionScope(configuration.env)) : [])];
-  const runtime = dependencies.runtime ?? { executable: configuration.command,
-    moduleUrl: pathToFileURL(createRequire(import.meta.url).resolve("@agent/native-runtime")).href, platform: process.platform,
-    ...(configuration.env.ELECTRON_RUN_AS_NODE ? { env: { ELECTRON_RUN_AS_NODE: configuration.env.ELECTRON_RUN_AS_NODE } } : {}) };
+  const tools = [...toolsForScope(identity.scope), ...(interactive ? scopedSessionToolSchemas(sessionScope(configuration.env)) : []), ...(interactive && history ? [SESSION_HISTORY_TOOL] : [])];
   const launchOptions = interactive ? { ...options, session: {
     AGENTROAM_ROLE_IDS: configuration.env.AGENTROAM_ROLE_IDS,
     AGENTROAM_WORKSPACE: configuration.env.AGENTROAM_WORKSPACE,
     AGENTROAM_BOT_TOOLS: configuration.env.AGENTROAM_BOT_TOOLS,
+    AGENTROAM_BOT_MEMORY_ID: configuration.env.AGENTROAM_BOT_MEMORY_ID,
   } } : options;
-  const launch = todoCommandLaunch(launchOptions, runtime);
+  const launch = todoCommandLaunch({ ...launchOptions, ...(interactive && history ? { history } : {}) }, runtime);
   const example = encode({ name: tools.some(tool => tool.name === "todo_list") ? "todo_list" : "todo_get",
     input: tools.some(tool => tool.name === "todo_list") ? {} : { taskId: "CURRENT_TASK_ID" } });
   const instructions = [INSTRUCTION_TITLE,
@@ -143,6 +159,6 @@ export function stripTodoCommandBridgeInstructions(input: string): string {
   if (!/^\d{1,7}$/.test(lengthText)) return input;
   const start = end + 2, size = Number(lengthText);
   const instructions = input.slice(start, start + size);
-  if (!instructions.startsWith(INSTRUCTION_TITLE) || input.slice(start + size, start + size + PROMPT_END.length) !== PROMPT_END) return input;
+  if ((!instructions.startsWith(INSTRUCTION_TITLE) && !instructions.startsWith(HISTORY_INSTRUCTION_TITLE)) || input.slice(start + size, start + size + PROMPT_END.length) !== PROMPT_END) return input;
   return input.slice(start + size + PROMPT_END.length);
 }

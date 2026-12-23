@@ -1,3 +1,4 @@
+import { runtimeMcpServerName } from "../execution/runtime-tool-injection.js";
 import { randomUUID } from "node:crypto";
 import type { AgentEvent } from "@agent/core";
 import { AsyncEventQueue } from "../transport/async-event-queue.js";
@@ -24,7 +25,7 @@ interface Run {
   toolIds: Set<string>;
   blocks: Map<number, { id: string; name: string; input: string }>;
   subagents: WorkBuddySubagentTracker;
-  todoMcp: boolean;
+  mcpServerName?: string;
 }
 
 interface Permission {
@@ -141,9 +142,9 @@ export class WorkBuddyClient implements NativeSessionProtocol {
     command.args = [...command.args ?? [], native ? "--resume" : "--session-id", id, ...(options?.model ? ["--model", options.model.id] : [])];
     // Keep the native user's existing MCPs; --mcp-config adds this launch's
     // scoped server without writing global configuration.
-    if (todoMcp) command.args.push("--mcp-config", JSON.stringify({ mcpServers: { "agentroam-todo": todoMcp } }));
+    if (todoMcp) command.args.push("--mcp-config", JSON.stringify({ mcpServers: { [runtimeMcpServerName(todoMcp)]: todoMcp } }));
     const channel = this.channel(command, id);
-    const run: Run = { channel, queue: new AsyncEventQueue(), text: "", messageText: "", reasoningScope: randomUUID(), messageOrdinal: 0, aborted: false, finished: false, toolIds: new Set(), blocks: new Map(), subagents: new WorkBuddySubagentTracker(), todoMcp: Boolean(todoMcp),
+    const run: Run = { channel, queue: new AsyncEventQueue(), text: "", messageText: "", reasoningScope: randomUUID(), messageOrdinal: 0, aborted: false, finished: false, toolIds: new Set(), blocks: new Map(), subagents: new WorkBuddySubagentTracker(), mcpServerName: todoMcp ? runtimeMcpServerName(todoMcp) : undefined,
       scheduledFullAccess: options?.scheduledFullAccess === true };
     this.runs.set(id, run);
     try {
@@ -183,10 +184,10 @@ export class WorkBuddyClient implements NativeSessionProtocol {
     if (!run || run.finished) return;
     const nested = typeof packet.parent_tool_use_id === "string" && Boolean(packet.parent_tool_use_id);
     if (typeof packet.session_id === "string" && packet.session_id !== id && !nested) return;
-    if (run.todoMcp && packet.type === "system" && packet.subtype === "mcp_status") {
-      const failed = packet.event === "finish" && [packet.failed, packet.timed_out].some(names => Array.isArray(names) && names.includes("agentroam-todo"));
-      if (failed || packet.event === "server" && packet.name === "agentroam-todo" && typeof packet.error === "string" && packet.error) {
-        this.finish(id, { type: "error", code: "NATIVE_PROTOCOL_ERROR", message: "WorkBuddy Todo MCP could not initialize; the personal Todo tools are unavailable" });
+    if (run.mcpServerName && packet.type === "system" && packet.subtype === "mcp_status") {
+      const failed = packet.event === "finish" && [packet.failed, packet.timed_out].some(names => Array.isArray(names) && names.includes(run.mcpServerName));
+      if (failed || packet.event === "server" && packet.name === run.mcpServerName && typeof packet.error === "string" && packet.error) {
+        this.finish(id, { type: "error", code: "NATIVE_PROTOCOL_ERROR", message: run.mcpServerName === "agentroam-todo" ? "WorkBuddy Todo MCP could not initialize; the personal Todo tools are unavailable" : `WorkBuddy MCP ${run.mcpServerName} could not initialize` });
         return;
       }
     }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { startMemoryRuntime } from "@agent/memory-runtime";
 import { RemoteAuthorization } from "./lib/remote-control/remote-authorization.mjs";
 import { parseProducerRemoteVideoSignal, shouldDropRemoteAudioEvent } from "./lib/remote-control/remote-video-signal.mjs";
 import { createDevicePairingGateway } from "./lib/pairing/device-pairing-gateway.mjs";
@@ -1176,6 +1177,49 @@ async function handleMessage(conn, raw) {
 }
 
 // ── wire Next.js + WS onto one HTTP server ──────────────────────────────────
+const memoryHome = process.env.AGENTROAM_DATA_DIR || serverBaseDir;
+let bundledMemoryDirectory;
+try {
+  const pointer = JSON.parse(await fsp.readFile(path.join(memoryHome, "memory-components-location.json"), "utf8"));
+  if (typeof pointer.directory === "string" && path.isAbsolute(pointer.directory)) bundledMemoryDirectory = pointer.directory;
+} catch {}
+try {
+  const settings = JSON.parse(await fsp.readFile(path.join(memoryHome, "memory-engine.json"), "utf8"));
+  if (["openviking", "wiki", "keyword"].includes(settings.engine)) process.env.AGENTROAM_MEMORY_ENGINE ??= settings.engine;
+  for (const [field, key] of Object.entries({
+    openVikingUrl: "AGENTROAM_OPENVIKING_URL", wikiUrl: "AGENTROAM_WIKI_URL", wikiVault: "AGENTROAM_WIKI_VAULT",
+    wikiProjectRoot: "AGENTROAM_WIKI_PROJECT_ROOT", wikiPathPrefix: "AGENTROAM_WIKI_PATH_PREFIX",
+    embeddingUrl: "AGENTROAM_OPENVIKING_EMBEDDING_URL", embeddingModel: "AGENTROAM_OPENVIKING_EMBEDDING_MODEL",
+    extractionUrl: "AGENTROAM_OPENVIKING_VLM_URL", extractionModel: "AGENTROAM_OPENVIKING_VLM_MODEL",
+  })) if (typeof settings[field] === "string") process.env[key] ??= settings[field];
+  if (settings.autoExtract === false) process.env.AGENTROAM_OPENVIKING_AUTO_EXTRACT ??= "0";
+  if (typeof settings.extractionProfileId === "string") {
+    const { SQLiteSettingsStore } = await import("@agent/core");
+    const raw = new SQLiteSettingsStore(serverBaseDir).get("profiles");
+    const profiles = JSON.parse(raw || "[]");
+    const model = Array.isArray(profiles) && profiles.find(item => item?.id === settings.extractionProfileId);
+    if (model && typeof model.baseUrl === "string" && model.baseUrl && typeof model.modelId === "string" && model.modelId) {
+      process.env.AGENTROAM_OPENVIKING_VLM_URL ??= model.baseUrl;
+      process.env.AGENTROAM_OPENVIKING_VLM_MODEL ??= model.modelId;
+      if (typeof model.apiKey === "string") process.env.AGENTROAM_OPENVIKING_VLM_KEY ??= model.apiKey;
+    } else globalLogger.warn("The configured OpenViking extraction profile has no compatible endpoint");
+  }
+} catch {}
+const memoryRuntime = await startMemoryRuntime({
+  baseDir: serverBaseDir,
+  componentsDir: process.env.AGENTROAM_MEMORY_COMPONENTS || bundledMemoryDirectory || path.join(memoryHome, "memory-components"),
+  warn: message => globalLogger.warn(message),
+});
+// Native tool processes and a detached broker use the gateway's current engine across restarts.
+const { memoryRuntimeKeys } = await import("@agent/memory-providers");
+const memoryConnectionDir = path.join(serverBaseDir, ".agent-data", "memory");
+await fsp.mkdir(memoryConnectionDir, { recursive: true, mode: 0o700 });
+const memoryConnectionTmp = path.join(memoryConnectionDir, `connection.${process.pid}.tmp`);
+await fsp.writeFile(memoryConnectionTmp, JSON.stringify({
+  schema: 1, env: Object.fromEntries(memoryRuntimeKeys.map(key => [key, process.env[key]])),
+}), { mode: 0o600 });
+await fsp.rename(memoryConnectionTmp, path.join(memoryConnectionDir, "connection.json"));
+globalLogger.info("memory engines initialized", memoryRuntime.statuses);
 const app = next({ dev, dir });
 const handle = app.getRequestHandler();
 
@@ -1547,6 +1591,7 @@ let stopSessionSearchWorker;
 let ownedServicesClosePromise = null;
 function closeOwnedServices() {
   if (!ownedServicesClosePromise) ownedServicesClosePromise = (async () => {
+    await memoryRuntime.close();
     await stopSessionSearchWorker?.();
     await stopTodoCompletionWorker?.();
     await voiceAsrGateway.close();
@@ -1610,6 +1655,10 @@ server.listen(port, process.env.HOST || "127.0.0.1", async () => {
     body: "{}", signal: AbortSignal.timeout(60_000),
   }).then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); })
     .catch(error => globalLogger.error("Todo initialization failed", error));
+  void fetch(`http://127.0.0.1:${server.address().port}/api/internal/memory-bootstrap`, {
+    method: "POST", headers: desktopDiscovery.headers(), signal: AbortSignal.timeout(60_000),
+  }).then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); })
+    .catch(error => globalLogger.warn("Memory extraction worker initialization failed", error));
   // Restore collaboration scheduling and its durable history without a browser visit.
   void fetch(`http://127.0.0.1:${server.address().port}/api/collaboration`, {
     method: "POST", headers: { ...desktopDiscovery.headers(), "content-type": "application/json" },

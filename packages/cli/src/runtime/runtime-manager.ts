@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { loadMeshEnvironment } from "../mesh/mesh-config.js";
 import type { ChildProcess } from "node:child_process";
 import { mkdir } from "node:fs/promises";
@@ -120,7 +121,7 @@ export class RuntimeManager {
     const localUrl = `http://127.0.0.1:${port}`;
     let status: { needsSetup?: boolean };
     try {
-      status = await withCliProgress("正在等待本机服务就绪", () => waitForHealth(`${localUrl}/api/web-auth/status`, child, 20_000));
+      status = await withCliProgress("正在等待本机服务就绪", () => waitForHealth(`${localUrl}/api/web-auth/status`, child, existsSync(resolve(dataDir, "memory-components-location.json")) || process.env.AGENTROAM_MEMORY_COMPONENTS ? 80_000 : 20_000));
     } catch (error) {
       await this.supervisor.stopAll();
       throw error;

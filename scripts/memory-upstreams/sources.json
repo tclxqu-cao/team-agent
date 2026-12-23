@@ -1,0 +1,13 @@
+{
+  "openviking": {
+    "repository": "https://github.com/volcengine/OpenViking",
+    "commit": "115446e54f03b401d0dc6a11a0247a8bc17a2015",
+    "entrypoint": "openviking.server.agentroam_bootstrap",
+    "buildEnvironment": { "OV_AGENTROAM_CORE_ONLY": "1", "OV_SKIP_OV_BUILD": "1", "OV_SKIP_STUDIO_BUILD": "1" }
+  },
+  "wiki": {
+    "repository": "https://github.com/Ar9av/obsidian-wiki",
+    "commit": "8065d887c75de0b4529bdaa3020f85ca9d83dc55",
+    "entrypoint": "obsidian_wiki.agentroam_service"
+  }
+}
