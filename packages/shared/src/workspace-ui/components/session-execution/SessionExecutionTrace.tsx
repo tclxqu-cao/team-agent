@@ -26,6 +26,7 @@ export default function SessionExecutionTrace({ group, sessionId, boundary, show
     <ExecutionTrace
       messageId={group.id}
       turnId={group.turnId}
+      nativeTurn={!!group.nativeTurnId}
       sessionId={sessionId}
       segmentIndex={group.segmentIndex}
       boundary={boundary}

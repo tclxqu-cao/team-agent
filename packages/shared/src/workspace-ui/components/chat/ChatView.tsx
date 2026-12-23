@@ -165,7 +165,7 @@ import { useCodexComposerCatalog } from "../../lib/composer/use-codex-composer-c
 import { completedPrediction, latestPredictionTurn } from "../../lib/composer/composer-prediction";
 import { useComposerPrediction } from "../../lib/composer/use-composer-prediction";
 import { useComposerPopoverPosition } from "../../lib/composer/use-composer-popover-position";
-import { applyCopilotLiveMessage } from "../../lib/chat/copilot-live-message";
+import { applyNativeLiveMessage } from "../../lib/chat/native-live-message";
 import { hasDesktopWorkspaceLayout, isWebShell, useNarrowViewport } from "../../web/webLayout";
 import { webWorkspaceHostWindow } from "../../../browser/workspace-window";
 import { OPEN_BROWSER_LIVE_EVENT } from "../../web/shellEvents";
@@ -3142,10 +3142,10 @@ export default function ChatView({
         break;
       case "text_chunk":
         if (event.text) {
-          const copilot = eventSid && historyAgentType(eventSid) === "copilot"
-            ? applyCopilotLiveMessage(getMessagesForSession(eventSid), { type: "text_chunk", text: event.text, turnId: event.turnId, itemId: event.itemId })
+          const native = eventSid && historyAgentType(eventSid) !== "codex" && (event.nativeMessageId || historyAgentType(eventSid) === "copilot")
+            ? applyNativeLiveMessage(getMessagesForSession(eventSid), { type: "text_chunk", text: event.text, turnId: event.turnId, itemId: event.itemId, nativeMessageId: event.nativeMessageId, nativeParentMessageId: event.nativeParentMessageId, nativeTextOffset: event.nativeTextOffset })
             : null;
-          if (copilot) setMessages(copilot, eventSid);
+          if (native) setMessages(native, eventSid);
           else if (
             eventSid
             && event.turnId
@@ -3199,11 +3199,12 @@ export default function ChatView({
             sectionIndex: event.sectionIndex!,
             delta: event.delta,
             ...(event.turnId ? { turnId: event.turnId } : {}),
+            nativeMessageId: event.nativeMessageId, nativeParentMessageId: event.nativeParentMessageId, nativeTextOffset: event.nativeTextOffset,
           } as const;
-          const copilot = eventSid && historyAgentType(eventSid) === "copilot"
-            ? applyCopilotLiveMessage(getMessagesForSession(eventSid), reasoningEvent)
+          const native = eventSid && (event.nativeMessageId || historyAgentType(eventSid) === "copilot")
+            ? applyNativeLiveMessage(getMessagesForSession(eventSid), reasoningEvent)
             : null;
-          if (copilot) setMessages(copilot, eventSid);
+          if (native) setMessages(native, eventSid);
           else if (eventSid && event.turnId && historyAgentType(eventSid) === "codex") {
             applyCodexExecutionEvent(event.turnId, reasoningEvent, eventSid);
           } else {
@@ -3275,10 +3276,10 @@ export default function ChatView({
           if (eventSid && sessionPlansRef.current[eventSid] === undefined) {
             sessionPlansRef.current[eventSid] = latestSessionPlan(getMessagesForSession(eventSid));
           }
-          const copilot = eventSid && historyAgentType(eventSid) === "copilot"
-            ? applyCopilotLiveMessage(getMessagesForSession(eventSid), { type: "tool_call", toolCall: event.toolCall, turnId: event.turnId })
+          const native = eventSid && (event.nativeMessageId || historyAgentType(eventSid) === "copilot")
+            ? applyNativeLiveMessage(getMessagesForSession(eventSid), { type: "tool_call", toolCall: event.toolCall, turnId: event.turnId, nativeMessageId: event.nativeMessageId, nativeParentMessageId: event.nativeParentMessageId })
             : null;
-          if (copilot) setMessages(copilot, eventSid);
+          if (native) setMessages(native, eventSid);
           else if (eventSid && event.turnId && historyAgentType(eventSid) === "codex") {
             applyCodexExecutionEvent(event.turnId, {
               type: "tool_call",

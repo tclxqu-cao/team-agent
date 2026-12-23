@@ -3,6 +3,7 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SDKMessage, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import { mergeProjectionMessages } from "../broker/session-projection.js";
 import {
   ClaudeRuntimeAdapter,
   ClaudeSubagentTracker,
@@ -850,7 +851,7 @@ describe("ClaudeRuntimeAdapter", () => {
     const events = await drain(adapter.run("cc-1", "hi"));
     expect(state.queryCalls[0].options.promptSuggestions).toBe(true);
     expect(events).toEqual([
-      { type: "text_chunk", text: "done" },
+      { type: "text_chunk", text: "done", nativeMessageId: "a1", nativeTextOffset: 0 },
       { type: "done", finalText: "done", forkPoint: { messageId: "a1" } },
     ]);
     await expect(adapter.requestComposerPrediction("cc-1", "a1")).resolves.toBe("再跑下测试");
@@ -1135,11 +1136,13 @@ describe("ClaudeRuntimeAdapter", () => {
       {
         type: "user",
         message: { role: "user", content: "focus on tests" },
+        uuid: expect.any(String),
         parent_tool_use_id: null,
         priority: "now",
       },
       {
         type: "user", parent_tool_use_id: null, priority: "now",
+        uuid: expect.any(String),
         message: { role: "user", content: [
           { type: "text", text: "inspect image" },
           { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgoB" } },
@@ -1482,6 +1485,40 @@ describe("Claude native history paging", () => {
       JSON.stringify({ type: "system", message: { content: "hidden" } }),
     ];
   }
+
+  it.each(["guide", "start"])("retains the run input for a latest page starting at a Claude steer (%s)", async guide => {
+    const { root, path } = await createTranscript(transcriptLines());
+    state.sessions = [sdkSession(SESSION_ID)];
+    state.stream = [
+      { type: "assistant", message: { content: [{ type: "text", text: "early" }] } },
+      { type: "result", subtype: "success", is_error: false, result: "later" },
+    ];
+    const adapter = new ClaudeRuntimeAdapter({ occupancyTtlMs: 0, sessionRoot: root });
+    const iterator = adapter.run(SESSION_ID, "start")[Symbol.asyncIterator]();
+    await iterator.next();
+    const queueId = "523e4567-e89b-42d3-a456-426614174001";
+    expect(await adapter.steer(SESSION_ID, guide, queueId)).toBe(true);
+    await vi.waitFor(() => expect(state.inputMessages).toHaveLength(2));
+    expect(state.inputMessages[1].uuid).toBe(queueId);
+    const rows = [state.inputMessages[0], { type: "assistant", message: { content: "early" } },
+      state.inputMessages[1], { type: "assistant", message: { content: "later" } }];
+    state.messages = rows;
+    await appendFile(path, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
+    await iterator.return?.(undefined);
+    const reopened = new ClaudeRuntimeAdapter({ sessionRoot: root, steeringIds: () => [queueId] });
+    for (const detail of [await adapter.getSessionPaged(SESSION_ID, { limit: 1 }), await adapter.getSession(SESSION_ID),
+      await reopened.getSessionPaged(SESSION_ID, { limit: 1 })]) {
+      expect(detail.messages.map(m => m.content)).toEqual(["start", "early", guide, "later"]);
+      expect(detail.messages[2].name).toMatch(/^__native_steered:/);
+      const merged = mergeProjectionMessages(detail.messages, {
+        runId: "run", agentType: "claude-code", input: "start", sessionId: "session", nativeSessionId: SESSION_ID,
+        createdAt: 0, nextSequence: 2, permissionMode: "auto-approval", controller: "web", status: "active", goalId: null, terminalAt: null,
+      }, ["early", "later"].map((text, i) => ({ runId: "run", sequence: i + 1, event: { type: "text_chunk", text } })));
+      expect(merged).toEqual(detail.messages);
+    }
+    const older = await adapter.getSessionPaged(SESSION_ID, { before: "history.v1.5", limit: 1 });
+    expect(older.messages.map(m => m.content)).toEqual(["second question", "second answer2"]);
+  });
 
   it("serves the latest window with history ids and metadata", async () => {
     const { root } = await createTranscript(transcriptLines());

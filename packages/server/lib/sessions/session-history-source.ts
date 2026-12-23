@@ -19,12 +19,45 @@ export function customerAgentHistoryMessages(
   const committed = (!session.messages?.length && !run && session.events?.length
     ? rebuildMessagesFromEvents(session.events)
     : session.messages)?.filter(isVisibleCustomerAgentHistoryMessage) ?? [];
-  if (!run) return committed;
-  return [...committed, ...rebuildMessagesFromEvents(session.events.slice(run.eventStart), {
+  const messages = run ? [...committed, ...rebuildMessagesFromEvents(session.events.slice(run.eventStart), {
     runId: run.runId,
     isStreaming: run.running,
     pendingQuestionIds,
-  })];
+  })] : committed;
+  return orderSteeredInputs(messages, run);
+}
+
+// Do not change the append-only mailbox read by AgentLoop. Resolve positions
+// before pagination so the latest page and query index agree with full history.
+function orderSteeredInputs(messages: Message[], run?: { runId: string; eventStart: number } | null): Message[] {
+  if (!messages.some(message => message.presentation?.steeringPosition)) return messages;
+  const ordered: Message[] = [];
+  const pending: Array<{ message: Message; after: number }> = [];
+  let output = 0;
+  for (const message of messages) {
+    const position = message.role === "user" && message.name === "__steer__" && message.presentation?.steeringPosition;
+    if (position) {
+      // Sequential agents share a run ID but commit separate event fragments.
+      const previous = pending[0]?.message.presentation?.steeringPosition;
+      if (previous && (previous.eventStart !== position.eventStart || previous.runId !== position.runId)) {
+        for (const entry of pending) ordered.push(entry.message);
+        pending.length = 0;
+        output = 0;
+      }
+      const live = position.runId === run?.runId && position.eventStart === run.eventStart;
+      pending.push({ message, after: live ? position.live : position.committed });
+      continue;
+    }
+    // Tool results travel with their calls. A guide received while a tool was
+    // running must not separate the two, even when loading only the last page.
+    while (pending.length && (message.role === "user" || (message.role !== "tool" && output >= pending[0].after))) {
+      ordered.push(pending.shift()!.message);
+    }
+    ordered.push(message);
+    output = pending.length ? output + 1 : 0;
+  }
+  for (const entry of pending) ordered.push(entry.message);
+  return ordered;
 }
 
 export function paginateCustomerAgentHistory(messages: Message[], events: AgentEvent[], query: SessionHistoryQuery) {

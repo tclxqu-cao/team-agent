@@ -259,6 +259,21 @@ describe('cross-session quality evidence', () => {
       expect.objectContaining({ kind: 'tool-error-burst', severe: true }),
     ]));
   });
+  it('counts a Bot version conflict but excludes denied delegation across observation rollover', () => {
+    const q = run('bot-delegation');
+    call(q, 1, JSON.stringify({ code: 'TOOL_POLICY_DENIED', message: '请先在 Bot 设置中允许其他 Agent 调用' }), 'bot_delegate', true);
+    call(q, 2, 'Bot 已更新，请重新读取后再操作', 'bot_update', true);
+    call(q, 3, "KeyError: 'id'", 'bash', true);
+    q.findings = analyze(q);
+    expect(q.findings.map(finding => finding.kind)).toEqual(['policy-denial', 'tool-error', 'tool-error']);
+
+    q.dropped = q.observations.length;
+    q.observations = [];
+    call(q, 4, 'Patch hunk line counts do not match its @@ header.', 'apply_patch', true);
+    expect(analyze(q)).toContainEqual(expect.objectContaining({
+      key: 'tool-error-burst:d4cd9053a12d5c8ed47e', severe: true, detail: expect.stringContaining('3 distinct'),
+    }));
+  });
   it('retains earlier tool failures when the bounded observation window rolls over', () => {
     const q = run('tool-error-burst-after-rollover');
     q.findings = [

@@ -1095,7 +1095,7 @@ describe("Codex terminal token usage", () => {
     });
     const events = await drain(adapter.run(threadId, "检查"));
     expect(events.filter(event => event.type === "text_chunk")).toEqual([
-      { type: "text_chunk", text, itemId: "notice", turnId: "usage-turn-1" },
+      { type: "text_chunk", text, itemId: "notice", turnId: "usage-turn-1", nativeMessageId: "codex-trace:usage-turn-1:agent:notice" },
     ]);
     expect(events.some(event => event.type === "ask_user")).toBe(false);
     expect(events.at(-1)).toMatchObject({ type: "done", finalText: "完成" });

@@ -71,6 +71,12 @@ export interface RuntimeProgress {
 export type AgentEvent = AgentEventPayload & {
   /** Identity of the turn that produced this event, when known. */
   turnId?: string;
+  /** Stable native history row identity, when provided by the protocol. */
+  nativeMessageId?: string;
+  /** Native user message that owns this output. */
+  nativeParentMessageId?: string;
+  /** Offset of a text or reasoning delta in its native part. */
+  nativeTextOffset?: number;
   /** One-based model request step within a turn. Retries share the same step. */
   step?: number;
 };

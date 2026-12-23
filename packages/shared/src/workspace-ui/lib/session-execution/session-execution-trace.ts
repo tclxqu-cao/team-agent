@@ -5,6 +5,7 @@ import { executionActivityRows } from "./execution-activity-blocks";
 export interface SessionExecutionGroup {
   id: string;
   turnId: string;
+  nativeTurnId?: string;
   segmentIndex?: number;
   messages: ChatMessage[];
   isRunning: boolean;
@@ -35,8 +36,12 @@ export function executionInputBoundaries(messages: readonly SessionExecutionMess
       if (input) {
         // Native ownership wins over the optimistic steering flag once available.
         const owner = input.presentation?.executionTrace?.turnId ?? nextTrace?.turnId;
-        const continues = message.executionTrace && owner
-          ? message.executionTrace.turnId === owner : input.isSteered || input.askUser?.answered;
+        let continues = input.isSteered || input.askUser?.answered;
+        if (message.executionTrace && owner) {
+          continues = message.executionTrace.turnId === owner;
+        } else if (message.executionGroup?.nativeTurnId && input.presentation?.executionTrace) {
+          continues = message.executionGroup.nativeTurnId === input.presentation.executionTrace.turnId;
+        }
         boundaries.set(message.id, continues ? "steer" : "next-turn");
       }
       nextTrace = message.executionTrace;
@@ -181,15 +186,20 @@ export function groupSessionExecutionMessages(
     const finalIndex = explicitFinal >= 0 ? explicitFinal
       : !running && lastOutput >= 0 && isAnswer(turn[lastOutput]) ? lastOutput : -1;
     const turnId = `session-execution:${owner ?? user.id}`;
+    // Compatibility pages can start at a steer without an isSteered flag.
+    // Its clock and React key must survive prepending the rest of the turn.
+    const initialSegment = user.presentation?.executionTrace?.segmentIndex ?? 0;
+    const blockPrefix = initialSegment ? `${turnId}:segment:${initialSegment}` : turnId;
     let pending: ChatMessage[] = [];
     let block = 0;
-    let segmentIndex = 0;
+    let segmentIndex = initialSegment;
     const flush = () => {
       if (pending.length === 0) return;
-      const id = `${turnId}:${block++}`;
+      const id = `${blockPrefix}:${block++}`;
       result.push({
         id, role: "assistant", content: "", timestamp: user.timestamp,
-        executionGroup: { id, turnId, segmentIndex, messages: pending, isRunning: running, durationMs },
+        executionGroup: { id, turnId, nativeTurnId: user.presentation?.executionTrace?.turnId,
+          segmentIndex, messages: pending, isRunning: running, durationMs },
       });
       pending = [];
     };

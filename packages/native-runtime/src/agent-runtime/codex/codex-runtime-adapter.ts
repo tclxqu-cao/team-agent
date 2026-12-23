@@ -678,7 +678,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
    * misalign cursors and anchors.
    */
   async getSessionPaged(nativeSessionId: string, query: SessionHistoryQuery): Promise<UnifiedSessionDetail> {
-    if (this.sessionCompatibility?.isSupplemental(nativeSessionId)) {
+    if (this.sessionCompatibility?.requiresLegacyHistory(nativeSessionId)) {
       throw new RuntimeSessionError("Catalog-only Codex history requires full session reading", "OPERATION_NOT_SUPPORTED");
     }
     this.ensureAvailable();
@@ -927,7 +927,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
    * pageTokens (anchors) decode against the revision the history pages serve.
    */
   async getQueryIndex(nativeSessionId: string): Promise<SessionQueryIndex | null> {
-    if (this.sessionCompatibility?.isSupplemental(nativeSessionId)) return null;
+    if (this.sessionCompatibility?.requiresLegacyHistory(nativeSessionId)) return null;
     this.ensureAvailable();
     if (!this.nativePagingSupported) return null;
     let ascTurns: CodexTurn[];
@@ -1980,7 +1980,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       id: encodeUnifiedSessionId(this.agentType, thread.id),
       agentType: this.agentType,
       nativeSessionId: thread.id,
-      title: (thread.name || thread.preview || "Codex session").trim(),
+      title: codexSessionTitle(thread),
       cwd: thread.cwd,
       projectId: thread.projectId ?? undefined,
       parentSessionId: thread.parentThreadId
@@ -2156,7 +2156,8 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
         this.asyncInputItems.add(`${itemKey}:completed`);
         const notice = codexAsyncNoticeText(notificationItem);
         if (notice) {
-          queue.push({ type: "text_chunk", text: notice, itemId: notificationItem.id, turnId: eventTurnId });
+          queue.push({ type: "text_chunk", text: notice, itemId: notificationItem.id, turnId: eventTurnId,
+            nativeMessageId: codexTraceHistoryId(eventTurnId, "agent", notificationItem.id) });
           return;
         }
         const questions = Array.isArray(notificationItem.questions) ? notificationItem.questions : [];
@@ -2212,6 +2213,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
         text: params.delta,
         ...(eventTurnId ? { turnId: eventTurnId } : {}),
         ...(itemId ? { itemId } : {}),
+        ...(eventTurnId && itemId ? { nativeMessageId: codexTraceHistoryId(eventTurnId, "agent", itemId) } : {}),
         ...(messagePhase ? { messagePhase } : {}),
       });
       return;
@@ -2811,6 +2813,16 @@ function codexPromptWithFiles(input: string, references?: string[]): string {
     CODEX_ATTACHMENT_SAFETY,
     `${CODEX_REQUEST_HEADING}\n${input.trim() || "请查看附件。"}`,
   ].join("\n\n");
+}
+
+function codexSessionTitle(thread: CodexThread): string {
+  const name = thread.name?.trim();
+  if (name) return name;
+  // Exec previews can contain the entire first prompt. Read at most two UTF-16
+  // code units per title character, leaving the transcript untouched.
+  const limit = 60;
+  const preview = thread.preview?.trim().slice(0, limit * 2);
+  return preview ? Array.from(preview).slice(0, limit).join("") : "Codex session";
 }
 
 function codexSourceLabel(source: unknown): string {

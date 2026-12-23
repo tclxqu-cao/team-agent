@@ -202,6 +202,8 @@ describe("personal agent", () => {
     expect(result.isError).not.toBe(true);
     const updated = JSON.parse(result.content);
     expect(updated.name).toBe("日报助手");
+    const stale = await update.execute(change, { sessionId: "regular-ca", workingDirectory: fixtures.dir });
+    expect(stale).toMatchObject({ isError: true, content: "Bot 已更新，请重新读取后再操作" });
     await expect(callBotSessionTool("bot_delete", { botId: bot.botId, version: bot.version }, source)).rejects.toMatchObject({ code: "VERSION_CONFLICT" });
     await expect(callBotSessionTool("bot_delete", { botId: bot.botId, version: updated.version }, source)).resolves.toMatchObject({ deleted: true });
     expect((await (await get("?view=directory")).json()).bots.map((item: { id: string }) => item.id)).toEqual([defaultBotId]);
@@ -212,6 +214,11 @@ describe("personal agent", () => {
     const source = "runtime:codex:source";
     const input = { botId: bot.id, requestId: "dispatch-once", task: "整理日报" };
     await expect(callBotSessionTool("bot_delegate", input, source)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const delegate = customerBotSessionTools("regular-ca").find(tool => tool.name === "bot_delegate")!;
+    const denied = await delegate.execute(input, { sessionId: "regular-ca", workingDirectory: fixtures.dir });
+    expect(denied.isError).toBe(true);
+    expect(JSON.parse(denied.content)).toEqual({ code: "TOOL_POLICY_DENIED", message: "请先在 Bot 设置中允许其他 Agent 调用" });
+    expect(fixtures.start).not.toHaveBeenCalled();
     const before = readPersonalAgentProfile(bot.id);
     expect(await savePersonalAgentProfile({ ...before, allowAgentDelegation: true }, before, bot.id)).toBe(true);
     fixtures.start.mockReturnValue({ completion: Promise.resolve() });
@@ -257,6 +264,10 @@ describe("personal agent", () => {
     const forwarded = await tools.find(tool => tool.name === "bot_delegate")!.execute(task(b.id), context);
     expect(forwarded.isError).not.toBe(true);
     const aToB = JSON.parse(forwarded.content);
+    const schedule = customerBotSessionTools(aToB.sessionId).find(tool => tool.name === "bot_schedule")!;
+    const denied = await schedule.execute({ action: "list" }, { ...context, sessionId: aToB.sessionId });
+    expect(denied.isError).toBe(true);
+    expect(JSON.parse(denied.content)).toEqual({ code: "TOOL_POLICY_DENIED", message: "请在 Bot 自己的对话中管理定时任务" });
     const bToA = await callBotSessionTool("bot_delegate", task(a.id), nativeB);
     expect(bToA).toMatchObject({ botId: a.id, status: "running" });
     await expect(callBotSessionTool("bot_delegate", task(c.id), retired)).rejects.toThrow("已停用");

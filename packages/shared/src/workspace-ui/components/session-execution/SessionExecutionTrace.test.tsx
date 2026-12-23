@@ -46,6 +46,19 @@ describe("SessionExecutionTrace", () => {
     expect(html).not.toContain("正在核对执行步骤");
   });
 
+  it("shows the total only after the last native input on a cold compatibility restore", () => {
+    const messages: ChatMessage[] = [0, 1].flatMap(segmentIndex => [
+      { id: "input" + segmentIndex, role: "user" as const, content: "提问" + segmentIndex, timestamp: 1,
+        presentation: { executionTrace: { turnId: "turn", segmentIndex }, completionDurationMs: 197_000 } },
+      { id: "step" + segmentIndex, role: "assistant" as const, content: "检查", timestamp: 2,
+        presentation: { agentMessagePhase: "commentary" as const } },
+    ]);
+    const html = renderTranscript(messages, false);
+    expect(html.match(/已工作 3 分 17 秒/g)).toHaveLength(1);
+    expect(html.indexOf("已工作")).toBeGreaterThan(html.indexOf("提问1"));
+    expect(html).toContain("执行过程");
+  });
+
   it("restores both question splits and continues the same turn below the answers", () => {
     const work = (id: string): ChatMessage => ({ id, role: "assistant", content: "核对", timestamp: 1,
       presentation: { agentMessagePhase: "commentary" } });

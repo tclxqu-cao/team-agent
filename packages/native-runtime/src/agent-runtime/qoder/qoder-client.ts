@@ -20,6 +20,7 @@ interface Run {
   aborted: boolean;
   reasoningId: string;
   reasoningActive: boolean;
+  textOffsets: Map<string, number>;
   historyMessageIds: Set<string>;
   historyToolIds: Set<string>;
 }
@@ -258,6 +259,7 @@ export class QoderClient implements NativeSessionProtocol {
       const history = this.histories.get(id) ?? [];
       const run: Run = { queue: new AsyncEventQueue(), text: "", aborted: false, reasoningId: randomUUID(), reasoningActive: false,
         scheduledFullAccess: options?.scheduledFullAccess === true,
+        textOffsets: new Map(),
         historyMessageIds: new Set(history.flatMap(message => message.historyId ? [message.historyId] : [])),
         historyToolIds: new Set(history.flatMap(message => message.toolCalls?.map(call => call.id) ?? [])) };
       this.runs.set(id, run);
@@ -303,7 +305,16 @@ export class QoderClient implements NativeSessionProtocol {
       || (typeof update.toolCallId === "string" && run.historyToolIds.has(update.toolCallId)))) return;
     if (kind === "agent_message_chunk" || kind === "user_message_chunk") {
       const text = textContent(update.content);
-      if (run && kind === "agent_message_chunk") { run.reasoningActive = false; run.text += text; run.queue.push({ type: "text_chunk", text }); }
+      if (run && kind === "agent_message_chunk") {
+        run.reasoningActive = false;
+        run.text += text;
+        const nativeMessageId = typeof update.messageId === "string" ? update.messageId : undefined;
+        if (nativeMessageId) {
+          const nativeTextOffset = run.textOffsets.get(nativeMessageId) ?? 0;
+          run.textOffsets.set(nativeMessageId, nativeTextOffset + text.length);
+          run.queue.push({ type: "text_chunk", text, nativeMessageId, nativeTextOffset });
+        } else run.queue.push({ type: "text_chunk", text });
+      }
     } else if (kind === "agent_thought_chunk" && run) {
       if (!run.reasoningActive) { run.reasoningId = randomUUID(); run.reasoningActive = true; }
       run.queue.push({ type: "reasoning_summary_delta", itemId: run.reasoningId, sectionIndex: 0, delta: textContent(update.content) });

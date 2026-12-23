@@ -54,10 +54,14 @@ export interface MessageAttachment {
 export type SessionForkPoint = { turnId: string; messageId?: never } | { messageId: string; turnId?: never };
 
 export interface MessagePresentation {
+  /** Hosted CA stores user inputs immediately and appends output at commit. */
+  steeringPosition?: { runId: string; eventStart: number; live: number; committed: number };
   /** This user input starts a native goal. */
   isGoal?: boolean;
-  /** Stable native assistant identity shared by streaming and history. */
+  /** Stable native identity shared by streaming and history, independent of pagination. */
   nativeMessageId?: string;
+  /** Native user message that owns this output. */
+  nativeParentMessageId?: string;
   rawContent?: string;
   attachments?: MessageAttachment[];
   reasoning?: ReasoningSummarySection[];

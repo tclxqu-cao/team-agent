@@ -25,6 +25,7 @@ interface ExecutionTraceProps {
   turnId?: string;
   segmentIndex?: number;
   boundary?: ExecutionBoundary;
+  nativeTurn?: boolean;
   isRunning: boolean;
   durationMs?: number;
   summaryLabel?: string;
@@ -56,11 +57,12 @@ function saveClock(key: string, value: number) {
 }
 
 /** A turn shares one start time. Only a segment observed live can leave a split time. */
-function WorkDuration({ scope, segmentIndex, running, boundary, durationMs }: {
+function WorkDuration({ scope, segmentIndex, running, boundary, durationMs, nativeTurn }: {
   scope: string;
   segmentIndex: number;
   running: boolean;
   boundary?: ExecutionBoundary;
+  nativeTurn?: boolean;
   durationMs?: number;
 }) {
   const startKey = `agentroam.execution-clock:${scope}`;
@@ -93,12 +95,15 @@ function WorkDuration({ scope, segmentIndex, running, boundary, durationMs }: {
   }, [running, boundary, startKey, splitKey]);
 
   if (running) return <>{formatSessionWorkDuration(elapsed ?? 0, true)}</>;
+  // Codex attaches the whole turn's duration to every input. A restored
+  // segment preceding a steer has no independent timing unless observed live.
+  if (nativeTurn && boundary === "steer" && elapsed === undefined) return <>执行过程</>;
   const duration = boundary === "steer" ? elapsed ?? durationMs : durationMs ?? (boundary ? elapsed : undefined);
   return <>{formatSessionWorkDuration(duration)}</>;
 }
 
 export default function ExecutionTrace({
-  messageId, sessionId, turnId, segmentIndex = 0, boundary, isRunning, durationMs, summaryLabel, expanded, onToggle, children,
+  messageId, sessionId, turnId, segmentIndex = 0, boundary, nativeTurn, isRunning, durationMs, summaryLabel, expanded, onToggle, children,
 }: ExecutionTraceProps) {
   const contentId = useId();
   const showRunningClock = isRunning && summaryLabel === undefined;
@@ -121,7 +126,7 @@ export default function ExecutionTrace({
         >
           <span className={showRunningClock ? "execution-activity-block__preview--active" : undefined}>
             {summaryLabel ?? <WorkDuration key={`${clockScope}:${segmentIndex}`} scope={clockScope}
-              segmentIndex={segmentIndex} running={isRunning} boundary={boundary} durationMs={durationMs} />}
+              segmentIndex={segmentIndex} running={isRunning} boundary={boundary} durationMs={durationMs} nativeTurn={nativeTurn} />}
           </span>
           <ChevronRight className="execution-trace__chevron" size={14} aria-hidden="true" />
       </button>

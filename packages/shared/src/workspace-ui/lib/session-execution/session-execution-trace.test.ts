@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../stores/agentStore";
-import { executionInputBoundaries, groupSessionExecutionMessages, sessionExecutionActivity, startsExecutionTurn } from "./session-execution-trace";
+import { executionInputBoundaries, groupSessionExecutionMessages, sessionExecutionActivity, sessionExecutionTraceProps, startsExecutionTurn } from "./session-execution-trace";
 import { messageActionPolicy } from "../messages/message-actions";
 import { applyCodexLiveExecutionEvent } from "./codex-execution-trace";
 
@@ -16,6 +16,23 @@ const tool = message("tool", {
 const final = message("final", { content: "流程如下：\n```mermaid\ngraph TD; A-->B\n```", presentation: { reasoning } });
 
 describe("session execution activity ownership", () => {
+  it("keeps the last Codex segment's identity and clock when an older page prepends the start of the same turn", () => {
+    const input = (index: number) => ({
+      ...user("user-" + index), presentation: { executionTrace: { turnId: "native-turn", segmentIndex: index } },
+    });
+    const latest = [input(1), { ...tool, id: "second" }];
+    const tail = groupSessionExecutionMessages(latest, true);
+    const merged = groupSessionExecutionMessages([input(0), tool, ...latest], true);
+    const blocks = merged.flatMap(row => row.executionGroup ? [row.executionGroup] : []);
+    expect(blocks.map(block => block.segmentIndex)).toEqual([0, 1]);
+    expect(new Set(merged.map(row => row.id)).size).toBe(merged.length);
+    expect(blocks[1].id).toBe(tail.at(-1)?.id);
+    expect(executionInputBoundaries(merged).get(blocks[0].id)).toBe("steer");
+    expect(sessionExecutionActivity(merged, true)).toEqual({ kind: "message", messageId: blocks[1].id });
+    const clocks = new Set<string>();
+    expect(blocks.map(block => sessionExecutionTraceProps(block, clocks)?.showWorkDuration)).toEqual([true, true]);
+  });
+
   it("keeps a switch divider between tool activity and the next Agent's messages", () => {
     const divider = message("switch", { name: "__thread_switch__", content: "zcode → opencode" });
     const next = user("next");

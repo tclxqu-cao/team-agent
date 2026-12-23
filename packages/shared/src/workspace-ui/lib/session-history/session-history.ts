@@ -10,6 +10,7 @@ import type {
 import type { ChatMessage, ContextUsageSnapshot, SessionHistoryWindow } from "../../stores/agentStore";
 import type { SessionGoalState, UnifiedSessionSummary } from "../../../contracts/agent-api";
 import { uniqueSessionMessages } from "./session-message-identity";
+import { insertNativeMessage } from "../chat/native-live-message";
 import { mergeRunResultPresentation } from "../session-execution/run-result";
 import type { NativeSessionViewState } from "../sessions/native-session-view-state";
 import {
@@ -24,7 +25,7 @@ import {
 } from "../session-execution/codex-execution-trace";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "../session-execution/native-runtime-progress";
 import { restoreCustomerAgentDispatches } from "../agents/customer-agent-dispatch";
-import { parseNativeTurnInput, readPromptAttachmentNames, reconcileOpenCodeProjection, toolResultsByMessage } from "@agent/core/browser";
+import { parseNativeTurnInput, readPromptAttachmentNames, toolResultsByMessage } from "@agent/core/browser";
 
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
@@ -174,6 +175,11 @@ export function recoverCodexTraceInputs(
   return mergeProgressiveSessionHistoryPage(current, refreshed, "core", core.history);
 }
 
+// Unversioned history requests also return full pages without a delivery flag.
+function isFullHistory(detail: SessionHistoryDetail): boolean {
+  return (detail.history?.delivery ?? "legacy-full") === "legacy-full";
+}
+
 export async function loadProgressiveSessionHistoryPage(
   api: SessionHistoryApi,
   sessionId: string,
@@ -191,14 +197,15 @@ export async function loadProgressiveSessionHistoryPage(
     // Older brokers may cut the live run just before a steer. Until the
     // first native reply arrives there are no item IDs on the new page to
     // reconcile. Read across that boundary once, preserving native cursors.
-    if (agentType === "opencode" && detail?.snapshotRunId && detail.history?.olderCursor
+    if (detail?.snapshotRunId && isFullHistory(detail) && detail.history?.olderCursor
       && !query.before && !query.after && !query.anchor && isCurrent()) {
       const runName = `__native_run:${detail.snapshotRunId}`;
-      const projected = detail.messages?.find(row => row.role === "user" && row.name === runName);
+      const rows = detail.messages ?? [];
+      const index = rows.findIndex(row => row.role === "user" && row.name === runName);
       const size = detail.history.pageSize ?? query.limit ?? 1;
-      if (projected && size < 100 && (detail.snapshotRunStatus === "active"
+      if (index > 0 && rows[index - 1].role === "user" && size < 100 && (detail.snapshotRunStatus === "active"
         || retainedMessages.some(row => row.role === "user" && !row.isQueued
-          && row.content === projected.content && !row.id.startsWith("history-message.v1.")))) {
+          && row.content === rows[index].content && !row.id.startsWith("history-message.v1.")))) {
         try {
           const wider = await api.getSession(sessionId, {
             ...query, limit: Math.max(size + 1, SESSION_HISTORY_PAGE_SIZE),
@@ -366,9 +373,25 @@ export function restoreLatestSessionHistoryWindow(
   history: SessionHistoryDetail["history"],
   cachedWindow?: SessionHistoryWindow,
 ): { messages: ChatMessage[]; window: SessionHistoryWindow } {
+  // An engine thread gets a new cursor namespace on every switch, even when
+  // the target is a previously visited native session. Its active revision
+  // may also change normally within the same namespace.
+  const latestEpoch = /^engine:v2:([^:]+):/.exec(history?.revision ?? "")?.[1];
+  let cachedEpoch = /^engine-history\.v2\.([^.]+)\.\d+$/.exec(cachedWindow?.olderCursor ?? "")?.[1];
+  // An exhausted window has no cursor, but includes the last switch marker.
+  if (!cachedWindow?.olderCursor) {
+    for (let index = current.length - 1; index >= 0; index--) {
+      const row = current[index];
+      if (row.name === "__thread_switch__" && row.id.startsWith("thread-switch:")) {
+        cachedEpoch = encodeURIComponent(row.id.split(":")[1]);
+        break;
+      }
+    }
+  }
+  const sameEpoch = !history || cachedEpoch === (latestEpoch && encodeURIComponent(latestEpoch));
   // An anchored window can be separated from the latest page by unloaded turns.
   // Returning to latest must start a contiguous window instead of joining them.
-  const retained = cachedWindow?.kind === "anchored"
+  const retained = cachedWindow?.kind === "anchored" || !sameEpoch
     ? current.filter((message) => message.isQueued)
     : uniqueSessionMessages(current);
   const merged = mergeProgressiveSessionHistoryPage(retained, refreshed, phase, history);
@@ -386,7 +409,7 @@ export function restoreLatestSessionHistoryWindow(
     messages,
     window: {
       kind: "latest",
-      olderCursor: cachedWindow?.kind === "latest" && retained.some((message) => !message.isQueued)
+      olderCursor: sameEpoch && cachedWindow?.kind === "latest" && retained.some((message) => !message.isQueued)
         ? cachedWindow.olderCursor
         : history?.nextCursor ?? null,
     },
@@ -712,16 +735,52 @@ function restoreSwitchDivider(message: ChatMessage, segments: SessionHistoryDeta
   return { ...message, content: `${[...sources][0]} → ${target}` };
 }
 
+// Older brokers could append a synthetic copy of the run to a partial page.
+// Only trim that copy when the page identifies the same completed reply or
+// contains a later step from its event stream. Never trim native rows.
+function legacySnapshotMessages(detail: SessionHistoryDetail | null) {
+  const rows = detail?.messages ?? [];
+  const runId = detail?.snapshotRunId;
+  if (!runId || !isFullHistory(detail)) return rows;
+  const run = `__native_run:${runId}`;
+  const reasoning = `__native_reasoning:${runId}:`;
+  const projected = (row: typeof rows[number]) => row.name === run || row.name?.startsWith(reasoning);
+  const first = rows.findIndex(projected);
+  if (first < 0) return rows;
+
+  const events = detail.events ?? [];
+  const replyId = events.find(event => event.type === "done")?.forkPoint?.messageId;
+  const saved = rows.slice(0, first).filter(row => row.role === "assistant");
+  if (replyId && saved.some(row => row.content && row.presentation?.forkPoint?.messageId === replyId)) {
+    return rows.filter(row => !projected(row));
+  }
+  if (rows[first].role !== "user") return rows;
+
+  const tools = new Set(saved.flatMap(row => row.toolCalls?.map(call => call.id) ?? []));
+  const thoughts = new Set(saved.flatMap(row => row.presentation?.reasoning?.map(section => section.itemId) ?? []));
+  const match = events.findIndex(event =>
+    (event.type === "tool_call" && event.toolCall && tools.has(event.toolCall.id))
+    || (event.type === "reasoning_summary_delta" && event.itemId && thoughts.has(event.itemId)));
+  if (match < 0) return rows;
+  const earlier = events.slice(0, match);
+  const earlierTools = new Set(earlier.flatMap(event => event.toolCall?.id ?? []));
+  const earlierThoughts = new Set(earlier.map(event => event.itemId));
+  return rows.flatMap(row => {
+    if (!projected(row)) return [row];
+    if (row.role === "user") return [];
+    if (row.name?.startsWith(reasoning)) return earlierThoughts.has(row.name.slice(reasoning.length)) ? [] : [row];
+    const toolCalls = row.toolCalls?.filter(call => !earlierTools.has(call.id));
+    if (toolCalls?.length === row.toolCalls?.length) return [row];
+    return row.content || toolCalls?.length ? [{ ...row, toolCalls }] : [];
+  });
+}
+
 function restoreSessionMessages(
   detail: SessionHistoryDetail | null,
   recoverEventTools = true,
 ): ChatMessage[] {
   const events = detail?.events ?? [];
-  // A long-lived broker can predate the renderer. Reconcile its legacy
-  // snapshots before assigning client ids to any synthetic messages.
-  const persisted = detail?.agentType === "opencode" && detail.snapshotRunId
-    ? reconcileOpenCodeProjection(detail.messages ?? [], detail.snapshotRunId, events)
-    : detail?.messages ?? [];
+  const persisted = legacySnapshotMessages(detail);
   const receipts = new Map(events.flatMap(event => event.type === "approval_resolved" && event.questionId
     ? [[event.questionId, event.resolvedQuestion] as const] : []));
   const eventToolResults = new Map<string, { content: string; isError?: boolean }>();
@@ -930,8 +989,10 @@ export function mergeRefreshedSessionHistory(
   }
 
   const replacementStart = userBoundaryStart ?? (best.length > 0 ? best.currentStart : expectedStart);
+  const nativeRows = new Map(current.flatMap(message => message.presentation?.nativeMessageId
+    ? [[message.presentation.nativeMessageId, message] as const] : []));
   const stableRefreshed = refreshed.map((message, index) => {
-    const previous = current[replacementStart + index];
+    const previous = nativeRows.get(message.presentation?.nativeMessageId ?? "") ?? current[replacementStart + index];
     if (!previous || !sessionHistoryMessagesAlign(previous, message, refreshedKeys[index])) return message;
     const hasPersistedImage = message.presentation?.attachments?.some((attachment) => attachment.imageId || attachment.dataUrl);
     const toolCalls = message.toolCalls?.map((toolCall) => {
@@ -943,7 +1004,13 @@ export function mergeRefreshedSessionHistory(
     const carried = carryOverOmittedAttachmentImages(previous, message);
     return {
       ...carried,
-      id: message.id.startsWith("history-message.v1.") ? message.id : previous.id,
+      content: message.role === "assistant" && message.presentation?.nativeMessageId
+        && message.presentation.nativeMessageId === previous.presentation?.nativeMessageId
+        && !message.presentation.forkPoint && previous.content.startsWith(message.content)
+        ? previous.content : carried.content,
+      id: message.presentation?.nativeMessageId && message.role === "assistant"
+        ? message.presentation.nativeMessageId
+        : message.id.startsWith("history-message.v1.") ? message.id : previous.id,
       timestamp: previous.timestamp,
       images: hasPersistedImage ? undefined : message.images ?? previous.images,
       presentation: mergeRunResultPresentation(previous.presentation, carried.presentation),
@@ -958,7 +1025,17 @@ export function mergeRefreshedSessionHistory(
   });
   const queued = current.filter((message) => message.isQueued);
   const currentTail = current.slice(replacementStart).filter((message) => !message.isQueued);
-  const reconciledRefreshed = preserveTrailingAssistantSuffix(currentTail, stableRefreshed);
+  let reconciledRefreshed = preserveTrailingAssistantSuffix(currentTail, stableRefreshed);
+  // A snapshot can trail live delivery. Keep an identified, still-pending
+  // part inside its known native parent, even if another input is visible.
+  const savedIds = new Set(reconciledRefreshed.flatMap(row => row.presentation?.nativeMessageId ?? []));
+  for (const row of currentTail) {
+    const id = row.presentation?.nativeMessageId;
+    const parent = row.presentation?.nativeParentMessageId;
+    if (row.role !== "assistant" || !row.awaitingHistory || !id || !parent || savedIds.has(id) || !savedIds.has(parent)) continue;
+    reconciledRefreshed = insertNativeMessage(reconciledRefreshed, row);
+    savedIds.add(id);
+  }
   // Queue admission and steering can acknowledge several inputs before the
   // native transcript catches up. Retain each unconfirmed turn independently.
   const optimisticTurn: ChatMessage[] = [];
@@ -1061,6 +1138,24 @@ function preserveTrailingAssistantSuffix(
     nextCurrentTurnStart < 0 ? current.length : nextCurrentTurnStart,
   );
   const refreshedTurn = refreshed.slice(refreshedTurnStart + 1);
+  // The native identity determines which part may have advanced since the
+  // snapshot. Concatenating every assistant row can move an older delta.
+  if (currentTurn.some(row => row.presentation?.nativeMessageId) && refreshedTurn.some(row => row.presentation?.nativeMessageId)) {
+    const currentParts = new Map(currentTurn.flatMap(row => row.presentation?.nativeMessageId
+      ? [[row.presentation.nativeMessageId, row] as const] : []));
+    const savedParts = refreshedTurn.flatMap(row => row.presentation?.nativeMessageId ?? []);
+    const result = refreshed.map(row => {
+      const live = currentParts.get(row.presentation?.nativeMessageId ?? "");
+      return live && !row.presentation?.forkPoint && live.content.length > row.content.length && live.content.startsWith(row.content)
+        ? { ...row, content: live.content } : row;
+    });
+    const liveParts = currentTurn.filter(row => row.presentation?.nativeMessageId);
+    if (savedParts.every((id, index) => liveParts[index]?.presentation?.nativeMessageId === id)
+      && !refreshedTurn.some(row => row.presentation?.forkPoint)) {
+      result.push(...liveParts.slice(savedParts.length));
+    }
+    return result;
+  }
   const currentText = assistantText(currentTurn);
   const refreshedText = assistantText(refreshedTurn);
   if (currentText.length <= refreshedText.length || !currentText.startsWith(refreshedText)) return refreshed;
@@ -1107,12 +1202,15 @@ function findUserBoundaryMatch(
   const refreshedBoundary = refreshed[0];
   if (refreshedBoundary?.role !== "user") return null;
   const sameIdentity = current.findIndex(message => message.role === "user"
-    && !message.isQueued && message.id === refreshedBoundary.id);
+    && !message.isQueued && (refreshedBoundary.presentation?.nativeMessageId && message.presentation?.nativeMessageId
+      ? message.presentation.nativeMessageId === refreshedBoundary.presentation.nativeMessageId
+      : message.id === refreshedBoundary.id));
   if (sameIdentity >= 0) return sameIdentity;
   const refreshedKey = sessionHistoryUserBoundaryKey(refreshedBoundary);
   let best: { start: number; distance: number } | null = null;
   for (let currentIndex = 0; currentIndex < current.length; currentIndex += 1) {
     if (current[currentIndex].role !== "user" || current[currentIndex].isQueued) continue;
+    if (refreshedBoundary.presentation?.nativeMessageId && current[currentIndex].presentation?.nativeMessageId) continue;
     if (sessionHistoryUserBoundaryKey(current[currentIndex]) !== refreshedKey) continue;
     const distance = Math.abs(currentIndex - expectedStart);
     if (!best || distance < best.distance) best = { start: currentIndex, distance };
@@ -1127,6 +1225,9 @@ function sessionHistoryMessagesAlign(
 ): boolean {
   if (current.askUser || refreshed.askUser) {
     return Boolean(current.askUser && current.askUser.questionId === refreshed.askUser?.questionId);
+  }
+  if (current.presentation?.nativeMessageId && refreshed.presentation?.nativeMessageId) {
+    return current.role === refreshed.role && current.presentation.nativeMessageId === refreshed.presentation.nativeMessageId;
   }
   if (sessionHistoryMessageMatchKey(current) === refreshedKey) return true;
   if (

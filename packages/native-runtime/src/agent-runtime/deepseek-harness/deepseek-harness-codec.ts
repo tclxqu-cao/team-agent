@@ -36,7 +36,7 @@ export function harnessMessage(event: HarnessRecord): Message | null {
     // Harness also sends injected model context as user/message.
     ...(raw.role === "user" && sourceKind && sourceKind !== "user" ? { name: `${HARNESS_CONTEXT_PREFIX}${sourceKind}` } : {}),
     ...(typeof raw.toolCallId === "string" ? { toolCallId: raw.toolCallId, isError: raw.isError === true } : {}),
-    ...(reasoning ? { presentation: { reasoning: [{ itemId: `dsh:${event.seq}`, sectionIndex: 0, text: reasoning }] } } : {}),
+    presentation: { nativeMessageId: `dsh:${event.seq}`, ...(reasoning ? { reasoning: [{ itemId: `dsh:${event.seq}`, sectionIndex: 0, text: reasoning }] } : {}) },
   };
 }
 

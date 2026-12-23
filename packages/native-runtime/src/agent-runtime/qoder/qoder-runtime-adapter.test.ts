@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentEvent, Message } from "@agent/core";
 import { QoderClient } from "./qoder-client.js";
 import { QoderRuntimeAdapter } from "./qoder-runtime-adapter.js";
+import { decodeQoderHistory } from "./qoder-session-history.js";
 import type { NativeRpcConnection } from "../transport/native-rpc-client.js";
 import type { NativeJsonPacket } from "../transport/native-stdio-channel.js";
 import { RuntimeSessionError, type RuntimeModelInfo } from "../types.js";
@@ -393,7 +394,10 @@ describe("Qoder native ACP adapter", () => {
     };
     const client = new QoderClient(rpc, { list: async () => [] }, { read: async () => {
       if (!persisted) throw new RuntimeSessionError("Qoder session not found", "SESSION_NOT_FOUND");
-      return [{ role: "user", content: "First prompt", historyId: "first-user" }, { role: "assistant", content: "First answer", historyId: "first-answer" }];
+      return decodeQoderHistory([
+        { type: "user", uuid: "first-user", message: { content: "First prompt" } },
+        { type: "assistant", uuid: "first-answer", parentUuid: "first-user", message: { content: "First answer" } },
+      ], "native-1");
     } }, rpc.modelCatalog, noExternalActivity);
     const adapter = new QoderRuntimeAdapter(client);
     await adapter.create({ title: "Blank draft", cwd: "/native/workspace" });
@@ -405,8 +409,12 @@ describe("Qoder native ACP adapter", () => {
       rpc.update({ sessionUpdate: "agent_message_chunk", messageId: "first-answer", content: { text: "First answer" } });
       return { stopReason: "end_turn" };
     };
-    expect((await collect(adapter.run("native-1", "First prompt"))).at(-1)).toEqual({ type: "done", finalText: "First answer" });
-    expect((await adapter.getSession("native-1")).messages.map(message => message.historyId)).toEqual(["first-user", "first-answer"]);
+    const events = await collect(adapter.run("native-1", "First prompt"));
+    expect(events.at(-1)).toEqual({ type: "done", finalText: "First answer" });
+    expect(events).toContainEqual({ type: "text_chunk", text: "First answer", nativeMessageId: "first-answer", nativeTextOffset: 0 });
+    const messages = (await adapter.getSession("native-1")).messages;
+    expect(messages.map(message => message.historyId)).toEqual(["first-user", "first-answer"]);
+    expect(messages.map(message => message.presentation?.nativeMessageId)).toEqual(["first-user", "first-answer"]);
     await adapter.getSession("native-1");
     expect(rpc.calls.filter(call => call.method === "session/resume")).toHaveLength(0);
     expect(rpc.calls.filter(call => call.method === "session/new")).toHaveLength(1);

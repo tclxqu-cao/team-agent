@@ -21,7 +21,11 @@ const capabilityRows = [
 const sections = [{ id: "model", label: "默认模型" },
   ...capabilityRows.map(({ key, label }) => ({ id: key, label }))] as const;
 
-export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?: boolean; onClose: () => void }) {
+export default function BotGlobalSettings({ mobileHome, onClose, onSaved }: {
+  mobileHome?: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dismissDialog = useDialogDismiss(dialog, onClose);
   const titleId = useId();
@@ -68,6 +72,7 @@ export default function BotGlobalSettings({ mobileHome, onClose }: { mobileHome?
         activeProfileId, enabledSkills: enabledSkills ?? null, enabledMCPServers: enabledMCPServers ?? null, revision,
       });
       await loadFromSystem();
+      if (mobile) onSaved();
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "保存失败");

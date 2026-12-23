@@ -65,8 +65,9 @@ export interface BrokerState {
   updateMessage(sessionId: string, messageId: string, content: string, messagePayload?: SessionMessagePayload): SessionGoalState;
   cancelGoal(sessionId: string, goalId: string): SessionGoalState;
   cancelMessage(sessionId: string, messageId: string): SessionGoalState;
-  completeSteeredMessage(sessionId: string, messageId: string, runId: string | null): SessionGoalState;
+  completeSteeredMessage(sessionId: string, messageId: string, run: BrokerRunRecord | null): SessionGoalState;
   completeSteeredGoal(sessionId: string, goal: SessionGoal, run: BrokerRunRecord): SessionGoalState;
+  recordDirectSteer(run: BrokerRunRecord, id: string, input: string): void;
   finishGoal(sessionId: string, goalId: string, outcome: "completed" | "failed", reason?: string, executedObjective?: string): SessionGoalState;
   promoteNextItem(sessionId: string): SessionGoalState;
   deferMessageAdmission(sessionId: string, messageId: string): SessionGoalState;

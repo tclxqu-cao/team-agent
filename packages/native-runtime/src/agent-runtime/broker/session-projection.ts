@@ -1,7 +1,7 @@
 import {
   cleanEngineHistory,
+  mergeNativeTextDelta,
   mergeReasoningSummaryDelta,
-  reconcileOpenCodeProjection,
   sessionHistoryMessageId,
   type ContextHandoff,
   type Message,
@@ -18,7 +18,7 @@ import {
   parseExplicitSkillInvocation,
 } from "../codex/codex-session-format.js";
 import { contextForkPoints, supportsContextFork } from "../session/context-session-fork.js";
-import { isHarnessContextMessage, isHarnessSteeredMessage } from "../deepseek-harness/deepseek-harness-codec.js";
+import { isHarnessContextMessage } from "../deepseek-harness/deepseek-harness-codec.js";
 import { isOpenCodeQuestionId } from "../opencode/opencode-questions.js";
 import type { UnifiedSessionDetail, UnifiedSessionSummary } from "../types.js";
 import type { BrokerRunEvent, BrokerRunRecord } from "./contracts.js";
@@ -46,7 +46,7 @@ export function restoreHarnessRunInputIdentity(
   let inputIndex = -1;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (message.role !== "user" || isHarnessContextMessage(message) || isHarnessSteeredMessage(message)) continue;
+    if (!isTurnInput(message)) continue;
     if (message.content === run.input) inputIndex = index;
     break;
   }
@@ -108,41 +108,6 @@ export function codexSkillRunInputIndex(
     && presentation.executionTrace.segmentIndex === 0);
 }
 
-// A Codex snapshot can include compaction notices between streamed messages.
-// Match native items even while the turn is open or the broker was interrupted.
-function reconcileCodexReplayText(projected: Message[], events: BrokerRunEvent[]): Set<string> {
-  const nativeIndices = new Map<string, number>();
-  const completedTurns = new Set<string>();
-  for (const [index, message] of projected.entries()) {
-    if (message.role !== "assistant" || !message.content) continue;
-    const id = message.presentation?.nativeMessageId ?? message.historyId;
-    if (id) nativeIndices.set(id, index);
-    const turnId = message.presentation?.forkPoint?.turnId;
-    if (turnId) completedTurns.add(turnId);
-  }
-
-  const matched = new Set<string>();
-  const partialReplay = new Map<number, string>();
-  for (const { event } of events) {
-    if (event.type !== "text_chunk" || !event.turnId || !event.text) continue;
-    const id = codexTraceHistoryId(event.turnId, "agent", event.itemId);
-    if (!id) continue;
-    const index = nativeIndices.get(id);
-    if (index === undefined) continue;
-    matched.add(id);
-    if (!completedTurns.has(event.turnId)) {
-      partialReplay.set(index, (partialReplay.get(index) ?? "") + event.text);
-    }
-  }
-  for (const [index, text] of partialReplay) {
-    const message = projected[index];
-    if (text.length > message.content.length && text.startsWith(message.content)) {
-      projected[index] = { ...message, content: text };
-    }
-  }
-  return matched;
-}
-
 export function mergeProjectionMessages(
   messages: Message[],
   run: BrokerRunRecord | null,
@@ -161,191 +126,337 @@ export function mergeProjectionMessages(
   ) {
     return messages;
   }
-  const isHarness = run.agentType === "deepseek-harness";
-  const preserveNativeOrder = isHarness || run.agentType === "qoder" || run.agentType === "zcode" || run.agentType === "workbuddy"
-    || run.agentType === "copilot" || run.agentType === "grok" || run.agentType === "agy";
-  const isRunUser = (message: Message) => message.role === "user"
-    && (!isHarness || (!isHarnessContextMessage(message) && !isHarnessSteeredMessage(message)));
-  const projected = [...messages];
-  for (let index = projected.length - 1; runUserIndex < 0 && index >= 0; index -= 1) {
-    const message = projected[index];
-    if (!isRunUser(message) || message.content !== run.input) continue;
-    runUserIndex = index;
-    break;
+  for (let i = messages.length - 1; runUserIndex < 0 && i >= 0; i--) {
+    if (isTurnInput(messages[i]) && messages[i].content === run.input) runUserIndex = i;
   }
-  const hasPersistedRunInput = runUserIndex >= 0;
-  let nextUserIndex = projected.length;
-  for (let index = runUserIndex + 1; hasPersistedRunInput && index < projected.length; index += 1) {
-    if (!isRunUser(projected[index])) continue;
-    // OpenCode accepts additional prompts inside the running request. Text
-    // already persisted after such a prompt also consumes streamed deltas.
-    if (run.agentType === "opencode" && run.status === "active") break;
-    nextUserIndex = index;
-    break;
-  }
-  const reconciledCodexItems = run.agentType === "codex" ? reconcileCodexReplayText(projected, events) : null;
-  const persistedAssistantText = hasPersistedRunInput
-    ? projected
-      .slice(runUserIndex + 1, nextUserIndex)
-      .filter((message) => message.role === "assistant" && (!reconciledCodexItems || (
-        message.name !== "__compaction_checkpoint__"
-        && !reconciledCodexItems.has(message.presentation?.nativeMessageId ?? message.historyId ?? "")
-      )))
-      .map((message) => message.content)
-      .join("")
-    : null;
-  const nativeTurn = preserveNativeOrder && hasPersistedRunInput ? projected.slice(runUserIndex + 1, nextUserIndex) : [];
-  const nativeReasoning = nativeTurn.flatMap((message) => (
-    (message.presentation?.reasoning ?? []).map((section) => ({ message, section }))
-  ));
-  const persistedReasoningText = nativeReasoning.map(({ section }) => section.text).join("");
-  let consumedReasoningText = 0;
-  let insertionIndex = hasPersistedRunInput ? runUserIndex + 1 : projected.length;
-  let consumedAssistantText = 0;
-  if (!hasPersistedRunInput) {
-    projected.push({ role: "user", content: run.input, name: `__native_run:${run.runId}` });
-    insertionIndex = projected.length;
-  }
-  const eventMessages: Message[] = [];
-  let activeAssistantIndex: number | null = null;
+  return mergeNativeTurn([...messages], runUserIndex, run, events);
+}
+
+function isSteer(row: Message): boolean {
+  return row.role === "user" && (!!row.name?.startsWith("__native_steered:")
+    || row.name === "__native_steering_pending" || (row.presentation?.executionTrace?.segmentIndex ?? 0) > 0);
+}
+
+function isTurnInput(row: Message): boolean {
+  return row.role === "user" && !isSteer(row) && !isHarnessContextMessage(row);
+}
+
+function nextInput(rows: Message[], from: number): number {
+  for (let i = from; i < rows.length; i++) if (isTurnInput(rows[i])) return i;
+  return rows.length;
+}
+
+// Old snapshots can contain two plain user rows for a single run. Only
+// include the neighbouring segment when the stream covers its saved reply.
+// A repeated prompt or a reused tool ID on its own is not evidence.
+function replaySpansInput(rows: Message[], from: number, boundary: number, to: number, events: BrokerRunEvent[]): boolean {
+  const segment = rows.slice(from, to);
+  if (segment.some(row => isSteer(row) || row.presentation?.executionTrace || row.presentation?.runResult
+    || row.presentation?.completionDurationMs !== undefined)) return false;
+  const reply = rows.slice(boundary + 1, to).find(row => row.role === "assistant" && row.content);
+  if (!reply) return false;
+  const text = segment.filter(row => row.role === "assistant").map(row => row.content).join("");
+  const replay = events.map(({ event }) => event.type === "text_chunk" ? event.text : "").join("");
+  if (!replay.startsWith(text)) return false;
+  if (from + 1 === boundary) return !!reply.presentation?.forkPoint?.messageId;
+  const before = rows.slice(from + 1, boundary);
+  const calls = new Set(before.flatMap(row => row.toolCalls?.map(call => call.id) ?? []));
+  const thoughts = new Set(before.flatMap(row => row.presentation?.reasoning?.map(section => section.itemId) ?? []));
+  return events.some(({ event }) => (event.type === "tool_call" && calls.has(event.toolCall.id))
+    || (event.type === "reasoning_summary_delta" && thoughts.has(event.itemId)));
+}
+
+function replayTextId(run: BrokerRunRecord, event: BrokerRunEvent["event"]): string | undefined {
+  if (event.nativeMessageId) return event.nativeMessageId;
+  if (event.type !== "text_chunk" || !event.turnId || !event.itemId) return;
+  return run.agentType === "codex" ? codexTraceHistoryId(event.turnId, "agent", event.itemId)
+    : `${event.turnId}:${event.itemId}`;
+}
+
+function runMessages(
+  run: BrokerRunRecord, events: BrokerRunEvent[], ids: Map<string, number>, completed: Set<string>, native: Message[],
+): Message[] {
+  const rows: Message[] = [];
+  const items = new Map<string, Message>();
+  const thoughts = new Map<string, Message>();
+  let current: Message | undefined;
   for (const { event } of events) {
-    // Harness commits each model step before its tools; later text belongs after their results.
-    if (isHarness && (event.type === "text_done" || event.type === "tool_result")) {
-      activeAssistantIndex = null;
+    if (event.nativeMessageId && (event.type === "text_chunk" || event.type === "reasoning_summary_delta" || event.type === "tool_call")) {
+      current = undefined;
+      const id = event.nativeMessageId;
+      let row = items.get(id);
+      if (!row) {
+        const saved = native[ids.get(id) ?? -1];
+        row = { role: "assistant", content: "", presentation: {
+          nativeMessageId: id, nativeParentMessageId: event.nativeParentMessageId,
+          ...(event.type === "text_chunk" && event.messagePhase ? { agentMessagePhase: event.messagePhase } : {}),
+        } };
+        if (saved && event.nativeTextOffset !== undefined) {
+          row.content = saved.content;
+          row.presentation = { ...saved.presentation, ...row.presentation };
+        }
+        items.set(id, row);
+        rows.push(row);
+      }
+      if (event.type === "text_chunk") {
+        if (!event.turnId || !completed.has(event.turnId) || !ids.has(id)) {
+          row.content = mergeNativeTextDelta(row.content, event.text, event.nativeTextOffset);
+        }
+      }
+      else if (event.type === "reasoning_summary_delta") {
+        row.presentation = { ...row.presentation, reasoning: mergeReasoningSummaryDelta(row.presentation?.reasoning, event) };
+      } else row.toolCalls = [event.toolCall];
       continue;
     }
-    // Older ZCode runs recorded the raw tool before its dedicated question card.
-    if (run.agentType === "zcode" && event.type === "tool_call" && event.toolCall.name === "AskUserQuestion") continue;
-    if (event.type === "reasoning_summary_delta") {
-      const name = `__native_reasoning:${run.runId}:${event.itemId}`;
-      let index = eventMessages.findIndex((message) => message.name === name);
-      if (index < 0) {
-        index = eventMessages.length;
-        eventMessages.push({ role: "assistant", content: "", name, presentation: { reasoning: [] } });
+    if (event.type === "text_done" || event.type === "tool_result") {
+      current = undefined;
+    } else if (event.type === "reasoning_summary_delta") {
+      current = undefined;
+      let row = thoughts.get(event.itemId);
+      if (!row) {
+        row = { role: "assistant", content: "", name: `__native_reasoning:${run.runId}:${event.itemId}` };
+        thoughts.set(event.itemId, row);
+        rows.push(row);
       }
-      const message = eventMessages[index];
-      eventMessages[index] = {
-        ...message,
-        presentation: {
-          ...message.presentation,
-          reasoning: mergeReasoningSummaryDelta(message.presentation?.reasoning, event),
-        },
-      };
-      activeAssistantIndex = null;
-      continue;
-    }
-    if (event.type !== "text_chunk" && event.type !== "tool_call") continue;
-    if (event.type === "text_chunk" && event.turnId && reconciledCodexItems?.size) {
-      const id = codexTraceHistoryId(event.turnId, "agent", event.itemId);
-      if (id && reconciledCodexItems.has(id)) {
-        activeAssistantIndex = null;
-        continue;
-      }
-    }
-    if (activeAssistantIndex === null) {
-      activeAssistantIndex = eventMessages.length;
-      eventMessages.push({ role: "assistant", content: "", name: `__native_run:${run.runId}` });
-    }
-    const message = eventMessages[activeAssistantIndex];
-    eventMessages[activeAssistantIndex] = event.type === "text_chunk"
-      ? { ...message, content: message.content + event.text }
-      : { ...message, toolCalls: [...(message.toolCalls ?? []), event.toolCall] };
-  }
-  for (const message of eventMessages) {
-    const reasoning = message.presentation?.reasoning;
-    if (reasoning?.length) {
-      const text = reasoning.map((section) => section.text).join("");
-      const remaining = persistedReasoningText.slice(consumedReasoningText);
-      // Some native protocols give live reasoning a different ID from JSONL.
-      // Reconcile ordered text only inside this run's persisted user turn.
-      if (text && remaining.startsWith(text)) {
-        consumedReasoningText += text.length;
-        let offset = 0;
-        for (const entry of nativeReasoning) {
-          if (offset < consumedReasoningText) {
-            insertionIndex = Math.max(insertionIndex, projected.indexOf(entry.message) + 1);
+      row.presentation = { reasoning: mergeReasoningSummaryDelta(row.presentation?.reasoning, event) };
+    } else if (event.type === "text_chunk" || event.type === "tool_call") {
+      // Legacy ZCode logs include the raw call alongside its question card.
+      if (run.agentType === "zcode" && event.type === "tool_call" && event.toolCall.name === "AskUserQuestion") continue;
+      // Match native item identities even when a checkpoint splits the replay.
+      if (event.type === "text_chunk" && event.turnId && event.itemId) {
+        const id = replayTextId(run, event);
+        if (id && ids.has(id)) {
+          current = undefined;
+          let item = items.get(id);
+          if (!item) {
+            item = { role: "assistant", content: "", historyId: id };
+            items.set(id, item);
+            rows.push(item);
           }
-          offset += entry.section.text.length;
+          if (!completed.has(event.turnId)) item.content += event.text;
+          continue;
         }
-        continue;
       }
-      const last = nativeReasoning.at(-1);
-      const index = last ? projected.indexOf(last.message) : -1;
-      if (remaining && text.startsWith(remaining) && last && index >= 0) {
-        const suffix = text.slice(remaining.length);
-        projected[index] = {
-          ...last.message,
-          presentation: {
-            ...last.message.presentation,
-            reasoning: (last.message.presentation?.reasoning ?? []).map((section) => section === last.section
-              ? { ...section, text: section.text + suffix }
-              : section),
-          },
-        };
-        consumedReasoningText = persistedReasoningText.length;
-        insertionIndex = Math.max(insertionIndex, index + 1);
-        continue;
+      if (!current) {
+        current = { role: "assistant", content: "", name: `__native_run:${run.runId}` };
+        rows.push(current);
       }
-      const historyIndex = projected.findIndex((entry) => (
-        (!preserveNativeOrder || !hasPersistedRunInput || nativeTurn.includes(entry))
-        && entry.presentation?.reasoning?.some(
-          (section) => reasoning.some((candidate) => candidate.itemId === section.itemId),
-        )
-      ));
-      if (historyIndex < 0) {
-        if (preserveNativeOrder) {
-          projected.splice(insertionIndex, 0, message);
-          insertionIndex += 1;
-        } else projected.push(message);
-      } else {
-        const historyMessage = projected[historyIndex];
-        const historyReasoning = historyMessage.presentation?.reasoning ?? [];
-        const merged = [...historyReasoning];
-        for (const candidate of reasoning) {
-          const index = merged.findIndex((section) => (
-            section.itemId === candidate.itemId && section.sectionIndex === candidate.sectionIndex
-          ));
-          if (index < 0) merged.push(candidate);
-          else if (candidate.text.startsWith(merged[index].text)) merged[index] = candidate;
-        }
-        projected[historyIndex] = {
-          ...historyMessage,
-          presentation: {
-            ...historyMessage.presentation,
-            reasoning: merged.sort((left, right) => left.sectionIndex - right.sectionIndex),
-          },
-        };
-        if (hasPersistedRunInput) insertionIndex = Math.max(insertionIndex, historyIndex + 1);
-      }
-      continue;
-    }
-    const missing = missingProjectionMessage(
-      projected,
-      message,
-      persistedAssistantText?.slice(consumedAssistantText) ?? null,
-    );
-    consumedAssistantText += missing.consumedAssistantText;
-    let textOffset = 0;
-    const toolIds = new Set(message.toolCalls?.map((tool) => tool.id));
-    for (const entry of nativeTurn) {
-      const consumedText = entry.role === "assistant" && entry.content
-        && textOffset < consumedAssistantText;
-      if (entry.role === "assistant") textOffset += entry.content.length;
-      if (consumedText || entry.toolCalls?.some((tool) => toolIds.has(tool.id))
-        || (entry.toolCallId && toolIds.has(entry.toolCallId))) {
-        insertionIndex = Math.max(insertionIndex, projected.indexOf(entry) + 1);
-      }
-    }
-    if (missing.message) {
-      if (preserveNativeOrder) {
-        projected.splice(insertionIndex, 0, missing.message);
-        insertionIndex += 1;
-      } else projected.push(missing.message);
+      if (event.type === "text_chunk") current.content += event.text;
+      else (current.toolCalls ??= []).push(event.toolCall);
     }
   }
-  return run.agentType === "opencode"
-    ? reconcileOpenCodeProjection(projected, run.runId, events.map(({ event }) => event))
-    : projected;
+  return rows;
+}
+
+// Streams without item IDs may split or join native rows. Consume their text
+// once, in order. A truncated replay can start at a later native row boundary.
+function textCursor(parts: { index: number; text: string }[]) {
+  const saved = parts.map(part => part.text).join("");
+  let offset = 0;
+  let part = 0;
+  let start = 0;
+  return (text: string) => {
+    if (!text) return { index: -1, suffix: text };
+    let position = offset;
+    for (let i = part; i < parts.length; i++) {
+      const remaining = saved.slice(position);
+      if (remaining.startsWith(text) || text.startsWith(remaining)) {
+        const length = Math.min(remaining.length, text.length);
+        offset = position + length;
+        while (part < parts.length && start + parts[part].text.length <= offset) {
+          start += parts[part].text.length;
+          part++;
+        }
+        return { index: parts[i].index, suffix: text.slice(length) };
+      }
+      position = (i === part ? start : position) + parts[i].text.length;
+    }
+    return { index: -1, suffix: text };
+  };
+}
+
+// Native rows are emitted exactly once, in their original order. Missing
+// events wait for the next saved item. Without one they follow the native tail.
+function mergeNativeTurn(
+  native: Message[], input: number, run: BrokerRunRecord, events: BrokerRunEvent[],
+): Message[] {
+  const hasInput = input >= 0;
+  const owners = new Set(events.flatMap(({ event }) => event.nativeParentMessageId ?? []));
+  const identified = new Set(events.flatMap(({ event }) => event.nativeMessageId ?? []));
+  let start = hasInput ? input + 1 : native.length;
+  let end = nextInput(native, start);
+  if (hasInput && run.status === "active" && !native[input].presentation?.executionTrace && !identified.size && !owners.size) {
+    if (start === end && end < native.length) {
+      const next = nextInput(native, end + 1);
+      if (replaySpansInput(native, input, end, next, events)) end = next;
+    } else {
+      let previous = input - 1;
+      while (previous >= 0 && !isTurnInput(native[previous])) previous--;
+      if (native[previous]?.content === run.input && replaySpansInput(native, previous, input, end, events)) {
+        start = previous + 1;
+      }
+    }
+  }
+  // Native parents and identified saved items locate the replay across plain
+  // user rows too. This also works if a steer has the same text as the input.
+  const userSegments = new Map<string, { start: number; end: number }>();
+  let hasNativeOwner = false;
+  let nextUser = native.length;
+  for (let index = native.length - 1; index >= 0; index--) {
+    const row = native[index];
+    const id = row.presentation?.nativeMessageId;
+    if (row.role === "user") {
+      if (id) userSegments.set(id, { start: index + 1, end: nextUser });
+      if (id && owners.has(id)) {
+        hasNativeOwner = true;
+        start = Math.min(start, index + 1);
+        end = Math.max(end, nextUser);
+      }
+      nextUser = index;
+    } else if (id && identified.has(id)) {
+      start = Math.min(start, index);
+      end = Math.max(end, nextUser);
+    }
+  }
+  const ids = new Map<string, number>();
+  const completed = new Set<string>();
+  const tools = new Map<string, number>();
+  const thoughts = new Map<string, number>();
+  const done = events.find(({ event }) => event.type === "done")?.event;
+  const finalId = done?.type === "done" ? done.forkPoint?.messageId : undefined;
+  for (const [index, row] of native.entries()) {
+    if (row.role !== "assistant") continue;
+    // A native receipt can identify the entire run even on a page without its prompt.
+    if (finalId && row.content && row.presentation?.forkPoint?.messageId === finalId) return native;
+    const id = row.presentation?.nativeMessageId ?? row.historyId;
+    if (id) ids.set(id, index);
+    const turnId = row.presentation?.forkPoint?.turnId;
+    if (turnId) completed.add(turnId);
+    if (hasInput && (index < start || index >= end)) continue;
+    for (const call of row.toolCalls ?? []) tools.set(call.id, index);
+    for (const section of row.presentation?.reasoning ?? []) thoughts.set(section.itemId, index);
+  }
+  let pending: Message[] = [];
+  if (!hasInput && !hasNativeOwner) {
+    // Start at the first item on this page, before adjacent calls are batched.
+    for (const [i, { event }] of events.entries()) {
+      const index = (event.nativeMessageId ? ids.get(event.nativeMessageId) : undefined)
+        ?? (event.type === "tool_call" ? tools.get(event.toolCall.id)
+        : event.type === "reasoning_summary_delta" ? thoughts.get(event.itemId)
+        : ids.get(replayTextId(run, event) ?? ""));
+      if (index === undefined) continue;
+      start = index;
+      events = events.slice(i);
+      break;
+    }
+    if (start === end) {
+      // An explicit forward cursor can exclude both the prompt and any shared item.
+      if (native.some(isSteer) && !native.some(isTurnInput)) return native;
+      pending.push({ role: "user", content: run.input, name: `__native_run:${run.runId}` });
+    }
+  }
+  const live = runMessages(run, events, ids, completed, native);
+  const replay = new Set(live.map(row => row.presentation?.nativeMessageId ?? row.historyId));
+  const text: { index: number; text: string }[] = [];
+  const reasoning: { index: number; text: string }[] = [];
+  // Unlike IDs, equal text in an older turn does not prove a replay.
+  for (let index = start; index < end; index++) {
+    const row = native[index];
+    if (row.role !== "assistant") continue;
+    const id = row.presentation?.nativeMessageId ?? row.historyId;
+    if (row.content && row.name !== "__compaction_checkpoint__" && !(id && replay.has(id))) {
+      text.push({ index, text: row.content });
+    }
+    for (const section of row.presentation?.reasoning ?? []) {
+      if (section.text) reasoning.push({ index, text: section.text });
+    }
+  }
+  const consumeText = textCursor(text);
+  const consumeReasoning = textCursor(reasoning);
+  const additions = new Map<number, Message[]>();
+  let cursor = start;
+  function anchor(index: number) {
+    if (index < cursor || index > end) return;
+    cursor = index;
+    if (pending.length) {
+      for (const row of pending) {
+        const owner = userSegments.get(row.presentation?.nativeParentMessageId ?? "");
+        const position = owner && (index < owner.start || index > owner.end) ? owner.end : index;
+        additions.set(position, (additions.get(position) ?? []).concat(row));
+      }
+      pending = [];
+    }
+  }
+
+  for (const row of live) {
+    if (row.presentation?.nativeMessageId) {
+      const index = ids.get(row.presentation.nativeMessageId);
+      if (index === undefined) {
+        pending.push(row);
+        continue;
+      }
+      const saved = native[index];
+      native[index] = {
+        ...saved,
+        content: row.content.startsWith(saved.content) ? row.content : saved.content,
+        presentation: { ...saved.presentation, ...(row.presentation.reasoning?.length ? {
+          reasoning: row.presentation.reasoning,
+        } : {}) },
+      };
+      anchor(index);
+      continue;
+    }
+    if (row.historyId) {
+      const index = ids.get(row.historyId)!;
+      const saved = native[index];
+      if (row.content.length > saved.content.length && row.content.startsWith(saved.content)) {
+        native[index] = { ...saved, content: row.content };
+      }
+      anchor(index);
+      continue;
+    }
+    const sections = row.presentation?.reasoning;
+    if (sections?.length) {
+      const match = consumeReasoning(sections.map(section => section.text).join(""));
+      const index = thoughts.get(sections[0].itemId) ?? match.index;
+      if (index < 0) {
+        pending.push(row);
+        continue;
+      }
+      anchor(index);
+      if (!match.suffix) continue;
+      const target = match.index >= 0 ? reasoning.at(-1)!.index : index;
+      const saved = native[target];
+      const merged = [...saved.presentation!.reasoning!];
+      if (match.index >= 0) {
+        const last = merged.length - 1;
+        merged[last] = { ...merged[last], text: merged[last].text + match.suffix };
+      } else {
+        for (const section of sections) {
+          const i = merged.findIndex(s => s.itemId === section.itemId && s.sectionIndex === section.sectionIndex);
+          if (i < 0) merged.push(section);
+          else if (section.text.startsWith(merged[i].text)) merged[i] = section;
+        }
+      }
+      native[target] = { ...saved, presentation: { ...saved.presentation, reasoning: merged } };
+      continue;
+    }
+    const match = consumeText(row.content);
+    anchor(match.index);
+    const content = match.suffix;
+    const toolCalls = row.toolCalls?.filter(call => {
+      const index = tools.get(call.id);
+      if (index !== undefined) anchor(index);
+      return index === undefined;
+    });
+    if (content || toolCalls?.length) pending.push({ ...row, content, toolCalls: toolCalls?.length ? toolCalls : undefined });
+  }
+  anchor(end);
+  if (!additions.size) return native;
+  return native.flatMap((row, index) => {
+    const extra = additions.get(index);
+    return extra ? [...extra, row] : row;
+  }).concat(additions.get(native.length) ?? []);
 }
 
 interface NativeTurnCandidate {
@@ -371,8 +482,6 @@ export function applyTurnCompletions(
   options: { windowed?: boolean } = {},
 ): Message[] {
   const turns: NativeTurnCandidate[] = [];
-  const isTurnInput = (message: Message) => message.role === "user"
-    && !message.name?.startsWith("__native_steered:") && message.name !== "__native_steering_pending";
   let turnIndex = 0;
   for (let userIndex = 0; userIndex < messages.length; userIndex += 1) {
     const userMessage = messages[userIndex];
@@ -481,9 +590,6 @@ export function applyTurnCompletions(
  * inputs whose earlier turns completed normally.
  */
 export function collapseFailedZCodeRetries(messages: Message[]): Message[] {
-  const isTurnInput = (message: Message) => message.role === "user"
-    && !message.name?.startsWith("__native_steered:")
-    && message.name !== "__native_steering_pending";
   const turns: Array<{ start: number; end: number; input: string; result?: RunResult; completed: boolean }> = [];
   for (let start = 0; start < messages.length; start += 1) {
     if (!isTurnInput(messages[start])) continue;
@@ -517,42 +623,6 @@ export function collapseFailedZCodeRetries(messages: Message[]): Message[] {
   }
   return removed.size ? messages.filter((_message, index) => !removed.has(index)) : messages;
 }
-
-function missingProjectionMessage(
-  messages: Message[],
-  candidate: Message,
-  persistedAssistantText: string | null,
-): { message: Message | null; consumedAssistantText: number } {
-  const assistantMessages = messages.filter((message) => message.role === "assistant");
-  let content = candidate.content;
-  let consumedAssistantText = 0;
-  if (content && persistedAssistantText !== null) {
-    if (content.startsWith(persistedAssistantText)) {
-      consumedAssistantText = persistedAssistantText.length;
-      content = content.slice(consumedAssistantText);
-    } else if (persistedAssistantText.startsWith(content)) {
-      consumedAssistantText = content.length;
-      content = "";
-    }
-  } else if (content && assistantMessages.some((message) => message.content === content)) {
-    content = "";
-  }
-  const projectedToolIds = new Set(assistantMessages.flatMap(
-    (message) => message.toolCalls?.map((toolCall) => toolCall.id) ?? [],
-  ));
-  const toolCalls = candidate.toolCalls?.filter((toolCall) => !projectedToolIds.has(toolCall.id));
-  return {
-    consumedAssistantText,
-    message: !content && !toolCalls?.length
-      ? null
-      : {
-          ...candidate,
-          content,
-          toolCalls: toolCalls?.length ? toolCalls : undefined,
-        },
-  };
-}
-
 
 export interface SessionProjectionOptions {
   mergeProjection?: boolean;
@@ -705,17 +775,50 @@ function restoreSteeredMessages(messages: Message[], facts: SessionHistoryFacts[
   if (!facts) return messages;
   const { queuedIds, rows } = facts;
   const restored = messages.filter(message => !message.historyId || !queuedIds.has(message.historyId));
+  const splitOffsets = new Map<string, number>();
   for (const row of rows) {
-    let item: SessionGoal;
+    let item: SessionGoal & { steeringAfter?: string; steeringOffset?: number };
     try { item = JSON.parse(row.item); } catch { continue; }
     if (item.lastReason !== "steered") continue;
     const historyId = item.sourceMessageId || `copilot-steered:${item.id}`;
     if (restored.some(message => message.historyId === historyId)) continue;
     const name = `__native_steered:${row.run_id ?? item.id}`;
     let anchor = -1;
-    for (let index = 0; index < restored.length; index += 1) {
-      const message = restored[index];
-      if (message.name === name || (row.steering_turn_id && message.historyId?.startsWith(`${row.steering_turn_id}:`))) anchor = index;
+    if (item.steeringAfter === "user") {
+      for (let index = restored.length - 1; index >= 0; index--) {
+        const message = restored[index];
+        if (message.role !== "user" || message.name?.startsWith("__native_steered:")) continue;
+        if (row.steering_turn_id ? message.historyId !== `${row.steering_turn_id}:user` : message.content !== row.runInput) continue;
+        anchor = index;
+        break;
+      }
+    } else if (item.steeringAfter) {
+      anchor = restored.findIndex(message => message.historyId === item.steeringAfter);
+      const part = restored[anchor];
+      if (part?.role === "assistant" && item.steeringOffset !== undefined) {
+        // A markdown part can keep growing after the guide. The suffix
+        // retains the native ID and completion metadata for later updates.
+        const offset = item.steeringOffset - (splitOffsets.get(item.steeringAfter) ?? 0);
+        if (offset > 0 && offset < part.content.length) {
+          restored.splice(anchor, 1,
+            { role: "assistant", content: part.content.slice(0, offset), historyId: `copilot-before:${historyId}` },
+            { ...part, content: part.content.slice(offset) });
+          splitOffsets.set(item.steeringAfter, item.steeringOffset);
+        } else if (offset === 0) {
+          anchor--;
+        }
+      }
+      if (part?.toolCalls?.some(call => call.id === restored[anchor + 1]?.toolCallId)) anchor++;
+    }
+    if (anchor >= 0) {
+      // Multiple accepted guides can share the same preceding part.
+      while (restored[anchor + 1]?.name === name) anchor++;
+    } else {
+      // Older receipts only recorded a turn, not a specific part.
+      for (let index = 0; index < restored.length; index += 1) {
+        const message = restored[index];
+        if (message.name === name || (row.steering_turn_id && message.historyId?.startsWith(`${row.steering_turn_id}:`))) anchor = index;
+      }
     }
     if (anchor < 0 && row.runInput !== null) {
       let userIndex = -1;

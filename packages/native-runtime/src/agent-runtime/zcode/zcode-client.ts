@@ -37,6 +37,7 @@ interface Run {
   queue: AsyncEventQueue<AgentEvent>;
   text: string;
   finalMessageId?: string;
+  textOffsets: Map<string, number>;
   aborted: boolean;
   finished: boolean;
   lastSeq: number;
@@ -125,7 +126,10 @@ export function decodeZCodeHistory(
     if (!hasQuestionTool || text || reasoning.length || tools.length || info.role !== "assistant") messages.push({ role: info.role, content: text, historyId: typeof messageId === "string" ? messageId : undefined,
       ...(isSteered ? { name: `__native_steered:${messageId}` } : {}),
       ...(images.length ? { images } : {}),
-      ...(reasoning.length ? { presentation: { reasoning } } : {}),
+      ...(typeof messageId === "string" || reasoning.length ? { presentation: {
+        ...(typeof messageId === "string" ? { nativeMessageId: messageId } : {}),
+        ...(reasoning.length ? { reasoning } : {}),
+      } } : {}),
       ...(tools.length ? { toolCalls: tools.map(part => ({ id: String(part.callId ?? part.callID ?? part.toolCallId ?? part.partId ?? part.id), name: String(part.tool ?? part.toolName ?? "ZCode tool"), arguments: nativeRecord(nativeRecord(part.state).input ?? part.input) })) } : {}),
     });
     for (const tool of tools) {
@@ -621,7 +625,7 @@ export class ZCodeClient implements NativeSessionProtocol {
       goal: options?.goal ? new ZCodeGoal(this.rpc, id, input.trim()) : undefined,
       queue: new AsyncEventQueue(), text: "", aborted: false, finished: false,
       lastSeq: typeof subscribed.eventSeq === "number" ? subscribed.eventSeq : 0,
-      toolIds: new Set(), handledQuestionToolIds: new Set(), reasoningId: randomUUID(),
+      toolIds: new Set(), handledQuestionToolIds: new Set(), reasoningId: randomUUID(), textOffsets: new Map(),
     };
     this.runs.set(id, run);
     if (this.pendingPreparations.get(id)?.signal === signal) this.pendingPreparations.delete(id);
@@ -787,7 +791,14 @@ export class ZCodeClient implements NativeSessionProtocol {
           run.finalMessageId = typeof payload.assistantMessageId === "string" && payload.assistantMessageId.trim()
             ? payload.assistantMessageId : undefined;
         }
-        run.queue.push({ type: "text_chunk", text: delta, turnId: typeof params.turnId === "string" ? params.turnId : undefined });
+        const nativeMessageId = typeof payload.assistantMessageId === "string" && payload.assistantMessageId
+          ? payload.assistantMessageId : undefined;
+        if (nativeMessageId) {
+          const nativeTextOffset = run.textOffsets.get(nativeMessageId) ?? 0;
+          run.textOffsets.set(nativeMessageId, nativeTextOffset + payload.delta.length);
+          run.queue.push({ type: "text_chunk", text: payload.delta, nativeMessageId, nativeTextOffset,
+            turnId: typeof params.turnId === "string" ? params.turnId : undefined });
+        } else run.queue.push({ type: "text_chunk", text: delta, turnId: typeof params.turnId === "string" ? params.turnId : undefined });
       }
       else if (payload.kind === "reasoning_delta" && typeof payload.delta === "string") run.queue.push({ type: "reasoning_summary_delta", itemId: String(payload.partId ?? params.turnId ?? run.reasoningId), sectionIndex: 0, delta: payload.delta });
       else if (payload.kind === "tool_call" && typeof payload.toolCallId === "string" && !run.toolIds.has(payload.toolCallId)) {

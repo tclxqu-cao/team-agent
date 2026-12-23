@@ -67,29 +67,35 @@ export class AcpSessionProjection {
     this.tools.clear();
   }
 
-  private appendChunk(role: "user" | "assistant", content: unknown): void {
-    if (this.current?.role !== role || this.current.presentation?.reasoning) {
-      this.current = { role, content: "" };
+  private appendChunk(role: "user" | "assistant", content: unknown, nativeMessageId?: string): number {
+    const saved = nativeMessageId && this.messages.find(row =>
+      row.role === role && row.presentation?.nativeMessageId === nativeMessageId);
+    if (!saved && (this.current?.role !== role || this.current.presentation?.reasoning || nativeMessageId)) {
+      this.current = { role, content: "", ...(nativeMessageId ? { presentation: { nativeMessageId } } : {}) };
       this.messages.push(this.current);
     }
+    const row = saved || this.current!;
+    const offset = row.content.length;
     const part = nativeRecord(content);
     if (part.type === "image" && typeof part.mimeType === "string" && typeof part.data === "string") {
-      (this.current.images ??= []).push(`data:${part.mimeType};base64,${part.data}`);
+      (row.images ??= []).push(`data:${part.mimeType};base64,${part.data}`);
     } else {
-      this.current.content += acpText(content);
+      row.content += acpText(content);
     }
+    return offset;
   }
 
   update(update: NativeJsonPacket, live = false): AgentEvent[] {
+    const nativeMessageId = typeof update.messageId === "string" ? update.messageId : undefined;
     switch (update.sessionUpdate) {
       case "user_message_chunk":
-        if (!live) this.appendChunk("user", update.content);
+        if (!live) this.appendChunk("user", update.content, nativeMessageId);
         return [];
       case "agent_message_chunk": {
         const text = acpText(update.content);
         if (!text) return [];
-        this.appendChunk("assistant", update.content);
-        return [{ type: "text_chunk", text }];
+        const nativeTextOffset = this.appendChunk("assistant", update.content, nativeMessageId);
+        return [{ type: "text_chunk", text, ...(nativeMessageId ? { nativeMessageId, nativeTextOffset } : {}) }];
       }
       case "agent_thought_chunk":
         return this.appendThought(update.content);

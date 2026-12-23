@@ -119,7 +119,7 @@ describe("VS Code Copilot native adapter", () => {
     expect(sessions).toHaveLength(1);
     expect(sessions[0]).toMatchObject({ nativeSessionId: f.sessionURI, cwd: "/workspace/project", sourceLabel: "VS Code Copilot", canResume: true });
     const detail = await f.adapter.getSession(f.sessionURI);
-    expect(detail.messages).toEqual([{ role: "user", content: "old", historyId: "older:user" }]);
+    expect(detail.messages).toEqual([{ role: "user", content: "old", historyId: "older:user", presentation: { nativeMessageId: "older:user" } }]);
     expect(await f.adapter.listModels()).toEqual([{ id: "native-model", displayName: "Native Model" }]);
     expect(f.messages.every(message => ["initialize", "subscribe", "listSessions", "fetchTurns"].includes(message.method))).toBe(true);
     expect(f.session.activeClients).toEqual([{ clientId: "original-editor", displayName: "VS Code", tools: [] }]);

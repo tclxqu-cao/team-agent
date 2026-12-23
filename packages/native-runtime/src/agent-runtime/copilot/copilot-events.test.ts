@@ -10,7 +10,7 @@ describe("VS Code Copilot projection", () => {
   it("projects native parts without duplicate text or tools across repeated snapshots", () => {
     const p = new CopilotEventProjection(); const t = turn();
     t.responseParts = [{ kind: ResponsePartKind.Markdown, id: "m", content: "Hello" }];
-    expect(p.consume(t)).toEqual([{ type: "text_chunk", text: "Hello", itemId: "m", turnId: t.id }]);
+    expect(p.consume(t)).toEqual([{ type: "text_chunk", text: "Hello", itemId: "m", turnId: t.id, nativeMessageId: `${t.id}:m`, nativeTextOffset: 0 }]);
     expect(p.consume(t)).toEqual([]);
     t.responseParts[0] = { kind: ResponsePartKind.Markdown, id: "m", content: "Hello world" };
     t.responseParts.push({ kind: ResponsePartKind.ToolCall, toolCall: tool });
@@ -64,7 +64,7 @@ describe("VS Code Copilot projection", () => {
     const chat: ChatState = { resource: "ahp-chat:/c", title: "test", modifiedAt: "", status: SessionStatus.InProgress,
       turns: [completed, completed], activeTurn: active };
     expect(copilotHistory(chat)).toEqual([
-      { role: "user", content: "hello", historyId: "native-turn:user" },
+      { role: "user", content: "hello", historyId: "native-turn:user", presentation: { nativeMessageId: "native-turn:user" } },
       { role: "assistant", content: "same", historyId: "native-turn:m", presentation: { nativeMessageId: "native-turn:m" } },
       { role: "assistant", content: "same", historyId: "native-turn:other", presentation: { nativeMessageId: "native-turn:other" } },
     ]);

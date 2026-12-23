@@ -140,13 +140,15 @@ export async function executeHostedCaRun(
     const stored = await sessionStore.get(sessionId);
     if (stored) await sessionStore.update(sessionId, { metadata: { ...stored.metadata, [BOT_RUNTIME_MARKER]: undefined } });
   }
-  const delegation = personal?.delegationEnabled !== false;
-  const personalTools = personal && !nativeBotEngine ? personalAgentTools(runId, sessionId, request => questions.createQuestion(request, sessionId), !delegation || session.metadata.delegatedByPersonalAgentSession ? undefined : {
+  const canDelegate = personal?.delegationEnabled !== false;
+  const isDelegatedSession = Boolean(session.metadata.delegatedByPersonalAgentSession);
+  const personalTools = personal && !nativeBotEngine ? personalAgentTools(runId, sessionId, request => questions.createQuestion(request, sessionId), !canDelegate || isDelegatedSession ? undefined : {
     start: (task, targetSessionId) => control.startDelegatedRun(task, targetSessionId),
     phase: targetSessionId => control.delegatedPhase(targetSessionId),
-  }).filter(tool => delegation || !["personal_agent_dispatch", "personal_agent_schedule"].includes(tool.name)) : [];
+  }).filter(tool => canDelegate || !["personal_agent_dispatch", "personal_agent_schedule"].includes(tool.name)) : [];
   if (personal && !nativeBotEngine && options.allowBotTools !== false) {
-    personalTools.push(...customerBotSessionTools(sessionId).filter(tool => delegation || tool.name === "bot_schedule"));
+    personalTools.push(...customerBotSessionTools(sessionId).filter(tool =>
+      tool.name === "bot_schedule" ? !isDelegatedSession : canDelegate));
   }
   const computerEnabled = !personal || personalAgentComputerEnabled(personal);
   const allowedPersonalTools = personal ? [
@@ -166,7 +168,7 @@ export async function executeHostedCaRun(
     ],
     skillsProjectDir: settings.workingDirectory,
     memoryEnabled: false,
-    instructions: personalAgentInstructions(personal, personalTools.some(tool => tool.name === "personal_agent_delegate"))
+    instructions: personalAgentInstructions(personal, personalTools)
       + (options.scheduledBot ? "\n" + BOT_EXECUTION_INSTRUCTIONS : ""),
   };
   const runWorkingDirectory = personalBotId ? join(baseDir, ".agent-data", "personal-agent", personalBotId)

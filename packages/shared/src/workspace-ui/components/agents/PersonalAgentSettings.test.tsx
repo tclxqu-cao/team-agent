@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BOT_LOCAL_TOOLS, type PersonalAgentProfile } from "../../../contracts/personal-agent";
+import BotSettingsFrame from "./BotSettingsFrame";
 import { botSections, PersonalAgentSettings, type BotSection } from "./PersonalAgentSettings";
 
 function render(mobile: boolean, overrides: Partial<PersonalAgentProfile> = {}, active: BotSection = "execution") {
@@ -13,6 +14,21 @@ function render(mobile: boolean, overrides: Partial<PersonalAgentProfile> = {}, 
 }
 
 describe("PersonalAgentSettings", () => {
+  it("keeps the mobile icon actions accessible and submits the settings form from the header", () => {
+    const html = renderToStaticMarkup(<BotSettingsFrame titleId="title" title="编辑 Bot" mobile ready busy={false}
+      active="basic" sections={botSections} onSelect={() => {}} onDismiss={() => {}} onSave={() => {}} onRetry={() => {}}>
+      <input name="name" />
+    </BotSettingsFrame>);
+    const header = html.split("</header>")[0];
+    const formId = html.match(/<form id="([^"]+)"/)?.[1];
+    expect(formId).toBeTruthy();
+    expect(header).toMatch(/<header[^>]*tabindex="-1"/i);
+    expect(header).toMatch(/<button type="button"[^>]*aria-label="关闭编辑 Bot"[^>]*><svg/);
+    expect(header).toContain(`type="submit" form="${formId}"`);
+    expect(header).toMatch(/aria-label="保存"[^>]*><svg/);
+    expect(html).not.toContain("<footer");
+  });
+
   it("keeps the desktop permissions and delegation controls together", () => {
     expect(botSections.map(section => section.label)).toEqual(["基本信息", "能力与权限", "身份与记忆", "高级设置"]);
     const html = render(false);

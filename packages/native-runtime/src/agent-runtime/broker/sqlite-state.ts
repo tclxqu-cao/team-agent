@@ -703,7 +703,30 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
     return this.updateGoalState(sessionId, (state) => cancelQueuedSessionMessage(state, messageId));
   }
 
-  completeSteeredMessage(sessionId: string, messageId: string, runId: string | null): SessionGoalState {
+  // Copilot drops the pending message on consumption. Keep the last native
+  // part visible at dispatch in the receipt, even after run events expire.
+  private steeringReceipt(item: SessionGoal, run: BrokerRunRecord | null): string {
+    if (run?.agentType !== "copilot") return JSON.stringify(item);
+    const events = this.readRunEvents(run.runId, run.nextSequence, 0);
+    for (let index = events.length - 1; index >= 0; index--) {
+      const { event } = events[index];
+      if (!("turnId" in event) || !event.turnId) continue;
+      const part = event.type === "text_chunk" || event.type === "reasoning_summary_delta" ? event.itemId
+        : event.type === "tool_call" ? `${event.toolCall.id}:call`
+        : event.type === "tool_result" ? `${event.result.toolCallId}:result` : undefined;
+      if (!part) continue;
+      const steeringOffset = event.type === "text_chunk" ? events.reduce((length, entry) => {
+        const delta = entry.event;
+        return delta.type === "text_chunk" && delta.turnId === event.turnId && delta.itemId === part
+          ? length + delta.text.length : length;
+      }, 0) : undefined;
+      return JSON.stringify({ ...item, steeringAfter: `${event.turnId}:${part}`, steeringOffset });
+    }
+    return JSON.stringify({ ...item, steeringAfter: "user" });
+  }
+
+  completeSteeredMessage(sessionId: string, messageId: string, run: BrokerRunRecord | null): SessionGoalState {
+    const runId = run?.runId ?? null;
     return this.database.db.transaction(() => {
       const next = this.updateGoalState(sessionId, state => {
         const item = state.queued.find(candidate => candidate.id === messageId && candidate.kind === "message");
@@ -719,7 +742,7 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
       ).get(runId) as { turn_id: string } | undefined : undefined;
       if (item) this.database.db.prepare(
         "UPDATE native_runtime_message_receipt SET item=?,status='completed',run_id=?,steering_turn_id=? WHERE session_id=? AND queue_item_id=?",
-      ).run(JSON.stringify(item), runId, nativeTurn?.turn_id ?? null, sessionId, messageId);
+      ).run(this.steeringReceipt(item, run), runId, nativeTurn?.turn_id ?? null, sessionId, messageId);
       return next;
     })();
   }
@@ -728,17 +751,35 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
     return this.database.db.transaction(() => {
       const next = this.updateGoalState(sessionId, state => completeSteeredSessionGoal(state, goal.id, this.now()));
       const completed = next.history.find(item => item.id === goal.id && item.lastReason === "steered");
-      if (completed && run.agentType === "copilot") {
-        this.database.db.prepare(`
-          INSERT OR IGNORE INTO native_runtime_message_receipt(session_id,source_message_id,queue_item_id,item,status,run_id,steering_turn_id)
-          VALUES (?,?,?,?,'completed',?,(
-            SELECT json_extract(payload,'$.turnId') FROM native_runtime_event
-            WHERE run_id=? AND json_extract(payload,'$.turnId') IS NOT NULL ORDER BY sequence ASC LIMIT 1
-          ))
-        `).run(sessionId, goal.sourceMessageId ?? goal.id, goal.id, JSON.stringify(completed), run.runId, run.runId);
-      }
+      if (completed && (run.agentType === "copilot" || run.agentType === "claude-code")) this.insertSteeringReceipt(run, completed);
       return next;
     })();
+  }
+
+  recordDirectSteer(run: BrokerRunRecord, id: string, input: string): void {
+    const now = this.now();
+    this.insertSteeringReceipt(run, {
+      id, sessionId: run.sessionId, kind: "message", objective: input, position: 0,
+      status: "completed", lastReason: "steered", createdAt: now, updatedAt: now,
+    });
+  }
+
+  private insertSteeringReceipt(run: BrokerRunRecord, item: SessionGoal): void {
+    this.database.db.prepare(`
+      INSERT OR IGNORE INTO native_runtime_message_receipt(session_id,source_message_id,queue_item_id,item,status,run_id,steering_turn_id)
+      VALUES (?,?,?,?,'completed',?,(
+        SELECT json_extract(payload,'$.turnId') FROM native_runtime_event
+        WHERE run_id=? AND json_extract(payload,'$.turnId') IS NOT NULL ORDER BY sequence ASC LIMIT 1
+      ))
+    `).run(run.sessionId, item.sourceMessageId ?? item.id, item.id, this.steeringReceipt(item, run), run.runId, run.runId);
+  }
+
+  claudeSteeringIds(sessionId: string): string[] {
+    const rows = this.database.db.prepare(`
+      SELECT queue_item_id FROM native_runtime_message_receipt
+      WHERE session_id=? AND status='completed' AND json_extract(item, '$.lastReason')='steered' ORDER BY rowid
+    `).all(sessionId) as Array<{ queue_item_id: string }>;
+    return rows.map(row => row.queue_item_id);
   }
 
   private readCopilotSteering(sessionId: string): NonNullable<SessionHistoryFacts["copilotSteering"]> {
@@ -747,7 +788,7 @@ export class SQLiteBrokerState implements BrokerState, ImportedAgentWorkspaceRep
        FROM native_runtime_message_receipt receipt
        LEFT JOIN native_runtime_run run ON run.run_id = receipt.run_id
        WHERE receipt.session_id = ? AND receipt.status = 'completed'
-       ORDER BY receipt.rowid ASC`,
+       ORDER BY json_extract(receipt.item, '$.updatedAt'), receipt.rowid`,
     ).all(sessionId) as NonNullable<SessionHistoryFacts["copilotSteering"]>["rows"];
     return {
       queuedIds: new Set(this.getGoalState(sessionId).queued.map(item => `copilot-steering:${item.id}`)),

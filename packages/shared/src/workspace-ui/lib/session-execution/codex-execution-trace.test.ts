@@ -17,6 +17,57 @@ function message(value: Partial<ChatMessage> & Pick<ChatMessage, "id" | "role">)
 }
 
 describe("Codex execution trace projection", () => {
+  it.each([false, true])("keeps restored inline work before resumed live progress (checkpoint in history: %s)", (restoredCheckpoint) => {
+    const input = message({ id: "input", role: "user", presentation: { executionTrace: { turnId: "t", segmentIndex: 0 } } });
+    const early = message({ id: "codex-trace:t:agent:first", role: "assistant", content: "First",
+      presentation: { agentMessagePhase: "commentary", nativeMessageId: "codex-trace:t:agent:first" } });
+    const tool = message({ id: "tool", role: "assistant", toolCalls: [{ id: "call", name: "shell", arguments: {} }] });
+    const checkpoint = message({ id: "marker", role: "assistant", isCompactionSummary: true });
+    const history = [input, early, tool, ...(restoredCheckpoint ? [checkpoint] : [])];
+    const resumed = restoredCheckpoint ? history : applyCodexLiveExecutionEvent(history, "t", {
+      type: "compaction_completed", itemId: "checkpoint", label: "Compacted",
+    });
+    const result = applyCodexLiveExecutionEvent(resumed, "t", {
+      type: "text_chunk", itemId: "second", messagePhase: "commentary", text: "Later",
+    });
+    const visible = result.flatMap(row => row.executionTrace?.liveMessages ?? [row]);
+    expect(visible.map(row => row.isCompactionSummary ? "checkpoint" : row.content || row.id))
+      .toEqual(["input", "First", "tool", "checkpoint", "Later"]);
+  });
+
+  it.each([false, true])("resumes a restored follow-up by native segment without a steering flag (previous trace: %s)", (withPrevious) => {
+    const input = (segmentIndex: number) => message({ id: "user-" + segmentIndex, role: "user",
+      presentation: { executionTrace: { turnId: "t", segmentIndex } } });
+    const previous = applyCodexLiveExecutionEvent([input(0)], "t", {
+      type: "tool_call", toolCall: { id: "old", name: "shell", arguments: {} },
+    });
+    const saved = message({ id: "saved", role: "assistant", content: "Follow-up", presentation: { agentMessagePhase: "commentary" } });
+    const history = [...(withPrevious ? previous : []), input(1), saved];
+    const resumed = applyCodexLiveExecutionEvent(history, "t", {
+      type: "text_chunk", itemId: "new", messagePhase: "commentary", text: "Later",
+    });
+    expect(resumed.slice(0, -1)).toEqual(history);
+    expect(resumed.at(-1)?.executionTrace).toMatchObject({ segmentIndex: 1, liveMessages: [{ content: "Later" }] });
+    if (withPrevious) {
+      const late = applyCodexLiveExecutionEvent(resumed, "t", {
+        type: "tool_result", result: { toolCallId: "old", content: "Done" },
+      });
+      expect(late[1].executionTrace?.liveMessages?.[0].toolCalls?.[0].result).toBe("Done");
+      expect(late.at(-1)).toBe(resumed.at(-1));
+    }
+  });
+
+  it("keeps resumed tools before a saved final answer and queued input", () => {
+    const input = message({ id: "input", role: "user", presentation: { executionTrace: { turnId: "t" } } });
+    const final = message({ id: "final", role: "assistant", content: "Done",
+      presentation: { agentMessagePhase: "final_answer", reasoning: [{ sectionIndex: 0, text: "Checked" }] } });
+    const queued = message({ id: "next", role: "user", isQueued: true });
+    const result = applyCodexLiveExecutionEvent([input, final, queued], "t", {
+      type: "tool_call", toolCall: { id: "call", name: "shell", arguments: {} },
+    });
+    expect(result.map(row => row.id)).toEqual(["input", "codex-execution-trace:t", "final", "next"]);
+  });
+
   it("retires only the unfinished final item when the same turn resumes after steering", () => {
     const input = message({ id: "input", role: "user", isSteered: true });
     const persisted = message({ id: "codex-trace:t:agent:saved", role: "assistant", content: "saved",

@@ -9,6 +9,7 @@ import {
 } from "./opencode-runtime-adapter.js";
 import { OpenCodeStreamDisconnect, type OpenCodeServerEvent } from "./opencode-server-client.js";
 import { OpenCodeV2EventCodec, v2Message } from "./opencode-v2-codec.js";
+import { mergeProjectionMessages } from "../broker/session-projection.js";
 import {
   openCodeFormQuestion, openCodeQuestionId, OPENCODE_QUESTION_ASKED, OPENCODE_QUESTION_RESOLVED,
   type OpenCodeQuestionRequest,
@@ -164,7 +165,7 @@ describe("OpenCode persisted execution failures", () => {
     const adapter = new OpenCodeRuntimeAdapter({ server: failedServer().server });
     const detail = await adapter.getSession("ses_1");
     expect(detail.events).toEqual([failureEvent]);
-    expect(detail.messages).toEqual([{ role: "user", content: "render" }]);
+    expect(detail.messages).toEqual([{ role: "user", content: "render", presentation: { nativeMessageId: "msg_user" } }]);
     expect((await adapter.getSessionPaged("ses_1", { limit: 50 })).events).toEqual([failureEvent]);
   });
 
@@ -251,6 +252,34 @@ describe("OpenCode mid-turn steering", () => {
     expect((await adapter.getSessionPaged("ses_1", { limit: 1 })).messages.map(row => row.content)).toEqual(["hint"]);
   });
 
+  it("uses the submitted IDs for a repeated steer when there is only text to replay", async () => {
+    const fixture = mockServer();
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    const result = drain(adapter.run(session.id, "continue"));
+    await vi.waitFor(() => expect(fixture.client.session.promptAsync).toHaveBeenCalledOnce());
+    await adapter.steer(session.id, "continue");
+    const [first, steer] = fixture.client.session.promptAsync.mock.calls.map(([request]) => request!.body!.messageID!);
+    const history = [
+      v2Message({ id: first, type: "user", text: "continue" }, session.id),
+      v2Message({ id: "a", type: "assistant", time: { created: 2 }, content: [{ type: "text", text: "early" }] }, session.id),
+      v2Message({ id: steer, type: "user", text: "continue" }, session.id),
+    ];
+    Object.assign(fixture.client.session, { messages: vi.fn(async () => ({ data: history })) });
+    try {
+      for (const detail of [await adapter.getSession(session.id), await adapter.getSessionPaged(session.id, { limit: 1 })]) {
+        const merged = mergeProjectionMessages(detail.messages, {
+          runId: "run", sessionId: detail.id, nativeSessionId: session.id, agentType: "opencode",
+          input: "continue", status: "active", nextSequence: 2, controller: "web",
+          permissionMode: "auto-approval", createdAt: 1, terminalAt: null, goalId: null,
+        }, ["early", "later"].map((text, i) => ({ runId: "run", sequence: i + 1, event: { type: "text_chunk", text } })));
+        expect(merged.map(row => row.content)).toEqual(["continue", "early", "continue", "later"]);
+      }
+    } finally {
+      fixture.emit({ type: "session.idle", properties: { sessionID: session.id } });
+      await result;
+    }
+  });
+
   it("admits steering on the existing run and ignores echoed user text in the assistant stream", async () => {
     const fixture = mockServer();
     const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
@@ -273,7 +302,7 @@ describe("OpenCode mid-turn steering", () => {
     }, delta: "change direction" } });
     expect(fixture.client.session.abort).not.toHaveBeenCalled();
     fixture.emit({ type: "session.idle", properties: { sessionID: "ses_1" } });
-    expect(await result).not.toContainEqual({ type: "text_chunk", text: "change direction" });
+    expect(await result).not.toContainEqual(expect.objectContaining({ type: "text_chunk", text: "change direction" }));
     await expect(adapter.steer("ses_1", "after completion")).resolves.toBe(false);
   });
 
@@ -495,11 +524,15 @@ describe("OpenCode runtime mapping", () => {
         { id: "tool", sessionID: session.id, messageID: "msg_1", type: "tool", callID: "call_1", tool: "read", state: { status: "completed", input: { filePath: "a" }, output: "ok", title: "read", metadata: {}, time: { start: 1, end: 2 } } },
       ],
     }]);
-    expect(messages[0]).toMatchObject({ role: "assistant", content: "done", images: ["data:image/png;base64,AAAA"] });
-    expect(messages[0].presentation?.reasoning?.map((section) => section.sectionIndex)).toEqual([0, 0]);
-    expect(messages[0].presentation?.reasoning?.[0].text).toBe("thinking");
-    expect(messages[0].toolCalls?.[0]).toMatchObject({ id: "call_1", name: "read" });
-    expect(messages[1]).toEqual({ role: "tool", toolCallId: "call_1", content: "ok" });
+    expect(messages.map(row => row.presentation?.nativeMessageId)).toEqual([
+      "msg_1:text", "msg_1:reason", "msg_1:reason-2", "msg_1:image", "msg_1:tool", undefined,
+    ]);
+    expect(messages[0]).toMatchObject({ role: "assistant", content: "done", presentation: { nativeParentMessageId: "user_1" } });
+    expect(messages[1].presentation?.reasoning).toEqual([{ itemId: "reason", sectionIndex: 0, text: "thinking" }]);
+    expect(messages[2].presentation?.reasoning).toEqual([{ itemId: "reason-2", sectionIndex: 0, text: "verify" }]);
+    expect(messages[3].images).toEqual(["data:image/png;base64,AAAA"]);
+    expect(messages[4].toolCalls?.[0]).toMatchObject({ id: "call_1", name: "read" });
+    expect(messages[5]).toEqual({ role: "tool", toolCallId: "call_1", content: "ok" });
   });
 });
 
@@ -605,8 +638,8 @@ describe("OpenCodeRuntimeAdapter", () => {
     } });
     fixture.emit({ type: "session.idle", properties: { sessionID: "ses_1" } });
     await expect(result).resolves.toEqual([
-      { type: "text_chunk", text: "hello" },
-      { type: "text_chunk", text: " world" },
+      { type: "text_chunk", text: "hello", itemId: "part_1", nativeMessageId: "assistant_1:part_1", nativeParentMessageId: "user_1", nativeTextOffset: 0 },
+      { type: "text_chunk", text: " world", itemId: "part_1", nativeMessageId: "assistant_1:part_1", nativeParentMessageId: "user_1", nativeTextOffset: 5 },
       { type: "text_done" },
       { type: "done", finalText: "hello world", forkPoint: { messageId: "assistant_1" } },
     ]);
@@ -645,7 +678,7 @@ describe("OpenCodeRuntimeAdapter", () => {
     fixture.emit({ type: "message.part.updated", properties: { part: completed } });
     fixture.emit({ type: "session.idle", properties: { sessionID: "ses_1" } });
     const events = await result;
-    expect(events).toContainEqual({ type: "tool_call", toolCall: { id: "task-call", name: "task", arguments: input } });
+    expect(events).toContainEqual({ type: "tool_call", nativeMessageId: "parent-message:task-part", toolCall: { id: "task-call", name: "task", arguments: input } });
     expect(events).toContainEqual(expect.objectContaining({ type: "tool_result", result: expect.objectContaining({
       toolCallId: "task-call", content: output,
     }) }));
@@ -924,9 +957,9 @@ describe("OpenCode native history paging", () => {
     ]);
     expect(page.messages.every((message) => typeof message.historyId === "string" && message.historyId)).toBe(true);
     expect(page.history).toMatchObject({
-      totalItems: 4,
+      totalItems: 5,
       hasMore: true,
-      nextCursor: "history.v1.2",
+      nextCursor: "history.v1.3",
       newerCursor: null,
       kind: "latest",
       delivery: "legacy-full",
@@ -940,11 +973,11 @@ describe("OpenCode native history paging", () => {
     const latest = await adapter.getSessionPaged("ses_1", { limit: 2 });
     const older = await adapter.getSessionPaged("ses_1", { before: latest.history!.nextCursor! });
 
-    expect(older.messages.map((message) => message.role)).toEqual(["user", "assistant", "tool"]);
+    expect(older.messages.map((message) => message.role)).toEqual(["user", "assistant", "assistant", "tool"]);
     const toolResult = older.messages.find((message) => message.role === "tool");
     expect(toolResult?.toolCallId).toBe("call_1");
     expect(toolResult?.content).toBe("ok");
-    expect(older.history).toMatchObject({ totalItems: 4, hasMore: false, nextCursor: null });
+    expect(older.history).toMatchObject({ totalItems: 5, hasMore: false, nextCursor: null });
     expect(older.history?.revision).toBe(latest.history?.revision);
   });
 

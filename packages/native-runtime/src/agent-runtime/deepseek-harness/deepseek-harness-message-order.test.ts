@@ -97,8 +97,8 @@ describe("Harness transcript recovery order", () => {
       record("user/message", 1742, { role: "user", content: "selected model", source: { kind: "model-selection" } }),
     ]);
     expect(history.messages).toEqual([
-      { role: "user", content: input, historyId: "dsh:1739" },
-      { role: "user", content: input, historyId: "dsh:1741", name: "__native_steered:harness:24:1741" },
+      { role: "user", content: input, historyId: "dsh:1739", presentation: { nativeMessageId: "dsh:1739" } },
+      { role: "user", content: input, historyId: "dsh:1741", name: "__native_steered:harness:24:1741", presentation: { nativeMessageId: "dsh:1741" } },
     ]);
   });
 

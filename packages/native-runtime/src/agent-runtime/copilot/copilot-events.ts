@@ -67,7 +67,7 @@ export function copilotHistory(chat: ChatState): Message[] {
     role: "user", content: chat.steeringMessage.message.text,
     historyId: `copilot-steering:${chat.steeringMessage.id}`, name: "__native_steering_pending",
   });
-  return messages.map(message => message.role === "assistant" ? {
+  return messages.map(message => (message.role === "assistant" || message.role === "user") && message.historyId ? {
     ...message, presentation: { ...message.presentation, nativeMessageId: message.historyId },
   } : message);
 }
@@ -87,13 +87,13 @@ export class CopilotEventProjection {
         const previous = seen.get(part.id) ?? "";
         const delta = part.content.startsWith(previous) ? part.content.slice(previous.length) : "";
         seen.set(part.id, part.content);
-        if (delta) events.push(part.kind === "markdown" ? { type: "text_chunk", text: delta, itemId: part.id, turnId: turn.id }
-          : { type: "reasoning_summary_delta", itemId: part.id, sectionIndex: 0, delta, turnId: turn.id });
+        if (delta) events.push(part.kind === "markdown" ? { type: "text_chunk", text: delta, itemId: part.id, turnId: turn.id, nativeMessageId: `${turn.id}:${part.id}`, nativeTextOffset: previous.length }
+          : { type: "reasoning_summary_delta", itemId: part.id, sectionIndex: 0, delta, turnId: turn.id, nativeMessageId: `${turn.id}:${part.id}`, nativeTextOffset: previous.length });
       } else if (part.kind === "toolCall") {
         const tool = part.toolCall;
         if (tool.status !== "streaming" && !this.calls.has(tool.toolCallId)) {
           this.calls.add(tool.toolCallId);
-          events.push({ type: "tool_call", toolCall: copilotToolCall(tool), turnId: turn.id });
+          events.push({ type: "tool_call", toolCall: copilotToolCall(tool), turnId: turn.id, nativeMessageId: `${turn.id}:${tool.toolCallId}:call` });
         }
         if (["completed", "cancelled"].includes(tool.status) && !this.results.has(tool.toolCallId)) {
           this.results.add(tool.toolCallId);

@@ -82,20 +82,29 @@ function catalog(repository: SeedRepository, fileSystem?: CodexSessionCatalogFil
   });
 }
 
-function codexWithCatalog(ids: string[]) {
+function codexWithCatalog(ids: string[], verified = false) {
   const diskCatalog = catalog(new SeedRepository(ids.map(id => entry({
     nativeSessionId: id,
     canonicalPath: `/sessions/${id}.jsonl`,
+    ...(verified ? { compatibility: { status: "direct" as const, readerVersion: "0.153.0" } } : {}),
   }))));
   vi.spyOn(diskCatalog, "start").mockImplementation(() => undefined);
   const thread = (id: string) => ({
-    id, name: id, preview: "", cwd: "/repo", createdAt: 100, updatedAt: 100,
+    id, name: verified && id === nativeId ? null : id,
+    preview: verified ? "评估".repeat(50_000) : "", cwd: "/repo", createdAt: 100, updatedAt: 100,
     path: null, status: { type: "idle" }, source: "cli", turns: [],
   });
-  const request = vi.fn(async (method: string, params?: { threadId?: string }) => {
+  const request = vi.fn(async (method: string, params?: { threadId?: string; includeTurns?: boolean }) => {
     switch (method) {
       case "thread/list": return { data: [thread("primary")], nextCursor: null };
       case "thread/read": return { thread: thread(params!.threadId!) };
+      case "thread/turns/list": return { data: ["latest", "older"].map(id => ({
+        id, status: "completed", items: [
+          { type: "userMessage", id: id + "-first", content: [{ type: "text", text: "原始提问" }] },
+          { type: "userMessage", id: id + "-second", content: [{ type: "text", text: "中途补充" }] },
+          { type: "agentMessage", id: id + "-answer", text: "完成", phase: "final_answer" },
+        ],
+      })), nextCursor: null };
       case "thread/start": return { thread: thread("created") };
       case "thread/fork": return { thread: thread("forked") };
       case "thread/name/set":
@@ -120,6 +129,28 @@ function codexWithCatalog(ids: string[]) {
 }
 
 describe("Codex adapter catalog integration", () => {
+  it("uses the same native turn boundaries for verified disk sessions, older pages and the query index", async () => {
+    const { service, request } = codexWithCatalog([nativeId], true);
+    try {
+      const sessions = await service.list();
+      const id = sessions.find(session => session.nativeSessionId === nativeId)!.id;
+      const latest = await service.get(id, { view: "core", limit: 1 });
+      expect(latest.history?.delivery).toBe("core");
+      expect(latest.title).toBe("评估".repeat(30));
+      expect(latest.messages.map(row => row.content)).toEqual(["原始提问", "中途补充", "完成"]);
+      expect(latest.messages.slice(0, 2).map(row => row.presentation?.executionTrace?.segmentIndex)).toEqual([0, 1]);
+      const older = await service.get(id, { view: "core", before: latest.history!.nextCursor!, limit: 1 });
+      expect(older.messages[0].presentation?.executionTrace?.turnId).toBe("older");
+      expect(older.history?.hasMore).toBe(false);
+      const index = await service.getQueryIndexNative(id);
+      expect(index?.revision).toBe(latest.history?.revision);
+      expect(index?.entries).toHaveLength(4);
+      expect(request).not.toHaveBeenCalledWith("thread/read", expect.objectContaining({ includeTurns: true }));
+    } finally {
+      await service.dispose();
+    }
+  });
+
   it("discovers catalog-only sessions and uses one full-history read for their legacy history", async () => {
     const { service, request } = codexWithCatalog(["primary", nativeId]);
     try {
@@ -130,6 +161,10 @@ describe("Codex adapter catalog integration", () => {
       await expect(service.getPagedDetail(legacy.id, { limit: 20 })).resolves.toBeNull();
       await expect(service.getQueryIndexNative(legacy.id)).resolves.toBeNull();
       await expect(service.get(legacy.id, { limit: 20 })).resolves.toMatchObject({ nativeSessionId: nativeId });
+      // Verification has now succeeded. An older-page cursor from this window
+      // must still use the same ordinals as the initial compatibility read.
+      await expect(service.getPagedDetail(legacy.id, { view: "core", before: "history.v1.3" })).resolves.toBeNull();
+      await expect(service.getQueryIndexNative(legacy.id)).resolves.toBeNull();
       expect(request.mock.calls.filter(([method]) => method === "thread/read")).toEqual([
         ["thread/read", { threadId: nativeId, includeTurns: true }],
       ]);

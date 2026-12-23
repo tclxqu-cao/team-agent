@@ -1,5 +1,5 @@
 import { useId, type FormEvent, type ReactNode } from "react";
-import { Bot, X } from "lucide-react";
+import { Bot, LoaderCircle, Save, X } from "lucide-react";
 import SessionLoading from "../sessions/SessionLoading";
 import "../../styles/settings-dialog.css";
 import "../../styles/bot-settings.css";
@@ -23,11 +23,15 @@ export default function BotSettingsFrame<T extends string>({ titleId, title, mob
   children: ReactNode;
 }) {
   const formId = useId();
-  const close = <button type="button" className="ui-icon-button app-settings__close" aria-label={"关闭" + title}
-    disabled={busy} onClick={onDismiss}><X size={20} aria-hidden="true" /></button>;
+  const close = <button type="button" className={mobile ? "bot-settings__action" : "ui-icon-button app-settings__close"}
+    aria-label={"关闭" + title} disabled={busy} onClick={onDismiss}><X size={20} aria-hidden="true" /></button>;
   const cancel = <button type="button" disabled={busy} className="settings-button" onClick={onDismiss}>取消</button>;
-  const save = <button type="submit" form={formId} className="settings-button settings-button--primary"
-    disabled={busy || !ready}>{busy ? "处理中…" : creating ? "创建 Bot" : mobile ? "保存" : "保存设置"}</button>;
+  const saveLabel = busy ? "处理中…" : creating ? "创建 Bot" : mobile ? "保存" : "保存设置";
+  const save = <button type="submit" form={formId} disabled={busy || !ready}
+    className={mobile ? "bot-settings__action" : "settings-button settings-button--primary"}
+    aria-label={mobile ? saveLabel : undefined} aria-busy={busy}>
+    {!mobile ? saveLabel : busy ? <LoaderCircle size={19} aria-hidden="true" /> : <Save size={19} aria-hidden="true" />}
+  </button>;
   const status = notice && <div className="bot-settings__notice">
     <p className="personal-agent-notice" data-error={notice.error} role={notice.error ? "alert" : "status"}>{notice.message}</p>
     {notice.error && !creating && <button className="settings-button" type="button" disabled={busy}
@@ -35,7 +39,8 @@ export default function BotSettingsFrame<T extends string>({ titleId, title, mob
   </div>;
 
   return <>
-    <header className="app-settings__header">
+    {/* Give showModal a non-interactive focus target before the mobile close button. */}
+    <header className="app-settings__header" tabIndex={mobile ? -1 : undefined}>
       {mobile ? <>{close}<h1 id={titleId}>{title}</h1>{save}</> : <>
         {profile ?? <h1 id={titleId}><Bot size={26} aria-hidden="true" />{title}</h1>}
         {close}

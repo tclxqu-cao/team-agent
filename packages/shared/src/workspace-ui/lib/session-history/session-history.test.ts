@@ -81,7 +81,7 @@ describe("native live/history ownership", () => {
     ]);
   });
 
-  it("keeps one OpenCode turn when the latest page begins at a steered input", () => {
+  it.each(["opencode", "claude-code", "zcode"] as const)("keeps one %s turn on a legacy page starting at a steer", agentType => {
     const early = { id: "early", name: "shell", arguments: {} };
     const late = { ...early, id: "late" };
     const before = [
@@ -99,7 +99,7 @@ describe("native live/history ownership", () => {
       { name: "__native_run:run", role: "assistant", toolCalls: [early] },
     ];
     const detail: SessionHistoryDetail = {
-      agentType: "opencode", snapshotRunId: "run", snapshotRunStatus: "terminal",
+      agentType, snapshotRunId: "run", snapshotRunStatus: "terminal",
       history: { delivery: "legacy-full", olderCursor: "older" },
       events: [
         { type: "reasoning_summary_delta", itemId: "r", sectionIndex: 0, delta: "checking" },
@@ -110,7 +110,9 @@ describe("native live/history ownership", () => {
       messages: [...after, ...replay],
     };
     const latest = restoreSessionHistoryPage(detail);
-    const prior = restoreSessionHistoryPage({ agentType: "opencode", messages: before });
+    const compareRows = (messages: typeof latest) => messages.map(({ timestamp: _timestamp, ...row }) => row);
+    expect(compareRows(restoreSessionHistoryPage({ ...detail, history: { olderCursor: "older" } }))).toEqual(compareRows(latest));
+    const prior = restoreSessionHistoryPage({ agentType, messages: before });
     let rows = mergePaginatedSessionHistory(latest, prior, "older");
     for (let i = 0; i < 3; i++) rows = restoreLatestSessionHistoryWindow(rows, latest, "full", detail.history).messages;
     expect(rows.map(row => row.id)).toEqual([...before, ...after].map(row => row.historyId));
@@ -138,11 +140,11 @@ describe("native live/history ownership", () => {
     expect(rows.at(-1)?.toolCalls?.[0].id).toBe("new");
   });
 
-  it("recovers the original native input when an older broker pages at a steer before any new output", async () => {
+  it.each(["opencode", "claude-code"] as const)("recovers the original %s input on an older broker before new output", async agentType => {
     const hint = { role: "user", content: "hint", historyId: "history-message.v1.2.c" };
     const input = { role: "user", content: "start", historyId: "history-message.v1.0.a" };
     const page: SessionHistoryDetail = {
-      agentType: "opencode", snapshotRunId: "run", snapshotRunStatus: "active",
+      agentType, snapshotRunId: "run", snapshotRunStatus: "active",
       history: { delivery: "legacy-full", olderCursor: "before", pageSize: 1 },
       messages: [hint, { role: "user", content: "start", name: "__native_run:run" }],
     };
@@ -150,11 +152,44 @@ describe("native live/history ownership", () => {
       ...page, history: { delivery: "legacy-full", olderCursor: null }, messages: [input, hint],
     });
     const received = vi.fn();
-    await loadProgressiveSessionHistoryPage({ getSession }, "session", "opencode", { limit: 1 }, received, () => true);
+    await loadProgressiveSessionHistoryPage({ getSession }, "session", agentType, { limit: 1 }, received, () => true);
     expect(getSession).toHaveBeenCalledTimes(2);
     expect(received).toHaveBeenCalledTimes(1);
     expect(received.mock.calls[0][0].messages).toEqual([input, hint]);
     expect(received.mock.calls[0][0].history.olderCursor).toBeNull();
+  });
+
+  it("keeps a live thought before a saved tool when the native input is already on the page", () => {
+    const toolCall = { id: "late", name: "read", arguments: {} };
+    const rows = restoreSessionHistoryPage({
+      agentType: "opencode", snapshotRunId: "run", snapshotRunStatus: "active",
+      history: { delivery: "legacy-full", olderCursor: "older" },
+      messages: [
+        { role: "user", content: "start", historyId: "input" },
+        { role: "assistant", name: "__native_reasoning:run:r",
+          presentation: { reasoning: [{ itemId: "r", sectionIndex: 0, text: "checking" }] } },
+        { role: "assistant", historyId: "saved", toolCalls: [toolCall] },
+      ],
+      events: [{ type: "reasoning_summary_delta", itemId: "r", sectionIndex: 0, delta: "checking" },
+        { type: "tool_call", toolCall }],
+    });
+    expect(rows.map(row => row.name ?? row.id)).toEqual(["input", "__native_reasoning:run:r", "saved"]);
+  });
+
+  it.each([true, false])("widens a full page only when the replay follows an unanswered input (answered=%s)", async answered => {
+    const page: SessionHistoryDetail = {
+      agentType: "opencode", snapshotRunId: "run", snapshotRunStatus: "active",
+      history: { olderCursor: "older", pageSize: 1 },
+      messages: [
+        { role: "user", content: "hint", historyId: "native" },
+        ...(answered ? [{ role: "assistant", content: "saved", historyId: "answer" }] : []),
+        { role: "user", content: "start", name: "__native_run:run" },
+        { role: "assistant", content: "live", name: "__native_run:run" },
+      ],
+    };
+    const getSession = vi.fn().mockResolvedValue(page);
+    await loadProgressiveSessionHistoryPage({ getSession }, "session", page.agentType, { limit: 1 }, vi.fn(), () => true);
+    expect(getSession).toHaveBeenCalledTimes(answered ? 1 : 2);
   });
 
   it("does not concatenate a superseded Codex draft into a later answer during core replay", () => {
@@ -479,6 +514,31 @@ describe("cached session history windows", () => {
     const merged = mergePaginatedSessionHistory(restored.messages, turns.slice(0, 4), "older");
     expect(merged.map((entry) => entry.content)).toEqual(turns.map((entry) => entry.content));
     expect(new Set(merged.map((entry) => entry.id)).size).toBe(6);
+  });
+
+  it("replaces an old engine-thread window when switching back to a cached session", () => {
+    const oldMarker = { ...assistant("thread-switch:first:runtime:opencode:session", "codex → opencode"), name: "__thread_switch__" };
+    const newMarker = { ...assistant("thread-switch:third:runtime:opencode:session", "zcode → opencode"), name: "__thread_switch__" };
+    const queued = { ...message("queued", "next"), isQueued: true };
+    const latestHistory = { ...history, revision: "engine:v2:third:0-empty:0", nextCursor: "engine-history.v2.third.4" };
+    for (const olderCursor of ["engine-history.v2.first.2", null]) {
+      const restored = restoreLatestSessionHistoryWindow([oldMarker, queued], [newMarker], "core", latestHistory, {
+        kind: "latest", olderCursor,
+      });
+      expect(restored.window.olderCursor).toBe(latestHistory.nextCursor);
+      expect(restored.messages.map(row => row.id)).toEqual([newMarker.id, queued.id]);
+    }
+  });
+
+  it("retains loaded engine history within the same switch epoch when the active revision changes", () => {
+    const marker = { ...assistant("thread-switch:third:runtime:opencode:session", "zcode → opencode"), name: "__thread_switch__" };
+    const cached = [...turns.slice(0, 2), marker];
+    const latestHistory = { ...history, revision: "engine:v2:third:new-native-revision:0", nextCursor: "engine-history.v2.third.4" };
+    for (const olderCursor of ["engine-history.v2.third.2", null]) {
+      const restored = restoreLatestSessionHistoryWindow(cached, [marker], "core", latestHistory, { kind: "latest", olderCursor });
+      expect(restored.window.olderCursor).toBe(olderCursor);
+      expect(restored.messages.map(row => row.id)).toEqual(cached.map(row => row.id));
+    }
   });
 
   it("keeps the oldest boundary when a new turn advances the latest page", () => {

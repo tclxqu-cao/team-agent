@@ -22,6 +22,7 @@ export {
   type RuntimeProgress,
 } from './entities.js';
 export {
+  mergeNativeTextDelta,
   mergeReasoningSummaryDelta,
   reduceRuntimeProgress,
 } from './native-runtime-events.js';

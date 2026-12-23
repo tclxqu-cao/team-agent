@@ -404,6 +404,12 @@ export function applyCodexLiveExecutionEvent(
   // A direct send can join a turn already running in Codex Desktop. It has
   // no queue steering flag, but new items still belong after that input.
   const input = messages[latestUserIndex];
+  const inputTrace = input?.presentation?.executionTrace;
+  // A compatibility page can start at a follow-up, without the optimistic
+  // steering flag or any of the preceding segment's rows.
+  const restoredSegment = inputTrace?.turnId === turnId ? inputTrace.segmentIndex : undefined;
+  const newerSegment = restoredSegment !== undefined
+    && restoredSegment > (messages[latestTraceIndex]?.executionTrace?.segmentIndex ?? 0);
   const continuesTurn = latestTraceIndex >= 0 && latestTraceIndex < latestUserIndex
     && input.awaitingHistory && !input.isGoal && input.sendState !== "failed" && input.sendState !== "unconfirmed"
     && messages[latestTraceIndex - 1]?.presentation?.completionDurationMs === undefined
@@ -417,7 +423,7 @@ export function applyCodexLiveExecutionEvent(
       && (message.executionTrace.segmentIndex ?? 0) === targetSegmentIndex)
     : matchingEventTraceIndex >= 0
     ? matchingEventTraceIndex
-    : latestTraceIndex < latestUserIndex && (input?.isSteered || continuesTurn)
+    : latestTraceIndex < latestUserIndex && (input?.isSteered || continuesTurn || newerSegment)
       ? -1
       : latestTraceIndex;
   const currentLive = traceIndex >= 0
@@ -438,11 +444,22 @@ export function applyCodexLiveExecutionEvent(
   }
 
   if (nextLive === currentLive) return [...messages];
-  const inputTurnId = input?.presentation?.executionTrace?.turnId;
+  const inputTurnId = inputTrace?.turnId;
   const followsInput = latestUserIndex >= 0 && (inputTurnId === turnId
     || (!inputTurnId && !messages.slice(latestUserIndex + 1).some(row => codexReplyTurnId(row))));
-  const insertionIndex = followsInput ? latestUserIndex + 1 : codexTraceInsertionIndex(messages, turnId);
-  const segmentIndex = targetSegmentIndex ?? messages.reduce((latest, message) => (
+  let insertionIndex = followsInput ? latestUserIndex + 1 : codexTraceInsertionIndex(messages, turnId);
+  // Compatibility snapshots put completed work inline and resume the stream
+  // after it. A new live trace must follow that prefix, even across compaction.
+  if (!target && inputTurnId === turnId) {
+    while (insertionIndex < messages.length) {
+      const row = messages[insertionIndex];
+      if (row.executionTrace || row.presentation?.executionTrace || row.presentation?.forkPoint
+        || row.presentation?.agentMessagePhase === "final_answer"
+        || (!row.isCompactionSummary && !isCodexExecutionCarrier(row))) break;
+      insertionIndex++;
+    }
+  }
+  const segmentIndex = targetSegmentIndex ?? restoredSegment ?? messages.reduce((latest, message) => (
     message.executionTrace?.turnId === turnId
       ? Math.max(latest, message.executionTrace.segmentIndex ?? 0)
       : latest

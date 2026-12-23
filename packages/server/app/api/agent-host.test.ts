@@ -882,6 +882,9 @@ describe("agentHost singleton", () => {
       expect(receiver.messages.find(message => message.role === "system")?.content).toContain(role);
       expect(receiver.messages.find(message => message.role === "system")?.content).toContain("接收方专用记忆");
       expect(receiver.options?.tools?.map(tool => tool.name)).not.toContain("personal_agent_delegate");
+      expect(receiver.options?.tools?.map(tool => tool.name)).not.toContain("bot_schedule");
+      expect(receiver.messages[0].content).not.toContain("用 bot_schedule");
+      expect(receiver.messages[0].content).toContain("当前会话无法管理本 Bot 的日历任务");
       await expect(agentHost.getSessionStore().get(delegated!.id)).resolves.toMatchObject({
         status: "completed",
         messages: [{ role: "user", content: task }, { role: "assistant", content: "审查完成" }],
@@ -922,6 +925,8 @@ describe("agentHost singleton", () => {
       const [delegated] = listPersonalAgentConversations(receiver).filter(conversation => !conversation.main);
       expect(delegated?.id).toMatch(/^personal-agent:delegated-/);
       expect(sourceModel.options?.tools?.map(tool => tool.name)).not.toContain("bot_delete");
+      expect(sourceModel.options?.tools?.map(tool => tool.name)).toContain("bot_schedule");
+      expect(sourceModel.messages[0].content).toContain("用 bot_schedule");
       await vi.waitFor(async () => {
         const session = await store.get(delegated!.id);
         expect(session?.metadata.delegatedByPersonalAgentSession).toBe(source.id);
@@ -930,6 +935,9 @@ describe("agentHost singleton", () => {
           expect.objectContaining({ role: "assistant", content: "资料核对完成" }),
         ]);
       });
+      expect(targetModel.options?.tools?.map(tool => tool.name)).not.toContain("bot_schedule");
+      expect(targetModel.messages[0].content).not.toContain("用 bot_schedule");
+      expect(targetModel.options?.tools?.map(tool => tool.name)).toContain("bot_delegate_status");
     } finally {
       settings.store.saveAll(previous);
     }
@@ -1393,6 +1401,42 @@ describe("agentHost singleton", () => {
 
     tool.release();
     await running;
+  });
+
+  it("keeps repeated CA steers after earlier progress during recovery and after commit", async () => {
+    const provider = new CapturingModelProvider();
+    provider.eventBatches = [
+      [
+        { type: "text_chunk", text: "early" },
+        { type: "tool_call", toolCall: { id: "blocking-call", name: "blocking_lookup", arguments: {} } },
+        { type: "text_done" },
+      ],
+      [{ type: "text_chunk", text: "later" }, { type: "text_done" }],
+      [{ type: "text_chunk", text: "next answer" }, { type: "text_done" }],
+    ];
+    const tool = new BlockingTool();
+    setTestBuilder(new AgentBuilder().withModelProvider(provider).withSemanticSkillMatching(false).withTool(tool));
+    const { id } = await agentHost.createSession("steering order");
+    const read = async (query = "") => {
+      const response = await getSession(new Request(`http://test/api/sessions/${id}${query}`), { params: { id } });
+      const { messages } = await response.json() as { messages: Message[] };
+      return messages.filter(m => m.role !== "tool").map(m => m.content);
+    };
+    const running = agentHost.run("start", id);
+    await tool.started;
+    const expected = ["start", "early", "guide", "start"];
+    try {
+      expect(await agentHost.steer("guide", id)).toBe(true);
+      expect(await agentHost.steer("start", id)).toBe(true);
+      expect(await read()).toEqual(expected);
+    } finally {
+      tool.release();
+      await running;
+    }
+    expect(await read()).toEqual([...expected, "later"]);
+    expect(await read("?limit=1")).toEqual(["start", "later"]);
+    await agentHost.run("next", id);
+    expect(await read()).toEqual([...expected, "later", "next", "next answer"]);
   });
 
   it("preserves chronological message order across customer-agent turns", async () => {

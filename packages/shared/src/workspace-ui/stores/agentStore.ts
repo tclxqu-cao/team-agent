@@ -61,6 +61,9 @@ export interface StreamEvent {
   error?: string;
   removedMessages?: number;
   itemId?: string;
+  nativeMessageId?: string;
+  nativeParentMessageId?: string;
+  nativeTextOffset?: number;
   messagePhase?: "commentary" | "final_answer";
   sectionIndex?: number;
   delta?: string;
@@ -169,7 +172,7 @@ export interface ChatMessage {
   sourceMessageId?: string;
   /** Transient client-side state while the server accepts a newly sent message. */
   sendState?: "pending" | "unconfirmed" | "failed";
-  /** Admission does not confirm that a history snapshot already contains this input. */
+  /** Live input or output not yet confirmed by a history snapshot. */
   awaitingHistory?: boolean;
   /** Identifies a goal-mode user message and links it to the durable goal queue. */
   isGoal?: boolean;

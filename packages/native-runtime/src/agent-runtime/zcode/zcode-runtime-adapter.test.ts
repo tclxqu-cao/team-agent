@@ -794,6 +794,13 @@ describe("ZCode native NDJSON adapter", () => {
 
     const events = await collect(client.run("sess_native", "request"));
 
+    expect(events.filter(event => event.type === "text_chunk")).toMatchObject([
+      { text: "Checking files. ", nativeMessageId: "msg_progress", nativeTextOffset: 0 },
+      ...(hasFinalAnswer ? [
+        { text: "Final ", nativeMessageId: "msg_final", nativeTextOffset: 0 },
+        { text: "answer.", nativeMessageId: "msg_final", nativeTextOffset: 6 },
+      ] : []),
+    ]);
     expect(events.at(-1)).toEqual(hasFinalAnswer
       ? { type: "done", finalText: "Checking files. Final answer.", forkPoint: { messageId: "msg_final" } }
       : { type: "done", finalText: "Checking files. " });

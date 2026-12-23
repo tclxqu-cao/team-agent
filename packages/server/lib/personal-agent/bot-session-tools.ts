@@ -141,6 +141,10 @@ export function customerBotSessionTools(sessionId: string): ITool[] {
         context.signal?.throwIfAborted();
         return { toolCallId: "", content: JSON.stringify(await callBotSessionTool(tool.name, input, sessionId)) };
       } catch (error) {
+        if (error instanceof TodoError && error.code === "FORBIDDEN") {
+          // Preserve the policy signal consumed by Harness alongside the model's recovery guidance.
+          return { toolCallId: "", content: JSON.stringify({ code: "TOOL_POLICY_DENIED", message: error.message }), isError: true };
+        }
         return { toolCallId: "", content: error instanceof z.ZodError ? "Bot 工具参数格式有误" : error instanceof Error ? error.message : "Bot 工具调用失败", isError: true };
       }
     },

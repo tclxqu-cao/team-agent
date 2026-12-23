@@ -49,9 +49,10 @@ function personalTool(
   };
 }
 
-export function personalAgentInstructions(profile: PersonalAgentProfile, canDelegateToBots = false): string {
+export function personalAgentInstructions(profile: PersonalAgentProfile, tools: readonly ITool[]): string {
   const local = profile.localTools ?? DEFAULT_BOT_LOCAL_TOOLS;
   const canDelegate = profile.delegationEnabled !== false;
+  const canDelegateToBots = tools.some(tool => tool.name === "personal_agent_delegate");
   const canDispatch = personalAgentTypes(profile).length > 0;
   const capabilities = [local.shell && "Shell 命令", local.read && "读取和搜索文件", local.write && "写入文件"].filter(Boolean);
   return [
@@ -68,7 +69,8 @@ export function personalAgentInstructions(profile: PersonalAgentProfile, canDele
     personalAgentComputerEnabled(profile) && "只有任务必须通过图形界面完成时才加载 computer-use 技能并使用 computer。用户说锁屏或锁定电脑时调用 desktop_lock，用户说解锁电脑时调用 desktop_unlock。不要在锁屏成功后调用 observe 导致自动解锁。",
     canDispatch && "只有执行回执能证明是否派发或完成。汇报时区分排队、执行中、需要用户审批、失败和已结束，给出实际结果。用 personal_agent_jobs 查询回执。",
     canDispatch && "界面会显示派发回执。确认派发时简短说明，正文省略回执里已有的任务、项目、原始 ID 和状态清单，保留用户需要的额外说明。",
-    BOT_SCHEDULE_INSTRUCTIONS,
+    tools.some(tool => tool.name === "bot_schedule") ? BOT_SCHEDULE_INSTRUCTIONS
+      : "当前会话无法管理本 Bot 的日历任务。需要设置时，请用户在本 Bot 自己的对话中操作。",
     canDispatch && "用户明确要求项目 Agent 定时执行或只读跟进已有项目会话时，用 personal_agent_schedule 登记，并提供相应的项目和 Agent。",
     profile.memoryEnabled !== false && "用户明确要求长期记住一条偏好时，才调用 personal_agent_remember。",
     "当前服务时间：" + new Date().toISOString() + "，时区：" + Intl.DateTimeFormat().resolvedOptions().timeZone + "。",

@@ -721,9 +721,8 @@ export class RuntimeCoordinator {
     if (native.agentType === "zcode" && item.messagePayload?.images?.length) {
       throw new RuntimeSessionError("ZCode 暂不支持插入图片消息，原消息已保留在队列中", "OPERATION_NOT_SUPPORTED");
     }
-    const copilot = native.agentType === "copilot";
-    const durableSteering = copilot || native.agentType === "zcode";
-    const runId = this.state.activeRun(sessionId)?.runId ?? null;
+    const durableSteering = native.agentType === "copilot" || native.agentType === "zcode" || native.agentType === "claude-code";
+    const run = this.state.activeRun(sessionId);
     const { images, runOptions } = item.messagePayload ?? {};
     const steered = runOptions?.attachments?.length
       ? await this.runtime.steer(sessionId, item.objective, durableSteering ? messageId : undefined, images, runOptions.attachments)
@@ -736,7 +735,7 @@ export class RuntimeCoordinator {
       steered,
       state: steered
         ? durableSteering
-          ? this.state.completeSteeredMessage(sessionId, messageId, runId)
+          ? this.state.completeSteeredMessage(sessionId, messageId, run)
           : this.state.cancelMessage(sessionId, messageId)
         : this.state.getGoalState(sessionId),
     };
@@ -757,7 +756,7 @@ export class RuntimeCoordinator {
     // A ZCode guide is ordinary text. Only startQueueItem can run a verified native goal.
     if (!goal || !run || run.agentType === "zcode") return { steered: false, state };
     const promise = Promise.resolve().then(async () => {
-      const messageId = run.agentType === "copilot" ? goal.id : undefined;
+      const messageId = run.agentType === "copilot" || run.agentType === "claude-code" ? goal.id : undefined;
       const steered = await this.runtime.steer(sessionId, goal.objective, messageId);
       return { steered, state: steered
         ? this.state.completeSteeredGoal(sessionId, goal, run) : this.state.getGoalState(sessionId) };
@@ -917,7 +916,15 @@ export class RuntimeCoordinator {
   }
 
   steer(sessionId: string, input: string): Promise<boolean> {
-    return this.runtime.steer(sessionId, input);
+    const { agentType } = decodeUnifiedSessionId(sessionId);
+    if (agentType !== "copilot" && agentType !== "claude-code") return this.runtime.steer(sessionId, input);
+    const run = this.state.activeRun(sessionId);
+    if (!run) return this.runtime.steer(sessionId, input);
+    const id = randomUUID();
+    return this.runtime.steer(sessionId, input, id).then(accepted => {
+      if (accepted) this.state.recordDirectSteer(run, id, input);
+      return accepted;
+    });
   }
 
   async setNativeMode(sessionId: string, preset: string): Promise<UnifiedSessionSummary> {

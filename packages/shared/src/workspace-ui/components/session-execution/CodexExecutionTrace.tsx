@@ -206,6 +206,7 @@ export default function CodexExecutionTrace({
   const execution = (
     <ExecutionTrace
       turnId={trace.turnId}
+      nativeTurn
       segmentIndex={segmentIndex}
       boundary={boundary}
       isRunning={isRunning}

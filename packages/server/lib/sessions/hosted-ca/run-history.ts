@@ -4,7 +4,7 @@ import {
   type Message, type MessageAttachment, type RunResult, type RunTerminalEvent, type Session,
   type SQLiteSessionRunStore,
 } from "@agent/core";
-import { resolvedSessionQuestions, sessionQuestionMessage } from "../session-history-source";
+import { rebuildMessagesFromEvents, resolvedSessionQuestions, sessionQuestionMessage } from "../session-history-source";
 
 const IMAGE_FILE_EXTENSIONS: Record<string, string> = {
   jpeg: "jpg",
@@ -147,6 +147,21 @@ export class HostedCaRunHistory {
     private readonly sessions: Pick<ISessionStore, "get">,
     private readonly store: SQLiteSessionRunStore,
   ) {}
+
+  async steeringPresentation(sessionId: string, runId: string): Promise<Message["presentation"]> {
+    const session = await this.sessions.get(sessionId);
+    if (!session) return;
+    const marker = readCustomerAgentRunMarker(session.metadata);
+    if (marker?.runId !== runId) return;
+    const events = session.events.slice(marker.eventStart);
+    // Live history and final history differ for ephemeral tools and reasoning.
+    // Count rows in each projection without saving any content from the events.
+    return { steeringPosition: {
+      runId, eventStart: marker.eventStart,
+      live: rebuildMessagesFromEvents(events).length,
+      committed: projectMessagesFromEvents(events).length,
+    } };
+  }
 
   async commitRun(
     sessionId: string,

@@ -76,6 +76,7 @@ interface ActiveRun {
   idleDuringGap?: boolean;
   resumed?: boolean;
   inputMessageId: string;
+  steeringIds: Set<string>;
   queue: AsyncEventQueue<AgentEvent>;
   cwd: string;
   permissionMode: ToolPermissionMode;
@@ -83,6 +84,7 @@ interface ActiveRun {
   finalText: string;
   finalMessageId?: string;
   messageRoles: Map<string, OpenCodeMessage["role"]>;
+  messageParents: Map<string, string>;
   partText: Map<string, string>;
   toolStates: Map<string, ToolPart["state"]["status"]>;
 }
@@ -468,6 +470,12 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     const inputs = new Map<string, Message>();
     const jobs: OpenCodeBackgroundJobs = new Map();
     const state = { fingerprint, messages: openCodeHistoryToMessages(history, inputs, jobs), inputs, jobs, updated };
+    // Use the submitted IDs before paging replaces them with visible ordinals.
+    // The steer can have exactly the same text as the original input.
+    for (const id of this.activeRuns.get(nativeSessionId)?.steeringIds ?? []) {
+      const input = inputs.get(id);
+      if (input) input.name = `__native_steered:${id}`;
+    }
     this.pagerStates.set(nativeSessionId, state);
     while (this.pagerStates.size > 32) {
       const oldest = this.pagerStates.keys().next().value as string | undefined;
@@ -637,12 +645,14 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     const run: ActiveRun = {
       recovery: new RunEventRecovery("OpenCode", event => queue.push(event)),
       inputMessageId: `msg_${randomUUID()}`,
+      steeringIds: new Set(),
       queue,
       cwd: detail.cwd,
       permissionMode: normalizeToolPermissionMode(options?.permissionMode),
       brokerRunId: options?.brokerRunId,
       finalText: "",
       messageRoles: new Map(),
+      messageParents: new Map(),
       partText: new Map(),
       toolStates: new Map(),
     };
@@ -703,6 +713,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     if (this.activeRuns.get(nativeSessionId) !== run || this.runAdmissions.get(nativeSessionId)?.controller.signal.aborted) return false;
     const messageID = `msg_${randomUUID()}`;
     run.messageRoles.set(messageID, "user");
+    run.steeringIds.add(messageID);
     try {
       await client.session.promptAsync({
         path: { id: nativeSessionId },
@@ -716,6 +727,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       return true;
     } catch (error) {
       run.messageRoles.delete(messageID);
+      run.steeringIds.delete(messageID);
       throw error;
     }
   }
@@ -927,7 +939,10 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
 
     if (payload.type === "message.updated") {
       run.messageRoles.set(payload.properties.info.id, payload.properties.info.role);
-      if (payload.properties.info.role === "assistant") run.finalMessageId = payload.properties.info.id;
+      if (payload.properties.info.role === "assistant") {
+        run.finalMessageId = payload.properties.info.id;
+        run.messageParents.set(payload.properties.info.id, payload.properties.info.parentID);
+      }
       const error = payload.properties.info.role === "assistant" ? payload.properties.info.error : undefined;
       if (error) this.failRun(sessionId, errorMessage(error));
       return;
@@ -991,14 +1006,18 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       if (!part.text.startsWith(run.partText.get(part.id)!)) return;
       delta = undefined;
     }
+    const identity = {
+      nativeMessageId: openCodePartIdentity(part),
+      nativeParentMessageId: run.messageParents.get(part.messageID),
+    };
     if (part.type === "text") {
-      if (run.messageRoles.get(part.messageID) === "user") return;
+      if (part.ignored || run.messageRoles.get(part.messageID) === "user") return;
       const previous = run.partText.get(part.id) ?? "";
       const chunk = delta ?? (part.text.startsWith(previous) ? part.text.slice(previous.length) : part.text);
       run.partText.set(part.id, part.text);
       if (chunk) {
         run.finalText += chunk;
-        run.queue.push({ type: "text_chunk", text: chunk });
+        run.queue.push({ type: "text_chunk", text: chunk, itemId: part.id, ...identity, nativeTextOffset: previous.length });
       }
       return;
     }
@@ -1006,7 +1025,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       const previous = run.partText.get(part.id) ?? "";
       const chunk = delta ?? (part.text.startsWith(previous) ? part.text.slice(previous.length) : part.text);
       run.partText.set(part.id, part.text);
-      if (chunk) run.queue.push({ type: "reasoning_summary_delta", itemId: part.id, sectionIndex: 0, delta: chunk });
+      if (chunk) run.queue.push({ type: "reasoning_summary_delta", itemId: part.id, sectionIndex: 0, delta: chunk, ...identity, nativeTextOffset: previous.length });
       return;
     }
     if (part.type === "retry") {
@@ -1028,6 +1047,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     if (previous === undefined) {
       run.queue.push({
         type: "tool_call",
+        ...identity,
         toolCall: { id: part.callID, name: part.tool, arguments: part.state.input },
       });
     }
@@ -1146,6 +1166,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       if (info.role !== "assistant") continue;
       if (info.error) return this.failRun(id, errorMessage(info.error));
       run.finalMessageId = info.id;
+      run.messageParents.set(info.id, info.parentID);
       for (const part of parts) this.handlePart(run, part);
     }
     if (!busy || run.idleDuringGap || outcome === "succeeded") {
@@ -1259,6 +1280,19 @@ function openCodeHistoryErrors(
   return [{ type: "error", code: "NATIVE_PROTOCOL_ERROR", message: errorMessage(latest.error) }];
 }
 
+function openCodePartIdentity(part: Part): string {
+  return `${part.messageID}:${part.id}`;
+}
+
+function openCodeAttachment(part: Extract<Part, { type: "file" }>): MessageAttachment {
+  return {
+    type: "image",
+    name: part.filename || "image",
+    dataUrl: part.url.startsWith("data:") ? part.url : undefined,
+    unavailable: !part.url.startsWith("data:"),
+  };
+}
+
 export function openCodeHistoryToMessages(
   history: Array<{ info: OpenCodeMessage; parts: Part[] }>,
   inputs?: Map<string, Message>,
@@ -1268,60 +1302,70 @@ export function openCodeHistoryToMessages(
   for (const entry of history) {
     const text = entry.parts
       .filter((part): part is Extract<Part, { type: "text" }> => part.type === "text" && !part.ignored)
-      .map((part) => part.text)
-      .join("");
+      .map(part => part.text).join("");
     if (recordBackgroundResult(jobs, entry.info, text)) continue;
-    const files = entry.parts.filter((part): part is Extract<Part, { type: "file" }> => part.type === "file");
-    const imageFiles = files.filter((part) => part.mime.startsWith("image/"));
-    const attachments: MessageAttachment[] = imageFiles.map((part) => ({
-      type: "image",
-      name: part.filename || "image",
-      dataUrl: part.mime.startsWith("image/") && part.url.startsWith("data:") ? part.url : undefined,
-      unavailable: !part.url.startsWith("data:"),
-    }));
-    const reasoning = entry.parts
-      .filter((part): part is Extract<Part, { type: "reasoning" }> => part.type === "reasoning")
-      .map((part) => ({ itemId: part.id, sectionIndex: 0, text: part.text }));
-    const questionCards = new Map<string, Message[]>();
-    const tools = entry.parts.filter((part): part is ToolPart => {
-      if (part.type !== "tool") return false;
-      recordBackgroundShell(jobs, part);
-      if (part.tool !== "question") return true;
-      if (part.state.status !== "completed" && part.state.status !== "error") return false;
-      const cards = openCodeQuestionHistory(part);
-      if (!cards) return true;
-      questionCards.set(part.callID, cards);
-      return false;
-    });
-    const message: Message = {
-      role: entry.info.role,
-      content: text,
-      ...(imageFiles.filter((part) => part.url.startsWith("data:" )).length > 0
-        ? { images: imageFiles.filter((part) => part.url.startsWith("data:" )).map((part) => part.url) }
-        : {}),
-      ...(attachments.length || reasoning.length || (entry.info.role === "assistant" && entry.info.time.completed) ? { presentation: {
-        ...(attachments.length ? { attachments } : {}),
-        ...(reasoning.length ? { reasoning } : {}),
-        ...(entry.info.role === "assistant" && entry.info.time.completed ? { forkPoint: { messageId: entry.info.id } } : {}),
-      } } : {}),
-      ...(tools.length > 0 ? {
-        toolCalls: tools.map((part) => ({ id: part.callID, name: part.tool, arguments: part.state.input })),
-      } : {}),
-    };
-    if (message.content || message.images?.length || message.toolCalls?.length || reasoning.length) {
-      if (message.role === "user") inputs?.set(entry.info.id, message);
-      messages.push(message);
+    if (entry.info.role === "user") {
+      const attachments = entry.parts.flatMap(part => part.type === "file" && part.mime.startsWith("image/")
+        ? [openCodeAttachment(part)] : []);
+      const message: Message = {
+        role: "user", content: text,
+        presentation: { nativeMessageId: entry.info.id, ...(attachments.length ? { attachments } : {}) },
+        ...(attachments.some(attachment => attachment.dataUrl)
+          ? { images: attachments.flatMap(attachment => attachment.dataUrl ?? []) } : {}),
+      };
+      if (text || attachments.length) {
+        inputs?.set(entry.info.id, message);
+        messages.push(message);
+      }
+      continue;
     }
-    for (const part of tools) {
-      if (part.state.status !== "completed" && part.state.status !== "error") continue;
-      messages.push({
-        role: "tool",
-        toolCallId: part.callID,
-        content: part.state.status === "completed" ? part.state.output : part.state.error,
-        ...(part.state.status === "error" ? { isError: true } : {}),
-      });
+
+    // Preserve the native part array, including interleaved text, thinking and tools.
+    const rows: Message[] = [];
+    for (const part of entry.parts) {
+      const presentation = {
+        nativeMessageId: openCodePartIdentity(part),
+        nativeParentMessageId: entry.info.parentID ?? undefined,
+      };
+      if (part.type === "text" && !part.ignored && part.text) {
+        rows.push({ role: "assistant", content: part.text, presentation });
+      } else if (part.type === "reasoning" && part.text) {
+        rows.push({ role: "assistant", content: "", presentation: {
+          ...presentation, reasoning: [{ itemId: part.id, sectionIndex: 0, text: part.text }],
+        } });
+      } else if (part.type === "file" && part.mime.startsWith("image/")) {
+        const attachment = openCodeAttachment(part);
+        rows.push({ role: "assistant", content: "", presentation: { ...presentation, attachments: [attachment] },
+          ...(attachment.dataUrl ? { images: [attachment.dataUrl] } : {}) });
+      } else if (part.type === "tool") {
+        recordBackgroundShell(jobs, part);
+        const finished = part.state.status === "completed" || part.state.status === "error";
+        if (part.tool === "question") {
+          if (!finished) continue;
+          const cards = openCodeQuestionHistory(part);
+          if (cards) {
+            rows.push(...cards);
+            continue;
+          }
+        }
+        rows.push({ role: "assistant", content: "", presentation,
+          toolCalls: [{ id: part.callID, name: part.tool, arguments: part.state.input }] });
+        if (part.state.status === "completed" || part.state.status === "error") {
+          rows.push({
+            role: "tool", toolCallId: part.callID,
+            content: part.state.status === "completed" ? part.state.output : part.state.error,
+            ...(part.state.status === "error" ? { isError: true } : {}),
+          });
+        }
+      }
     }
-    for (const cards of questionCards.values()) messages.push(...cards);
+    if (entry.info.time.completed) {
+      const reversed = [...rows].reverse();
+      const reply = reversed.find(row => row.role === "assistant" && row.content)
+        ?? reversed.find(row => row.role === "assistant");
+      if (reply) reply.presentation = { ...reply.presentation, forkPoint: { messageId: entry.info.id } };
+    }
+    messages.push(...rows);
   }
   return messages;
 }

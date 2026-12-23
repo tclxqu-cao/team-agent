@@ -9,6 +9,7 @@ import {
 } from "../../../contracts/personal-agent";
 import { botSections, EnginePicker, PersonalAgentSettings, type BotSection } from "./PersonalAgentSettings";
 import BotSettingsFrame from "./BotSettingsFrame";
+import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
 import { useSettingsViewport } from "../settings/useSettingsViewport";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import SessionLoading from "../sessions/SessionLoading";
@@ -30,6 +31,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   const [draft, setDraft] = useState<PersonalAgentProfile | undefined>(() =>
     view.kind === "settings" && !view.botId ? emptyProfile : undefined);
   const [notice, setNotice] = useState<{ message: string; error?: boolean }>();
+  const [saveNotice, setSaveNotice] = useState<AppActionNoticeValue | null>(null);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -71,6 +73,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
     pendingAction.current = true;
     setBusy(true);
     setNotice(undefined);
+    setSaveNotice(null);
     try {
       await operation();
     } catch (error) {
@@ -130,14 +133,19 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
         setOverview({ ...overview, bot, profile });
         setDraft(profile);
         onSaveBot?.(bot, false);
-        setNotice({ message: "设置已保存" });
+        if (mobile) setSaveNotice({ type: "success", message: "保存成功" });
+        else setNotice({ message: "设置已保存" });
       }
     });
   }
 
   const creating = view.kind === "settings" && !view.botId;
   const editing = view.kind === "settings";
-  const updateDraft = (value: PersonalAgentProfile) => { setDraft(value); setNotice(undefined); };
+  const updateDraft = (value: PersonalAgentProfile) => {
+    setDraft(value);
+    setNotice(undefined);
+    setSaveNotice(null);
+  };
   const reload = () => { setNotice(undefined); setRefresh(value => value + 1); };
 
   return <dialog ref={dialog} className={editing ? "app-settings bot-settings" : "personal-agent-panel"}
@@ -171,6 +179,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
           isDefaultBot={view.botId === PERSONAL_AGENT_SESSION_ID} busy={busy} onSelectAvatar={() => avatarInput.current?.click()}
           active={active} mobile={mobile} creating={creating} />}
       </BotSettingsFrame>
+      {mobile && <AppActionNotice notice={saveNotice} onDismiss={setSaveNotice} inline />}
     </> : <>
       <header className="personal-agent-header">
         <h2 id={titleId}>{overview?.bot.name ?? "Bot 会话"}</h2>

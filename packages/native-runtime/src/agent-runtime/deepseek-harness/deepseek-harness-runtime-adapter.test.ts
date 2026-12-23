@@ -173,8 +173,8 @@ describe("DeepSeek Harness native adapter", () => {
     const detail = await new DeepSeekHarnessRuntimeAdapter(mock.client).getSession("native");
     const restored = { type: "image", name: "image.png", dataUrl: "data:image/jpeg;base64,/9j/AA==" };
     expect(detail.messages).toEqual([
-      { role: "user", content: "", historyId: "dsh:1", presentation: { attachments: [restored] } },
-      { role: "user", content: "More images", historyId: "dsh:2", presentation: { attachments: [
+      { role: "user", content: "", historyId: "dsh:1", presentation: { nativeMessageId: "dsh:1", attachments: [restored] } },
+      { role: "user", content: "More images", historyId: "dsh:2", presentation: { nativeMessageId: "dsh:2", attachments: [
         { type: "image", name: "deleted.png", unavailable: true }, restored,
         { type: "image", name: "图片 3", dataUrl: "data:image/png;base64,iVBORw0KGgoB" },
       ] } },

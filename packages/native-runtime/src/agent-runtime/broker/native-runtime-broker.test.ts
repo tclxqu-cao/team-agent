@@ -284,12 +284,56 @@ describe("resolveNativeRuntimeSocketPath", () => {
 });
 
 describe("NativeRuntimeBrokerHost", () => {
-  it("does not replay an OpenCode run across a native steering boundary", () => {
-    const run = {
-      sessionId: "session", runId: "run", agentType: "opencode", nativeSessionId: "native", input: "start",
-      permissionMode: "auto-approval", controller: "web", status: "active", nextSequence: 2,
-      createdAt: 1, terminalAt: null, goalId: null,
-    } as const;
+  const replayRun = {
+    sessionId: "session", runId: "run", nativeSessionId: "native", input: "继续",
+    permissionMode: "auto-approval", controller: "web", status: "active", nextSequence: 5,
+    createdAt: 1, terminalAt: null, goalId: null,
+  } as const;
+
+  it.each(NATIVE_AGENT_TYPES.flatMap(agent => ["reasoning", "tool"].map(anchor => [agent, anchor] as const)))(
+    "anchors an identical %s steer using the earlier %s in this run", (agentType, anchor) => {
+      const prompt = { role: "user" as const, content: replayRun.input };
+      const call = { id: "check", name: "shell", arguments: {} };
+      const section = { itemId: "step-1", sectionIndex: 0, text: "checking" };
+      const history = [
+        prompt, { role: "assistant" as const, content: "previous run" },
+        prompt, { role: "assistant" as const, content: "early",
+          ...(anchor === "tool" ? { toolCalls: [call] } : { presentation: { reasoning: [section] } }) },
+        prompt, { role: "assistant" as const, content: "later" },
+      ];
+      const stream: AgentEvent[] = [
+        ...(anchor === "reasoning" ? [{ type: "reasoning_summary_delta" as const, itemId: section.itemId, sectionIndex: 0, delta: section.text }] : []),
+        { type: "text_chunk", text: "early" },
+        ...(anchor === "tool" ? [{ type: "tool_call" as const, toolCall: call }] : []),
+        { type: "reasoning_summary_delta", itemId: "step-2", sectionIndex: 0, delta: "more" },
+        { type: "text_chunk", text: "later" },
+        { type: "text_chunk", text: " still streaming" },
+      ];
+      const events = stream.map((event, i) => ({ runId: replayRun.runId, sequence: i + 1, event }));
+      const merged = mergeProjectionMessages(history, { ...replayRun, agentType }, events);
+      expect(merged.filter(row => row.content).map(row => row.content)).toEqual([
+        "继续", "previous run", "继续", "early", "继续", "later", " still streaming",
+      ]);
+    },
+  );
+
+  it.each(NATIVE_AGENT_TYPES.flatMap(agent => ["check", "new"].map(id => [agent, id] as const)))(
+    "keeps a separate %s turn when the prompt and response repeat (tool ID %s)", (agentType, id) => {
+      const prompt = { role: "user" as const, content: replayRun.input };
+      const call = { id: "check", name: "shell", arguments: {} };
+      const history = [prompt, { role: "assistant" as const, content: "checking", toolCalls: [call] }, prompt];
+      // A reused tool ID alone cannot tie the two prompts to one run.
+      const merged = mergeProjectionMessages(history, { ...replayRun, agentType, nextSequence: 2 }, [
+        { runId: "run", sequence: 1, event: { type: "text_chunk", text: "checking" } },
+        { runId: "run", sequence: 2, event: { type: "tool_call", toolCall: { ...call, id } } },
+      ]);
+      expect(merged.map(row => row.content)).toEqual(["继续", "checking", "继续", "checking"]);
+      expect(merged.at(-1)?.toolCalls?.[0].id).toBe(id);
+    },
+  );
+
+  it.each(NATIVE_AGENT_TYPES)("does not replay a %s run across a native steering boundary", agentType => {
+    const run = { ...replayRun, agentType, input: "start", nextSequence: 2 };
     const after = [{ role: "user", content: "hint" }, {
       role: "assistant", content: "saved", presentation: { forkPoint: { messageId: "reply" } },
     }] as const;
@@ -3574,6 +3618,70 @@ describe("NativeRuntimeBrokerHost", () => {
       expect(detail.events.map(event => event.type)).toEqual(["ask_user"]);
       expect(detail.messages.some(message => message.presentation?.runResult)).toBe(false);
     } finally { await host.stop(); }
+  });
+
+  it.each(["message", "goal", "direct"] as const)("keeps a consumed Copilot %s at its native part on reload", async kind => {
+    const id = encodeUnifiedSessionId("copilot", "ahp-session:/steered");
+    const runtime = new FakeNativeRuntime();
+    runtime.eventsBeforeApproval = [{ type: "text_chunk", text: "before", turnId: "turn", itemId: "one" }];
+    runtime.messages = [
+      { role: "user", content: "start", historyId: "turn:user" },
+      { role: "assistant", content: "before", historyId: "turn:one" },
+    ];
+    runtime.get = async () => ({ ...summary(), id, agentType: "copilot", messages: runtime.messages, events: [] });
+    const path = await directory();
+    const create = () => new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+    const host = create();
+    try {
+      await host.startRun(id, "start");
+      await waitFor(() => expect(host.snapshot(id).events).toHaveLength(2));
+      if (kind === "direct") {
+        await host.steer(id, "start");
+      } else {
+        const queued = kind === "message"
+          ? await host.enqueueMessage(id, { sourceMessageId: "source", content: "start" })
+          : await host.enqueueGoal(id, "start", "source");
+        await host.steerMessage(id, queued.state.queued[0].id, kind === "goal" ? "goal" : undefined);
+      }
+      if (kind === "message") runtime.messages[1].content += "after";
+      else runtime.messages.push({ role: "assistant", content: "after", historyId: "turn:two" });
+      expect((await host.get(id)).messages.map(m => m.content)).toEqual(["start", "before", "start", "after"]);
+    } finally { await host.stop(); }
+    const replacement = create();
+    try {
+      expect((await replacement.get(id, { limit: 1 })).messages.map(m => m.content)).toEqual(["start", "after"]);
+    } finally { await replacement.stop(); }
+  });
+
+  it("persists only accepted Claude steering UUIDs across broker restarts", async () => {
+    const id = encodeUnifiedSessionId("claude-code", "123e4567-e89b-42d3-a456-426614174000");
+    const runtime = new FakeNativeRuntime();
+    runtime.get = async () => ({ ...summary(), id, agentType: "claude-code", messages: [], events: [] });
+    const path = await directory();
+    let readIds!: (sessionId: string) => string[];
+    const create = () => new NativeRuntimeBrokerHost(path, callbacks => {
+      readIds = callbacks.claudeSteeringIds!;
+      return runtime as unknown as UnifiedSessionService;
+    });
+    const host = create();
+    const steer = vi.spyOn(runtime, "steer");
+    try {
+      await host.startRun(id, "start");
+      const queued = await host.enqueueMessage(id, { sourceMessageId: "source", content: "start" });
+      const queueId = queued.state.queued[0].id;
+      runtime.steerResult = false;
+      await host.steerMessage(id, queueId);
+      expect(readIds(id)).toEqual([]);
+      runtime.steerResult = true;
+      await host.steerMessage(id, queueId);
+      expect(steer).toHaveBeenLastCalledWith(id, "start", queueId);
+      await host.steer(id, "direct");
+    } finally { await host.stop(); }
+    const replacement = create();
+    try {
+      expect(readIds(id)).toEqual(steer.mock.calls.slice(1).map(args => (args as unknown[])[2]));
+      expect(readIds(sessionId)).toEqual([]);
+    } finally { await replacement.stop(); }
   });
 
   it("keeps durable Copilot steering until consumption and restores it once after reload", async () => {

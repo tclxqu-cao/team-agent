@@ -37,7 +37,8 @@ export function decodeWorkBuddyHistory(rows: NativeJsonPacket[]): Message[] {
   // Replacing an existing Map value preserves its original transcript position.
   for (const row of latest.values()) {
     if (row.type === "message" && (row.role === "user" || row.role === "assistant" || row.role === "system")) {
-      messages.push({ role: row.role, content: workBuddyText(row.content), historyId: typeof row.id === "string" ? row.id : undefined });
+      messages.push({ role: row.role, content: workBuddyText(row.content), historyId: typeof row.id === "string" ? row.id : undefined,
+        ...(typeof row.id === "string" ? { presentation: { nativeMessageId: row.id } } : {}) });
     } else if (row.type === "function_call" && typeof row.callId === "string") {
       messages.push({ role: "assistant", content: "", toolCalls: [{ id: row.callId, name: String(row.name ?? "WorkBuddy tool"), arguments: argumentsRecord(row.arguments) }] });
     } else if (row.type === "function_call_result" && typeof row.callId === "string") {

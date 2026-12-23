@@ -335,12 +335,16 @@ class AgentHost {
    * should start a new run instead.
    */
   async steer(input: string, sessionId: string, name: string = "__steer__"): Promise<boolean> {
-    const active = this.activeRuns.get(sessionId)?.agent;
+    const run = this.activeRuns.get(sessionId);
+    const active = run?.agent;
     if (active instanceof BotConversationEngine && !await active.steer(input)) return false;
+    const presentation = name === "__steer__" && run && active && !(active instanceof BotConversationEngine)
+      ? await this.history.steeringPresentation(sessionId, run.runId) : undefined;
     await this.sessionStore.addMessage(sessionId, {
       role: "user",
       content: input,
       name,
+      ...(presentation ? { presentation } : {}),
     } as Message);
     if (this.activeRuns.get(sessionId)?.agent) {
       this.events.emit(sessionId, { type: "thinking", message: `User added: ${input.slice(0, 60)}` } as AgentEvent);

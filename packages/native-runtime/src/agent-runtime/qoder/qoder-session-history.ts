@@ -58,7 +58,7 @@ export function decodeQoderHistory(rows: NativeJsonPacket[], sessionId: string):
       .map(part => ({ id: String(part.id), name: String(part.name ?? "Qoder tool"), arguments: nativeRecord(part.input) }));
     if (text || reasoning.length || toolCalls.length) {
       messages.push({ role: row.type, content: text, historyId: String(row.uuid),
-        ...(reasoning.length ? { presentation: { reasoning } } : {}), ...(toolCalls.length ? { toolCalls } : {}) });
+        presentation: { nativeMessageId: String(row.uuid), ...(reasoning.length ? { reasoning } : {}) }, ...(toolCalls.length ? { toolCalls } : {}) });
     }
     for (const part of parts) {
       if (part.type !== "tool_result" || typeof part.tool_use_id !== "string") continue;

@@ -190,6 +190,28 @@
     width: 100%;
     height: var(--settings-viewport-height, 100dvh);
     border-radius: 0;
+    background: var(--glass-workspace-bg, var(--bg-deepest));
+  }
+  .bot-settings > .app-settings__header:focus { outline: none; }
+  .bot-settings > .app-settings__header h1 { font-size: 16px; font-weight: 600; }
+  .bot-settings__action {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    appearance: none;
+    background: transparent;
+    border: 0;
+    color: var(--settings-primary);
+    cursor: pointer;
+  }
+  .bot-settings__action:disabled { opacity: .5; cursor: default; }
+  .app-settings.bot-settings > .app-action-notice {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bot-settings__action[aria-busy="true"] > svg { animation: spin .9s linear infinite; }
   }
   .bot-settings__form {
     display: flex;

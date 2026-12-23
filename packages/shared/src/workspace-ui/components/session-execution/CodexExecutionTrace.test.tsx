@@ -11,6 +11,20 @@ import { ExecutionTraceContent } from "./ExecutionTrace";
 const source = readFileSync(new URL("./CodexExecutionTrace.tsx", import.meta.url), "utf8");
 
 describe("CodexExecutionTrace", () => {
+  it("shows final timing without loading the trace or repeating the total above a steer", () => {
+    const loadTrace = vi.fn(async () => []);
+    const segment = (index: number) => renderToStaticMarkup(<CodexExecutionTrace
+      trace={{ turnId: "native", revision: "rev", segmentIndex: index }}
+      boundary={index === 0 ? "steer" : undefined} durationMs={197_000}
+      loadTrace={loadTrace} loadToolResult={vi.fn()} renderContent={text => text}
+      runtimeProgress={[]} nativeSubagents={{}} autoLoad
+    />);
+    expect(segment(0)).toContain("执行过程");
+    expect(segment(0)).not.toContain("已工作");
+    expect(segment(1)).toContain("已工作 3 分 17 秒");
+    expect(loadTrace).not.toHaveBeenCalled();
+  });
+
   it.each([
     { revision: "live:turn-1", liveMessages: [] },
     { revision: "live:turn-1", liveMessages: [{

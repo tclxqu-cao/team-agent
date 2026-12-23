@@ -100,6 +100,7 @@ export type {
 export interface NativeRuntimeBrokerCallbacks {
   onApprovalResolved(questionId: string): void;
   threadHandoffs?(sessionId: string): { summaryText: string }[];
+  claudeSteeringIds?(sessionId: string): string[];
   importedWorkspaceRepository: ImportedAgentWorkspaceRepository;
   codexSessionCatalogRepository: CodexSessionCatalogRepository;
   hostedCa?: HostedCaRegistry;
@@ -134,6 +135,7 @@ export class NativeRuntimeBrokerHost extends RuntimeCoordinator {
       typeof runtime === "function" ? onApprovalResolved => runtime({
         onApprovalResolved,
         threadHandoffs: sessionId => state.threadHandoffs(sessionId),
+        claudeSteeringIds: sessionId => state.claudeSteeringIds(sessionId),
         importedWorkspaceRepository: state,
         codexSessionCatalogRepository: state,
         hostedCa,
@@ -779,7 +781,7 @@ export function createNativeRuntimeBrokerHostRuntime(
   const service = new UnifiedSessionService([
     new CaRuntimeAdapter(undefined, callbacks?.hostedCa),
     codexAdapter,
-    new ClaudeRuntimeAdapter(),
+    new ClaudeRuntimeAdapter({ steeringIds: callbacks?.claudeSteeringIds }),
     new DeepSeekHarnessRuntimeAdapter(),
     new QoderRuntimeAdapter(),
     new ZCodeRuntimeAdapter(),

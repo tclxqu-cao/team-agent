@@ -17,6 +17,7 @@ function sessionReadFailureReason(entry: CodexDiskSessionCatalogEntry, error: un
 
 export class CodexSessionCompatibilityService {
   private primaryNativeSessionIds = new Set<string>();
+  private readonly legacyHistorySessions = new Set<string>();
   private readonly pendingProbes = new Map<string, CodexDiskSessionCatalogEntry>();
   private probing = false;
   private disposed = false;
@@ -48,6 +49,17 @@ export class CodexSessionCompatibilityService {
   isSupplemental(nativeSessionId: string): boolean {
     return !this.primaryNativeSessionIds.has(nativeSessionId)
       && this.catalog.findByNativeSessionId(nativeSessionId) !== undefined;
+  }
+
+  /** Disk discovery alone does not imply a legacy transcript. Keep the same
+   * ordinal space once a window was served while verification was pending. */
+  requiresLegacyHistory(nativeSessionId: string): boolean {
+    if (this.legacyHistorySessions.has(nativeSessionId)) return true;
+    if (this.primaryNativeSessionIds.has(nativeSessionId)) return false;
+    const entry = this.catalog.findByNativeSessionId(nativeSessionId);
+    if (!entry || (entry.probeable && entry.compatibility.status === "direct")) return false;
+    this.legacyHistorySessions.add(nativeSessionId);
+    return true;
   }
 
   async readSupplemental(nativeSessionId: string): Promise<UnifiedSessionDetail> {

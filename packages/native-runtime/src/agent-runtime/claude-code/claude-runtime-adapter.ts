@@ -3,6 +3,7 @@ import { completedForkMessageIndex } from "../session/session-fork-point.js";
 import { ComposerPredictions } from "../execution/composer-predictions.js";
 import { logGlobal } from "@agent/core";
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { open, readFile, readdir, stat, type FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -312,6 +313,10 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
   private readonly activeQueries = new Map<string, Query>();
   private readonly predictions = new ComposerPredictions();
   private readonly activeInputs = new Map<string, AsyncEventQueue<SDKUserMessage>>();
+  // The SDK returns priority inputs as ordinary user rows. Correlate by UUID,
+  // never by prompt text (which may be identical across unrelated turns).
+  private readonly steeringIds = new Map<string, Set<string>>();
+  private readonly readSteeringIds?: (sessionId: string) => string[];
   private readonly pendingPermissions = new Map<string, PendingPermission>();
   private readonly abortedSessions = new Set<string>();
   /** Transcript file paths are stable; the raw scan to find them is not free. */
@@ -330,9 +335,19 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
   private readonly occupancyTtlMs: number;
   private readonly pagerStates = new Map<string, ClaudePagerState>();
 
-  constructor(options: { sessionRoot?: string; occupancyTtlMs?: number } = {}) {
+  constructor(options: { sessionRoot?: string; occupancyTtlMs?: number; steeringIds?: (sessionId: string) => string[] } = {}) {
     this.sessionRoot = options.sessionRoot ?? join(homedir(), ".claude", "projects");
     this.occupancyTtlMs = options.occupancyTtlMs ?? 1_000;
+    this.readSteeringIds = options.steeringIds;
+  }
+
+  private sessionSteeringIds(id: string): Set<string> {
+    const known = this.steeringIds.get(id);
+    if (known) return known;
+    const ids = new Set(this.readSteeringIds?.(encodeUnifiedSessionId(this.agentType, id)));
+    this.steeringIds.set(id, ids);
+    if (this.steeringIds.size > 32) this.steeringIds.delete(this.steeringIds.keys().next().value!);
+    return ids;
   }
 
   async health(): Promise<RuntimeHealth> {
@@ -454,7 +469,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     const summary = session
       ? mergeClaudeDraftContext(await this.toSummary(session, occupiedIds), draft)
       : draft!;
-    const messages = claudeHistoryToMessages(history);
+    const messages = claudeHistoryToMessages(history, true, this.sessionSteeringIds(nativeSessionId));
     const events = await this.recoverSubagentActivities(nativeSessionId, summary.cwd, messages);
     return {
       ...summary,
@@ -495,7 +510,15 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     }
     const skeleton = nativeHistorySkeleton(messages);
     const skeletonMessages = skeleton.map((index) => messages[index]);
-    const { start, end, kind } = selectNativeHistoryRange(skeletonMessages, query, revision);
+    const { start: pageStart, end, kind } = selectNativeHistoryRange(skeletonMessages, query, revision);
+    let start = pageStart;
+    // Tail projection consumes the entire retained run. Include its earlier
+    // output so the broker doesn't replay that prefix after a clarification.
+    if (end === skeleton.length && !query.after) {
+      while (start > 0 && skeletonMessages[start]?.name?.startsWith("__native_steered:")) {
+        do { start--; } while (start > 0 && skeletonMessages[start].role !== "user");
+      }
+    }
     const page = buildNativeHistoryPage(
       messages,
       skeleton,
@@ -851,10 +874,12 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     return { promptFileAttachments: true };
   }
 
-  async steer(nativeSessionId: string, input: string, _messageId?: string, images?: string[]): Promise<boolean> {
+  async steer(nativeSessionId: string, input: string, messageId?: string, images?: string[]): Promise<boolean> {
     const inputQueue = this.activeInputs.get(nativeSessionId);
     if (!inputQueue) return false;
-    inputQueue.push(claudeUserMessage(input, "now", images));
+    const uuid = messageId && CLAUDE_SESSION_ID.test(messageId) ? messageId as ReturnType<typeof randomUUID> : randomUUID();
+    this.sessionSteeringIds(nativeSessionId).add(uuid);
+    inputQueue.push({ ...claudeUserMessage(input, "now", images), uuid });
     return true;
   }
 
@@ -892,6 +917,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     this.predictions.reset();
     for (const inputQueue of this.activeInputs.values()) inputQueue.close();
     this.activeInputs.clear();
+    this.steeringIds.clear();
     for (const activeQuery of this.activeQueries.values()) activeQuery.close();
     this.activeQueries.clear();
     this.ownedSessions.clear();
@@ -945,7 +971,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
     if (state && state.path === path && state.fileStamp === stamp) return state.messages;
     if (state && state.path === path && state.ino === ino && size >= state.consumedBytes) {
       const chunk = await readTranscriptChunk(path, state.consumedBytes, size, state.tail);
-      const appended = claudeHistoryToMessages(parseTranscriptEntries(chunk.text));
+      const appended = claudeHistoryToMessages(parseTranscriptEntries(chunk.text), true, this.sessionSteeringIds(nativeSessionId));
       state.messages = [...state.messages, ...appended];
       state.consumedBytes = chunk.consumed;
       state.tail = chunk.tail;
@@ -954,7 +980,7 @@ export class ClaudeRuntimeAdapter implements AgentRuntimeAdapter {
       return state.messages;
     }
     const whole = await readWholeTranscript(path);
-    const messages = claudeHistoryToMessages(parseTranscriptEntries(whole.text));
+    const messages = claudeHistoryToMessages(parseTranscriptEntries(whole.text), true, this.sessionSteeringIds(nativeSessionId));
     this.pagerStates.set(nativeSessionId, {
       path,
       ino,
@@ -1302,7 +1328,7 @@ function parseTranscriptEntries(text: string): SessionMessage[] {
       || record.isSidechain
       || record.teamName
     ) continue;
-    entries.push({ type: record.type, message: record.message } as unknown as SessionMessage);
+    entries.push({ type: record.type, message: record.message, uuid: record.type === "user" ? record.uuid : undefined } as unknown as SessionMessage);
   }
   return entries;
 }
@@ -1454,7 +1480,7 @@ async function listClaudeAgentRecords(): Promise<ClaudeAgentRecord[]> {
   }
 }
 
-export function claudeHistoryToMessages(history: SessionMessage[], includeReasoning = true): Message[] {
+export function claudeHistoryToMessages(history: SessionMessage[], includeReasoning = true, steeringIds?: ReadonlySet<string>): Message[] {
   const result: Message[] = [];
   for (const entry of history) {
     if (entry.type !== "user" && entry.type !== "assistant") continue;
@@ -1472,7 +1498,7 @@ export function claudeHistoryToMessages(history: SessionMessage[], includeReason
           ...(toolCalls.length ? { toolCalls } : {}),
           ...(reasoning.length || entry.uuid ? { presentation: {
             ...(reasoning.length ? { reasoning } : {}),
-            ...(entry.uuid ? { forkPoint: { messageId: entry.uuid } } : {}),
+            ...(entry.uuid ? { nativeMessageId: entry.uuid, forkPoint: { messageId: entry.uuid } } : {}),
           } } : {}),
         });
       }
@@ -1488,7 +1514,9 @@ export function claudeHistoryToMessages(history: SessionMessage[], includeReason
       result.push({
         role: "user",
         content: goal || text,
-        ...(goal || attachments.length ? { presentation: {
+        ...(steeringIds?.has(entry.uuid) ? { name: `__native_steered:${entry.uuid}` } : {}),
+        ...(entry.uuid || goal || attachments.length ? { presentation: {
+          ...(entry.uuid ? { nativeMessageId: entry.uuid } : {}),
           ...(goal ? { isGoal: true } : {}),
           ...(attachments.length ? { attachments } : {}),
         } } : {}),
@@ -1682,7 +1710,7 @@ export function claudeSdkMessageToEvents(
     }
     if (!hasStreamedText) {
       const text = textFromContent(blocks);
-      if (text) events.push({ type: "text_chunk", text });
+      if (text) events.push({ type: "text_chunk", text, ...(message.uuid ? { nativeMessageId: message.uuid, nativeTextOffset: 0 } : {}) });
     }
     for (const block of blocks) {
       const toolCall = claudeBlockToToolCall(block);

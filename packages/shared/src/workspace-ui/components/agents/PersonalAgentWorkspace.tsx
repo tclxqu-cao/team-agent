@@ -24,6 +24,7 @@ import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import AgentDispatchNotice from "./AgentDispatchNotice";
 import PersonalAgentPanel, { type PersonalAgentPanelView } from "./PersonalAgentPanel";
 import BotGlobalSettings from "./BotGlobalSettings";
+import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
 import { useServiceConnected } from "../../lib/session-execution/use-session-activity";
 import SessionCompletionTracker from "../session-execution/SessionCompletionTracker";
 import SessionLoading from "../sessions/SessionLoading";
@@ -83,6 +84,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
   const conversationDeleteTitle = useId();
   const conversationDeleteDescription = useId();
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<AppActionNoticeValue | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const openRequest = useRef<AbortController | null>(null);
@@ -307,6 +309,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
       ...existing, bots: created ? [...existing.bots, bot] : existing.bots.map(item => item.id === bot.id ? bot : item),
     }));
     if (created) {
+      if (!desktopBot) setSaveNotice({ type: "success", message: "Bot 创建成功" });
       setPanel(undefined);
       setDrawerOpen(false);
       setFilter("");
@@ -622,7 +625,10 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
     </dialog>}
     {visible && panel && <PersonalAgentPanel view={panel} mobileHome={Boolean(mobileHome)}
       onClose={() => setPanel(undefined)} onOpenSession={openPanelSession} onSaveBot={saveBot} />}
-    {visible && globalSettingsOpen && <BotGlobalSettings mobileHome={Boolean(mobileHome)} onClose={() => setGlobalSettingsOpen(false)} />}
+    {visible && globalSettingsOpen && <BotGlobalSettings mobileHome={Boolean(mobileHome)}
+      onSaved={() => setSaveNotice({ type: "success", message: "保存成功" })}
+      onClose={() => setGlobalSettingsOpen(false)} />}
+    <AppActionNotice notice={saveNotice} onDismiss={setSaveNotice} />
   </section>;
 }
 
