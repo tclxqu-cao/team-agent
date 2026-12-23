@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { AGENT_TYPES } from "@agent/core/browser";
 import type { ChatMessage } from "../../stores/agentStore";
 import { applyCodexLiveExecutionEvent, reconcileCodexExecutionSegments } from "../session-execution/codex-execution-trace";
 import { groupSessionExecutionMessages } from "../session-execution/session-execution-trace";
+import { executionActivityRows } from "../session-execution/execution-activity-blocks";
 import {
   activeCodexExecutionTrace,
   loadCodexExecutionTracePage,
@@ -19,6 +21,75 @@ import {
   ensureCodexExecutionTraceCarrier,
   type SessionHistoryDetail,
 } from "./session-history";
+
+describe("complete native output in a shared history page", () => {
+  it.each(AGENT_TYPES.filter(agent => agent !== "codex"))(
+    "retains %s intermediate text on repeated refreshes while a frozen Codex trace stays lazy",
+    async agentType => {
+      const history = { delivery: "core" as const, revision: "engine:v2:switched:native:0", nextCursor: null };
+      const frozenTurn = "engine-frozen:old:0";
+      const input = { role: "user", content: "continue", historyId: "active-input" };
+      const firstTool = { id: "first-tool", name: "read", arguments: {} };
+      const lastTool = { id: "last-tool", name: "shell", arguments: {} };
+      const detail: SessionHistoryDetail = {
+        agentType, history,
+        messages: [
+          { role: "user", content: "old", historyId: "old-input", presentation: { executionTrace: { turnId: frozenTurn } } },
+          { role: "assistant", content: "codex → next", name: "__thread_switch__", historyId: "thread-switch:switched:active" },
+          input,
+          { role: "assistant", content: "I will inspect the files.", historyId: "first",
+            presentation: { nativeMessageId: "first", reasoning: [{ itemId: "thought", sectionIndex: 0, text: "plan" }] },
+            toolCalls: [firstTool] },
+          { role: "assistant", content: "The configuration is ready.", historyId: "second",
+            presentation: { nativeMessageId: "second" } },
+          { role: "assistant", content: "", historyId: "last", toolCalls: [lastTool] },
+        ],
+        events: [
+          { type: "tool_call", turnId: "native-active-turn", toolCall: firstTool },
+          { type: "reasoning_summary_delta", turnId: "native-active-turn", itemId: "thought", sectionIndex: 0, delta: "plan" },
+        ],
+      };
+      const initial = restoreSessionHistoryPage({ ...detail, events: [], messages: detail.messages!.slice(0, 3) });
+      let current = initial;
+      const getSession = vi.fn(async () => detail);
+      for (let i = 0; i < 2; i++) {
+        await loadProgressiveSessionHistoryPage({ getSession }, "active", agentType, { limit: 50 }, (page, phase) => {
+          current = restoreLatestSessionHistoryWindow(current, restoreSessionHistoryPage(page), phase, page?.history,
+            { kind: "latest", olderCursor: null }).messages;
+        }, () => true);
+      }
+      expect(current.filter(row => row.executionTrace).map(row => row.executionTrace!.turnId)).toEqual([frozenTurn]);
+      const rows = groupSessionExecutionMessages(current, true).flatMap(row =>
+        row.executionGroup ? executionActivityRows(row.executionGroup.messages) : []);
+      expect(rows.filter(row => row.kind === "commentary").map(row => row.content))
+        .toEqual(["I will inspect the files.", "The configuration is ready."]);
+      expect(rows.filter(row => row.kind === "activity").flatMap(row => row.toolCalls.map(call => call.id)))
+        .toEqual(["first-tool", "last-tool"]);
+      expect(getSession).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("does not mistake native reasoning or tool calls for assistant prose", async () => {
+    const detail: SessionHistoryDetail = {
+      agentType: "opencode",
+      history: { delivery: "legacy-full", revision: "native" },
+      messages: [
+        { role: "user", content: "continue", historyId: "input" },
+        { role: "assistant", content: "", historyId: "thought",
+          presentation: { reasoning: [{ itemId: "r", sectionIndex: 0, text: "Inspect files" }] } },
+        { role: "assistant", content: "", historyId: "tool",
+          toolCalls: [{ id: "read", name: "read", arguments: {} }] },
+      ],
+    };
+    const getSession = vi.fn(async () => detail);
+    await loadProgressiveSessionHistoryPage({ getSession }, "active", "opencode", {}, (page, phase) => {
+      expect(phase).toBe("full");
+      const rows = groupSessionExecutionMessages(restoreSessionHistoryPage(page), true).flatMap(row =>
+        row.executionGroup ? executionActivityRows(row.executionGroup.messages) : []);
+      expect(rows.map(row => row.kind)).toEqual(["activity"]);
+    }, () => true);
+  });
+});
 
 describe("native role and skill history", () => {
   const heading = "以下角色与技能仅用于本条消息，后续消息不自动沿用。";
@@ -1595,7 +1666,7 @@ describe("loadProgressiveSessionHistoryPage", () => {
     const pages: string[] = [];
     await loadProgressiveSessionHistoryPage({ getSession }, "runtime:opencode:active", "opencode", { limit: 50 },
       (_detail, phase) => pages.push(phase), () => true);
-    expect(pages).toEqual(["core"]);
+    expect(pages).toEqual(["full"]);
     expect(getSession).toHaveBeenCalledOnce();
     expect(getSession).toHaveBeenCalledWith("runtime:opencode:active", { limit: 50 });
   });

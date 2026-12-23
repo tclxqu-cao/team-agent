@@ -13,6 +13,7 @@ import { CaAgentClient } from "../sdk/index.js";
 import { CA_PROTOCOL_VERSION } from "../protocol/contract.js";
 import { readAccessToken } from "../protocol/local-auth.js";
 import { CaSettings } from "../../infrastructure/persistence/settings.js";
+import { AskUserTool } from "../../infrastructure/tools/builtin/AskUserTool.js";
 import type { CaAgentService } from "../../application/run/service.js";
 import { serveCaAgent } from "./http.js";
 
@@ -328,6 +329,42 @@ describe("CA App Server host request lifetime", () => {
     expect(request(2)).toContain("data:image/jpeg;base64,YWJj");
     expect(request(3)).not.toMatch(/OCR_PRIVATE|YWJj/);
     expect(JSON.stringify({ events, saved })).not.toMatch(/OCR_PRIVATE|YWJj/);
+  });
+
+  const askUserCall = (id: string, args: Record<string, unknown>) => modelReply({
+    tool_calls: [{ index: 0, id, type: "function", function: { name: "ask_user", arguments: JSON.stringify(args) } }],
+  }, "tool_calls");
+  const choices = [{ label: "A", description: "first" }, { label: "B", description: "second" }];
+
+  it.each([
+    { kind: "encoded array", options: JSON.stringify(choices) },
+    { kind: "array of strings", options: ["PRIVATE", "B"] },
+  ])("explains rejected ask_user options ($kind) before a corrected call", async ({ options }) => {
+    const ask = vi.fn(async () => ({ answer: "A" }));
+    const question = "Choose PRIVATE";
+    fetchModel.mockResolvedValueOnce(askUserCall("invalid", { question, options }))
+      .mockResolvedValueOnce(askUserCall("valid", { question, options: choices }))
+      .mockResolvedValueOnce(modelReply({ content: "done" }));
+    const run = await plan().withTool(new AskUserTool(ask)).build();
+    const events = await collect(run.run("choose", "host-question"));
+    const feedback = JSON.parse(String(fetchModel.mock.calls[1][1]?.body)).messages.at(-1);
+    expect(feedback).toMatchObject({ role: "tool", tool_call_id: "invalid" });
+    expect(feedback.content).toMatch(/options.*array.*label.*description/);
+    expect(feedback.content).not.toContain("PRIVATE");
+    expect(ask).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ question, options: choices }));
+    expect(events.at(-1)).toMatchObject({ type: "done", finalText: "done" });
+  });
+
+  it("accepts a free-text ask_user question without options", async () => {
+    const ask = vi.fn(async () => ({ answer: "reply" }));
+    fetchModel.mockResolvedValueOnce(askUserCall("free", { question: "What next?" }))
+      .mockResolvedValueOnce(modelReply({ content: "done" }));
+    const run = await plan().withTool(new AskUserTool(ask)).build();
+    await collect(run.run("ask", "host-free-text"));
+    expect(ask).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(fetchModel.mock.calls[1][1]?.body)).messages.at(-1))
+      .toMatchObject({ role: "tool", content: "User answered: reply" });
   });
 
   it("delivers a delayed gateway reply past the old HTTP deadline", async () => {

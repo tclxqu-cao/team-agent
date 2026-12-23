@@ -180,6 +180,13 @@ function isFullHistory(detail: SessionHistoryDetail): boolean {
   return (detail.history?.delivery ?? "legacy-full") === "legacy-full";
 }
 
+// A switched thread can contain frozen lazy traces and complete messages from
+// its current runtime in the same core page. Only the active Codex history
+// requires the merge that retains separately loaded execution details.
+function usesLazyCurrentTrace(detail: SessionHistoryDetail | null, agentType?: AgentType): boolean {
+  return detail?.history?.delivery === "core" && (detail.agentType ?? agentType ?? "codex") === "codex";
+}
+
 export async function loadProgressiveSessionHistoryPage(
   api: SessionHistoryApi,
   sessionId: string,
@@ -216,7 +223,7 @@ export async function loadProgressiveSessionHistoryPage(
         }
       }
     }
-    if (isCurrent()) onPage(detail, detail?.history?.delivery === "core" ? "core" : "full");
+    if (isCurrent()) onPage(detail, usesLazyCurrentTrace(detail, agentType) ? "core" : "full");
     return;
   }
 
@@ -224,6 +231,10 @@ export async function loadProgressiveSessionHistoryPage(
     ? await coreLoader()
     : await api.getSession(sessionId, { ...query, view: "core" }) as SessionHistoryDetail | null;
   if (!isCurrent()) return;
+  if (core?.agentType && core.agentType !== "codex") {
+    onPage(core, "full");
+    return;
+  }
   onPage(core, "core");
 
   // A latest-turn page may have advanced past the retained running turn while
@@ -597,8 +608,9 @@ function isCoreAssistantMessage(message: ChatMessage): boolean {
 }
 
 export function restoreSessionHistoryPage(detail: SessionHistoryDetail | null): ChatMessage[] {
-  const isCodexCore = detail?.history?.delivery === "core";
-  let restored = restoreSessionMessages(detail, !isCodexCore);
+  const hasCoreTraces = detail?.history?.delivery === "core";
+  const lazyCurrentTrace = usesLazyCurrentTrace(detail);
+  let restored = restoreSessionMessages(detail, !lazyCurrentTrace);
   if (detail?.agentType === "zcode") restored = collapseFailedZCodeRetries(restored);
   if (detail?.agentType === "customer-agent") restored = restoreCustomerAgentDispatches(restored, detail.events ?? []);
   const prefixStart = restored.findIndex((message) => !message.isCompactionSummary && (
@@ -608,7 +620,7 @@ export function restoreSessionHistoryPage(detail: SessionHistoryDetail | null): 
   const first = restored[prefixStart];
   const startsAfterCheckpoint = detail?.agentType === "customer-agent" && prefixStart > 0
     && restored.slice(0, prefixStart).some(message => message.isCompactionSummary && message.name === "__compaction_checkpoint__");
-  if (!isCodexCore && detail?.id && (detail.history?.hasMore === false || startsAfterCheckpoint)
+  if (!hasCoreTraces && detail?.id && (detail.history?.hasMore === false || startsAfterCheckpoint)
     && first?.role === "assistant" && !first.executionTrace && !first.presentation?.executionTrace) {
     // A real checkpoint also bounds the visible prefix when earlier pages
     // exist. Group its remaining work without inventing a user message.
@@ -616,11 +628,9 @@ export function restoreSessionHistoryPage(detail: SessionHistoryDetail | null): 
     restored[prefixStart] = { ...first, historyPrefixId: `history-prefix:${detail.id}:${identity}` };
   }
   const revision = detail?.history?.revision;
-  if (!isCodexCore || !revision) return restored;
-  return restoreCodexLiveExecutionEvents(
-    attachCodexContinuationTraces(groupCodexExecutionTrace(restored, revision), revision),
-    detail?.events ?? [],
-  );
+  if (!hasCoreTraces || !revision) return restored;
+  const grouped = attachCodexContinuationTraces(groupCodexExecutionTrace(restored, revision), revision);
+  return lazyCurrentTrace ? restoreCodexLiveExecutionEvents(grouped, detail?.events ?? []) : grouped;
 }
 
 /**
@@ -847,7 +857,7 @@ function restoreSessionMessages(
     })
     .filter((message): message is ChatMessage => message !== null);
 
-  const recoveryEvents = detail?.history?.delivery === "core"
+  const recoveryEvents = !recoverEventTools && detail?.history?.delivery === "core"
     ? events.filter((event) => event.type === "text_chunk" && event.messagePhase === "final_answer"
       && !(detail.history?.revision && event.turnId && event.itemId))
     : events;

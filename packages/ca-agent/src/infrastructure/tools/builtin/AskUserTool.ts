@@ -72,6 +72,11 @@ export class AskUserTool implements ITool {
     private readonly askFn: AskUserCallback,
   ) {}
 
+  argumentHint(params: Record<string, unknown>): string {
+    if (this.schema.shape.options.safeParse(params.options).success) return "";
+    return "Send options as an array of objects with string label and description fields. Do not encode the array as a string. Omit options for a free-text answer.";
+  }
+
   async execute(
     params: Record<string, unknown>,
     ctx: ToolContext,
