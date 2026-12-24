@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentEvent } from "@agent/core";
+import { NATIVE_AGENT_TYPES, type AgentEvent } from "@agent/core";
 import { decodeUnifiedSessionId, encodeUnifiedSessionId } from "./session-id.js";
 import type {
   AgentRuntimeAdapter,
@@ -8,6 +8,7 @@ import type {
   UnifiedSessionSummary,
 } from "../types.js";
 import { RuntimeSessionError } from "../types.js";
+import { NativeStdioChannel } from "../transport/native-stdio-channel.js";
 import { UnifiedSessionService } from "./unified-session-service.js";
 
 describe("composer predictions", () => {
@@ -57,6 +58,134 @@ describe("independent live discovery", () => {
       await service.liveSessions();
       await vi.waitFor(async () => expect((await service.liveSessions()).sessions[0]?.status).toBe("idle"));
     } finally { clock.mockRestore(); }
+  });
+});
+
+describe("session catalog failure isolation", () => {
+  it("keeps a healthy Agent usable when another Agent's process exits during discovery", async () => {
+    const child = new NativeStdioChannel({
+      command: process.execPath,
+      args: ["-e", "process.stdin.once('data', () => process.exit(17))"],
+      responseKey: packet => String(packet.id),
+    });
+    const crashed = adapter("zcode", []);
+    vi.mocked(crashed.discoverSessions).mockImplementation(async () => {
+      await child.request("discovery", { id: "discovery", method: "session/list" });
+      return [];
+    });
+    const session = summary("codex", "ready", "/repo", "2026-12-24");
+    const service = new UnifiedSessionService([crashed, adapter("codex", [session])], async () => []);
+    try {
+      await expect(service.refresh()).resolves.toEqual([session]);
+      expect(service.getCachedHealth()).toMatchObject([
+        { agentType: "zcode", available: false, error: "Native CLI exited (17)" },
+      ]);
+      await expect(drain(service.run(session.id, "continue"))).resolves.toEqual([
+        { type: "done", finalText: "ok" },
+      ]);
+    } finally { await child.dispose(); }
+  });
+
+  it.each(NATIVE_AGENT_TYPES)(
+    "bounds a cold catalog refresh when %s never returns, while Customer Agent remains usable",
+    async agentType => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const session = summary("customer-agent", "ca-1", "/repo", "2026-12-24");
+        const healthy = adapter("customer-agent", [session]);
+        const stalled = adapter(agentType, []);
+        vi.mocked(stalled.discoverSessions).mockImplementation(() => new Promise(() => {}));
+        const service = new UnifiedSessionService([stalled, healthy], async () => []);
+
+        const returned = vi.fn();
+        void service.refresh().then(returned);
+        void service.list().then(returned);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(stalled.discoverSessions).toHaveBeenCalledOnce();
+        await expect(drain(service.run(session.id, "continue"))).resolves.toEqual([
+          { type: "done", finalText: "ok" },
+        ]);
+
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(returned).toHaveBeenCalledTimes(2);
+        expect(returned).toHaveBeenCalledWith([session]);
+        expect(warn).toHaveBeenCalledWith("[native-runtime] session discovery timed out", expect.objectContaining({
+          agentType,
+        }));
+        await expect(service.refresh()).resolves.toEqual([session]);
+        expect(stalled.discoverSessions).toHaveBeenCalledOnce();
+      } finally {
+        warn.mockRestore();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("preserves a timed-out Agent's cached sessions and picks up a late successful result", async () => {
+    vi.useFakeTimers();
+    try {
+      const oldSession = summary("zcode", "old", "/repo", "2026-12-23");
+      const newSession = summary("zcode", "new", "/repo", "2026-12-24");
+      const healthySession = summary("codex", "healthy", "/repo", "2026-12-24");
+      const zcode = adapter("zcode", [oldSession]);
+      const codex = adapter("codex", []);
+      const service = new UnifiedSessionService([codex, zcode], async () => []);
+      await expect(service.list()).resolves.toEqual([oldSession]);
+
+      let release!: (sessions: UnifiedSessionSummary[]) => void;
+      vi.mocked(zcode.discoverSessions).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+      vi.mocked(codex.discoverSessions).mockResolvedValue([healthySession]);
+      const refreshed = service.refresh();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(refreshed).resolves.toEqual([healthySession, oldSession]);
+      await expect(service.list()).resolves.toEqual([healthySession, oldSession]);
+
+      release([newSession]);
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(service.list()).resolves.toEqual([healthySession, newSession]);
+      expect(zcode.discoverSessions).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("retries a stalled Agent independently and discards its superseded result", async () => {
+    vi.useFakeTimers();
+    try {
+      const oldSession = summary("qoder", "old", "/repo", "2026-12-23");
+      const newSession = summary("qoder", "new", "/repo", "2026-12-24");
+      const qoder = adapter("qoder", [newSession]);
+      const codex = adapter("codex", []);
+      let release!: (sessions: UnifiedSessionSummary[]) => void;
+      vi.mocked(qoder.discoverSessions).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+      const service = new UnifiedSessionService([qoder, codex], async () => []);
+      const first = service.list();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(first).resolves.toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expect(service.list()).resolves.toEqual([newSession]);
+      release([oldSession]);
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(service.list()).resolves.toEqual([newSession]);
+      expect(qoder.discoverSessions).toHaveBeenCalledTimes(2);
+      expect(codex.discoverSessions).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("includes an Agent that finishes within the discovery budget", async () => {
+    vi.useFakeTimers();
+    try {
+      const session = summary("codex", "ready", "/repo", "2026-12-24");
+      const codex = adapter("codex", []);
+      vi.mocked(codex.discoverSessions).mockImplementation(() => new Promise(resolve => {
+        setTimeout(() => resolve([session]), 1_500);
+      }));
+      const service = new UnifiedSessionService([codex], async () => []);
+      const refreshed = service.refresh();
+      await vi.advanceTimersByTimeAsync(1_500);
+      await expect(refreshed).resolves.toEqual([session]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 });
 

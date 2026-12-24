@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import { configuredMemoryService, memoryRuntimeEnvironment, openVikingExtractionQueue, type ExtractionQueue } from "@agent/memory-providers";
+import { configuredMemoryService, memoryRuntimeEnvironment, memoryRuntimeKeys, configuredExtractionQueue, type ExtractionQueue } from "@agent/memory-providers";
 import { roleModel } from "../execution/role-model.js";
 import { nativeTodoMcpConfiguration } from "../execution/runtime-tool-injection.js";
 import { nativeMemoryMessages, projectSessionDetail, projectSessionSummary, type SessionProjectionOptions } from "./session-projection.js";
@@ -152,17 +152,15 @@ export class RuntimeCoordinator {
   private refreshMemoryExtraction(): ExtractionQueue | undefined {
     const dataDir = process.env.AGENT_DATA_DIR;
     const env = dataDir ? memoryRuntimeEnvironment(dataDir) : process.env;
-    const fingerprint = JSON.stringify([
-      env.AGENTROAM_MEMORY_ENGINE, env.AGENTROAM_OPENVIKING_URL, env.AGENTROAM_OPENVIKING_API_KEY,
-      env.AGENTROAM_OPENVIKING_AUTO_EXTRACT, env.AGENTROAM_OPENVIKING_SCOPED, env.AGENTROAM_OPENVIKING_INSTANCE,
-    ]);
+    const fingerprint = JSON.stringify(memoryRuntimeKeys.map(key => env[key]));
     if (fingerprint === this.memoryExtractionFingerprint) return this.memoryExtraction;
     this.memoryExtractionFingerprint = fingerprint;
     this.memoryExtraction?.stop();
-    this.memoryExtraction = openVikingExtractionQueue(join(this.runtimeDirectory, "memory-jobs"), async source => {
+    this.memoryExtraction = !dataDir ? undefined : configuredExtractionQueue(join(this.runtimeDirectory, "memory-jobs"), async source => {
       const snapshot = this.state.memoryRun?.(source.sessionId, source.runId);
       return snapshot ? nativeMemoryMessages(snapshot.run, snapshot.events) : null;
-    }, () => logGlobal("warn", "native-broker", "OpenViking extraction will retry"), env);
+    }, () => logGlobal("warn", "native-broker", "Memory extraction will retry"),
+    () => configuredMemoryService(new SQLiteMemoryStore(dataDir), env), env);
     this.memoryExtraction?.start();
     return this.memoryExtraction;
   }
@@ -1141,7 +1139,8 @@ export class RuntimeCoordinator {
       const dataDir = process.env.AGENT_DATA_DIR;
       const memoryEnv = dataDir ? memoryRuntimeEnvironment(dataDir) : undefined;
       const botMemoryId = runOverrides?.botMemoryId;
-      if ((isNativeConversation || botMemoryId) && dataDir && workspace && memoryEnv?.AGENTROAM_MEMORY_ENGINE && !runtimeInput.startsWith("/")) {
+      if ((isNativeConversation || botMemoryId) && dataDir && workspace && memoryEnv?.AGENTROAM_MEMORY_ENGINE
+        && memoryEnv.AGENTROAM_MEMORY_AUTO_RECALL !== "0" && !runtimeInput.startsWith("/")) {
         try {
           const memory = configuredMemoryService(new SQLiteMemoryStore(dataDir), memoryEnv);
           const context = await memory.generateContext(run.input, 800, { scopes: [

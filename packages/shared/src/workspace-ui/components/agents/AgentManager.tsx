@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { SyncButton, useSettingsFilter } from "../settings/NativeSettings";
 import { useState, useEffect } from "react";
 import type { AgentDefinition, ContextPlaceholder, AgentCapabilities } from "../../../contracts/agent-api.d.ts";
@@ -52,7 +53,7 @@ const inputStyle: React.CSSProperties = {
   padding: "7px 10px",
   borderRadius: 7,
   border: "1px solid var(--border-default)",
-  background: "var(--bg-surface)",
+  background: "var(--settings-control, var(--bg-surface))",
   color: "var(--text-primary)",
   fontSize: 13,
   outline: "none",
@@ -96,7 +97,7 @@ function PlaceholderRow({
         value={ph.defaultValue}
         onChange={(e) => onChange({ ...ph, defaultValue: e.target.value })}
       />
-      <button onClick={onDelete} style={{ ...btnXs, color: "var(--danger)", borderColor: "rgba(244,63,94,0.25)", flexShrink: 0 }}>✕</button>
+      <button onClick={onDelete} style={{ ...btnXs, color: "var(--danger)", borderColor: "color-mix(in srgb, var(--danger) 25%, var(--border-subtle))", flexShrink: 0 }}>✕</button>
     </div>
   );
 }
@@ -199,8 +200,8 @@ function AgentForm({
           marginBottom: 12,
           padding: "8px 12px",
           borderRadius: 7,
-          background: "rgba(244,63,94,0.08)",
-          border: "1px solid rgba(244,63,94,0.25)",
+          background: "color-mix(in srgb, var(--danger) 8%, var(--settings-card, var(--bg-surface)))",
+          border: "1px solid color-mix(in srgb, var(--danger) 25%, var(--border-subtle))",
           color: "var(--danger)",
           fontSize: 12,
         }}>{error}</div>
@@ -253,7 +254,7 @@ function AgentForm({
           ))}
         </div>
       )}
-      <button onClick={addPlaceholder} style={{ ...btnXs, color: "var(--accent)", borderColor: "rgba(79,110,247,0.25)" }}>
+      <button onClick={addPlaceholder} style={{ ...btnXs, color: "var(--accent)", borderColor: "color-mix(in srgb, var(--accent) 25%, var(--border-subtle))" }}>
         + 添加占位符
       </button>
 
@@ -461,39 +462,22 @@ export default function AgentManager() {
 
   return (
     <div className="settings-page">
-      <h2 style={{
-        fontFamily: "var(--font-display)",
-        fontSize: "var(--settings-page-title-size, 28px)",
-        color: "var(--text-primary)",
-        fontWeight: 400,
-        marginBottom: 8,
-        letterSpacing: "-0.02em",
-      }}>
-        智能体
-      </h2>
-      <p style={{ color: "var(--text-muted)", fontSize: "var(--settings-page-description-size, 14px)", marginBottom: "var(--settings-page-intro-gap, 28px)" }}>
-        在任意 Agent 的输入框中用 @ 选择角色，仅对本次消息生效。
-      </p>
-
       {notice && (
         <div style={{
           marginBottom: 16,
           padding: "8px 14px",
           borderRadius: 8,
-          border: noticeType === "success" ? "1px solid rgba(52,211,153,0.35)" : "1px solid rgba(244,63,94,0.35)",
-          background: noticeType === "success" ? "rgba(52,211,153,0.08)" : "rgba(244,63,94,0.08)",
+          border: noticeType === "success" ? "1px solid color-mix(in srgb, var(--success) 35%, var(--border-subtle))" : "1px solid color-mix(in srgb, var(--danger) 35%, var(--border-subtle))",
+          background: noticeType === "success" ? "color-mix(in srgb, var(--success) 8%, var(--settings-card, var(--bg-surface)))" : "color-mix(in srgb, var(--danger) 8%, var(--settings-card, var(--bg-surface)))",
           color: noticeType === "success" ? "var(--success)" : "var(--danger)",
           fontSize: 13,
         }}>{notice}</div>
       )}
 
-      {/* New button */}
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>
-        <button
-          onClick={() => { setIsNew(true); setEditingId(null); }}
-          style={{ ...btnSmall, background: "var(--settings-primary, var(--accent))", color: "var(--text-inverse)", border: "none", fontWeight: 600 }}
-        >
-          + 新建智能体
+      <div className="settings-toolbar">
+        <button type="button" className="settings-button settings-button--primary settings-icon-action" aria-label="新建智能体" title="新建智能体"
+          onClick={() => { setIsNew(true); setEditingId(null); }}>
+          <Plus size={18} aria-hidden="true" />
         </button>
       </div>
 
@@ -505,7 +489,7 @@ export default function AgentManager() {
           overflow: "hidden",
           marginBottom: 16,
         }}>
-          <div style={{ padding: "10px 16px", background: "var(--bg-surface)", display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ padding: "10px 16px", background: "var(--settings-card, var(--bg-surface))", display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)" }}>新建智能体</span>
           </div>
           <AgentForm
@@ -541,7 +525,7 @@ export default function AgentManager() {
               style={{
                 borderRadius: "var(--radius-sm)",
                 border: `1px solid ${isActive ? "var(--accent)" : "var(--border-default)"}`,
-                background: isActive ? "var(--accent-dim)" : "var(--bg-surface)",
+                background: isActive ? "var(--settings-selected, var(--accent-dim))" : "var(--settings-card, var(--bg-surface))",
                 overflow: "hidden",
                 transition: "border-color 0.2s, background 0.2s",
               }}
@@ -559,7 +543,7 @@ export default function AgentManager() {
                   alignItems: "center",
                   justifyContent: "center",
                 }}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={isActive ? "#fff" : "var(--text-muted)"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={isActive ? "var(--text-inverse)" : "var(--text-muted)"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/>
                   </svg>
                 </div>
@@ -567,7 +551,7 @@ export default function AgentManager() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>{agent.name}</span>
-                    {isActive && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--accent)", background: "rgba(79,110,247,0.12)", padding: "1px 6px", borderRadius: 4, letterSpacing: "0.05em" }}>可选</span>}
+                    {isActive && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--accent)", background: "var(--settings-selected, var(--accent-dim))", padding: "1px 6px", borderRadius: 4, letterSpacing: "0.05em" }}>可选</span>}
                     {agent.isDefault && <span style={{ fontSize: 10, color: "var(--text-muted)", background: "var(--bg-deep)", padding: "1px 6px", borderRadius: 4 }}>默认</span>}
                   </div>
                   {agent.description && (
@@ -578,7 +562,7 @@ export default function AgentManager() {
                   {/* Capability badges */}
                   <div style={{ display: "flex", gap: 5, marginTop: 5, flexWrap: "wrap" }}>
                     {agent.capabilities.profileId && (
-                      <span style={{ fontSize: 10, padding: "1px 7px", borderRadius: 10, background: "rgba(79,110,247,0.08)", color: "var(--accent)", border: "1px solid rgba(79,110,247,0.15)" }}>
+                      <span style={{ fontSize: 10, padding: "1px 7px", borderRadius: 10, background: "var(--settings-selected, var(--accent-dim))", color: "var(--accent)", border: "1px solid color-mix(in srgb, var(--accent) 15%, var(--border-subtle))" }}>
                         自定义模型
                       </span>
                     )}
@@ -618,7 +602,7 @@ export default function AgentManager() {
                   </button>
                   <button
                     onClick={() => handleDelete(agent.id)}
-                    style={{ ...btnXs, color: "var(--danger)", borderColor: "rgba(244,63,94,0.25)" }}
+                    style={{ ...btnXs, color: "var(--danger)", borderColor: "color-mix(in srgb, var(--danger) 25%, var(--border-subtle))" }}
                   >
                     删除
                   </button>

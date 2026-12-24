@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   attachTunnelControl, detectPlatformTarget, findRoutedLanUrl, pairingNetworkRoutes, parseArgs,
-  TunnelController, waitForPublicReadiness,
+  superviseGateway, TunnelController, waitForPublicReadiness,
 } from "agentroam/dev-gateway";
 
 const serverDir = fileURLToPath(new URL(".", import.meta.url));
@@ -35,21 +35,25 @@ let target;
 try { target = detectPlatformTarget(); }
 catch { /* On other source platforms the controller can use cloudflared from PATH. */ }
 
-const gateway = fork(join(serverDir, "ws-server.mjs"), args, {
+let boundPort;
+const runtime = superviseGateway(() => fork(join(serverDir, "ws-server.mjs"), args, {
   cwd: serverDir,
   env: {
     ...process.env,
+    ...boundPort && { PORT: String(boundPort) },
     AGENT_DATA_DIR: dataDir,
+    AGENTROAM_GATEWAY_SUPERVISED: "1",
     AGENTROAM_DISCOVERY_DIR: registry,
     AGENT_TRUST_TUNNEL_PROXY: process.env.AGENT_TRUST_TUNNEL_PROXY ?? "1",
   },
   stdio: ["inherit", "inherit", "inherit", "ipc"],
-});
+}));
 const lifetime = new AbortController();
-const exited = once(gateway, "exit");
-void exited.then(() => lifetime.abort(), () => lifetime.abort());
+void runtime.exited.then(() => lifetime.abort());
 const stop = () => {
   lifetime.abort();
+  runtime.stopRestarting();
+  const gateway = runtime.process;
   if (gateway.exitCode === null && gateway.signalCode === null) gateway.kill("SIGTERM");
 };
 process.once("SIGINT", stop);
@@ -59,8 +63,9 @@ let tunnel;
 let detachTunnel;
 try {
   const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(45_000)]);
-  const localUrl = await waitForGateway(gateway.pid, signal);
+  const localUrl = await waitForGateway(runtime.process.pid, signal);
   const port = Number(new URL(localUrl).port || 80);
+  boundPort = port;
   tunnel = new TunnelController({
     relay: { cli, target, localUrl, port, log: line => console.log(line) },
     lanUrl: () => findReachableLocalUrl(localUrl, port, lifetime.signal),
@@ -69,7 +74,7 @@ try {
     },
     onError: error => console.error("开发网关线路错误：", error.message),
   });
-  detachTunnel = attachTunnelControl(gateway, tunnel);
+  detachTunnel = runtime.onProcess(child => attachTunnelControl(child, tunnel));
   // The initial connect respects localOnly. A request from the desktop opens the tunnel.
   await tunnel.connect(false);
 } catch (error) {
@@ -81,7 +86,7 @@ try {
 }
 
 try {
-  const [code] = await exited;
+  const { code } = await runtime.exited;
   process.exitCode ??= code ?? 1;
 } finally {
   detachTunnel?.();

@@ -1,5 +1,12 @@
 const SESSION_TRANSPORT_ERROR = /^(?:load failed|failed to fetch|network request failed|networkerror when attempting to fetch resource\.?|the network connection was lost\.?|fetch failed)$/i;
 
+export class SessionNotFoundError extends Error {
+  constructor() {
+    super("该会话已不存在");
+    this.name = "SessionNotFoundError";
+  }
+}
+
 export interface SessionLoadRetryOptions {
   maxAttempts?: number;
   baseDelayMs?: number;

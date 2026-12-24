@@ -204,7 +204,7 @@
 
 :root .composer-shell .web-native-composer-textarea { font-size: 14px; line-height: 1.7; }
 :root .composer-shell .web-native-send-button { border-radius: 12px; }
-:root :is(.appearance-choice, .appearance-segment) { border-radius: 10px; }
+:root .appearance-choice { border-radius: 10px; }
 :root :is(dialog[open], .computer-dialog) { border-radius: 20px; box-shadow: none; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -277,7 +277,7 @@
 :root [data-glide]::before { background: var(--surface-selected); box-shadow: none; }
 :root :is(.tree-row[data-selected="1"], .theme-popover-item[aria-pressed=true],
     .sidebar-layout-option[aria-checked=true], .appearance-choice.is-active,
-    .appearance-segment.is-active, .composer-model-menu [aria-selected=true],
+    .composer-model-menu [aria-selected=true],
     .composer-workspace-picker-menu [aria-checked=true], .web-native-permission-menu > button.is-active,
     .web-native-effort-menu > button.is-active) { background: var(--surface-selected); }
 :root[data-skin] :is([role=tab][aria-selected=true], .desktop-file-drawer-tabs button.is-active) {

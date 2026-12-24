@@ -1,5 +1,6 @@
 // Interfaces for AgentRoam's gateway-owned resources and tool callbacks.
 export { CaRunPlan } from "./run-plan.js";
+export { ModelRegistry } from "../../bootstrap/ModelRegistry.js";
 export { ToolRegistry } from "../../domain/tool/ToolRegistry.js";
 export { ToolPermissionGate } from "../../domain/tool/ToolPermissionGate.js";
 export {

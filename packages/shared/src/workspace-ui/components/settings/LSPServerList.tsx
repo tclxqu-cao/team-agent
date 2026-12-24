@@ -1,5 +1,6 @@
 import { SyncButton, useSettingsFilter } from "../settings/NativeSettings";
 import { useState, useEffect } from "react";
+import { Plus } from "lucide-react";
 import type { LSPServerConfig } from "../../../contracts/agent-api";
 
 const PRESETS: Array<{ label: string; language: string; fileTypes: string; command: string; args: string }> = [
@@ -113,35 +114,12 @@ export default function LSPServerList() {
 
   return (
     <div className="settings-page">
-      {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--settings-page-intro-gap, 24px)" }}>
-        <div>
-          <h2 style={{ fontSize: "var(--settings-page-title-size, 20px)", fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>LSP 服务器</h2>
-          <p style={{ fontSize: "var(--settings-page-description-size, 13px)", color: "var(--text-muted)", margin: "4px 0 0" }}>
-            配置 Language Server Protocol 服务器，让 Agent 可通过{" "}
-            <code style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 12, color: "var(--text-secondary)", background: "var(--bg-deep)", padding: "1px 5px", borderRadius: 4 }}>lsp_diagnostics</code>、
-            <code style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 12, color: "var(--text-secondary)", background: "var(--bg-deep)", padding: "1px 5px", borderRadius: 4 }}>lsp_hover</code>、
-            <code style={{ fontFamily: "var(--font-mono, monospace)", fontSize: 12, color: "var(--text-secondary)", background: "var(--bg-deep)", padding: "1px 5px", borderRadius: 4 }}>lsp_definition</code>{" "}
-            等工具进行代码分析。
-          </p>
-        </div>
-        {!isEditing && (
-          <button
-            onClick={() => { setEditingId(""); setForm(EMPTY_FORM); }}
-            style={{
-              padding: "8px 16px",
-              borderRadius: "var(--radius-sm)",
-              border: "none",
-              background: "var(--settings-primary, var(--accent))",
-              color: "var(--text-inverse)",
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: "pointer",
-              flexShrink: 0,
-            }}
-          >+ 添加服务器</button>
-        )}
-      </div>
+      {!isEditing && <div className="settings-toolbar">
+        <button type="button" className="settings-button settings-button--primary settings-icon-action" aria-label="添加 LSP 服务器" title="添加 LSP 服务器"
+          onClick={() => { setEditingId(""); setForm(EMPTY_FORM); }}>
+          <Plus size={18} aria-hidden="true" />
+        </button>
+      </div>}
 
       {/* Server list */}
       {servers.length === 0 && !isEditing && (
@@ -155,7 +133,7 @@ export default function LSPServerList() {
           <div
             key={server.id}
             style={{
-              background: "var(--bg-glass)",
+              background: "var(--settings-card, var(--bg-surface))",
               border: "1px solid var(--border-subtle)",
               borderRadius: "var(--radius-md)",
               overflow: "hidden",
@@ -170,13 +148,13 @@ export default function LSPServerList() {
                 onClick={(e) => { e.stopPropagation(); void toggleEnabled(server); }}
                 style={{
                   width: 32, height: 18, borderRadius: 9,
-                  background: server.enabled ? "var(--success, #34d399)" : "var(--border-default)",
+                  background: server.enabled ? "var(--accent)" : "color-mix(in srgb, var(--text-secondary) 40%, var(--bg-deep))",
                   position: "relative", cursor: "pointer", flexShrink: 0, transition: "background 0.2s",
                 }}
               >
                 <div style={{
                   position: "absolute", top: 2, left: server.enabled ? 16 : 2,
-                  width: 14, height: 14, borderRadius: "50%", background: "#fff", transition: "left 0.2s",
+                  width: 14, height: 14, borderRadius: "50%", background: server.enabled ? "var(--text-inverse)" : "var(--bg-elevated)", transition: "left 0.2s",
                 }} />
               </div>
 
@@ -257,7 +235,7 @@ export default function LSPServerList() {
           padding: "var(--settings-section-padding, 20px 24px)",
           borderRadius: "var(--radius-md)",
           border: "1px solid var(--border-glow)",
-          background: "var(--bg-glass)",
+          background: "var(--settings-card, var(--bg-surface))",
         }}>
           <h3 style={{ margin: "0 0 16px", fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
             {editingId ? "编辑 LSP 服务器" : "添加 LSP 服务器"}
@@ -361,15 +339,15 @@ export default function LSPServerList() {
 
             {form.language === "java" && (
               <div style={{
-                background: "rgba(234,179,8,0.08)",
-                border: "1px solid rgba(234,179,8,0.3)",
+                background: "color-mix(in srgb, var(--warning) 8%, var(--settings-card))",
+                border: "1px solid color-mix(in srgb, var(--warning) 30%, var(--border-subtle))",
                 borderRadius: "var(--radius-sm)",
                 padding: "10px 14px",
                 fontSize: 12,
                 color: "var(--text-secondary)",
                 lineHeight: 1.65,
               }}>
-                <strong style={{ color: "rgba(202,138,4,1)" }}>Java 提示：</strong>
+                <strong style={{ color: "var(--warning)" }}>Java 提示：</strong>
                 {" "}使用 <code style={{ fontFamily: "var(--font-mono, monospace)", background: "var(--bg-deep)", padding: "1px 5px", borderRadius: 3 }}>jdtls</code> 预设需先通过{" "}
                 <code style={{ fontFamily: "var(--font-mono, monospace)", background: "var(--bg-deep)", padding: "1px 5px", borderRadius: 3 }}>brew install jdtls</code>{" "}
                 安装包装脚本。若手动安装，请将命令改为{" "}
@@ -423,7 +401,7 @@ const inputStyle: React.CSSProperties = {
   padding: "8px 10px",
   borderRadius: "var(--radius-sm)",
   border: "1px solid var(--border-default)",
-  background: "var(--bg-glass)",
+  background: "var(--settings-control, var(--bg-surface))",
   color: "var(--text-primary)",
   fontSize: 13,
   fontFamily: "var(--font-body)",

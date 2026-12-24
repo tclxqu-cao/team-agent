@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { startMemoryRuntime } from "../../packages/memory-runtime/src/index.ts";
-import { configuredMemoryService, openVikingExtractionQueue, DocumentMemory } from "../../packages/memory-providers/src/index.ts";
+import { configuredMemoryService, configuredExtractionQueue, DocumentMemory } from "../../packages/memory-providers/src/index.ts";
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -60,11 +60,11 @@ try {
 
   const marker = "Lantern Harbor " + randomUUID().slice(0, 8);
   const spool = join(baseDir, "smoke-jobs");
-  const queue = openVikingExtractionQueue(spool, async () => [
+  const queue = configuredExtractionQueue(spool, async () => [
     { role: "user", content: `For this project, remember my standing preference. Every mobile review report must include an actual device screenshot and the footer phrase "${marker}". Follow this in all future project reviews.` },
     { role: "assistant", content: `I'll include an actual device screenshot and the "${marker}" footer in each future mobile review for this project.` },
     { role: "user", content: "Yes, keep this choice for future reviews in this project." },
-  ], () => console.warn("Extraction queued for retry"), env);
+  ], () => console.warn("Extraction queued for retry"), () => service, env);
   check(queue, "Managed OpenViking has no model configured for extraction");
   queue.start();
   try {
@@ -75,7 +75,7 @@ try {
     for (let retry = 0; retry < 200; retry++) {
       const job = JSON.parse(await readFile(join(spool, paths[0]), "utf8"));
       if (job.receipt.stage === "complete") {
-        check(!(await readdir(join(baseDir, ".agent-data/memory/openviking/data/viking"), { recursive: true })).some(file => String(file).split(/[\\/]/).includes(job.receipt.sessionId)), "Raw session files were retained");
+        check(!(await readdir(join(env.AGENTROAM_OPENVIKING_ROOT || join(baseDir, ".agent-data/memory/openviking/data"), "viking"), { recursive: true })).some(file => String(file).split(/[\\/]/).includes(job.receipt.sessionId)), "Raw session files were retained");
         finished = true;
         break;
       }

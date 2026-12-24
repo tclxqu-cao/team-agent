@@ -4,9 +4,10 @@ import type { MessageAttachment } from "@agent/core";
 import { loadMessageImagePreview, localMessageImagePreview } from "../../lib/messages/message-image-preview";
 import type { MessageImagePreview } from "./MessageImageLightbox";
 
-export default function MessageImageAttachment({ attachment, onPreview }: {
+export default function MessageImageAttachment({ attachment, onPreview, thumbnail }: {
   attachment: MessageAttachment;
   onPreview(image: MessageImagePreview): void;
+  thumbnail?: { index: number; selected: boolean; select(): void };
 }) {
   const { imageId, dataUrl, name } = attachment;
   const identity = imageId ?? dataUrl ?? name;
@@ -49,11 +50,12 @@ export default function MessageImageAttachment({ attachment, onPreview }: {
 
   return <div className="chat-message-image">
     <button ref={button} type="button" className="chat-message-image-button"
-      aria-label={`放大查看图片：${name}`} onClick={() => onPreview({ src: src ?? "", alt: name, loadOriginal })}>
+      aria-pressed={thumbnail?.selected} aria-label={thumbnail ? `显示第 ${thumbnail.index + 1} 张图片：${name}` : `放大查看图片：${name}`}
+      onClick={() => thumbnail ? thumbnail.select() : onPreview({ src: src ?? "", alt: name, loadOriginal })}>
       {src ? <img className="chat-message-attachment-image" src={src} alt={name} title={name} loading="lazy" />
         : <span className="chat-message-image-placeholder" role="status">
           {!failed && <LoaderCircle className="message-image-spinner" size={18} aria-hidden="true" />}
-          {failed ? "预览加载失败，点击查看原图" : "正在加载图片…"}
+          {thumbnail ? (failed ? "预览失败" : "") : (failed ? "预览加载失败，点击查看原图" : "正在加载图片…")}
         </span>}
     </button>
   </div>;

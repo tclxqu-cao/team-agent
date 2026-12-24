@@ -11,6 +11,8 @@ export interface MemoryDocuments {
   readExtracted?(name: string, scope: MemoryScopeRef): Promise<MemoryEntry | null>;
   removeExtracted?(name: string, scope: MemoryScopeRef): Promise<boolean>;
   searchReferences?(query: string, options: MemoryQueryOptions): Promise<MemorySearchResult[]>;
+  expandQuery?(query: string): Promise<string[]>;
+  rerank?(query: string, results: MemorySearchResult[]): Promise<MemorySearchResult[]>;
 }
 
 function hash(value: string): string {
@@ -91,11 +93,31 @@ export class DocumentMemory implements MemoryAccess {
   async search(query: string, options?: MemoryQueryOptions): Promise<MemorySearchResult[]> {
     if (!query.trim() || options?.scopes?.length === 0) return [];
     const limit = options?.limit ?? 20;
+    const expanded = await this.documents.expandQuery?.(query) ?? [];
+    const lookup = (text: string) => this.searchCandidates(text, { ...options, limit });
+    const primary = lookup(query);
+    const alternatives = expanded.map(text => lookup(text).catch(() => []));
+    const groups = await Promise.all([primary, ...alternatives]);
+    let candidates = groups[0];
+    if (alternatives.length) {
+      const ranked = new Map<string, MemorySearchResult>();
+      for (const matches of groups) {
+        for (const [index, item] of matches.entries()) {
+          const key = JSON.stringify([item.entry.type, item.entry.scope, item.entry.scopeId, item.entry.name]);
+          ranked.set(key, { ...item, score: (ranked.get(key)?.score ?? 0) + 1 / (index + 1) });
+        }
+      }
+      candidates = [...ranked.values()].sort((a, b) => b.score - a.score);
+    }
+    return (await this.documents.rerank?.(query, candidates) ?? candidates).slice(0, limit);
+  }
+
+  private async searchCandidates(query: string, options: MemoryQueryOptions & { limit: number }) {
     const [managed, references] = await Promise.all([
-      this.searchManaged(query, { ...options, limit }),
-      this.documents.searchReferences?.(query, { ...options, limit }) ?? [],
+      this.searchManaged(query, options),
+      this.documents.searchReferences?.(query, options) ?? [],
     ]);
-    return [...managed, ...references].slice(0, limit);
+    return [...managed, ...references];
   }
 
   private async searchManaged(query: string, options: MemoryQueryOptions & { limit: number }): Promise<MemorySearchResult[]> {

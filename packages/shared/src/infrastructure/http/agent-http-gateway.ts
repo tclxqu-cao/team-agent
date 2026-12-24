@@ -1122,6 +1122,12 @@ export class AgentHttpGateway {
     return this.business("nativeSettings", [request]);
   }
   private business(method: string, args: unknown[]): Promise<any> { return this.http.post("/api/business", { method, args }); }
+  readMemoryEngineSettings(signal?: AbortSignal): Promise<import("../../contracts/memory-engine-settings").MemoryEngineSettings> {
+    return this.http.post("/api/business", { method: "readMemoryEngineSettings", args: [] }, { signal, timeoutMs: 5000 });
+  }
+  saveMemoryEngine(engine: import("../../contracts/memory-engine-settings").MemoryEngineId, paths?: import("../../contracts/memory-engine-settings").MemoryEngineOptions): Promise<import("../../contracts/memory-engine-settings").MemoryEngineSettings> {
+    return this.business("saveMemoryEngine", paths ? [engine, paths] : [engine]);
+  }
   async listMemories(): Promise<any> { return this.business("listMemories", []); }
   async searchMemories(query: string): Promise<any> { return this.business("searchMemories", [query]); }
   async getMemory(name: string): Promise<any> { return this.business("getMemory", [name]); }

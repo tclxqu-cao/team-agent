@@ -175,16 +175,18 @@ index 0000000..3b0a9f9
 +    return VectorDocument(relative, body.strip(), path.stem)
 diff --git a/obsidian_wiki/agentroam_service.py b/obsidian_wiki/agentroam_service.py
 new file mode 100644
-index 0000000..fa415c1
+index 0000000..b783735
 --- /dev/null
 +++ b/obsidian_wiki/agentroam_service.py
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,233 @@
 +"""Local Wiki memory service for AgentRoam."""
 +
 +import hmac
 +import os
 +import re
 +from pathlib import Path
++from threading import Lock, Thread
++from time import monotonic
 +
 +from fastapi import Depends, FastAPI, HTTPException, Request
 +from pydantic import BaseModel, Field
@@ -222,6 +224,21 @@ index 0000000..fa415c1
 +                atomic_write(vault / "index.md", "# Wiki\n")
 +    root = vault / "agentroam-memory"
 +    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
++    graph_lock = Lock()
++    cached_index = None
++    graph_expires = 0.0
++
++    def graph_index():
++        nonlocal cached_index, graph_expires
++        with graph_lock:
++            if cached_index is None or monotonic() >= graph_expires:
++                cached_index = build_index(vault)
++                graph_expires = monotonic() + 60
++            return cached_index
++
++    # Warm the reference index while the gateway is starting; managed storage
++    # and health do not have to wait for a large vault to be scanned.
++    Thread(target=graph_index, daemon=True, name="wiki-reference-index").start()
 +
 +    def authorize(request: Request) -> None:
 +        if not hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {api_key}"):
@@ -236,10 +253,19 @@ index 0000000..fa415c1
 +    def managed(path: str) -> Path:
 +        if not _RECORD.fullmatch(path):
 +            raise HTTPException(400, "invalid memory path")
-+        target = resolve(f"agentroam-memory/{path}")
++        target = resolve(f"{root.name}/{path}")
 +        if target != root / path:
 +            raise HTTPException(400, "linked memory paths are unsupported")
 +        return target
++
++    def reference_path(relative: str) -> Path | None:
++        try:
++            path = resolve(relative)
++        except HTTPException:
++            return None
++        if relative.split("/")[0] == root.name or path.is_relative_to(root.resolve()):
++            return None
++        return path
 +
 +    @app.get("/health")
 +    def health():
@@ -250,8 +276,12 @@ index 0000000..fa415c1
 +        if path_prefix:
 +            resolve(path_prefix)
 +        count = max(1, min(30, limit))
-+        result = graph_query(vault, q, top_n=count, path_prefix=path_prefix)
-+        if not vectors or not path_prefix:
++        index = graph_index()
++        result = graph_query(vault, q, top_n=count, path_prefix=path_prefix, index=index)
++        result["candidates"] = [
++            item for item in result.get("candidates", []) if reference_path(item["page"]) is not None
++        ]
++        if not vectors or (result["candidates"] and result["candidates"][0].get("score", 0) >= 12):
 +            return result
 +        prefix = path_prefix.strip().strip("/")
 +        pages = []
@@ -259,14 +289,14 @@ index 0000000..fa415c1
 +            today = clock.today(clock.wiki_timezone(vault))
 +        except clock.TimezoneError:
 +            today = clock.today()
-+        for page in current_pages(build_index(vault), today).values():
++        for page in current_pages(index, today).values():
 +            relative = page["path"]
 +            path = vault / relative
-+            if relative.startswith(prefix + "/") and relative.split("/")[0] != root.name:
++            if not prefix or relative.startswith(prefix + "/"):
 +                try:
-+                    if resolve(relative) == path and path.is_file() and path.stat().st_size <= 1_000_000:
++                    if reference_path(relative) == path and path.is_file() and path.stat().st_size <= 1_000_000:
 +                        pages.append(document(path, relative))
-+                except (HTTPException, OSError, ValueError):
++                except (OSError, ValueError):
 +                    continue
 +        semantic = [
 +            {"page": page.path, "summary": page.text[:420], "score": score}
@@ -284,6 +314,10 @@ index 0000000..fa415c1
 +                        merged.append(channel[i])
 +            result["candidates"] = merged[:count]
 +        return result
++
++    @app.get("/v1/agentroam/memory/references", dependencies=[Depends(authorize)])
++    def references(q: str, limit: int = 8, path_prefix: str = ""):
++        return {"candidates": search(q, limit, path_prefix)["candidates"]}
 +
 +    @app.get("/v1/pages/{path:path}", dependencies=[Depends(authorize)])
 +    def read_page(path: str):
@@ -318,7 +352,7 @@ index 0000000..fa415c1
 +    def managed_paths(prefix: str) -> list[str]:
 +        if not _PREFIX.fullmatch(prefix):
 +            raise HTTPException(400, "invalid memory prefix")
-+        folder = resolve(f"agentroam-memory/{prefix}")
++        folder = resolve(f"{root.name}/{prefix}")
 +        if folder != root / prefix:
 +            raise HTTPException(400, "linked memory paths are unsupported")
 +        paths = []
@@ -335,15 +369,29 @@ index 0000000..fa415c1
 +    @app.post("/v1/agentroam/memory/search", dependencies=[Depends(authorize)])
 +    def search_memories(body: MemorySearch):
 +        paths = sorted({path for prefix in body.prefixes for path in managed_paths(prefix)})
-+        if not vectors:
-+            return {"paths": []}
 +        documents = []
 +        for path in paths:
 +            try:
 +                documents.append(document(managed(path), path))
 +            except (OSError, ValueError):
 +                continue
-+        return {"paths": [page.path for page, _ in vectors.search(body.query, documents, body.limit)]}
++        if not documents:
++            return {"paths": []}
++
++        terms = set(re.findall(r"[\u4e00-\u9fff]{1,2}|[^\W_]+", body.query.casefold()))
++        lexical = []
++        for page in documents:
++            corpus = page.text.casefold()
++            score = sum(term in corpus for term in terms)
++            if score:
++                lexical.append((page.path, score))
++        lexical.sort(key=lambda item: -item[1])
++        semantic = vectors.search(body.query, documents, body.limit) if vectors else []
++        scores: dict[str, float] = {}
++        for ranked in (lexical, [(page.path, score) for page, score in semantic]):
++            for index, (path, _) in enumerate(ranked, 1):
++                scores[path] = scores.get(path, 0) + 1 / index
++        return {"paths": sorted(scores, key=lambda path: -scores[path])[:body.limit]}
 +
 +    return app
 +
@@ -364,3 +412,18 @@ index 0000000..fa415c1
 +
 +if __name__ == "__main__":
 +    main()
+diff --git a/obsidian_wiki/graphrag.py b/obsidian_wiki/graphrag.py
+--- a/obsidian_wiki/graphrag.py
++++ b/obsidian_wiki/graphrag.py
+@@ -596,8 +596,10 @@
+     as_of: Any = None,
+     include_historical: bool = False,
+     path_prefix: str = "",
++    index: dict[str, dict] | None = None,
+ ) -> dict[str, Any]:
+-    index = build_index(vault)
++    if index is None:
++        index = build_index(vault)
+     prefix = path_prefix.strip().strip("/")
+     if not index:
+         return {

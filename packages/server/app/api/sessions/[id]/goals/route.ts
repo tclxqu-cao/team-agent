@@ -1,6 +1,6 @@
 import { nativeTurnInput } from "../../../../../lib/settings/native-turn";
 import { NextResponse } from "next/server";
-import { authorizePromptUploads } from "@agent/native-runtime";
+import { authorizePromptUploads, RuntimeSessionError } from "@agent/native-runtime";
 import type { SessionMessagePayload } from "@agent/core";
 import { InvalidPromptAttachmentError, normalizeSessionMessageRunOptions } from "@agent/core";
 import { sessionQueueBroker } from "../../../../../lib/native-runtime/hosted-ca-runtime";
@@ -176,7 +176,8 @@ async function normalizeMessagePayload(request: Request, value: unknown): Promis
 
 function goalError(error: unknown) {
   return NextResponse.json(
-    { error: error instanceof Error ? error.message : "Goal operation failed" },
+    { error: error instanceof Error ? error.message : "Goal operation failed",
+      ...(error instanceof RuntimeSessionError ? { code: error.code } : {}) },
     { status: error instanceof InvalidPromptAttachmentError ? 400 : runtimeErrorStatus(error) },
   );
 }

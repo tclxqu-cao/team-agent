@@ -159,9 +159,12 @@ export class CaRunPlan {
             return history ? { messages: history.messages } : null;
           }
           case "append": await this.history?.addMessage(sessionId, call.input); return null;
-          case "memory": return this.memory?.generateContext(call.input.query, call.input.maxTokens, {
-            scopes: call.input.scopes ?? this.resolveMemoryScopes(sessionId),
-          });
+          case "memory": {
+            if (process.env.AGENTROAM_MEMORY_AUTO_RECALL === "0") return "";
+            return this.memory?.generateContext(call.input.query, call.input.maxTokens, {
+              scopes: call.input.scopes ?? this.resolveMemoryScopes(sessionId),
+            });
+          }
           case "authorize": return this.gate?.authorize(call.input.tool, call.input.args, context);
           case "observe": this.observer?.(sessionId, call.input); return null;
           case "tool": {

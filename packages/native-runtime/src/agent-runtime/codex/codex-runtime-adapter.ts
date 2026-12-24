@@ -512,7 +512,7 @@ export class CodexRuntimeAdapter implements AgentRuntimeAdapter {
       this.platform === "win32" ? rolloutPaths(threads, this.platform) : openFiles,
     );
     const primary = threads.map((thread) => this.toSummary(thread, openFiles, rolloutActivities, this.discoveryClient));
-    return this.sessionCompatibility?.supplement(primary) ?? primary;
+    return this.sessionCompatibility?.supplement(primary, rolloutActivities) ?? primary;
   }
 
   async listWorkspaces(query: WorkspaceQuery = {}): Promise<WorkspacePage<AgentWorkspace>> {

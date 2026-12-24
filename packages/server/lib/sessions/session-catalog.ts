@@ -86,7 +86,9 @@ function refreshLiveNativeCatalog(entry: LiveNativeCatalog): Promise<UnifiedSess
 
 /** Shared source for existing chat lists, the selector, and the running Dashboard. */
 export async function discoverSessions(projectId?: string, refresh = false, options: { includeInternal?: boolean; live?: boolean; backgroundRefresh?: boolean } = {}) {
-  await restorePreviouslyDeletedEngineThreads();
+  // Recovery may need to contact a past native engine. Keep the shared
+  // directory available while that engine checks its old session.
+  void restorePreviouslyDeletedEngineThreads();
   const hidden = options.includeInternal ? new Set<string>() : collaborationSessionIds();
   const superseded = getEngineSwitchRepository().supersededSessions();
   const visible = (session: { id: string }) => !hidden.has(session.id) && !superseded.has(session.id);

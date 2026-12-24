@@ -1,4 +1,5 @@
 import { configuredMemoryService } from "@agent/memory-providers";
+import { readMemoryEngineSettings } from "../memory/engine-settings";
 import { existsSync } from "node:fs";
 import { importedSkill } from "./skill-bundle";
 import { nativeSettings } from "./native-settings";
@@ -126,6 +127,7 @@ export class BusinessCatalog {
       case "getUpload": return this.uploads.get(id());
       case "saveUpload": { const value = item(); requiredString(value.id); await this.uploads.save(value as unknown as UploadEntry); return null; }
       case "deleteUpload": await this.uploads.delete(id()); return null;
+      case "readMemoryEngineSettings": return readMemoryEngineSettings(this.baseDir);
       case "listMemories": return this.memory.list();
       case "getMemory": return this.memory.get(id(), { scopes: [memoryScopeRef()] });
       case "searchMemories": return this.memory.search(id());

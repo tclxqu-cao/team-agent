@@ -883,6 +883,81 @@ describe("NativeRuntimeBrokerHost", () => {
     }
   });
 
+  it.each(["list", "refresh", "liveSessions"] as const)(
+    "releases the %s caller even when the Broker never sends that reply",
+    async method => {
+      const path = await directory();
+      const runtime = new FakeNativeRuntime();
+      let entered!: () => void;
+      const reading = new Promise<void>(resolve => { entered = resolve; });
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const read = vi.fn(async () => {
+        const sessions = [summary()];
+        return method === "liveSessions" ? { sessions, agentTypes: ["codex"] } : sessions;
+      }).mockImplementationOnce(async () => {
+        entered();
+        await gate;
+        return method === "liveSessions" ? { sessions: [], agentTypes: [] } : [];
+      });
+      Object.assign(runtime, { [method]: read });
+      const host = new NativeRuntimeBrokerHost(path, runtime as unknown as UnifiedSessionService);
+      const client = new NativeRuntimeBrokerClient({ directory: path });
+      await host.start();
+      try {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const rejected = vi.fn();
+        const stalled = client[method]().catch(rejected);
+        await reading;
+        await vi.advanceTimersByTimeAsync(4_000);
+        expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ code: "RUNTIME_UNAVAILABLE" }));
+        await stalled;
+        await expect(client.health()).resolves.toMatchObject([{ agentType: "codex", available: true }]);
+        const recovered = await client[method]();
+        if (Array.isArray(recovered)) expect(recovered).toMatchObject([{ id: sessionId }]);
+        else expect(recovered.agentTypes).toEqual(["codex"]);
+        expect(read).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+        release();
+        await host.stop();
+      }
+    },
+  );
+
+  it("bounds a catalog read during shared Broker startup and lets the startup finish", async () => {
+    const path = await directory();
+    const host = new NativeRuntimeBrokerHost(path, new FakeNativeRuntime() as unknown as UnifiedSessionService);
+    let entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const startHost = vi.fn(async () => {
+      entered();
+      await gate;
+      await host.start();
+    });
+    const client = new NativeRuntimeBrokerClient({ directory: path, startHost });
+    try {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const rejected = vi.fn();
+      const stalled = client.list().catch(rejected);
+      await started;
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ code: "RUNTIME_UNAVAILABLE" }));
+      await stalled;
+
+      release();
+      await expect(client.refresh()).resolves.toMatchObject([{ id: sessionId }]);
+      expect(startHost).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      release();
+      await startHost.mock.results[0]?.value;
+      await host.stop();
+    }
+  });
+
   it("reports independent host startup failure instead of silently using the Web process", async () => {
     const runtimeFactory = vi.fn(() => { throw new Error("must not own native processes"); });
     const client = new NativeRuntimeBrokerClient({

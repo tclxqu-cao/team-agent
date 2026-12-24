@@ -6,6 +6,7 @@ import { availableParallelism } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { encodeUnifiedSessionId } from "../session/session-id.js";
 import type { SessionCompatibility, UnifiedSessionSummary } from "../types.js";
+import type { CodexRolloutActivity } from "./codex-rollout-activity.js";
 
 export const CODEX_CATALOG_SCHEMA_VERSION = 1;
 export const CODEX_COMPATIBILITY_REGISTRY_VERSION = 1;
@@ -121,9 +122,9 @@ export class CodexSessionDiskCatalog {
     return this.entries;
   }
 
-  summaries(): UnifiedSessionSummary[] {
+  summaries(rolloutActivities?: ReadonlyMap<string, CodexRolloutActivity>): UnifiedSessionSummary[] {
     return this.entries.map((entry) => ({
-      ...catalogEntryToSummary(entry),
+      ...catalogEntryToSummary(entry, rolloutActivities?.get(entry.canonicalPath)),
       ...(this.titles.has(entry.nativeSessionId) ? { title: this.titles.get(entry.nativeSessionId)! } : {}),
     }));
   }
@@ -315,7 +316,10 @@ export class CodexSessionDiskCatalog {
   }
 }
 
-export function catalogEntryToSummary(entry: CodexDiskSessionCatalogEntry): UnifiedSessionSummary {
+export function catalogEntryToSummary(
+  entry: CodexDiskSessionCatalogEntry,
+  activity?: CodexRolloutActivity,
+): UnifiedSessionSummary {
   const day = entry.created.slice(0, 10);
   return {
     id: encodeUnifiedSessionId("codex", entry.nativeSessionId),
@@ -326,7 +330,7 @@ export function catalogEntryToSummary(entry: CodexDiskSessionCatalogEntry): Unif
     ...(entry.parentSessionId ? { parentSessionId: entry.parentSessionId } : {}),
     created: entry.created,
     updated: entry.updated,
-    status: "idle",
+    status: activity === "running" ? "running" : "idle",
     occupancy: "available",
     sourceLabel: entry.producerVersion ? `Codex ${entry.producerVersion}` : "Codex",
     canResume: entry.compatibility.status === "direct",

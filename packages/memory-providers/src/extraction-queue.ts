@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { extractThenDelete, type ExtractionMessage, type ExtractionReceipt, type MemoryScopeRef, type TemporaryExtractionEngine } from "@agent/memory";
+import { extractThenDelete, type ExtractionMessage, type ExtractionReceipt, type MemoryAccess, type MemoryScopeRef } from "@agent/memory";
 import { OpenVikingTemporaryExtraction, scopedOpenVikingHttp } from "./openviking.js";
+import { extractionModel, extractWithModel } from "./model-extraction.js";
 export { selectedMemoryDecision } from "@agent/memory";
 
 export interface ExtractionJobSource {
@@ -28,7 +29,8 @@ export class ExtractionQueue {
   constructor(
     private readonly directory: string,
     private readonly sourceMessages: (source: ExtractionJobSource) => Promise<ExtractionMessage[] | null>,
-    private readonly engineForScope: (scope: MemoryScopeRef) => TemporaryExtractionEngine,
+    private readonly extract: (job: Job, messages: readonly ExtractionMessage[],
+      checkpoint: (receipt: ExtractionReceipt) => Promise<void>) => Promise<void>,
     private readonly warn: () => void = () => {},
   ) {}
 
@@ -92,7 +94,7 @@ export class ExtractionQueue {
           await this.persist(path, job);
           continue;
         }
-        await extractThenDelete(this.engineForScope(job.scope), job.receipt, messages, async receipt => {
+        await this.extract(job, messages, async receipt => {
           job.receipt = receipt;
           await this.persist(path, job);
         });
@@ -106,18 +108,37 @@ export class ExtractionQueue {
   }
 }
 
-export function openVikingExtractionQueue(
+export function memoryExtractionAvailable(env: NodeJS.ProcessEnv): boolean {
+  if (env.AGENTROAM_MEMORY_AUTO_EXTRACT === "0") return false;
+  if (env.AGENTROAM_MEMORY_ENGINE === "openviking") {
+    return env.AGENTROAM_OPENVIKING_AUTO_EXTRACT === "1" && env.AGENTROAM_OPENVIKING_SCOPED === "1"
+      && Boolean(env.AGENTROAM_OPENVIKING_URL && env.AGENTROAM_OPENVIKING_API_KEY);
+  }
+  return Boolean(extractionModel(env) && (env.AGENTROAM_MEMORY_ENGINE === "keyword"
+    || (env.AGENTROAM_MEMORY_ENGINE === "wiki" && env.AGENTROAM_WIKI_URL)));
+}
+
+export function configuredExtractionQueue(
   directory: string,
   readMessages: (source: ExtractionJobSource) => Promise<ExtractionMessage[] | null>,
   warn: () => void,
+  memory: () => MemoryAccess,
   env: NodeJS.ProcessEnv = process.env,
 ): ExtractionQueue | undefined {
-  const url = env.AGENTROAM_OPENVIKING_URL;
-  const key = env.AGENTROAM_OPENVIKING_API_KEY;
-  if (env.AGENTROAM_MEMORY_ENGINE !== "openviking" || env.AGENTROAM_OPENVIKING_AUTO_EXTRACT !== "1"
-      || env.AGENTROAM_OPENVIKING_SCOPED !== "1" || !url || !key) return;
-  const identity = env.AGENTROAM_OPENVIKING_INSTANCE || url;
-  const target = createHash("sha256").update(identity).digest("hex");
-  return new ExtractionQueue(join(directory, target), readMessages,
-    scope => new OpenVikingTemporaryExtraction(scopedOpenVikingHttp(url, key, scope)), warn);
+  if (!memoryExtractionAvailable(env)) return;
+  if (env.AGENTROAM_MEMORY_ENGINE === "openviking") {
+    const url = env.AGENTROAM_OPENVIKING_URL!;
+    const key = env.AGENTROAM_OPENVIKING_API_KEY!;
+    const target = createHash("sha256").update(env.AGENTROAM_OPENVIKING_INSTANCE || url).digest("hex");
+    return new ExtractionQueue(join(directory, target), readMessages, (job, messages, checkpoint) =>
+      extractThenDelete(new OpenVikingTemporaryExtraction(scopedOpenVikingHttp(url, key, job.scope)), job.receipt, messages, checkpoint), warn);
+  }
+  const model = extractionModel(env)!;
+  const target = env.AGENTROAM_MEMORY_ENGINE === "wiki"
+    ? "wiki-" + createHash("sha256").update(env.AGENTROAM_WIKI_INSTANCE || env.AGENTROAM_WIKI_URL!).digest("hex")
+    : "keyword";
+  return new ExtractionQueue(join(directory, target), readMessages, async (job, messages, checkpoint) => {
+    await extractWithModel(model, memory(), messages, job.scope);
+    await checkpoint({ ...job.receipt, stage: "complete" });
+  }, warn);
 }

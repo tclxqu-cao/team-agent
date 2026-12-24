@@ -1,12 +1,14 @@
-import { SyncButton, useSettingsFilter, useModelDraft } from "../settings/NativeSettings";
+import { SettingsListSearch, SyncButton, useSettingsFilter, useModelDraft } from "./NativeSettings";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Bell, BellRing, Check, CheckCheck, GitBranch, ListChecks, MessageCircleQuestion, Monitor, Volume2 } from "lucide-react";
+import { ArrowRightLeft, Bell, BellRing, Box, Check, CheckCheck, GitBranch, ListChecks, MessageCircleQuestion, Monitor, Plus, Trash2, Volume2 } from "lucide-react";
 import { hasAutoCreateWorktreeChanges, hasTaskNotificationChanges, useSettingsStore } from "../../stores/settingsStore";
 import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../contracts/agent-api.d.ts";
 import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
 
 import MacDesktopUnlockSettings from "./MacDesktopUnlockSettings";
+import VoiceWakeSettings from "./VoiceWakeSettings";
+import SettingsSplitPane from "./SettingsSplitPane";
 
 const PROVIDERS = [
   { value: "magpie", label: "Magpie" },
@@ -51,7 +53,7 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
     profiles, activeProfileId,
     taskNotifications, autoCreateWorktree,
     setField, loadFromSystem, saveToSystem,
-    addProfile, updateProfile, switchActiveProfile,
+    switchActiveProfile,
   } = useSettingsStore();
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -60,7 +62,9 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
   const [actionNotice, setActionNotice] = useState<AppActionNoticeValue | null>(null);
   // Profile editor state
   const [savingReminders, setSavingReminders] = useState(false);
+  const [savingModel, setSavingModel] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [isNew, setIsNew] = useState(!!initialModel);
   const [draft, setDraft] = useState<Omit<ModelProfile, "id">>({ ...emptyProfile(), ...initialModel });
 
@@ -69,11 +73,10 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
   const startNew = () => {
     setNotice(null);
     setIsNew(true);
-    setEditingId(null);
     setDraft(emptyProfile());
   };
 
-  const startEdit = (p: ModelProfile) => {
+  const startEdit = useCallback((p: ModelProfile) => {
     setNotice(null);
     setIsNew(false);
     setEditingId(p.id);
@@ -87,14 +90,34 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
       requestTimeoutSeconds: p.requestTimeoutSeconds,
       balanceQuery: p.balanceQuery,
     });
+  }, []);
+
+  const selected = profiles.find(profile => profile.id === editingId);
+  const editing = isNew ? undefined : selected;
+  const defaultProfile = profiles.find(profile => profile.id === activeProfileId) ?? profiles[0];
+  const defaultGroup = defaultProfile?.magpieConnectionId
+    ? profiles.find(profile => profile.magpieConnectionId === defaultProfile.magpieConnectionId)
+    : defaultProfile;
+
+  useEffect(() => {
+    if (modelsOnly && !isNew && !selected && defaultGroup) startEdit(defaultGroup);
+  }, [modelsOnly, isNew, selected, defaultGroup, startEdit]);
+
+  const cancelEdit = () => {
+    setEditorVersion(version => version + 1);
+    const profile = selected ?? defaultGroup;
+    if (profile) startEdit(profile);
+    else {
+      setIsNew(false);
+      setNotice(null);
+    }
   };
 
-  const cancelEdit = () => { setEditingId(null); setIsNew(false); setNotice(null); };
-
   const saveDraft = async () => {
+    if (savingModel) return;
     // aihub 模型来源（桌面 AI Hub 网页模型）不需要 API Key
     const apiKeyRequired = draft.provider !== "aihub";
-    const editingProfile = editingId ? profiles.find((profile) => profile.id === editingId) : undefined;
+    const editingProfile = editing;
     const hasStoredApiKey = Boolean(editingProfile && isStoredKey(editingProfile.apiKey));
     if (!draft.name.trim() || (apiKeyRequired && !draft.apiKey.trim() && !hasStoredApiKey) || !draft.modelId.trim()) {
       setNotice(apiKeyRequired ? "名称、API Key 和模型 ID 为必填项" : "名称和模型 ID（AI Hub 站点 ID）为必填项");
@@ -107,16 +130,20 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
       setNoticeType("error");
       return;
     }
+    setSavingModel(true);
     try {
-      if (isNew) addProfile(draft);
-      else if (editingId) updateProfile(editingId, draft);
-      await saveToSystem();
-      setEditingId(null);
-      setIsNew(false);
-      setNotice(null);
+      const savedProfile = { ...draft, id: editing?.id ?? crypto.randomUUID() };
+      const next = isNew ? [...profiles, savedProfile]
+        : profiles.map(profile => profile.id === savedProfile.id ? savedProfile : profile);
+      await window.agentApi.saveSettings({ profiles: next, revision });
+      await loadFromSystem();
+      startEdit(useSettingsStore.getState().profiles.find(profile => profile.id === savedProfile.id) ?? savedProfile);
       setActionNotice({ message: "模型配置保存成功", type: "success" });
     } catch (error) {
-      setActionNotice({ message: error instanceof Error ? error.message : "模型配置保存失败", type: "error" });
+      setNotice(error instanceof Error ? error.message : "模型配置保存失败");
+      setNoticeType("error");
+    } finally {
+      setSavingModel(false);
     }
   };
 
@@ -128,7 +155,6 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
         revision, profiles: remaining, activeProfileId: active,
         ...(remaining.length === 0 ? { modelId: "" } : {}),
       });
-      if (editingId && ids.includes(editingId)) cancelEdit();
       await loadFromSystem();
     } catch (error) {
       setActionNotice({ message: error instanceof Error ? error.message : "删除失败", type: "error" });
@@ -137,7 +163,12 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
 
   const onMagpieSaved = async () => {
     await loadFromSystem();
-    cancelEdit();
+    const nextProfiles = useSettingsStore.getState().profiles;
+    const savedProfile = nextProfiles.find(profile => profile.magpieConnectionId &&
+      (profile.magpieConnectionId === editing?.magpieConnectionId || !profiles.some(before => before.id === profile.id)));
+    if (savedProfile) startEdit(savedProfile);
+    else setIsNew(false);
+    setEditorVersion(version => version + 1);
     setNotice(null);
     setActionNotice({ message: "Magpie 模型已保存，可在输入框中切换", type: "success" });
   };
@@ -169,84 +200,79 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
     {links ? <Check size={22} aria-hidden="true" /> : savingReminders ? "保存中…" : "保存设置"}
   </button>;
   const feedback = notice && <p className="settings-notice" role={noticeType === "error" ? "alert" : "status"}>{notice}</p>;
+  const editingGroup = editing?.magpieConnectionId
+    ? profiles.filter(profile => profile.magpieConnectionId === editing.magpieConnectionId)
+    : editing ? [editing] : undefined;
+  const title = isNew ? "新增模型" : editing?.provider === "magpie" ? "Magpie" : editing?.name || editing?.modelId || "模型配置";
+  const groups = profiles.flatMap(p => {
+    const group = p.magpieConnectionId ? profiles.filter(profile => profile.magpieConnectionId === p.magpieConnectionId) : [p];
+    if (p !== group[0]) return [];
+    const isMagpie = p.provider === "magpie";
+    const name = isMagpie ? "Magpie" : p.name || p.modelId;
+    return matches(name) || group.some(item => matches(item.name, item.modelId)) ? [{ p, group, isMagpie, name }] : [];
+  });
 
   return (
-    <div ref={panelRef} className="settings-page settings-general">
+    <div ref={panelRef} className={modelsOnly ? "settings-page settings-models" : "settings-page settings-general"}>
       {modelsOnly ? (
-      <section className="settings-card" aria-label="模型提供商">
-        <div className="settings-card__heading settings-head-row">
-          <h2>模型提供商</h2>
-          <div className="settings-actions">
-            <button type="button" className="settings-button settings-button--primary" onClick={startNew}>添加提供商</button>
-          </div>
-        </div>
-        <div className="settings-provider-list">
-          {isNew && (
-            <div className="settings-provider">
-              <div className="settings-provider__form settings-fields">
-                <ProviderSelect value={draft.provider} onChange={provider => {
-                  setNotice(null);
-                  setDraft({ ...emptyProfile(), ...initialModel, provider, modelId: initialModel?.modelId ?? PROVIDER_DEFAULT_MODELS[provider] ?? "" });
-                }} />
-                {draft.provider === "magpie" ? (
-                  <MagpieForm revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit} />
-                ) : (
-                  <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={false} onSave={saveDraft} onCancel={cancelEdit} />
-                )}
-                {feedback}
-              </div>
-            </div>
-          )}
-          {!profiles.length && !isNew && <p className="settings-copy settings-card__empty">添加提供商后，即可在输入框里选择模型。</p>}
-          {profiles.map(p => {
-            const group = p.magpieConnectionId
-              ? profiles.filter(profile => profile.magpieConnectionId === p.magpieConnectionId)
-              : [p];
-            if (p !== group[0] || !group.some(item => matches(item.name, item.modelId))) return null;
-            const isMagpie = p.provider === "magpie";
+        <SettingsSplitPane label="模型提供商"
+          title={title} icon={<Box size={20} aria-hidden="true" />}
+          toolbar={<>
+            <SettingsListSearch label="搜索模型" />
+            <button type="button" className="settings-button settings-button--primary settings-icon-action"
+              aria-label="添加提供商" title="添加提供商" disabled={savingModel} onClick={startNew}>
+              <Plus size={18} aria-hidden="true" />
+            </button>
+          </>}
+          list={groups.length ? groups.map(({ p, group, isMagpie, name }) => {
             const isActive = group.some(profile => profile.id === activeProfileId);
-            const isEditing = p.id === editingId;
             return (
-              <div key={p.id} className="settings-provider" data-active={isActive}>
-                <div className="settings-provider__row profile-row">
-                  <div className="settings-provider__identity">
-                    <div className="settings-provider__title">
-                      <strong>{isMagpie ? "Magpie" : p.name || p.modelId}</strong>
-                      {isActive && <span className="settings-provider__state">使用中</span>}
-                    </div>
-                    <p className="settings-provider__model">{isMagpie ? `${group.length} 个模型` : p.modelId}</p>
-                  </div>
-                  <div className="settings-actions profile-row-actions">
-                    <SyncButton id={p.id} name={p.name} choices={group.map(item => ({ id: item.id, name: item.name + " · " + item.modelId }))} />
-                    {!isActive && !isMagpie && <button type="button" className="settings-button" onClick={() => void handleSwitch(p.id)}>切换</button>}
-                    <button type="button" className="settings-button" aria-expanded={isEditing} onClick={() => isEditing ? cancelEdit() : startEdit(p)}>
-                      {isEditing ? "收起" : "编辑"}
-                    </button>
-                    <button type="button" className="settings-button settings-button--danger" onClick={() => void handleDelete(group.map(profile => profile.id))}>
-                      删除
-                    </button>
-                  </div>
-                </div>
-                {isEditing && <div className="settings-provider__form">
-                  {isMagpie || draft.provider === "magpie" ? (
-                    <MagpieForm savedProfiles={group} initialConnection={isMagpie ? undefined : draft}
-                      revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit} />
-                  ) : (
-                    <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={isStoredKey(p.apiKey)} editProvider
-                      onSave={saveDraft} onCancel={cancelEdit}
-                      onLoadMagpie={p.provider === "openai" && p.baseUrl.trim()
-                        ? () => setDraft(current => ({ ...current, provider: "magpie" }))
-                        : undefined}
-                    />
-                  )}
-                  {feedback}
-                </div>}
-              </div>
+              <button key={p.id} type="button" className="settings-split__item" disabled={savingModel}
+                aria-pressed={editing?.id === p.id}
+                onClick={() => { if (editing?.id !== p.id) startEdit(p); }}>
+                <Box size={17} aria-hidden="true" />
+                <span className="settings-split__item-label">
+                  <strong>{name}</strong>
+                  <span className="settings-provider__model">{isMagpie ? `${group.length} 个模型` : p.modelId}</span>
+                </span>
+                {isActive && <span className="settings-split__dot" title="使用中" aria-label="使用中" role="img" />}
+              </button>
             );
-          })}
-        </div>
-        {!isNew && !editingId && feedback}
-      </section>) : (
+          }) : <p className="settings-split__empty">{profiles.length ? "没有匹配的模型" : "还没有配置模型"}</p>}
+          actions={editing && editingGroup && <div className="settings-actions">
+            <SyncButton compact id={editing.id} name={editing.name}
+              choices={editingGroup.map(item => ({ id: item.id, name: item.name + " · " + item.modelId }))} />
+            {editing.provider !== "magpie" && editing.id !== activeProfileId &&
+              <button type="button" className="settings-button settings-row-action" disabled={savingModel}
+                aria-label={`使用 ${editing.name}`} title="设为当前模型" onClick={() => void handleSwitch(editing.id)}>
+                <ArrowRightLeft size={16} aria-hidden="true" />
+              </button>}
+            <button type="button" className="settings-button settings-row-action settings-button--danger" disabled={savingModel}
+              aria-label={`删除 ${title}`} title="删除" onClick={() => void handleDelete(editingGroup.map(profile => profile.id))}>
+              <Trash2 size={16} aria-hidden="true" />
+            </button>
+          </div>}>
+          {isNew || editing ? <div className="settings-fields" key={`${editing?.id ?? "new"}-${editorVersion}`}>
+            {isNew && <ProviderSelect value={draft.provider} onChange={provider => {
+              setNotice(null);
+              setDraft(current => ({ ...emptyProfile(), name: current.name, provider,
+                modelId: initialModel?.modelId ?? PROVIDER_DEFAULT_MODELS[provider] ?? "" }));
+            }} />}
+            {draft.provider === "magpie" ? (
+              <MagpieForm savedProfiles={editingGroup} initialConnection={editing?.provider === "openai" ? draft : undefined}
+                revision={revision} onSaved={onMagpieSaved} onCancel={cancelEdit} onSaving={setSavingModel} />
+            ) : (
+              <ProfileForm draft={draft} setDraft={setDraft} hasStoredApiKey={Boolean(editing && isStoredKey(editing.apiKey))}
+                editProvider={!isNew} busy={savingModel} onSave={saveDraft} onCancel={cancelEdit}
+                onLoadMagpie={editing?.provider === "openai" && draft.baseUrl.trim()
+                  ? () => setDraft(current => ({ ...current, provider: "magpie" }))
+                  : undefined}
+              />
+            )}
+            {feedback}
+          </div> : <p className="settings-split__empty">点击左侧 + 添加提供商</p>}
+        </SettingsSplitPane>
+      ) : (
       <>
         <section className="settings-group settings-reminders" aria-label="通知与提醒">
           <h3><Bell size={18} aria-hidden="true" />通知与提醒</h3>
@@ -274,6 +300,7 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
               onChange={event => setField("autoCreateWorktree", event.target.checked)} />
           </label>
         </section>
+        <VoiceWakeSettings />
         {links}
         <MacDesktopUnlockSettings />
         {actions ? createPortal(saveGeneral, actions) : saveGeneral}
@@ -301,12 +328,13 @@ function ProviderSelect({ value, onChange, includeMagpie = true }: {
   );
 }
 
-function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, onCancel }: {
+function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, onCancel, onSaving }: {
   savedProfiles?: ModelProfile[];
   initialConnection?: Pick<MagpieConnectionInput, "baseUrl" | "apiKey">;
   revision?: number;
   onSaved: () => Promise<void>;
   onCancel: () => void;
+  onSaving: (saving: boolean) => void;
 }) {
   const saved = savedProfiles[0];
   const connectionId = saved?.magpieConnectionId;
@@ -343,14 +371,9 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
     }
   }, []);
 
-  useEffect(() => {
-    if (initialBaseUrl.trim() && (initialApiKey.trim() || (savedKeyAvailable && initialBaseUrl.trim() === savedBaseUrl))) {
-      void listModels({ baseUrl: initialBaseUrl, apiKey: initialApiKey, connectionId, legacyProfileId });
-    }
-  }, [connectionId, initialBaseUrl, initialApiKey, legacyProfileId, listModels, savedBaseUrl, savedKeyAvailable]);
-
   const save = async () => {
     setPending("save");
+    onSaving(true);
     setError("");
     try {
       await window.agentApi.saveMagpieModels({ ...input, modelIds: [...selected], revision });
@@ -359,6 +382,7 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
       setError(error instanceof Error ? error.message : "保存模型失败");
     } finally {
       setPending(null);
+      onSaving(false);
     }
   };
 
@@ -380,45 +404,66 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
           placeholder={hasStoredKey ? "已保存" : undefined}
           onChange={event => { setApiKey(event.target.value); setModels(null); setError(""); }} />
       </Field>
-      <div>
+      <div className="settings-detail-actions settings-detail-actions--fetch">
         <button type="button" className="settings-button" disabled={!canFetch || Boolean(pending)} onClick={() => void listModels(input)}>
-          {pending === "list" ? "正在拉取…" : saved ? "重新拉取模型" : "拉取模型"}
+          {pending === "list" ? "正在拉取…" : "拉取模型"}
         </button>
+        <div className="settings-actions">
+          <button type="button" className="settings-button" disabled={pending === "save"} onClick={onCancel}>取消</button>
+          <button type="button" className="settings-button settings-button--primary" disabled={!models || !selected.size || Boolean(missing.length) || Boolean(pending)}
+            onClick={() => void save()}>{pending === "save" ? "正在保存…" : "保存模型"}</button>
+        </div>
       </div>
+      {!models && savedProfiles.length > 0 && (
+        <Field label="已配置模型">
+          <ul className="settings-model-tags" aria-label="已配置模型">
+            {savedProfiles.map(profile => (
+              <li key={profile.id} className="settings-model-tag settings-model-tag--saved" title={profile.modelId}>
+                <Check size={13} aria-hidden="true" />
+                <span>{profile.name || profile.modelId}</span>
+              </li>
+            ))}
+          </ul>
+        </Field>
+      )}
       {models && (
         <>
           {models.length > 0 ? (
             <Field label={`选择模型（已选 ${selected.size}）`}>
-              <input aria-label="搜索模型" placeholder="搜索模型" value={search} onChange={event => setSearch(event.target.value)} />
-              <div className="settings-model-list">
-                {available?.map(model => (
-                  <label key={model.id} className="settings-model-choice">
-                    <input type="checkbox" checked={selected.has(model.id)} disabled={Boolean(pending)}
-                      onChange={event => toggle(model.id, event.target.checked)} />
-                    <span style={{ overflowWrap: "anywhere" }}>{model.name} {model.name !== model.id && <small style={{ color: "var(--text-muted)" }}>{model.id}</small>}</span>
-                  </label>
-                ))}
+              <input type="search" aria-label="搜索可选模型" placeholder="搜索可选模型" value={search}
+                onChange={event => setSearch(event.target.value)} />
+              <div className="settings-model-tags" role="group" aria-label="可选模型">
+                {available?.map(model => {
+                  const checked = selected.has(model.id);
+                  return (
+                    <button key={model.id} type="button" className="settings-model-tag" aria-pressed={checked}
+                      title={model.id} disabled={Boolean(pending)} onClick={() => toggle(model.id, !checked)}>
+                      {checked && <Check size={13} aria-hidden="true" />}
+                      <span>{model.name}</span>
+                      {model.name !== model.id && <small>{model.id}</small>}
+                    </button>
+                  );
+                })}
                 {!available?.length && <span>没有匹配的模型</span>}
               </div>
             </Field>
           ) : <span>Magpie 当前没有可选模型</span>}
           {missing.length > 0 && (
             <Field label="勾选中的模型已从目录下架，请取消勾选">
-              {missing.map(id => (
-                <label key={id} className="settings-model-choice">
-                  <input type="checkbox" checked onChange={() => toggle(id, false)} /> {id}
-                </label>
-              ))}
+              <div className="settings-model-tags">
+                {missing.map(id => (
+                  <button key={id} type="button" className="settings-model-tag" aria-pressed="true"
+                    disabled={Boolean(pending)} onClick={() => toggle(id, false)}>
+                    <Check size={13} aria-hidden="true" />
+                    <span>{id}</span>
+                  </button>
+                ))}
+              </div>
             </Field>
           )}
         </>
       )}
       {error && <div role="alert" style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>}
-      <div className="settings-actions">
-        <button type="button" className="settings-button settings-button--primary" disabled={!models || !selected.size || Boolean(missing.length) || Boolean(pending)}
-          onClick={() => void save()}>{pending === "save" ? "正在保存…" : "保存模型"}</button>
-        <button type="button" className="settings-button" disabled={Boolean(pending)} onClick={onCancel}>取消</button>
-      </div>
     </div>
   );
 }
@@ -428,12 +473,13 @@ interface ProfileFormProps {
   setDraft: React.Dispatch<React.SetStateAction<Omit<ModelProfile, "id">>>;
   hasStoredApiKey: boolean;
   editProvider?: boolean;
+  busy: boolean;
   onLoadMagpie?: () => void;
   onSave: () => void;
   onCancel: () => void;
 }
 
-function ProfileForm({ draft, setDraft, hasStoredApiKey, editProvider, onLoadMagpie, onSave, onCancel }: ProfileFormProps) {
+function ProfileForm({ draft, setDraft, hasStoredApiKey, editProvider, busy, onLoadMagpie, onSave, onCancel }: ProfileFormProps) {
   const set = (key: "name" | "modelId" | "apiKey" | "baseUrl", value: string) =>
     setDraft(current => ({ ...current, [key]: value }));
   const [advanced, setAdvanced] = useState(Boolean(draft.baseUrl || draft.balanceQuery));
@@ -500,9 +546,9 @@ function ProfileForm({ draft, setDraft, hasStoredApiKey, editProvider, onLoadMag
           </details>
         </>
       )}
-      <div className="settings-actions">
-        <button type="button" onClick={onSave} className="settings-button settings-button--primary">保存</button>
-        <button type="button" onClick={onCancel} className="settings-button">取消</button>
+      <div className="settings-actions settings-detail-actions">
+        <button type="button" onClick={onCancel} disabled={busy} className="settings-button">取消</button>
+        <button type="button" onClick={onSave} disabled={busy} className="settings-button settings-button--primary">{busy ? "保存中…" : "保存模型"}</button>
       </div>
     </div>
   );

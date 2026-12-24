@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { openVikingExtractionQueue, selectedMemoryDecision, type ExtractionQueue } from "@agent/memory-providers";
-import { SQLiteSessionStore, type MemoryScopeRef, type ToolCall } from "@agent/core";
+import { configuredExtractionQueue, configuredMemoryService, selectedMemoryDecision, type ExtractionQueue } from "@agent/memory-providers";
+import { SQLiteMemoryStore, SQLiteSessionStore, type MemoryScopeRef, type ToolCall } from "@agent/core";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
 import { serverLogger } from "../host/global-logger";
 import { getServerBaseDir } from "../host/server-data-dir";
@@ -11,7 +11,7 @@ const queues = new Map<string, ExtractionQueue>();
 export function hostedMemoryExtraction(baseDir = getServerBaseDir()): ExtractionQueue | undefined {
   const running = queues.get(baseDir);
   if (running) return running;
-  const queue = openVikingExtractionQueue(join(baseDir, ".agent-data", "memory", "hosted-ca-jobs"), async source => {
+  const queue = configuredExtractionQueue(join(baseDir, ".agent-data", "memory", "hosted-ca-jobs"), async source => {
     if (isPersonalAgentSessionId(source.sessionId)) {
       const botId = personalAgentBotForSession(source.sessionId);
       if (readPersonalAgentProfile(botId).memoryEnabled === false) return null;
@@ -35,7 +35,7 @@ export function hostedMemoryExtraction(baseDir = getServerBaseDir()): Extraction
       const choice = selectedMemoryDecision(prompt, options, fields, message.content.slice(prefix.length));
       return choice ? [choice] : [];
     });
-  }, () => serverLogger().warn("OpenViking hosted extraction will retry"));
+  }, () => serverLogger().warn("Hosted memory extraction will retry"), () => configuredMemoryService(new SQLiteMemoryStore(baseDir)));
   if (queue) { queues.set(baseDir, queue); queue.start(); }
   return queue;
 }

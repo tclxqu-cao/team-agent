@@ -184,26 +184,14 @@ export class NativeRuntimeBrokerClient {
 
   health(): Promise<RuntimeHealth[]> {
     if (this.pendingHealth) return this.pendingHealth;
-    // This deadline runs in the caller even if the broker event loop is blocked.
-    // Never abort the shared startup/ping or treat a timeout as a dead host.
-    const controller = new AbortController();
-    const timeout = new RuntimeSessionError("运行时健康检查超时", "RUNTIME_UNAVAILABLE");
-    const timer = setTimeout(() => controller.abort(timeout), 4_000);
-    this.pendingHealth = new Promise<RuntimeHealth[]>((resolve, reject) => {
-      controller.signal.addEventListener("abort", () => reject(timeout), { once: true });
-      this.ensureHost().then(() => {
-        controller.signal.throwIfAborted();
-        return this.requestRaw<RuntimeHealth[]>("health", {}, controller.signal);
-      }).then(resolve, reject);
-    }).finally(() => {
-      clearTimeout(timer);
+    this.pendingHealth = this.readWithDeadline<RuntimeHealth[]>("health", {}, "运行时健康检查超时").finally(() => {
       this.pendingHealth = undefined;
     });
     return this.pendingHealth;
   }
 
   async list(projectId?: string): Promise<UnifiedSessionSummary[]> {
-    return this.request("list", projectId ? { projectId } : {});
+    return this.readWithDeadline("list", projectId ? { projectId } : {}, "原生会话目录读取超时");
   }
 
   listWorkspaces(agentType: NativeAgentType, query: WorkspaceQuery = {}): Promise<WorkspacePage<AgentWorkspace>> {
@@ -227,11 +215,11 @@ export class NativeRuntimeBrokerClient {
   }
 
   async refresh(projectId?: string): Promise<UnifiedSessionSummary[]> {
-    return this.request("refresh", projectId ? { projectId } : {});
+    return this.readWithDeadline("refresh", projectId ? { projectId } : {}, "原生会话目录刷新超时");
   }
 
   liveSessions(): Promise<{ sessions: UnifiedSessionSummary[]; agentTypes: AgentType[] }> {
-    return this.request("liveSessions", {});
+    return this.readWithDeadline("liveSessions", {}, "原生会话活动读取超时");
   }
 
   async create(options: CreateRuntimeSessionOptions & { agentType: AgentType }): Promise<UnifiedSessionSummary> {
@@ -561,6 +549,21 @@ export class NativeRuntimeBrokerClient {
   private async request<T>(method: string, params: Record<string, unknown>): Promise<T> {
     await this.ensureHost();
     return this.requestRaw<T>(method, params);
+  }
+
+  /** End this read even if the broker cannot process its own deadlines. */
+  private readWithDeadline<T>(method: string, params: Record<string, unknown>, message: string): Promise<T> {
+    const controller = new AbortController();
+    const timeout = new RuntimeSessionError(message, "RUNTIME_UNAVAILABLE");
+    const timer = setTimeout(() => controller.abort(timeout), 4_000);
+    return new Promise<T>((resolve, reject) => {
+      controller.signal.addEventListener("abort", () => reject(timeout), { once: true });
+      // Other requests may still be waiting for this same host startup.
+      this.ensureHost().then(() => {
+        controller.signal.throwIfAborted();
+        return this.requestRaw<T>(method, params, controller.signal);
+      }).then(resolve, reject);
+    }).finally(() => clearTimeout(timer));
   }
 
   private async ensureHost(): Promise<void> {

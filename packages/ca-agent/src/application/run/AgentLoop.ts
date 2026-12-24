@@ -362,7 +362,7 @@ export class AgentLoop implements IAgentLoop {
       input,
       undefined,
       this.config.memoryScopes ? { scopes: this.config.memoryScopes } : undefined,
-    );
+    ).catch(() => "");
     const initialToolDefs = this.getFilteredToolDefinitions();
     const activatedSkillPrompts: string[] = [];
     const activatedSkillNames = new Set<string>();

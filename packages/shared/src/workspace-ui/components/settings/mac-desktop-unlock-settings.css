@@ -2,7 +2,7 @@
 .mac-unlock-help { position: relative; display: inline-flex; }
 .mac-unlock-help .ui-icon-button { width: 24px; height: 24px; font-size: 15px; color: var(--text-secondary); }
 .mac-unlock-settings .mac-unlock-heading > .settings-switch { margin-inline-start: auto; }
-.mac-unlock-tooltip { pointer-events: none; display: none; position: absolute; z-index: 10; top: calc(100% + 6px); left: -120px; width: min(300px, 70vw); padding: 12px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-md); font-size: 12px; font-weight: 400; line-height: 1.7; }
+.mac-unlock-tooltip { pointer-events: none; display: none; position: absolute; z-index: 10; top: calc(100% + 6px); left: -120px; width: min(300px, 70vw); padding: 12px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--settings-card-tone, var(--bg-surface)); color: var(--text-primary); box-shadow: var(--shadow-md); font-size: 12px; font-weight: 400; line-height: 1.7; }
 .mac-unlock-help:hover .mac-unlock-tooltip, .mac-unlock-help:focus-within .mac-unlock-tooltip { pointer-events: none; display: block; }
 .mac-unlock-actions { margin-top: 14px; }
 

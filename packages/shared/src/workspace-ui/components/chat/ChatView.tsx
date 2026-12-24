@@ -414,6 +414,7 @@ import ChatHeaderActions from "./ChatHeaderActions";
 import EmptySessionWelcome from "./EmptySessionWelcome";
 import MessageImageLightbox, { type MessageImagePreview } from "../messages/MessageImageLightbox";
 import MessageImageAttachment from "../messages/MessageImageAttachment";
+import MessageAttachments from "../messages/MessageAttachments";
 import { widgetRegistry } from "../widgets/index.js";
 import { prepareVoiceCommand, shouldSkipVoiceSessionReload } from "../../lib/voice/voice-command";
 import { prepareChatCommand } from "../../lib/chat/chat-command";
@@ -499,6 +500,7 @@ export interface ChatViewProps {
   sessionSummary?: UnifiedSessionSummary;
   initialSessionHistory?: SessionHistorySeed;
   onSessionHistorySettled?: (sessionId: string, seed?: SessionHistorySeed) => void;
+  onSessionNotFound?: (sessionId: string) => void;
   workspacePath?: string | null;
   workspaceSource?: AgentWorkspace["source"];
   onOpenSettings?: () => void;
@@ -620,6 +622,7 @@ export default function ChatView({
   sessionSummary,
   initialSessionHistory,
   onSessionHistorySettled,
+  onSessionNotFound,
   workspacePath = null,
   workspaceSource,
   onOpenSettings,
@@ -654,6 +657,8 @@ export default function ChatView({
   const useAgentStore = agentStore;
   const pageActive = usePageActive();
   const onSessionHistorySettledRef = useRef(onSessionHistorySettled);
+  const onSessionNotFoundRef = useRef(onSessionNotFound);
+  onSessionNotFoundRef.current = onSessionNotFound;
   onSessionHistorySettledRef.current = onSessionHistorySettled;
   const [settledSessionHistory, setSettledSessionHistory] = useState<{ sessionId: string; seed?: SessionHistorySeed } | null>(null);
   useLayoutEffect(() => {
@@ -1754,6 +1759,16 @@ export default function ChatView({
         setRunningSession(id);
       }
     } catch (goalError) {
+      if (selectedSessionIdRef.current !== id) return;
+      const error = goalError as { status?: number; code?: string; message?: string } | null;
+      if (error?.status === 404 || error?.code === "SESSION_NOT_FOUND" || /CA session not found$/i.test(error?.message ?? "")) {
+        // Queue metadata can be missing independently of the session itself.
+        const detail = await window.agentApi.getSession(id, { view: "core", limit: 1 }).catch(() => undefined);
+        if (selectedSessionIdRef.current !== id) return;
+        if (detail === null) { onSessionNotFoundRef.current?.(id); return; }
+        setError("会话队列暂不可用");
+        return;
+      }
       setError(goalError instanceof Error ? goalError.message : "目标状态加载失败");
     }
   }, [applySessionQueueState, setRunningSession]);
@@ -2274,6 +2289,10 @@ export default function ChatView({
             },
             (detail, phase) => {
               if (!isCurrentLoad() || !isCurrentSnapshot()) return;
+              if (detail === null && onSessionNotFoundRef.current) {
+                onSessionNotFoundRef.current(targetSid);
+                return;
+              }
               const redirect = historyThreadRedirect(detail, targetSid);
               if (redirect) { selectSessionRef.current?.(redirect.id, redirect); return; }
               const recovery = detail?.engineSwitchRecovery;
@@ -5630,22 +5649,8 @@ export default function ChatView({
                   </div>
                 )}
                 {!chatMsg.images?.length && chatMsg.presentation?.attachments && chatMsg.presentation.attachments.length > 0 && (
-                  <div className="chat-message-attachments">
-                    {chatMsg.presentation.attachments.map((attachment, idx) => (
-                      attachment.imageId || attachment.dataUrl ? (
-                        <MessageImageAttachment key={`${attachment.name}-${idx}`} attachment={attachment} onPreview={setPreviewedMessageImage} />
-                      ) : (
-                        <div
-                          key={`${attachment.name}-${idx}`}
-                          className="chat-message-attachment-unavailable"
-                          aria-label={`${attachment.name}，${attachment.omitted && !attachment.unavailable ? "图片未随页面加载" : "图片已失效"}`}
-                        >
-                          <span className="chat-message-attachment-name">{attachment.name}</span>
-                          <span>{attachment.omitted && !attachment.unavailable ? "图片未随页面加载" : "图片已失效"}</span>
-                        </div>
-                      )
-                    ))}
-                  </div>
+                  <MessageAttachments attachments={chatMsg.presentation.attachments}
+                    gallery={msg.role === "assistant"} onPreview={setPreviewedMessageImage} />
                 )}
                 {isUser && chatMsg.presentation?.rawContent && (
                   <details className="chat-message-raw-content">

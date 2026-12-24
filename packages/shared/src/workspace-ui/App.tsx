@@ -17,6 +17,7 @@ import CollaborationLauncher from "./components/collaboration/CollaborationLaunc
 import CollaborationCreateDialog from "./components/collaboration/CollaborationCreateDialog";
 import SupervisionNotifier from "./components/collaboration/SupervisionNotifier";
 import { collaborationRequest } from "./components/collaboration/client";
+import { SessionNotFoundError } from "./lib/session-history/session-load-recovery";
 import { getCachedDashboardSession, resolveDashboardSession, initialSessionNavigation } from "./lib/workspaces/dashboard-session-navigation";
 import { postDashboardIntent } from "./lib/workspaces/dashboard-navigation-delivery";
 import { openNewSessionWindow } from "./lib/sessions/new-session-window";
@@ -113,7 +114,7 @@ import {
 import { useSettingsStore } from "./stores/settingsStore";
 import { useAgentStore } from "./stores/agentStore";
 import { useQuestionClosures } from "./lib/chat/question-closures";
-import { useUIStore, SKINS, LAYOUTS } from "./stores/uiStore";
+import { useUIStore, SKINS } from "./stores/uiStore";
 import { startWakeListener, isASRSupported, type WakeListenerHandle } from "./lib/voice/speech";
 import { getDesktopDirectoryContextMenuPath } from "./lib/workspaces/sidebar-directory-context-menu";
 import { isBrowserRuntime, isWebShell, useNarrowViewport } from "./web/webLayout";
@@ -515,7 +516,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
 
   // ── Appearance & voice preferences ─────────────────────────────────────
   const skin = useUIStore((s) => s.skin);
-  const layout = useUIStore((s) => s.layout);
   const preferredNavigationLayout = useUIStore((s) => s.navigationLayout);
   const [landingSessionList, setLandingSessionList] = useState(false);
   const navigationLayout = landingSessionList ? "all-sessions" : preferredNavigationLayout;
@@ -523,9 +523,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const wakeEnabled = useUIStore((s) => s.wakeEnabled);
   const wakeWord = useUIStore((s) => s.wakeWord);
   const setSkin = useUIStore((s) => s.setSkin);
-  const setLayout = useUIStore((s) => s.setLayout);
-  const setWakeEnabled = useUIStore((s) => s.setWakeEnabled);
-  const setWakeWord = useUIStore((s) => s.setWakeWord);
   const runningFirst = useUIStore((s) => s.runningFirst);
   const setRunningFirst = useUIStore((s) => s.setRunningFirst);
   const pinnedSessionIds = useUIStore((s) => s.pinnedSessionIds);
@@ -680,13 +677,10 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   loadingProjectIdsRef.current = loadingProjectIds;
   const sidebarScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Apply skin / layout to the DOM
+  // Apply skin to the DOM
   useEffect(() => {
     document.documentElement.setAttribute("data-skin", skin);
   }, [skin]);
-  useEffect(() => {
-    document.body.classList.toggle("layout-compact", layout === "compact");
-  }, [layout]);
   useEffect(() => {
     const workspaces: AgentWorkspace[] = projects.map((project, order) => ({
       agentType: activeAgent,
@@ -785,13 +779,12 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     });
   }, []);
 
-  // 全局唤醒快捷键：主进程已把窗口带到前台，这里只展示 AI Hub 页（focus 布局隐藏侧边栏）
+  // 全局唤醒快捷键：主进程已把窗口带到前台，这里展示 AI Hub 页
   useEffect(() => {
     if (!window.agentApi?.onWakeAiHub) return;
     return window.agentApi.onWakeAiHub(() => {
       setCalendarOpen(false);
       setHubOpen(true);
-      setLayout("focus");
     });
   }, []);
 
@@ -881,7 +874,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", syncAppearanceAnchor);
     };
-  }, [layout, showAppearance]);
+  }, [showAppearance]);
 
   // Start wake listening as soon as the app loads (not only when hidden):
   // SFSpeechRecognizer needs a long warm-up before it reports anything, so
@@ -1001,7 +994,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     width: sidebarWidth, collapsed: sidebarCollapsed, dragging: sidebarDragging,
     toggle: toggleSidebar, resizeProps: sidebarResizeProps,
   } = useResizableSidebar();
-  const sidebarHidden = !mobileDrawer && (sidebarCollapsed || layout === "focus");
+  const sidebarHidden = !mobileDrawer && sidebarCollapsed;
 
   const [notice, setNotice] = useState<AppActionNoticeValue | null>(null);
 
@@ -1120,7 +1113,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     setCollaborationDashboardOpen(false);
     setActiveCollaboration(null);
     setHubOpen(false);
-    if (layout === "focus") setLayout("standard");
     setNewSessionFocusNonce(nonce => nonce + 1);
     if (mobileDrawer) closeSidebarDrawer();
   };
@@ -1193,7 +1185,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       setActiveCollaboration(null);
       setHubOpen(false);
       setLandingSessionList(true);
-      if (layout === "focus") setLayout("standard");
       if (!mobileDrawer && sidebarCollapsed) toggleSidebar();
       setSidebarDrawerOpen(true);
       return;
@@ -1239,7 +1230,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
         handleAgentChange(intent.agentType);
         setSessionDashboardOpen(false); setCollaborationDashboardOpen(false); setActiveCollaboration(null);
         setSessionQuery(""); setSearchOpen(false);
-        if (layout === "focus") setLayout("standard");
         if (sidebarCollapsed) toggleSidebar();
         if (mobileDrawer) setSidebarDrawerOpen(true);
         return;
@@ -1264,6 +1254,11 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       }
     })().catch(error => {
       if (controller.signal.aborted || error instanceof Error && error.name === "AbortError") return;
+      if (error instanceof SessionNotFoundError && intent.kind === "session") {
+        removeUnavailableSession(intent.session.id, intent.session.projectId, intent.session.agentType);
+        setNotice({ message: "该会话已不存在，已从列表移除", type: "info" });
+        return;
+      }
       setNotice({ message: error instanceof Error ? error.message : "打开会话失败", type: "error", durationMs: 5000 });
     }).finally(() => {
       if (navigationRequest.current !== controller) return;
@@ -1841,54 +1836,64 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     }
   };
 
+  const removeUnavailableSession = (sessionId: string, projectId: string | undefined, agentType: AgentType) => {
+    const ownerProjectId = projectId ?? selectedProjectIdRef.current;
+    if (ownerProjectId) {
+      const requestKey = `${agentType}:${ownerProjectId}`;
+      projectSessionRequestIds.current.set(
+        requestKey,
+        (projectSessionRequestIds.current.get(requestKey) ?? 0) + 1,
+      );
+    }
+    const removal = removeSessionFromCollections(
+      sessionsByProjectRef.current,
+      childSessionsByParentRef.current,
+      [],
+      sessionId,
+    );
+    setDeletedSessionIds(previous => [...new Set([...previous, ...removal.removedIds])]);
+    removeSessionsFromAllSessionsCache(removal.removedIds);
+    sessionsByProjectRef.current = removal.sessionsByProject;
+    childSessionsByParentRef.current = removal.childSessionsByParent;
+    setSessionsByProject(removal.sessionsByProject);
+    setChildSessionsByParent(removal.childSessionsByParent);
+    removePinnedSessions(removal.removedIds);
+    const partition = workspaceCacheRef.current.agents[agentType];
+    if (partition) {
+      const cache = {
+        ...workspaceCacheRef.current,
+        agents: {
+          ...workspaceCacheRef.current.agents,
+          [agentType]: removeSessionIdsFromWorkspacePartition(partition, removal.removedIds),
+        },
+      };
+      workspaceCacheRef.current = cache;
+      writeAgentWorkspaceCache(cache);
+    }
+    if (selectedSessionIdRef.current && removal.removedIds.includes(selectedSessionIdRef.current)) {
+      applySidebarSelection({ projectId: selectedProjectIdRef.current, sessionId: null });
+    }
+    void refreshEngineThreadIndex();
+    setAllSessionsRevision(revision => revision + 1);
+    if (ownerProjectId && agentType === activeAgentRef.current) void loadSessions(ownerProjectId, { refresh: true, background: true });
+  };
+
+  const handleSessionNotFound = (sessionId: string) => {
+    if (selectedSessionIdRef.current !== sessionId) return;
+    const session = Object.values(sessionsByProjectRef.current).flat().find(item => item.id === sessionId);
+    removeUnavailableSession(sessionId, session?.projectId, session?.agentType ?? activeAgentRef.current);
+    setNotice({ message: "该会话已不存在，已从列表移除", type: "info" });
+  };
+
   const confirmDeleteSession = async () => {
     if (!window.agentApi || !sessionDeleteRequest || sessionDeletePending) return;
     const { session } = sessionDeleteRequest;
     setSessionDeletePending(true);
     try {
       await window.agentApi.deleteSession(session.id);
-      const ownerProjectId = session.projectId ?? selectedProjectIdRef.current;
-      const agentType = session.agentType;
-      if (ownerProjectId) {
-        const requestKey = `${agentType}:${ownerProjectId}`;
-        projectSessionRequestIds.current.set(
-          requestKey,
-          (projectSessionRequestIds.current.get(requestKey) ?? 0) + 1,
-        );
-      }
-      const removal = removeSessionFromCollections(
-        sessionsByProjectRef.current,
-        childSessionsByParentRef.current,
-        [],
-        session.id,
-      );
-      setDeletedSessionIds(previous => [...new Set([...previous, ...removal.removedIds])]);
-      removeSessionsFromAllSessionsCache(removal.removedIds);
-      sessionsByProjectRef.current = removal.sessionsByProject;
-      childSessionsByParentRef.current = removal.childSessionsByParent;
-      setSessionsByProject(removal.sessionsByProject);
-      setChildSessionsByParent(removal.childSessionsByParent);
-      removePinnedSessions(removal.removedIds);
-      const partition = workspaceCacheRef.current.agents[agentType];
-      if (partition) {
-        const cache = {
-          ...workspaceCacheRef.current,
-          agents: {
-            ...workspaceCacheRef.current.agents,
-            [agentType]: removeSessionIdsFromWorkspacePartition(partition, removal.removedIds),
-          },
-        };
-        workspaceCacheRef.current = cache;
-        writeAgentWorkspaceCache(cache);
-      }
-      if (selectedSessionIdRef.current && removal.removedIds.includes(selectedSessionIdRef.current)) {
-        applySidebarSelection({ projectId: selectedProjectIdRef.current, sessionId: null });
-      }
+      removeUnavailableSession(session.id, session.projectId, session.agentType);
       setNotice({ message: "会话删除成功", type: "success" });
       setSessionDeleteRequest(null);
-      void refreshEngineThreadIndex();
-      setAllSessionsRevision(revision => revision + 1);
-      if (ownerProjectId && agentType === activeAgentRef.current) void loadSessions(ownerProjectId, { refresh: true, background: true });
     } catch (err) {
       setNotice({ message: err instanceof Error ? err.message : "会话删除失败", type: "error" });
     } finally {
@@ -2188,8 +2193,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
         zIndex: 0,
       }} />
 
-      {layout !== "focus" && (
-      <>
       <aside
         className={`app-sidebar${navigationLayout === "agent-rail" ? " has-agent-navigation" : ""}${allSessionsLayout ? " has-all-sessions" : ""}`}
         id="workspace-sidebar"
@@ -2746,9 +2749,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
           </div>
         </div>
       )}
-      </>
-      )}
-
       <AppActionNotice notice={notice} onDismiss={setNotice} />
       <SessionCompletionTracker viewedSessionId={
         assistantHidden || calendarOpen || hubOpen || sessionDashboardOpen || collaborationDashboardOpen || activeCollaboration
@@ -2806,13 +2806,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
             } : undefined}
             onOpenTaskSplit={hasDesktopWorkspaceTabs ? () => selectWorkspaceTab(assistantTabId) : undefined}
             sidebarCollapsed={sidebarHidden}
-            onToggleSidebar={!mobileDrawer ? () => {
-              if (layout === "focus") {
-                setLayout("standard");
-                if (sidebarCollapsed) toggleSidebar();
-              }
-              else toggleSidebar();
-            } : undefined}
+            onToggleSidebar={!mobileDrawer ? toggleSidebar : undefined}
             activeAgentType={activeAgent}
             selectedProjectId={selectedProjectId}
             selectedSessionId={selectedSessionId}
@@ -2822,6 +2816,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
             initialSessionHistory={initialSessionHistory}
             sessionNavigationPending={Boolean(pendingSessionNavigation)}
             onSessionHistorySettled={handleSessionHistorySettled}
+            onSessionNotFound={handleSessionNotFound}
             workspacePath={selectedWorkspacePath}
             workspaceSource={projects.find(project => project.id === selectedProjectId)?.source}
             runtimeHealth={runtimeHealth}
@@ -2965,7 +2960,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
 
       <div className="noise-overlay" />
 
-      {/* ── Appearance panel (skins / layout / voice) ── */}
+      {/* ── Appearance panel ── */}
       {appearancePopup.mounted && appearanceAnchor && createPortal(
         <div
           {...appearancePopup.layerProps}
@@ -3020,45 +3015,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
               </div>
             </div>
 
-            {/* Layouts */}
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.08em", marginBottom: 8 }}>布局</div>
-              <div className="appearance-segmented">
-                {LAYOUTS.map((l) => (
-                  <button
-                    key={l.id}
-                    onClick={() => setLayout(l.id)}
-                    title={l.description}
-                    className={`appearance-segment ${layout === l.id ? "appearance-segment-active" : ""}`}
-                  >{l.label}</button>
-                ))}
-              </div>
-            </div>
-
-            {/* Voice settings */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, borderTop: "1px solid var(--border-subtle)", paddingTop: 12 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase" as const, letterSpacing: "0.08em" }}>语音</div>
-              <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, color: "var(--text-secondary)", cursor: "pointer" }}>
-                隐藏后语音唤醒
-                <input className="appearance-switch" type="checkbox" checked={wakeEnabled} onChange={(e) => setWakeEnabled(e.target.checked)} />
-              </label>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--text-secondary)" }}>
-                <span style={{ flexShrink: 0 }}>唤醒词</span>
-                <input
-                  value={wakeWord}
-                  onChange={(e) => setWakeWord(e.target.value || "小智")}
-                  style={{
-                    flex: 1,
-                    padding: "4px 8px",
-                    borderRadius: 6,
-                    border: "1px solid var(--border-default)",
-                    background: "var(--bg-deep)",
-                    color: "var(--text-primary)",
-                    fontSize: 12,
-                  }}
-                />
-              </div>
-            </div>
           </div>
         </div>,
         document.body,

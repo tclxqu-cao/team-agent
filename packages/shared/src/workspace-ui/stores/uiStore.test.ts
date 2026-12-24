@@ -6,7 +6,6 @@ import {
   normalizePinnedSessionIds,
   useUIStore,
   SKINS,
-  LAYOUTS,
 } from "./uiStore";
 
 vi.hoisted(() => {
@@ -35,6 +34,13 @@ describe("wake listening defaults", () => {
 
   it("starts the web shell with wake listening disabled", () => {
     expect(getDefaultWakeEnabled(true)).toBe(false);
+  });
+
+  it("persists a normalized phrase and restores the default when it is cleared", () => {
+    useUIStore.getState().setWakeWord("  你好 Agent  ");
+    expect(JSON.parse(localStorage.getItem("agent-ui-prefs")!).state.wakeWord).toBe("你好 Agent");
+    useUIStore.getState().setWakeWord("   ");
+    expect(useUIStore.getState().wakeWord).toBe("小智");
   });
 });
 
@@ -116,26 +122,25 @@ describe("pinned session preferences", () => {
 });
 
 describe("glass skin", () => {
-  it("registers a selectable skin without changing layout or session preferences", () => {
+  it("registers a selectable skin without changing navigation or session preferences", () => {
     expect(SKINS.find((skin) => skin.id === "glass")?.label).toBe("毛玻璃");
-    useUIStore.setState({ skin: "pearl", layout: "compact", pinnedSessionIds: ["existing"] });
+    useUIStore.setState({ skin: "pearl", navigationLayout: "agent-rail", pinnedSessionIds: ["existing"] });
     useUIStore.getState().setSkin("glass");
-    expect(useUIStore.getState()).toMatchObject({ skin: "glass", layout: "compact", pinnedSessionIds: ["existing"] });
+    expect(useUIStore.getState()).toMatchObject({ skin: "glass", navigationLayout: "agent-rail", pinnedSessionIds: ["existing"] });
     expect(JSON.parse(localStorage.getItem("agent-ui-prefs")!).state.skin).toBe("glass");
-    expect(migrateUIPreferences({ skin: "glass", layout: "compact" }, 4)).toMatchObject({ skin: "glass", layout: "compact" });
     useUIStore.getState().setSkin("pearl");
     expect(useUIStore.getState().skin).toBe("pearl");
   });
 });
 
 describe("navigation layout preferences", () => {
-  it.each(SKINS.flatMap(({ id: skin }) => LAYOUTS.map(({ id: layout }) => ({ skin, layout }))))(
-    "switches classic and rail without changing $skin / $layout or sessions",
-    ({ skin, layout }) => {
-      useUIStore.setState({ skin, layout, pinnedSessionIds: ["existing"], wakeEnabled: false });
+  it.each(SKINS)(
+    "switches navigation without changing $label or sessions",
+    ({ id: skin }) => {
+      useUIStore.setState({ skin, pinnedSessionIds: ["existing"], wakeEnabled: false });
       for (const navigationLayout of ["classic", "agent-rail", "all-sessions"] as const) {
         useUIStore.getState().setNavigationLayout(navigationLayout);
-        const expected = { skin, layout, pinnedSessionIds: ["existing"], wakeEnabled: false, navigationLayout };
+        const expected = { skin, pinnedSessionIds: ["existing"], wakeEnabled: false, navigationLayout };
         expect(useUIStore.getState()).toMatchObject(expected);
         expect(JSON.parse(localStorage.getItem("agent-ui-prefs")!).state).toMatchObject(expected);
       }
@@ -148,6 +153,16 @@ describe("navigation layout preferences", () => {
     expect(migrateUIPreferences({ navigationLayout: "classic", skin: "glass" }, 4)).toMatchObject({ navigationLayout: "classic", skin: "glass" });
     expect(migrateUIPreferences({ navigationLayout: "compact" }, 4)).not.toHaveProperty("navigationLayout");
     expect(migrateUIPreferences({}, 4)).not.toHaveProperty("navigationLayout");
+  });
+
+  it.each(["focus", "compact"])("retires %s on rehydration while keeping voice and sidebar preferences", async layout => {
+    const preferences = { skin: "glass", navigationLayout: "agent-rail", wakeEnabled: true, wakeWord: "你好小智", pinnedSessionIds: ["session-a"] };
+    localStorage.setItem("agent-ui-prefs", JSON.stringify({ version: 5, state: { layout, ...preferences } }));
+    await useUIStore.persist.rehydrate();
+    const saved = JSON.parse(localStorage.getItem("agent-ui-prefs")!).state;
+    expect(saved).toMatchObject(preferences);
+    expect(saved).not.toHaveProperty("layout");
+    expect(useUIStore.getState()).not.toHaveProperty("layout");
   });
 });
 

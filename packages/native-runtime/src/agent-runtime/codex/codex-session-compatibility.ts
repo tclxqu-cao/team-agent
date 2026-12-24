@@ -1,5 +1,6 @@
 import type { AgentRuntimeAdapter, UnifiedSessionDetail, UnifiedSessionSummary } from "../types.js";
 import { RuntimeSessionError } from "../types.js";
+import type { CodexRolloutActivity } from "./codex-rollout-activity.js";
 import {
   CodexSessionDiskCatalog,
   type CodexDiskSessionCatalogEntry,
@@ -34,9 +35,12 @@ export class CodexSessionCompatibilityService {
     this.catalog.start();
   }
 
-  supplement(primary: readonly UnifiedSessionSummary[]): UnifiedSessionSummary[] {
+  supplement(
+    primary: readonly UnifiedSessionSummary[],
+    rolloutActivities?: ReadonlyMap<string, CodexRolloutActivity>,
+  ): UnifiedSessionSummary[] {
     for (const session of primary) this.primaryNativeSessionIds.add(session.nativeSessionId);
-    const supplemental = this.catalog.summaries().filter(
+    const supplemental = this.catalog.summaries(rolloutActivities).filter(
       (session) => !this.primaryNativeSessionIds.has(session.nativeSessionId),
     );
     return [...primary, ...supplemental];

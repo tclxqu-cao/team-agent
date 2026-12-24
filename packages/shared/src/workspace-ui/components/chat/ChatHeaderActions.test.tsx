@@ -61,7 +61,7 @@ describe("chat header action layout", () => {
     expect(html).not.toContain("chat-header-action--codex-release");
     expect(html).toContain("header-action-menu-trigger");
     expect(html.indexOf('aria-label="检查更新"')).toBeGreaterThan(html.indexOf("header-action-menu-trigger"));
-    for (const label of ["我的文件", "打开 AI Hub", "桌面直播与远程控制", "打开群聊列表", "打开进行中的 Agent 会话", "皮肤与布局", "设置"]) {
+    for (const label of ["我的文件", "打开 AI Hub", "桌面直播与远程控制", "打开群聊列表", "打开进行中的 Agent 会话", "皮肤", "设置"]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
     expect(html).toContain(">自定义顶栏<");

@@ -65,6 +65,7 @@ export default function CodexExecutionTrace({
   const scope = `${trace.turnId}:${segmentIndex}`;
   const scopeRef = useRef(scope);
   const revisionRef = useRef(trace.revision);
+  const liveScopeRef = useRef<string | null>(trace.revision.startsWith("live:") ? scope : null);
   const handledRefreshSignalRef = useRef(refreshSignal);
   const autoLoadAttemptRef = useRef<string | null>(null);
   const pendingRef = useRef<Promise<ChatMessage[] | null> | null>(null);
@@ -107,6 +108,10 @@ export default function CodexExecutionTrace({
         : toolCall),
     })) ?? null);
   }, [trace.revision]);
+
+  useEffect(() => {
+    if (trace.revision.startsWith("live:")) liveScopeRef.current = scope;
+  }, [scope, trace.revision]);
 
   // A resumed stream starts at the run's beginning. Wait for native ownership
   // before showing replayed items beneath a later input in the same turn.
@@ -203,7 +208,10 @@ export default function CodexExecutionTrace({
       || trace.historyItemKeys.some((key) => key.startsWith("agent:") || key.startsWith("tool:")
         || (!botView && key.startsWith(`${CONTEXT_COMPACTION_PROGRESS_ID}:`))));
   const compactions = checkpoints ? <BotCompactions count={checkpoints} /> : null;
-  const loadingHistory = (needsHistory || loading) && !error;
+  // Once live execution or a restored snapshot is visible, subsequent native
+  // reconciliation stays in the background, including a live turn's first revision.
+  const loadingHistory = (needsHistory || loading) && !error && !hasMessages
+    && !(isRunning && liveScopeRef.current === scope);
   if (!isRunning && !hasActivity && !hasUnloadedHistory && !error) return compactions;
 
   const execution = (
@@ -230,7 +238,7 @@ export default function CodexExecutionTrace({
           <span className="execution-trace__label">正在加载执行过程</span>
         </div>
       )}
-      {hasMessages && (!loadingHistory || hasActivity) ? (
+      {hasMessages ? (
         <ExecutionTraceContent
           messages={displayMessages}
           active={active && isRunning}

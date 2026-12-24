@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UnifiedSessionSummary } from "@agent/native-runtime";
-const mocks = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), ca: vi.fn(), summaries: vi.fn(), projects: vi.fn(), search: vi.fn(), previews: vi.fn(), superseded: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn(), ca: vi.fn(), summaries: vi.fn(), projects: vi.fn(), search: vi.fn(), previews: vi.fn(), superseded: vi.fn(), restore: vi.fn() }));
 vi.mock("../../app/api/agent-host", () => ({ agentHost: { getSessionStore: () => ({ list: mocks.ca, listSummaries: mocks.summaries }), getProjectStore: () => ({ list: mocks.projects }), isSessionRunning: () => false } }));
 vi.mock("../native-runtime/native-runtime-service", () => ({ getNativeRuntimeService: () => ({ list: mocks.list, refresh: mocks.refresh }), runtimeErrorStatus: () => 500 }));
 vi.mock("../collaboration/visibility", () => ({ collaborationSessionIds: () => new Set(["internal"]) }));
 vi.mock("../session-search/index.mjs", () => ({ searchIndexedSessions: mocks.search, readSessionPreviews: mocks.previews, sessionSearchPath: () => "ignored" }));
 vi.mock("../engine-switch/state", () => ({ getEngineSwitchRepository: () => ({ supersededSessions: mocks.superseded }) }));
-vi.mock("../engine-switch/delete-session", () => ({ restorePreviouslyDeletedEngineThreads: () => undefined }));
+vi.mock("../engine-switch/delete-session", () => ({ restorePreviouslyDeletedEngineThreads: mocks.restore }));
 import { querySessionCatalog, querySessionContentMatches, removeSessionFromCatalog } from "./session-catalog";
 import { GET } from "../../app/api/sessions/route";
 
@@ -25,6 +25,21 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("shared session catalog", () => {
+  it("serves local sessions while old native thread recovery is still pending", async () => {
+    const local = { id: "local", title: "Local", projectId: "", status: "idle",
+      created: "2026-12-24", updated: "2026-12-24", metadata: {} };
+    mocks.summaries.mockResolvedValue([local]);
+    mocks.restore.mockReturnValue(new Promise<void>(() => {}));
+    mocks.refresh.mockRejectedValue(new Error("Native runtime unavailable"));
+    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await GET(new Request("http://test/api/sessions?refresh=1"));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject([{ id: local.id, agentType: "customer-agent" }]);
+      expect(mocks.restore).toHaveBeenCalledOnce();
+    } finally { warn.mockRestore(); }
+  });
+
   it("reads previews once for the visible page and ancestors without altering the catalog snapshot", async () => {
     const parent = session(1);
     const child = { ...session(0), parentSessionId: parent.id };

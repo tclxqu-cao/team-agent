@@ -1,6 +1,8 @@
-import { SyncButton, useSettingsFilter } from "../settings/NativeSettings";
-import { useState, useEffect } from "react";
+import { SettingsListSearch, SyncButton, useSettingsFilter } from "./NativeSettings";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { FileInput, Layers, Plus, Plug, Trash2 } from "lucide-react";
 import type { MCPServer } from "../../../contracts/agent-api";
+import SettingsSplitPane from "./SettingsSplitPane";
 
 type Transport = "stdio" | "sse" | "streamableHttp";
 type ToolInfo = { name: string; description: string };
@@ -9,7 +11,13 @@ const EMPTY_FORM = { id: "", name: "", command: "", args: "", url: "", headersRa
 
 export default function MCPServerList() {
   const matches = useSettingsFilter();
+  const serverFormId = useId();
   const [servers, setServers] = useState<MCPServer[]>([]);
+  const [panel, setPanel] = useState<"server" | "import" | null>(null);
+  const [editingServer, setEditingServer] = useState<MCPServer>();
+  const lastSelectedId = useRef<string | undefined>(undefined);
+  const [formError, setFormError] = useState("");
+  const [savedMessage, setSavedMessage] = useState("");
   const [transport, setTransport] = useState<Transport>("stdio");
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -105,6 +113,8 @@ export default function MCPServerList() {
       const updated = await window.agentApi.mcpList();
       setServers(updated);
       setImportRaw("");
+      openServer(updated.find(server => server.id === added[0]?.id) ?? updated[0]);
+      setSavedMessage(`已导入 ${added.length} 个服务器`);
       added.filter((s) => s.enabled !== false).forEach((s) => probeTools(s));
     } catch (e) {
       setImportError(e instanceof Error ? e.message : "JSON 解析失败");
@@ -129,38 +139,87 @@ export default function MCPServerList() {
     return result;
   };
 
-  const addServer = async () => {
+  const openServer = useCallback((server?: MCPServer) => {
+    if (server) lastSelectedId.current = server.id;
+    setEditingServer(server);
+    setTransport(server?.transport ?? "stdio");
+    setForm(server ? {
+      id: server.id, name: server.name, command: server.command ?? "", args: (server.args ?? []).join(" "),
+      url: server.url ?? "", headersRaw: Object.entries(server.headers ?? {}).map(([key, value]) => `${key}: ${value}`).join("\n"),
+    } : EMPTY_FORM);
+    setFormError("");
+    setSavedMessage("");
+    setTouched({ id: false, command: false, url: false });
+    setPanel("server");
+  }, []);
+
+  useEffect(() => {
+    if (panel === null && servers[0]) openServer(servers[0]);
+  }, [panel, servers, openServer]);
+
+  const resetEditor = () => {
+    const server = servers.find(item => item.id === lastSelectedId.current) ?? servers[0];
+    if (server) openServer(server);
+    else setPanel(null);
+  };
+
+  const saveServer = async () => {
+    if (saving) return;
     setTouched({ id: true, command: true, url: true });
-    if (transport === "stdio" && !isLocalValid()) return;
-    if ((transport === "sse" || transport === "streamableHttp") && !isRemoteValid()) return;
+    if (transport === "stdio" ? !isLocalValid() : !isRemoteValid()) return;
     setSaving(true);
+    setFormError("");
+    setSavedMessage("");
     try {
-      const headers = (transport === "sse" || transport === "streamableHttp") ? parseHeaders(form.headersRaw) : {};
+      const id = form.id.trim();
+      const base = { id, name: form.name.trim() || id, enabled: editingServer?.enabled ?? true, env: editingServer?.env };
+      const originalArgs = editingServer?.args ?? [];
+      const args = form.args === originalArgs.join(" ") ? originalArgs : form.args.trim().split(/\s+/).filter(Boolean);
       const server: MCPServer = transport === "stdio"
-        ? { id: form.id, name: form.name || form.id, transport: "stdio", command: form.command, args: form.args.split(" ").filter(Boolean), enabled: true }
-        : { id: form.id, name: form.name || form.id, transport, url: form.url, headers, enabled: true };
+        ? { ...base, transport, command: form.command.trim(), args }
+        : { ...base, transport, url: form.url.trim(), headers: parseHeaders(form.headersRaw) };
       await window.agentApi.mcpSave(server);
-      const updated = await window.agentApi.mcpList();
-      setServers(updated);
-      setForm(EMPTY_FORM);
-      setTouched({ id: false, command: false, url: false });
-      // probe the newly added server
-      probeTools(server);
+      setServers(current => current.some(item => item.id === server.id)
+        ? current.map(item => item.id === server.id ? server : item) : [...current, server]);
+      openServer(server);
+      setSavedMessage("服务器配置已保存");
+      if (server.enabled) void probeTools(server);
     } catch (e) {
-      console.error("Failed to save MCP server", e);
+      setFormError(e instanceof Error ? e.message : "保存服务器失败");
     } finally {
       setSaving(false);
     }
   };
 
   const removeServer = async (id: string) => {
-    await window.agentApi.mcpDelete(id);
-    setServers(servers.filter((s) => s.id !== id));
+    setSaving(true);
+    setFormError("");
+    setSavedMessage("");
+    try {
+      await window.agentApi.mcpDelete(id);
+      setServers(current => current.filter(server => server.id !== id));
+      setEditingServer(undefined);
+      setPanel(null);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "移除服务器失败");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const toggleEnabled = async (id: string, enabled: boolean) => {
-    await window.agentApi.mcpSetEnabled(id, enabled);
-    setServers(servers.map((s) => s.id === id ? { ...s, enabled } : s));
+    setSaving(true);
+    setFormError("");
+    setSavedMessage("");
+    try {
+      await window.agentApi.mcpSetEnabled(id, enabled);
+      setServers(current => current.map(server => server.id === id ? { ...server, enabled } : server));
+      setEditingServer(current => current?.id === id ? { ...current, enabled } : current);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "更新服务器状态失败");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const confirmAuth = async () => {
@@ -178,6 +237,13 @@ export default function MCPServerList() {
       setAuthToken("");
       // re-probe with new token
       const saved = list.find((s) => s.id === updated.id) ?? updated;
+      if (panel === "server" && editingServer?.id === saved.id) {
+        setEditingServer(saved);
+        setForm(current => ({
+          ...current,
+          headersRaw: Object.entries(saved.headers ?? {}).map(([key, value]) => `${key}: ${value}`).join("\n"),
+        }));
+      }
       probeTools(saved);
     } finally {
       setAuthSaving(false);
@@ -186,222 +252,157 @@ export default function MCPServerList() {
 
   const transportLabel = (t: MCPServer["transport"]) =>
     t === "stdio" ? "本地" : t === "streamableHttp" ? "HTTP" : "SSE";
-  const transportColor = (t: MCPServer["transport"]) =>
-    t === "stdio" ? "#68d391" : t === "streamableHttp" ? "#f6ad55" : "#63b3ed";
-  const transportBg = (t: MCPServer["transport"]) =>
-    t === "stdio" ? "rgba(154,230,180,0.15)" : t === "streamableHttp" ? "rgba(246,173,85,0.15)" : "rgba(99,179,237,0.15)";
+
+  const renderTools = (s: MCPServer) => probingIds.has(s.id) ? (
+      <p className="settings-split__empty" role="status">探测工具中…</p>
+    ) : probeErrors[s.id] ? (
+      <div className="settings-actions settings-mcp-probe">
+        <span className="settings-notice">{probeErrors[s.id]}</span>
+        {(s.transport === "sse" || /401|403|unauthorized|forbidden|需要认证|访问被拒绝/i.test(probeErrors[s.id])) ? (
+          <button onClick={() => { setAuthToken(""); setAuthDialog({ server: s }); }} type="button" className="settings-button">
+            输入 Token
+          </button>
+        ) : null}
+        <button onClick={() => probeTools(s)} type="button" className="settings-button">
+          重试
+        </button>
+      </div>
+    ) : toolsMap[s.id] && toolsMap[s.id].length > 0 ? (
+      <details className="settings-mcp-tools">
+        <summary>{toolsMap[s.id].length} 个工具</summary>
+        <div>
+        {toolsMap[s.id].map((t) => (
+          <span key={t.name} title={t.description}>
+            {t.name}
+          </span>
+        ))}
+        </div>
+      </details>
+    ) : toolsMap[s.id] !== undefined ? (
+      <p className="settings-split__empty">无可用工具</p>
+    ) : null;
+
+  const visibleServers = servers.filter(server => matches(server.name, server.id));
+  const selected = panel === "server" ? editingServer : undefined;
+  const busy = saving || importing;
 
   return (
     <div className="settings-page">
-      <h2 style={{ fontFamily: "var(--font-display)", fontSize: "var(--settings-page-title-size, 28px)", color: "var(--text-primary)", fontWeight: 400, marginBottom: 8, letterSpacing: "-0.02em" }}>
-        MCP 服务器
-      </h2>
-      <p style={{ color: "var(--text-muted)", fontSize: "var(--settings-page-description-size, 14px)", marginBottom: "var(--settings-page-intro-gap, 32px)" }}>
-        通过模型上下文协议连接外部工具。
-      </p>
-
-      <details className="settings-disclosure sync-add"><summary>添加服务器</summary>
-      <div style={{
-        padding: "var(--settings-section-padding, 20px)",
-        background: "var(--bg-glass)",
-        borderRadius: "var(--radius-md)",
-        border: "1px solid var(--border-subtle)",
-        marginBottom: "var(--settings-page-intro-gap, 28px)",
-        backdropFilter: "blur(12px)",
-        WebkitBackdropFilter: "blur(12px)",
-      }}>
-        <div className="settings-card__heading settings-mcp-heading">
-          <h3 style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>添加服务器</h3>
-          {/* Transport toggle */}
-          <div style={{ display: "flex", background: "var(--bg-surface)", borderRadius: "var(--radius-sm)", border: "1px solid var(--border-default)", overflow: "hidden" }}>
-            {(["stdio", "sse", "streamableHttp"] as Transport[]).map((t) => (
-              <button key={t} onClick={() => { setTransport(t); setTouched({ id: false, command: false, url: false }); setForm(f => ({ ...EMPTY_FORM, id: f.id, name: f.name })); }} style={{
-                padding: "5px 14px", border: "none", fontSize: 12, fontWeight: 500, cursor: "pointer",
-                fontFamily: "var(--font-body)", transition: "background 0.15s",
-                background: transport === t ? "var(--accent)" : "transparent",
-                color: transport === t ? "var(--text-inverse)" : "var(--text-muted)",
-              }}>
-                {t === "stdio" ? "本地 stdio" : t === "sse" ? "远程 SSE" : "HTTP"}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          {/* Common: ID + Name */}
-          <div className="settings-split-fields">
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-              <input value={form.id} onChange={(e) => setForm(f => ({ ...f, id: e.target.value }))} onBlur={() => setTouched(t => ({ ...t, id: true }))} placeholder="服务器 ID *" style={{ ...inputStyle, ...(touched.id && !form.id ? errorInputStyle : {}) }} />
-              {touched.id && !form.id && <span style={{ fontSize: 11, color: "var(--danger)" }}>必填</span>}
-            </div>
-            <input value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} placeholder="显示名称" style={{ ...inputStyle, flex: 1 }} />
-          </div>
-
-          {transport === "stdio" ? (
-            <div className="settings-split-fields">
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-                <input value={form.command} onChange={(e) => setForm(f => ({ ...f, command: e.target.value }))} onBlur={() => setTouched(t => ({ ...t, command: true }))} placeholder="命令（如 npx）*" style={{ ...inputStyle, ...(touched.command && !form.command ? errorInputStyle : {}) }} />
-                {touched.command && !form.command && <span style={{ fontSize: 11, color: "var(--danger)" }}>必填</span>}
-              </div>
-              <input value={form.args} onChange={(e) => setForm(f => ({ ...f, args: e.target.value }))} placeholder="参数（如 -y @anthropic/mcp-server）" style={{ ...inputStyle, flex: 2 }} />
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <input value={form.url} onChange={(e) => setForm(f => ({ ...f, url: e.target.value }))} onBlur={() => setTouched(t => ({ ...t, url: true }))} placeholder={transport === "streamableHttp" ? "HTTP URL（如 http://host/mcp）*" : "SSE URL（如 https://mcp.example.com/sse）*"} style={{ ...inputStyle, ...(touched.url && !form.url ? errorInputStyle : {}) }} />
-                {touched.url && !form.url && <span style={{ fontSize: 11, color: "var(--danger)" }}>必填</span>}
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <label style={{ fontSize: 12, color: "var(--text-muted)" }}>请求头（每行 key: value）</label>
-                <textarea
-                  value={form.headersRaw}
-                  onChange={(e) => setForm(f => ({ ...f, headersRaw: e.target.value }))}
-                  placeholder={"access_token: abc123\nAuthorization: Bearer sk-..."}
-                  rows={3}
-                  style={{ ...inputStyle, fontFamily: "var(--font-mono)", fontSize: 12, resize: "vertical" }}
-                />
-              </div>
-            </div>
-          )}
-
-          <button onClick={addServer} disabled={saving} style={{
-            alignSelf: "flex-start",
-            padding: "10px 22px",
-            borderRadius: "var(--radius-sm)",
-            border: "none",
-            background: "var(--settings-primary, var(--accent))",
-            color: "var(--text-inverse)",
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: saving ? "not-allowed" : "pointer",
-            fontFamily: "var(--font-body)",
-          }}>
-            {saving ? "保存中…" : "添加服务器"}
+      <SettingsSplitPane label="MCP 服务器"
+        title={panel === "import" ? "导入 JSON" : selected ? selected.name || selected.id : panel === "server" ? "添加服务器" : "MCP 配置"}
+        icon={panel === "import" ? <FileInput size={20} aria-hidden="true" /> : <Plug size={20} aria-hidden="true" />}
+        toolbar={<>
+          <SettingsListSearch label="搜索服务器" />
+          <button type="button" className="settings-button settings-button--primary settings-icon-action"
+            aria-label="添加 MCP 服务器" title="添加 MCP 服务器" disabled={busy} onClick={() => openServer()}>
+            <Plus size={18} aria-hidden="true" />
           </button>
-        </div>
-      </div>
-
-      {/* JSON import panel */}
-      <details className="settings-card settings-disclosure settings-mcp-import">
-        <summary>导入 JSON 配置</summary>
-        <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "0 0 10px" }}>兼容 Claude Desktop / Cursor 格式，粘贴后点导入。</p>
-        <textarea
-          value={importRaw}
-          onChange={(e) => { setImportRaw(e.target.value); setImportError(""); }}
-          placeholder={'{\n  "my-server": {\n    "command": "npx",\n    "args": ["-y", "some-mcp"]\n  }\n}'}
-          rows={5}
-          style={{ ...inputStyle, width: "100%", boxSizing: "border-box", fontFamily: "var(--font-mono)", fontSize: 12, resize: "vertical", marginBottom: 8 }}
-        />
-        {importError && <div style={{ fontSize: 12, color: "var(--danger)", marginBottom: 8 }}>{importError}</div>}
-        <button onClick={importFromJson} disabled={!importRaw.trim() || importing} style={{ padding: "8px 20px", borderRadius: "var(--radius-sm)", border: "none", background: "var(--settings-primary, var(--accent))", color: "var(--text-inverse)", fontSize: 13, fontWeight: 600, cursor: importRaw.trim() && !importing ? "pointer" : "not-allowed", fontFamily: "var(--font-body)", opacity: importRaw.trim() && !importing ? 1 : 0.5 }}>
-          {importing ? "导入中…" : "导入"}
-        </button>
-      </details>
-
-      </details>
-      {/* Server cards */}
-      {servers.filter(s => matches(s.name, s.id)).length === 0 ? (
-        <div style={{ color: "var(--text-muted)", fontSize: 14, padding: "40px 0", textAlign: "center" }}>
-          暂无匹配的 MCP 服务器
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {servers.filter(s => matches(s.name, s.id)).map((s) => (
-            <div key={s.id} style={{
-              padding: "14px 16px",
-              background: "var(--bg-glass)",
-              borderRadius: "var(--radius-sm)",
-              border: "1px solid var(--border-subtle)",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              backdropFilter: "blur(12px)",
-              WebkitBackdropFilter: "blur(12px)",
-              transition: "border-color 0.2s",
-            }}>
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text-primary)" }}>
-                    {s.name || s.id}
-                  </div>
-                  <span style={{ fontSize: 10, padding: "1px 6px", borderRadius: 4, background: transportBg(s.transport), color: transportColor(s.transport), fontWeight: 600 }}>
-                    {transportLabel(s.transport)}
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2, fontFamily: "var(--font-mono)" }}>
-                  {s.transport === "stdio" ? `${s.command} ${(s.args ?? []).join(" ")}` : s.url}
-                  {s.transport !== "stdio" && s.headers && Object.keys(s.headers).length > 0 && (
-                    <span style={{ marginLeft: 6, fontSize: 11, color: "var(--text-muted)", fontFamily: "var(--font-body)" }}>
-                      · {Object.keys(s.headers).length} 个请求头
-                    </span>
-                  )}
-                </div>
-                {/* Tool tags / probe status */}
-                {probingIds.has(s.id) ? (
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", border: "2px solid var(--accent)", borderTopColor: "transparent", animation: "spin 0.8s linear infinite" }} />
-                    探测工具中…
-                  </div>
-                ) : probeErrors[s.id] ? (
-                  <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 11, color: "var(--danger)" }}>{probeErrors[s.id]}</span>
-                    {(s.transport === "sse" || /401|403|unauthorized|forbidden|需要认证|访问被拒绝/i.test(probeErrors[s.id])) ? (
-                      <button onClick={() => { setAuthToken(""); setAuthDialog({ server: s }); }} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 4, border: "1px solid rgba(251,191,36,0.4)", background: "rgba(251,191,36,0.1)", color: "#fbbf24", cursor: "pointer", fontFamily: "var(--font-body)" }}>
-                        输入 Token
-                      </button>
-                    ) : null}
-                    <button onClick={() => probeTools(s)} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 4, border: "1px solid var(--border-default)", background: "transparent", color: "var(--text-muted)", cursor: "pointer", fontFamily: "var(--font-body)" }}>
-                      重试
-                    </button>
-                  </div>
-                ) : toolsMap[s.id] && toolsMap[s.id].length > 0 ? (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
-                    {toolsMap[s.id].map((t) => (
-                      <span key={t.name} title={t.description} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 10, background: "rgba(168,85,247,0.12)", color: "#c084fc", border: "1px solid rgba(168,85,247,0.2)", fontFamily: "var(--font-mono)", cursor: "default" }}>
-                        {t.name}
-                      </span>
-                    ))}
-                  </div>
-                ) : toolsMap[s.id] !== undefined ? (
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 6 }}>无可用工具</div>
-                ) : null}
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <label style={{ fontSize: 12, color: "var(--text-muted)", cursor: "pointer", display: "flex", alignItems: "center", gap: 4 }}>
-                  <input
-                    type="checkbox"
-                    checked={s.enabled !== false}
-                    onChange={(e) => toggleEnabled(s.id, e.target.checked)}
-                    style={{ cursor: "pointer" }}
-                  />
-                  启用
-                </label>
-                <SyncButton id={s.id} name={s.name} />
-              <button
-                onClick={() => removeServer(s.id)}
-                style={{
-                  padding: "5px 12px", borderRadius: "var(--radius-sm)",
-                  border: "1px solid rgba(248,113,113,0.2)", background: "transparent",
-                  color: "var(--danger)", fontSize: 12, cursor: "pointer",
-                  fontFamily: "var(--font-body)", fontWeight: 500,
-                  transition: "background 0.15s",
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(248,113,113,0.1)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
-              >
-                移除
-              </button>
-              </div>
+          <button type="button" className="settings-button settings-icon-action"
+            aria-label="导入 JSON" title="导入 JSON" disabled={busy}
+            onClick={() => { setImportError(""); setPanel("import"); }}>
+            <FileInput size={17} aria-hidden="true" />
+          </button>
+        </>}
+        list={visibleServers.length ? visibleServers.map(server => (
+          <button key={server.id} type="button" className="settings-split__item" disabled={busy}
+            aria-pressed={selected?.id === server.id} onClick={() => { if (selected?.id !== server.id) openServer(server); }}>
+            <Layers size={17} aria-hidden="true" />
+            <span className="settings-split__item-label"><strong>{server.name || server.id}</strong></span>
+            <span className="settings-split__badge">{transportLabel(server.transport)}</span>
+          </button>
+        )) : <p className="settings-split__empty">{servers.length ? "没有匹配的服务器" : "尚未配置服务器"}</p>}
+        actions={selected && <div className="settings-actions">
+          <label className="settings-row settings-mcp-toggle" title={selected.enabled !== false ? "停用" : "启用"}>
+            <input type="checkbox" role="switch" className="settings-switch" aria-label={`启用 ${selected.name || selected.id}`}
+              checked={selected.enabled !== false} disabled={busy} onChange={e => void toggleEnabled(selected.id, e.target.checked)} />
+          </label>
+          <SyncButton compact id={selected.id} name={selected.name} />
+          <button type="button" className="settings-button settings-row-action settings-button--danger" disabled={busy}
+            aria-label={`移除 ${selected.name || selected.id}`} title="移除" onClick={() => void removeServer(selected.id)}>
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        </div>}>
+        {panel === "server" && <>
+          <form id={serverFormId} className="settings-fields" onSubmit={e => { e.preventDefault(); void saveServer(); }}>
+            <div className="settings-detail-segment" role="group" aria-label="连接类型">
+              {(["stdio", "sse", "streamableHttp"] as const).map((type, i) => (
+                <button key={type} type="button" aria-pressed={transport === type} disabled={saving}
+                  onClick={() => { setTransport(type); setTouched({ id: false, command: false, url: false }); }}>
+                  {["本地 stdio", "远程 SSE", "HTTP"][i]}
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+            <label className="settings-field">
+              <span>服务器 ID</span>
+              <input value={form.id} onChange={e => setForm(f => ({ ...f, id: e.target.value }))}
+                onBlur={() => setTouched(t => ({ ...t, id: true }))} disabled={saving || Boolean(editingServer)}
+                placeholder="my-server" aria-required="true" aria-invalid={touched.id && !form.id.trim()} />
+            </label>
+            <label className="settings-field">
+              <span>显示名称</span>
+              <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} disabled={saving} />
+            </label>
+            {transport === "stdio" ? <>
+              <label className="settings-field">
+                <span>命令</span>
+                <input value={form.command} onChange={e => setForm(f => ({ ...f, command: e.target.value }))}
+                  onBlur={() => setTouched(t => ({ ...t, command: true }))} placeholder="例如 npx"
+                  disabled={saving} aria-required="true" aria-invalid={touched.command && !form.command.trim()} />
+              </label>
+              <label className="settings-field">
+                <span>参数</span>
+                <input value={form.args} onChange={e => setForm(f => ({ ...f, args: e.target.value }))} disabled={saving} />
+              </label>
+            </> : <>
+              <label className="settings-field">
+                <span>服务器地址</span>
+                <input value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))}
+                  onBlur={() => setTouched(t => ({ ...t, url: true }))} placeholder="https://mcp.example.com/mcp"
+                  disabled={saving} aria-required="true" aria-invalid={touched.url && !form.url.trim()} />
+              </label>
+              <details className="settings-disclosure">
+                <summary>请求头</summary>
+                <label className="settings-field">
+                  <textarea aria-label="请求头" value={form.headersRaw} onChange={e => setForm(f => ({ ...f, headersRaw: e.target.value }))}
+                    placeholder="每行一个请求头：名称: 值" rows={3} disabled={saving} />
+                </label>
+              </details>
+            </>}
+            {formError && <p className="settings-notice" role="alert">{formError}</p>}
+          </form>
+          <div className="settings-actions settings-detail-actions">
+            <button type="button" className="settings-button" disabled={saving} onClick={resetEditor}>取消</button>
+            <button type="submit" form={serverFormId} className="settings-button settings-button--primary"
+              disabled={saving || !(transport === "stdio" ? isLocalValid() : isRemoteValid())}>
+              {saving ? "保存中…" : editingServer ? "保存" : "添加服务器"}
+            </button>
+          </div>
+          {savedMessage && <p className="settings-notice" role="status">{savedMessage}</p>}
+          {selected && renderTools(selected)}
+        </>}
+        {panel === "import" && <div className="settings-fields">
+          <label className="settings-field">
+            <span>MCP 配置</span>
+            <textarea className="settings-detail-code" value={importRaw} disabled={importing}
+              onChange={e => { setImportRaw(e.target.value); setImportError(""); }}
+              placeholder={'{\n  "mcpServers": {}\n}'} rows={9} />
+          </label>
+          {importError && <p className="settings-notice" role="alert">{importError}</p>}
+          <div className="settings-actions settings-detail-actions">
+            <button type="button" className="settings-button" disabled={importing} onClick={resetEditor}>取消</button>
+            <button type="button" className="settings-button settings-button--primary" disabled={!importRaw.trim() || importing}
+              onClick={() => void importFromJson()}>{importing ? "导入中…" : "导入"}</button>
+          </div>
+        </div>}
+
+        {!panel && <p className="settings-split__empty">点击左侧 + 添加服务器，或导入 JSON 配置</p>}
+      </SettingsSplitPane>
 
       {/* Auth dialog */}
       {authDialog && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)" }}
+        <div style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", background: "rgb(0 0 0 / 22%)", backdropFilter: "blur(4px)" }}
           onClick={(e) => { if (e.target === e.currentTarget) setAuthDialog(null); }}>
-          <div style={{ width: 420, background: "var(--bg-surface)", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)", padding: 28, boxShadow: "0 24px 48px rgba(0,0,0,0.4)" }}>
+          <div style={{ width: 420, background: "var(--settings-card-tone, var(--bg-surface))", borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)", padding: 28, boxShadow: "var(--shadow-md)" }}>
             <h3 style={{ margin: "0 0 6px", fontSize: 16, fontWeight: 600, color: "var(--text-primary)" }}>需要认证</h3>
             <p style={{ margin: "0 0 20px", fontSize: 13, color: "var(--text-muted)" }}>
               服务器 <strong style={{ color: "var(--text-primary)" }}>{authDialog.server.name || authDialog.server.id}</strong> 返回了 401/403，请输入访问令牌（Bearer Token）。
@@ -427,7 +428,6 @@ export default function MCPServerList() {
         </div>
       )}
 
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }
@@ -436,14 +436,9 @@ const inputStyle: React.CSSProperties = {
   padding: "10px 14px",
   borderRadius: "var(--radius-sm)",
   border: "1px solid var(--border-default)",
-  background: "var(--bg-surface)",
+  background: "var(--settings-control, var(--bg-surface))",
   color: "var(--text-primary)",
   fontSize: 13,
   outline: "none",
   fontFamily: "var(--font-body)",
-};
-
-const errorInputStyle: React.CSSProperties = {
-  border: "1px solid var(--danger)",
-  boxShadow: "0 0 0 2px rgba(248,113,113,0.15)",
 };

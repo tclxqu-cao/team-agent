@@ -5,6 +5,7 @@ import {
 import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId } from "../../../contracts/personal-agent";
 import type { AgentApi, AgentType, UnifiedSessionSummary } from "../../../contracts/agent-api";
 import type { AgentRailSessions } from "./agent-rail-sessions";
+import { SessionNotFoundError } from "../session-history/session-load-recovery";
 import { LATEST_SESSION_HISTORY_PAGE_SIZE, type SessionHistoryDetail, type SessionHistorySeed } from "../session-history/session-history";
 
 /** Explicit navigation must not hydrate a different saved conversation first. */
@@ -41,8 +42,9 @@ export async function resolveDashboardSession(api: AgentApi, target: MonitoredSe
   // even when limit=1. Reuse the bounded first page when the chat opens.
   const detail = await api.getSession(target.id, target.agentType === "codex"
     ? { limit: LATEST_SESSION_HISTORY_PAGE_SIZE, view: "core" }
-    : { limit: LATEST_SESSION_HISTORY_PAGE_SIZE }, { signal }) as UnifiedSessionSummary & SessionHistoryDetail;
+    : { limit: LATEST_SESSION_HISTORY_PAGE_SIZE }, { signal }) as (UnifiedSessionSummary & SessionHistoryDetail) | null;
   signal.throwIfAborted();
+  if (detail === null) throw new SessionNotFoundError();
   const switched = detail as typeof detail & { threadKey?: string; activeSessionId?: string };
   if (!isPersonalAgentSessionId(target.id) && switched?.threadKey && switched.activeSessionId === detail.id) {
     target = { ...target, id: detail.id, agentType: detail.agentType };

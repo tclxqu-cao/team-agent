@@ -44,17 +44,24 @@ interface ProjectLike {
   description: string;
 }
 
+const CATALOG_TIMEOUT_MS = 2_000;
+const LIVE_CATALOG_TTL_MS = 2_000;
+const CATALOG_RETRY_MS = 15_000;
+
+interface SessionCatalogEntry {
+  sessions?: UnifiedSessionSummary[];
+  pending?: Promise<void>;
+  expiresAt: number;
+  retryAt?: number;
+  invalidated?: boolean;
+}
+
 export class UnifiedSessionService {
   private readonly adapters = new Map<AgentType, AgentRuntimeAdapter>();
   private readonly workspaceIndex: AgentWorkspaceIndexService;
   private readonly activeSessionIds = new Set<string>();
   private readonly healthChecks = new RuntimeHealthChecks();
-  private discoveryPromise: Promise<UnifiedSessionSummary[]> | null = null;
-  private readonly liveCatalog = new Map<AgentType, {
-    sessions?: UnifiedSessionSummary[];
-    pending?: Promise<UnifiedSessionSummary[]>;
-    expiresAt: number;
-  }>();
+  private readonly liveCatalog = new Map<AgentType, SessionCatalogEntry>();
   private readonly detailCache = new Map<string, UnifiedSessionDetail>();
   private readonly queryIndexCache = new SessionQueryIndexCache();
 
@@ -127,15 +134,13 @@ export class UnifiedSessionService {
   }
 
   async list(projectId?: string): Promise<UnifiedSessionSummary[]> {
-    const sessions = await this.discoverAll();
-    return sessions.filter((session) => projectId === undefined || session.projectId === projectId);
+    return this.listDiscoveredSessions(projectId, false);
   }
 
   async refresh(projectId?: string): Promise<UnifiedSessionSummary[]> {
-    this.discoveryPromise = null;
     this.detailCache.clear();
     this.queryIndexCache.clear();
-    return this.list(projectId);
+    return this.listDiscoveredSessions(projectId, true);
   }
 
   /** Each adapter publishes independently; a slow client cannot block other Agents. */
@@ -143,7 +148,7 @@ export class UnifiedSessionService {
     const projects = await this.listProjects();
     for (const adapter of this.adapters.values()) {
       const entry = this.liveCatalog.get(adapter.agentType);
-      if (!entry?.pending && (!entry || entry.expiresAt <= Date.now())) {
+      if (!entry || entry.invalidated || entry.expiresAt <= Date.now()) {
         void this.discoverAdapter(adapter, projects);
       }
     }
@@ -154,52 +159,75 @@ export class UnifiedSessionService {
   invalidate(id: string): void {
     this.detailCache.delete(id);
     this.queryIndexCache.invalidate(id);
-    this.discoveryPromise = null;
-    const decoded = decodeUnifiedSessionId(id);
-    this.workspaceIndex.invalidate(decoded.agentType);
+    this.invalidateSessionCatalog(decodeUnifiedSessionId(id).agentType);
   }
 
   invalidateSessionCatalog(agentType: AgentType): void {
-    this.discoveryPromise = null;
+    this.invalidateDiscovery(agentType);
     this.workspaceIndex.invalidate(agentType);
   }
 
-  private async discoverAll(): Promise<UnifiedSessionSummary[]> {
-    if (this.discoveryPromise) return this.discoveryPromise;
-    this.discoveryPromise = this.performDiscovery().catch((error) => {
-      this.discoveryPromise = null;
-      throw error;
-    });
-    return this.discoveryPromise;
+  private invalidateDiscovery(agentType: AgentType): void {
+    const entry = this.liveCatalog.get(agentType);
+    if (entry) entry.invalidated = true;
   }
 
-  private async performDiscovery(): Promise<UnifiedSessionSummary[]> {
-    const projects = await this.listProjects();
-    const batches = await Promise.all([...this.adapters.values()].map(adapter => this.discoverAdapter(adapter, projects)));
-    return batches
-      .flat()
+  private async listDiscoveredSessions(projectId: string | undefined, refresh: boolean): Promise<UnifiedSessionSummary[]> {
+    const now = Date.now();
+    const adapters = [...this.adapters.values()].filter(({ agentType }) => {
+      const entry = this.liveCatalog.get(agentType);
+      if (entry?.retryAt !== undefined) return entry.retryAt <= now;
+      return refresh || !entry?.sessions || entry.invalidated;
+    });
+    if (adapters.length) {
+      const projects = await this.listProjects();
+      await Promise.all(adapters.map(adapter => this.discoverAdapter(adapter, projects)));
+    }
+    return [...this.liveCatalog.values()]
+      .flatMap(entry => entry.sessions ?? [])
+      .filter(session => projectId === undefined || session.projectId === projectId)
       .sort((left, right) => right.updated.localeCompare(left.updated));
   }
 
-  private discoverAdapter(adapter: AgentRuntimeAdapter, projects: ProjectLike[]): Promise<UnifiedSessionSummary[]> {
-    let entry = this.liveCatalog.get(adapter.agentType);
-    if (entry?.pending) return entry.pending;
-    if (!entry) {
-      entry = { expiresAt: 0 };
-      this.liveCatalog.set(adapter.agentType, entry);
-    }
-    const current = entry;
-    const request = Promise.resolve().then(() => adapter.discoverSessions()).then(sessions => {
-      current.sessions = sessions.map(session => associateProject(session, projects));
-      current.expiresAt = Date.now() + 2_000;
-      return current.sessions;
-    }).catch(error => {
-      this.healthChecks.recordFailure(adapter.agentType, error);
-      current.expiresAt = Date.now() + 15_000;
-      return current.sessions ?? [];
-    }).finally(() => { if (current.pending === request) current.pending = undefined; });
-    current.pending = request;
-    return request;
+  private discoverAdapter(adapter: AgentRuntimeAdapter, projects: ProjectLike[]): Promise<void> | undefined {
+    const type = adapter.agentType;
+    const previous = this.liveCatalog.get(type);
+    if (previous?.pending) return previous.pending;
+    if (previous?.retryAt !== undefined && previous.retryAt > Date.now()) return;
+
+    const entry: SessionCatalogEntry = { sessions: previous?.sessions, expiresAt: 0 };
+    this.liveCatalog.set(type, entry);
+    entry.pending = new Promise(resolve => {
+      const started = performance.now();
+      const finish = () => {
+        clearTimeout(timer);
+        entry.pending = undefined;
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        entry.retryAt = Date.now() + CATALOG_RETRY_MS;
+        finish();
+        console.warn("[native-runtime] session discovery timed out", {
+          agentType: type,
+          elapsedMs: Math.round(performance.now() - started),
+          at: new Date().toISOString(),
+        });
+      }, CATALOG_TIMEOUT_MS);
+
+      // This deadline releases catalog readers. The adapter can still finish
+      // discovery or serve an active turn over the same transport.
+      void Promise.resolve().then(() => adapter.discoverSessions()).then(sessions => {
+        if (this.liveCatalog.get(type) !== entry) return;
+        entry.sessions = sessions.map(session => associateProject(session, projects));
+        entry.expiresAt = Date.now() + LIVE_CATALOG_TTL_MS;
+        entry.retryAt = undefined;
+      }).catch(error => {
+        if (this.liveCatalog.get(type) !== entry) return;
+        this.healthChecks.recordFailure(type, error);
+        entry.retryAt = Date.now() + CATALOG_RETRY_MS;
+      }).finally(finish);
+    });
+    return entry.pending;
   }
 
   async listChildren(parentId: string): Promise<UnifiedSessionSummary[]> {
@@ -316,15 +344,15 @@ export class UnifiedSessionService {
       throw new RuntimeSessionError("A project working directory is required", "INVALID_SESSION_ID");
     }
     const created = await adapter.create(options);
-    this.discoveryPromise = null;
+    this.invalidateDiscovery(options.agentType);
     return created;
   }
 
   restoreDrafts(summaries: readonly UnifiedSessionSummary[]): void {
     for (const summary of summaries) {
       this.adapters.get(summary.agentType)?.restoreDraft?.(summary);
+      this.invalidateDiscovery(summary.agentType);
     }
-    this.discoveryPromise = null;
   }
 
   async fork(id: string, point?: SessionForkPoint): Promise<UnifiedSessionSummary> {
@@ -336,7 +364,7 @@ export class UnifiedSessionService {
       );
     }
     const forked = point ? await adapter.fork(nativeSessionId, point) : await adapter.fork(nativeSessionId);
-    this.discoveryPromise = null;
+    this.invalidateDiscovery(adapter.agentType);
     return forked;
   }
 
@@ -433,7 +461,7 @@ export class UnifiedSessionService {
     } finally {
       this.activeSessionIds.delete(id);
       this.detailCache.delete(id);
-      this.discoveryPromise = null;
+      this.invalidateDiscovery(adapter.agentType);
     }
   }
 
@@ -533,7 +561,7 @@ export class UnifiedSessionService {
     }
     await adapter.delete(nativeSessionId);
     this.detailCache.delete(id);
-    this.discoveryPromise = null;
+    this.invalidateDiscovery(adapter.agentType);
   }
 
   async dispose(): Promise<void> {

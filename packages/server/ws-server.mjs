@@ -1,5 +1,10 @@
 #!/usr/bin/env node
 import { startMemoryRuntime } from "@agent/memory-runtime";
+import { readMemoryExtractionProfiles } from "./lib/memory/extraction-profiles.mjs";
+import { providerMemoryCompletion, startMemoryCompletionBridge } from "./lib/memory/completion-bridge.mjs";
+import {
+  inspectLocalMemoryModel, localMemoryCompletion, localWikiQueryExpansion, localWikiReranking, memoryComponentsDirectory,
+} from "./lib/memory/local-generation.mjs";
 import { RemoteAuthorization } from "./lib/remote-control/remote-authorization.mjs";
 import { parseProducerRemoteVideoSignal, shouldDropRemoteAudioEvent } from "./lib/remote-control/remote-video-signal.mjs";
 import { createDevicePairingGateway } from "./lib/pairing/device-pairing-gateway.mjs";
@@ -1178,45 +1183,141 @@ async function handleMessage(conn, raw) {
 
 // ── wire Next.js + WS onto one HTTP server ──────────────────────────────────
 const memoryHome = process.env.AGENTROAM_DATA_DIR || serverBaseDir;
-let bundledMemoryDirectory;
-try {
-  const pointer = JSON.parse(await fsp.readFile(path.join(memoryHome, "memory-components-location.json"), "utf8"));
-  if (typeof pointer.directory === "string" && path.isAbsolute(pointer.directory)) bundledMemoryDirectory = pointer.directory;
-} catch {}
+const engineManagedByEnvironment = Boolean(process.env.AGENTROAM_MEMORY_ENGINE?.trim());
+const autoRecallManagedByEnvironment = process.env.AGENTROAM_MEMORY_AUTO_RECALL !== undefined;
+const autoExtractManagedByEnvironment = process.env.AGENTROAM_MEMORY_AUTO_EXTRACT !== undefined;
+const extractionProfileManagedByEnvironment = Boolean(process.env.AGENTROAM_OPENVIKING_VLM_URL?.trim() || process.env.AGENTROAM_OPENVIKING_VLM_MODEL?.trim());
+let extractionProfileId = null;
+let extractionModelPath = "";
+let extractionBridge;
+let wikiRetrievalBridge;
+let wikiRetrieval;
+let embeddingModelPath = "";
+let localEmbedding;
+const embeddingManagedByEnvironment = Boolean(process.env.AGENTROAM_OPENVIKING_EMBEDDING_URL
+  || process.env.AGENTROAM_OPENVIKING_EMBEDDING_MODEL_PATH);
+const wikiRetrievalAvailable = { expansion: false, rerank: false };
+const openVikingRootManagedByEnvironment = process.env.AGENTROAM_OPENVIKING_ROOT !== undefined;
+const wikiPathsManagedByEnvironment = ["AGENTROAM_WIKI_VAULT", "AGENTROAM_WIKI_PROJECT_ROOT", "AGENTROAM_WIKI_PATH_PREFIX"]
+  .some(key => process.env[key] !== undefined);
+const componentsDir = await memoryComponentsDirectory(memoryHome);
 try {
   const settings = JSON.parse(await fsp.readFile(path.join(memoryHome, "memory-engine.json"), "utf8"));
-  if (["openviking", "wiki", "keyword"].includes(settings.engine)) process.env.AGENTROAM_MEMORY_ENGINE ??= settings.engine;
+  wikiRetrieval = settings.wikiRetrieval;
+  embeddingModelPath = typeof settings.embeddingModelPath === "string" ? settings.embeddingModelPath.trim() : "";
+  if (!engineManagedByEnvironment && ["openviking", "wiki", "keyword"].includes(settings.engine)) {
+    process.env.AGENTROAM_MEMORY_ENGINE = settings.engine;
+  }
   for (const [field, key] of Object.entries({
-    openVikingUrl: "AGENTROAM_OPENVIKING_URL", wikiUrl: "AGENTROAM_WIKI_URL", wikiVault: "AGENTROAM_WIKI_VAULT",
+    openVikingRoot: "AGENTROAM_OPENVIKING_ROOT", openVikingUrl: "AGENTROAM_OPENVIKING_URL", wikiUrl: "AGENTROAM_WIKI_URL", wikiVault: "AGENTROAM_WIKI_VAULT",
     wikiProjectRoot: "AGENTROAM_WIKI_PROJECT_ROOT", wikiPathPrefix: "AGENTROAM_WIKI_PATH_PREFIX",
     embeddingUrl: "AGENTROAM_OPENVIKING_EMBEDDING_URL", embeddingModel: "AGENTROAM_OPENVIKING_EMBEDDING_MODEL",
-    extractionUrl: "AGENTROAM_OPENVIKING_VLM_URL", extractionModel: "AGENTROAM_OPENVIKING_VLM_MODEL",
   })) if (typeof settings[field] === "string") process.env[key] ??= settings[field];
-  if (settings.autoExtract === false) process.env.AGENTROAM_OPENVIKING_AUTO_EXTRACT ??= "0";
-  if (typeof settings.extractionProfileId === "string") {
-    const { SQLiteSettingsStore } = await import("@agent/core");
-    const raw = new SQLiteSettingsStore(serverBaseDir).get("profiles");
-    const profiles = JSON.parse(raw || "[]");
-    const model = Array.isArray(profiles) && profiles.find(item => item?.id === settings.extractionProfileId);
-    if (model && typeof model.baseUrl === "string" && model.baseUrl && typeof model.modelId === "string" && model.modelId) {
+  if (typeof settings.autoRecall === "boolean") {
+    process.env.AGENTROAM_MEMORY_AUTO_RECALL ??= settings.autoRecall ? "1" : "0";
+  }
+  if (typeof settings.autoExtract === "boolean") {
+    process.env.AGENTROAM_MEMORY_AUTO_EXTRACT ??= settings.autoExtract ? "1" : "0";
+  }
+  if (!extractionProfileManagedByEnvironment && typeof settings.extractionModelPath === "string" && settings.extractionModelPath) {
+    extractionModelPath = settings.extractionModelPath;
+    const localModel = await inspectLocalMemoryModel(extractionModelPath, componentsDir);
+    extractionBridge = await startMemoryCompletionBridge("local-gguf", localMemoryCompletion(localModel));
+  } else if (!extractionProfileManagedByEnvironment && typeof settings.extractionProfileId === "string") {
+    extractionProfileId = settings.extractionProfileId;
+    const model = readMemoryExtractionProfiles(serverBaseDir).find(profile => profile.id === extractionProfileId);
+    if (model?.provider === "anthropic" || model?.provider === "aihub") {
+      extractionBridge = await startMemoryCompletionBridge(model.modelId, await providerMemoryCompletion(model));
+    } else if (model) {
       process.env.AGENTROAM_OPENVIKING_VLM_URL ??= model.baseUrl;
       process.env.AGENTROAM_OPENVIKING_VLM_MODEL ??= model.modelId;
-      if (typeof model.apiKey === "string") process.env.AGENTROAM_OPENVIKING_VLM_KEY ??= model.apiKey;
-    } else globalLogger.warn("The configured OpenViking extraction profile has no compatible endpoint");
+      process.env.AGENTROAM_OPENVIKING_VLM_KEY ??= model.apiKey;
+    } else globalLogger.warn("The configured memory extraction profile has no compatible endpoint");
+  } else {
+    if (typeof settings.extractionUrl === "string") process.env.AGENTROAM_OPENVIKING_VLM_URL ??= settings.extractionUrl;
+    if (typeof settings.extractionModel === "string") process.env.AGENTROAM_OPENVIKING_VLM_MODEL ??= settings.extractionModel;
   }
-} catch {}
+} catch (error) {
+  if (extractionProfileId || extractionModelPath) globalLogger.warn("The selected memory extraction model could not be initialized");
+}
+if (extractionBridge) {
+  process.env.AGENTROAM_OPENVIKING_VLM_URL = extractionBridge.url;
+  process.env.AGENTROAM_OPENVIKING_VLM_MODEL = extractionBridge.model;
+  process.env.AGENTROAM_OPENVIKING_VLM_KEY = extractionBridge.token;
+}
+if (process.env.AGENTROAM_MEMORY_ENGINE === "wiki" && embeddingModelPath
+  && !embeddingManagedByEnvironment && !process.env.AGENTROAM_OPENVIKING_EMBEDDING_URL && !process.env.AGENTROAM_WIKI_URL) {
+  try { localEmbedding = await inspectLocalMemoryModel(embeddingModelPath, componentsDir, "embedding"); }
+  catch { globalLogger.warn("The selected Wiki embedding model is unavailable"); }
+}
 const memoryRuntime = await startMemoryRuntime({
+  localEmbedding,
   baseDir: serverBaseDir,
-  componentsDir: process.env.AGENTROAM_MEMORY_COMPONENTS || bundledMemoryDirectory || path.join(memoryHome, "memory-components"),
+  componentsDir,
   warn: message => globalLogger.warn(message),
 });
+if (process.env.AGENTROAM_MEMORY_ENGINE === "wiki" && wikiRetrieval) {
+  const configure = (value, purpose, factory) => typeof value === "string" && value.trim()
+    ? inspectLocalMemoryModel(value, componentsDir, purpose).then(factory).catch(() => {
+      globalLogger.warn("A selected Wiki retrieval model could not be initialized", { purpose });
+    }) : undefined;
+  const [expand, rank] = await Promise.all([
+    configure(wikiRetrieval.queryExpansionModelPath, "generate", localWikiQueryExpansion),
+    configure(wikiRetrieval.rerankModelPath, "rerank", localWikiReranking),
+  ]);
+  if (expand || rank) {
+    wikiRetrievalBridge = await startMemoryCompletionBridge("wiki-retrieval", undefined, { expand, rank });
+    process.env.AGENTROAM_WIKI_RETRIEVAL_URL = wikiRetrievalBridge.url;
+    process.env.AGENTROAM_WIKI_RETRIEVAL_KEY = wikiRetrievalBridge.token;
+    process.env.AGENTROAM_WIKI_EXPANSION_ENABLED = expand ? "1" : "0";
+    process.env.AGENTROAM_WIKI_RERANKING_ENABLED = rank ? "1" : "0";
+    wikiRetrievalAvailable.expansion = Boolean(expand);
+    wikiRetrievalAvailable.rerank = Boolean(rank);
+  }
+}
+const availableEngines = ["keyword", ...(await Promise.all(["openviking", "wiki"].map(async engine => {
+  if (memoryRuntime.statuses[engine] !== "unavailable") return engine;
+  const bundled = await fsp.stat(path.join(componentsDir, engine, "component.json")).catch(() => null);
+  return bundled?.isFile() ? engine : null;
+}))).filter(Boolean)];
 // Native tool processes and a detached broker use the gateway's current engine across restarts.
-const { memoryRuntimeKeys } = await import("@agent/memory-providers");
+const { memoryRuntimeKeys, memoryExtractionAvailable } = await import("@agent/memory-providers");
 const memoryConnectionDir = path.join(serverBaseDir, ".agent-data", "memory");
 await fsp.mkdir(memoryConnectionDir, { recursive: true, mode: 0o700 });
 const memoryConnectionTmp = path.join(memoryConnectionDir, `connection.${process.pid}.tmp`);
 await fsp.writeFile(memoryConnectionTmp, JSON.stringify({
   schema: 1, env: Object.fromEntries(memoryRuntimeKeys.map(key => [key, process.env[key]])),
+  engineSettings: {
+    activeEngine: process.env.AGENTROAM_MEMORY_ENGINE,
+    wikiPaths: {
+      wikiVault: process.env.AGENTROAM_WIKI_VAULT || "",
+    },
+    wikiRetrieval,
+    wikiRetrievalAvailable,
+    embeddingModelPath: localEmbedding?.path || "",
+    embeddingModelName: memoryRuntime.embeddingModelName ?? "",
+    embeddingModelLocked: embeddingManagedByEnvironment || Boolean(process.env.AGENTROAM_OPENVIKING_EMBEDDING_URL)
+      || memoryRuntime.statuses.wiki === "external",
+    openVikingRoot: process.env.AGENTROAM_OPENVIKING_ROOT || "",
+    openVikingRootLocked: openVikingRootManagedByEnvironment || memoryRuntime.statuses.openviking === "external",
+    legacyWikiBinding: Boolean(process.env.AGENTROAM_WIKI_PROJECT_ROOT && process.env.AGENTROAM_WIKI_PATH_PREFIX),
+    wikiPathsLocked: wikiPathsManagedByEnvironment || memoryRuntime.statuses.wiki === "external",
+    autoRecall: process.env.AGENTROAM_MEMORY_AUTO_RECALL !== "0",
+    autoExtract: process.env.AGENTROAM_MEMORY_AUTO_EXTRACT === "1"
+      || (process.env.AGENTROAM_MEMORY_AUTO_EXTRACT === undefined && memoryExtractionAvailable(process.env)),
+    autoRecallLocked: autoRecallManagedByEnvironment,
+    autoExtractLocked: autoExtractManagedByEnvironment,
+    autoExtractionEnabled: memoryExtractionAvailable(process.env),
+    extractionModelConfigured: Boolean(process.env.AGENTROAM_OPENVIKING_VLM_URL && process.env.AGENTROAM_OPENVIKING_VLM_MODEL),
+    extractionProfileId,
+    extractionModelPath,
+    extractionProfileLocked: extractionProfileManagedByEnvironment,
+    activeAvailable: process.env.AGENTROAM_MEMORY_ENGINE === "keyword"
+      || ["bundled", "external"].includes(memoryRuntime.statuses[process.env.AGENTROAM_MEMORY_ENGINE]),
+    managedByEnvironment: engineManagedByEnvironment,
+    restartSupported: Boolean(process.connected && process.env.AGENTROAM_GATEWAY_SUPERVISED === "1"),
+    availableEngines,
+  },
 }), { mode: 0o600 });
 await fsp.rename(memoryConnectionTmp, path.join(memoryConnectionDir, "connection.json"));
 globalLogger.info("memory engines initialized", memoryRuntime.statuses);
@@ -1592,6 +1693,8 @@ let ownedServicesClosePromise = null;
 function closeOwnedServices() {
   if (!ownedServicesClosePromise) ownedServicesClosePromise = (async () => {
     await memoryRuntime.close();
+    extractionBridge?.close();
+    wikiRetrievalBridge?.close();
     await stopSessionSearchWorker?.();
     await stopTodoCompletionWorker?.();
     await voiceAsrGateway.close();
@@ -1607,6 +1710,12 @@ let processShutdownStarted = false;
 function shutdownProcess(signal) {
   if (processShutdownStarted) return;
   processShutdownStarted = true;
+  if (signal === "memory-engine-change") {
+    serviceReady = false;
+    server.close();
+    server.closeAllConnections();
+    for (const socket of wss.clients) socket.terminate();
+  }
   const forceExit = setTimeout(() => {
     globalLogger.error("service shutdown timed out", new Error("shutdown timeout"), { signal });
     process.exit(1);
@@ -1622,6 +1731,13 @@ function shutdownProcess(signal) {
   });
 }
 
+process.on("agentroam:restart-gateway", () => {
+  if (processShutdownStarted) return;
+  process.send?.({ type: "agentroam:gateway-restart" }, error => {
+    if (error) { globalLogger.error("gateway restart could not reach its launcher", error); return; }
+    shutdownProcess("memory-engine-change");
+  });
+});
 process.once("SIGINT", () => shutdownProcess("SIGINT"));
 process.once("SIGTERM", () => shutdownProcess("SIGTERM"));
 server.on("close", () => { void closeOwnedServices(); });

@@ -10,7 +10,9 @@ import { WikiMemoryDocuments } from "./wiki.js";
 export const memoryRuntimeKeys = [
   "AGENTROAM_MEMORY_ENGINE", "AGENTROAM_OPENVIKING_URL", "AGENTROAM_OPENVIKING_API_KEY",
   "AGENTROAM_OPENVIKING_SCOPED", "AGENTROAM_OPENVIKING_AUTO_EXTRACT", "AGENTROAM_OPENVIKING_INSTANCE",
-  "AGENTROAM_WIKI_URL", "AGENTROAM_WIKI_API_KEY", "AGENTROAM_WIKI_PROJECT_ROOT", "AGENTROAM_WIKI_PATH_PREFIX",
+  "AGENTROAM_MEMORY_AUTO_RECALL", "AGENTROAM_MEMORY_AUTO_EXTRACT", "AGENTROAM_OPENVIKING_VLM_URL", "AGENTROAM_OPENVIKING_VLM_MODEL", "AGENTROAM_OPENVIKING_VLM_KEY",
+  "AGENTROAM_WIKI_INSTANCE", "AGENTROAM_WIKI_URL", "AGENTROAM_WIKI_API_KEY", "AGENTROAM_WIKI_PROJECT_ROOT", "AGENTROAM_WIKI_PATH_PREFIX",
+  "AGENTROAM_WIKI_RETRIEVAL_URL", "AGENTROAM_WIKI_RETRIEVAL_KEY", "AGENTROAM_WIKI_EXPANSION_ENABLED", "AGENTROAM_WIKI_RERANKING_ENABLED",
 ] as const;
 
 export function memoryRuntimeEnvironment(baseDir: string): NodeJS.ProcessEnv {
@@ -27,7 +29,12 @@ export function configuredMemoryService(keyword: MemoryAccess, env: NodeJS.Proce
   const providers: Partial<Record<MemoryEngine, MemoryAccess>> = { keyword };
   const openVikingUrl = env.AGENTROAM_OPENVIKING_URL?.trim();
   const wikiUrl = env.AGENTROAM_WIKI_URL?.trim();
-  if (openVikingUrl) {
+  const selected = env.AGENTROAM_MEMORY_ENGINE?.trim() || undefined;
+  if (selected !== undefined && selected !== "keyword" && selected !== "openviking" && selected !== "wiki") {
+    throw new Error("AGENTROAM_MEMORY_ENGINE must be keyword, openviking, or wiki");
+  }
+  const primary: MemoryEngine = selected || (openVikingUrl ? "openviking" : "keyword");
+  if (primary === "openviking" && openVikingUrl) {
     const key = env.AGENTROAM_OPENVIKING_API_KEY;
     const headers: Record<string, string> = key ? { "X-API-Key": key } : {};
     const scopeHttp = env.AGENTROAM_OPENVIKING_SCOPED === "1" && key
@@ -36,7 +43,7 @@ export function configuredMemoryService(keyword: MemoryAccess, env: NodeJS.Proce
     const http = scopeHttp && key ? scopedOpenVikingHttp(openVikingUrl, key) : new MemoryHttp(openVikingUrl, headers);
     providers.openviking = new DocumentMemory(new OpenVikingMemoryDocuments(http, undefined, scopeHttp));
   }
-  if (wikiUrl) {
+  if (primary === "wiki" && wikiUrl) {
     const key = env.AGENTROAM_WIKI_API_KEY;
     const project = env.AGENTROAM_WIKI_PROJECT_ROOT?.trim();
     const prefix = env.AGENTROAM_WIKI_PATH_PREFIX?.trim().replace(/\/+$/, "");
@@ -44,16 +51,16 @@ export function configuredMemoryService(keyword: MemoryAccess, env: NodeJS.Proce
       || prefix.split("/").some(part => !part || part === "." || part === ".."))) {
       throw new Error("Wiki knowledge requires an absolute project root and a safe vault-relative prefix");
     }
+    const retrievalUrl = env.AGENTROAM_WIKI_RETRIEVAL_URL;
+    const retrieval = retrievalUrl && env.AGENTROAM_WIKI_RETRIEVAL_KEY ? {
+      http: new MemoryHttp(retrievalUrl, { Authorization: `Bearer ${env.AGENTROAM_WIKI_RETRIEVAL_KEY}` }),
+      expansion: env.AGENTROAM_WIKI_EXPANSION_ENABLED === "1", reranking: env.AGENTROAM_WIKI_RERANKING_ENABLED === "1",
+    } : undefined;
     providers.wiki = new DocumentMemory(new WikiMemoryDocuments(
       new MemoryHttp(wikiUrl, key ? { Authorization: `Bearer ${key}` } : {}),
       project && prefix ? { projectRoot: resolve(project), prefix } : undefined,
+      retrieval,
     ));
   }
-  const selected = env.AGENTROAM_MEMORY_ENGINE?.trim() || undefined;
-  if (selected !== undefined && selected !== "keyword" && selected !== "openviking" && selected !== "wiki") {
-    throw new Error("AGENTROAM_MEMORY_ENGINE must be keyword, openviking, or wiki");
-  }
-  const primary: MemoryEngine = selected || (providers.openviking ? "openviking" : "keyword");
-  const recall = (Object.keys(providers) as MemoryEngine[]).filter(engine => engine !== primary);
-  return new MemoryService({ primary, recall }, providers);
+  return new MemoryService({ primary, recall: [] }, providers);
 }

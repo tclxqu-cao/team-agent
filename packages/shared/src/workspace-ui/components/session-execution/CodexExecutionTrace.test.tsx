@@ -266,7 +266,7 @@ describe("CodexExecutionTrace", () => {
     }
   });
 
-  it("keeps history loading visible alongside already recovered live commentary", () => {
+  it("reconciles native history silently alongside already recovered live commentary", () => {
     const html = renderToStaticMarkup(createElement(CodexExecutionTrace, {
       trace: { turnId: "turn-1", revision: "persisted-revision", liveMessages: [{
         id: "commentary", role: "assistant", content: "Checking files",
@@ -276,9 +276,23 @@ describe("CodexExecutionTrace", () => {
       renderContent: (text: string) => text, runtimeProgress: [], nativeSubagents: {}, autoLoad: true,
       isRunning: true,
     }));
-    expect(html).toContain("正在加载执行过程");
+    expect(html).not.toContain("正在加载执行过程");
     expect(html).toContain("Checking files");
-    expect(html).toContain('aria-busy="true"');
+  });
+
+  it("keeps a live reasoning preview visible while its persisted history is loading", () => {
+    const html = renderToStaticMarkup(<CodexExecutionTrace
+      trace={{ turnId: "thinking-turn", revision: "persisted-revision", liveMessages: [{
+        id: "reasoning", role: "assistant", content: "", timestamp: 1,
+        presentation: { reasoning: [{ itemId: "reasoning", sectionIndex: 0, text: "核对会话历史" }] },
+      }] }}
+      loadTrace={vi.fn(async () => [])} loadToolResult={vi.fn()} renderContent={text => text}
+      runtimeProgress={[]} nativeSubagents={{}} autoLoad isRunning
+    />);
+
+    expect(html).toContain("核对会话历史");
+    expect(html).toContain("execution-activity-block__preview--active");
+    expect(html).not.toContain("正在加载执行过程");
   });
 
   it("keeps recovered completed progress collapsed even for the latest auto-loaded turn", () => {

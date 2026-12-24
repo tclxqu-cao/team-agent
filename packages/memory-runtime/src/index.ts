@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { cachedEmbeddingModel, hasCachedEmbeddingModel, type DownloadableModel } from "./model-cache.js";
@@ -27,6 +27,7 @@ interface Component {
 interface Options {
   baseDir: string;
   componentsDir?: string;
+  localEmbedding?: { path: string; dimension: number; revision: string };
   env?: NodeJS.ProcessEnv;
   warn?: (message: string) => void;
 }
@@ -120,10 +121,10 @@ export async function startMemoryRuntime(options: Options) {
     const { root, spec } = component;
     sharedStartup = (async () => {
       const path = member(root, spec.embeddingModule!);
-      const model = spec.modelDownload
+      const model = options.localEmbedding?.path ?? (spec.modelDownload
         ? await cachedEmbeddingModel(spec.modelDownload, modelDirectory,
           env.AGENTROAM_OPENVIKING_EMBEDDING_MODEL_PATH?.trim(), shutdown.signal)
-        : member(root, spec.model!);
+        : member(root, spec.model!));
       await Promise.all([access(path), access(model)]);
       const port = await localPort();
       shutdown.signal.throwIfAborted();
@@ -155,7 +156,8 @@ export async function startMemoryRuntime(options: Options) {
     const { spec } = sharedComponent;
     embeddingProxy = await deferLocalService(localToken, prepareSharedEmbedding, { embedding: true, warn: options.warn });
     shared = { url: embeddingProxy.endpoint + "/v1", key: localToken, model: "embedding",
-      revision: spec.modelDownload?.sha256 ?? spec.model!, dimension: spec.dimension ?? 768 };
+      revision: options.localEmbedding?.revision ?? spec.modelDownload?.sha256 ?? spec.model!,
+      dimension: options.localEmbedding?.dimension ?? spec.dimension ?? 768 };
   };
 
   const publish = (engine: Engine, endpoint: string, token: string, workspace: string) => {
@@ -163,10 +165,11 @@ export async function startMemoryRuntime(options: Options) {
     env[keys[engine].token] = token;
     if (engine === "openviking") {
       env.AGENTROAM_OPENVIKING_SCOPED = "1";
-      env.AGENTROAM_OPENVIKING_INSTANCE = workspace;
+      env.AGENTROAM_OPENVIKING_INSTANCE = env.AGENTROAM_OPENVIKING_ROOT?.trim() ? resolve(env.AGENTROAM_OPENVIKING_ROOT) : workspace;
       if (!env.AGENTROAM_OPENVIKING_VLM_URL || !env.AGENTROAM_OPENVIKING_VLM_MODEL) env.AGENTROAM_OPENVIKING_AUTO_EXTRACT = "0";
       else env.AGENTROAM_OPENVIKING_AUTO_EXTRACT ??= "1";
     }
+    if (engine === "wiki") env.AGENTROAM_WIKI_INSTANCE = resolve(env.AGENTROAM_WIKI_VAULT || join(workspace, "vault"));
     statuses[engine] = "bundled";
   };
 
@@ -220,10 +223,10 @@ export async function startMemoryRuntime(options: Options) {
         AGENTROAM_OV_VLM_KEY: env.AGENTROAM_OPENVIKING_VLM_KEY || "local" });
       await writeFile(config, JSON.stringify({
         server: { host: "127.0.0.1", port, auth_mode: "trusted", root_api_key: "$" + "{AGENTROAM_OV_ROOT_KEY}" },
-        storage: { workspace: join(workspace, "data") },
+        storage: { workspace: env.AGENTROAM_OPENVIKING_ROOT?.trim() ? resolve(env.AGENTROAM_OPENVIKING_ROOT) : join(workspace, "data") },
         embedding: { dense: embedding },
         vlm,
-        memory: { extraction_enabled: hasExtractionModel && env.AGENTROAM_OPENVIKING_AUTO_EXTRACT !== "0", session_auto_commit: { enabled: false } },
+        memory: { extraction_enabled: hasExtractionModel && env.AGENTROAM_MEMORY_AUTO_EXTRACT !== "0" && env.AGENTROAM_OPENVIKING_AUTO_EXTRACT !== "0", session_auto_commit: { enabled: false } },
       }, null, 2), { mode: 0o600 });
       args.push("--config", config, "--port", String(port));
     }
@@ -292,6 +295,10 @@ export async function startMemoryRuntime(options: Options) {
   if (!required) env.AGENTROAM_MEMORY_ENGINE = env.AGENTROAM_OPENVIKING_URL || openVikingBundled ? "openviking" : "keyword";
   return {
     statuses,
+    embeddingModelName: externalUrl ? shared?.model : shared
+      ? options.localEmbedding ? basename(options.localEmbedding.path)
+        : sharedComponent?.spec.modelDownload?.file ?? sharedComponent?.spec.model
+      : undefined,
     close: async () => {
       closing = true;
       shutdown.abort();

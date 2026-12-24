@@ -28,14 +28,15 @@ describe("ChatHeaderActions", () => {
 
   it("keeps the original order of the Web toolbar actions", () => {
     vi.mocked(isWebShell).mockReturnValue(true);
-    const html = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
-
-    expect(html.indexOf('aria-label="隐藏后台"')).toBeLessThan(
-      html.indexOf('aria-label="皮肤与布局"'),
-    );
-    expect(html.indexOf('aria-label="皮肤与布局"')).toBeLessThan(
-      html.indexOf('aria-label="设置"'),
-    );
+    const topLevelWindow = { get parent() { return this; } };
+    vi.stubGlobal("window", topLevelWindow);
+    try {
+      const html = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
+      const buttons = [...html.matchAll(/aria-label="(隐藏后台|皮肤|设置)"/g)].map(([, label]) => label);
+      expect(buttons).toEqual(["隐藏后台", "皮肤", "设置"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("never renders the browser live action (it lives in the web shell tab bar)", () => {

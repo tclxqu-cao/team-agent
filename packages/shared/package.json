@@ -70,6 +70,7 @@
     },
     "./contracts/customer-agent-dispatch": "./src/contracts/customer-agent-dispatch.ts",
     "./contracts/native-settings": "./src/contracts/native-settings.ts",
+    "./contracts/memory-engine-settings": "./src/contracts/memory-engine-settings.ts",
     "./contracts/model-quota": "./src/contracts/model-quota.ts",
     "./contracts/personal-agent": "./src/contracts/personal-agent.ts",
     "./voice/dictation-port": {

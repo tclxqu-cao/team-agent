@@ -1,7 +1,7 @@
 import NativeModelList from "./NativeModelList";
 import { createContext, useContext, useState, useRef, useEffect, useLayoutEffect, useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Search, Upload, X } from "lucide-react";
+import { AppWindow, Monitor, Search, Upload, X } from "lucide-react";
 import type { ModelFiles, SettingKind, SyncItem, SyncResponse } from "../../../contracts/native-settings";
 import { useSettingsStore } from "../../stores/settingsStore";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
@@ -16,13 +16,21 @@ function Brand({ name }: { name: string }) {
 type Choice = { id: string; name: string };
 type Draft = { modelId: string; name: string; provider: string };
 export function useModelDraft() { return useContext(Context).draft; }
-const Context = createContext<{ draft?: Draft; query: string; open: (items: Choice[]) => void; history: SyncItem[] }>({ query: "", open: () => {}, history: [] });
+const Context = createContext<{ draft?: Draft; query: string; setQuery: (query: string) => void; open: (items: Choice[]) => void; history: SyncItem[] }>({ query: "", setQuery: () => {}, open: () => {}, history: [] });
 export function useSettingsFilter() {
   const { query } = useContext(Context);
   return (...fields: string[]) => !query || fields.join(" ").toLowerCase().includes(query.toLowerCase().trim());
 }
 
-export function SyncButton({ id, name, choices }: Choice & { choices?: Choice[] }) {
+export function SettingsListSearch({ label }: { label: string }) {
+  const { query, setQuery } = useContext(Context);
+  return <label className="settings-search">
+    <Search size={15} aria-hidden="true" />
+    <input type="search" aria-label={label} placeholder={label} value={query} onChange={e => setQuery(e.target.value)} />
+  </label>;
+}
+
+export function SyncButton({ id, name, choices, compact = false }: Choice & { choices?: Choice[]; compact?: boolean }) {
   const { open, history } = useContext(Context);
   const tipId = useId();
   const [tip, setTip] = useState<{ dialog: Element; top: number; right: number }>();
@@ -38,15 +46,16 @@ export function SyncButton({ id, name, choices }: Choice & { choices?: Choice[] 
       right: Math.max(8, Math.min(box.width - 300, box.right - rect.right)) });
   }
   return <span className="sync-action">
-    {!rows.length && <small>未同步</small>}
+    {!compact && !rows.length && <small>未同步</small>}
     {changed.length > 0 && <small title={changed.map(x => x.target + " · " + x.note).join("\n")}>待更新</small>}
     {failed.length > 0 && <small role="alert" title={failed.map(x => x.target + " · " + x.note).join("\n")}>同步失败</small>}
     {synced.length > 0 && <span aria-label={"已同步到 " + synced.join("、")}>{synced.map(target => <Brand name={target} key={target} />)}</span>}
-    <button className="settings-button" type="button" aria-describedby={tip ? tipId : undefined}
+    <button className={compact ? "settings-button settings-row-action" : "settings-button"} type="button"
+      aria-label={compact ? `同步 ${name} 到原生` : undefined} aria-describedby={tip ? tipId : undefined}
       onMouseEnter={e => show(e.currentTarget)} onMouseLeave={() => setTip(undefined)}
       onFocus={e => show(e.currentTarget)} onBlur={() => setTip(undefined)}
       onClick={e => { e.stopPropagation(); setTip(undefined); open(choices ?? [{ id, name }]); }}>
-      <Upload size={13} />同步
+      <Upload size={compact ? 16 : 13} aria-hidden="true" />{!compact && "同步"}
     </button>
     {tip && createPortal(<div id={tipId} role="tooltip" className="sync-tip" style={{ top: tip.top, right: tip.right }}>{scope}</div>, tip.dialog)}
   </span>;
@@ -141,13 +150,20 @@ export default function NativeSettings({ kind, children }: { kind: SettingKind |
   }
   const models = native && kind === "model";
   const visible = items?.filter(x => [x.name, x.target, x.note].join(" ").toLowerCase().includes(query.toLowerCase().trim()));
-  return <div className="settings-page native-settings">
+  const nativeGroups = new Map<string, SyncItem[]>();
+  if (native && !models) for (const item of visible ?? []) {
+    const group = nativeGroups.get(item.target) ?? [];
+    group.push(item);
+    nativeGroups.set(item.target, group);
+  }
+  const split = !native && (kind === "model" || kind === "mcp");
+  return <div className={`settings-page native-settings${split ? " native-settings--split" : ""}`}>
     <div className="native-toolbar">
-      {kind === "history" ? <h2>同步记录</h2> : <div>
-        <button type="button" disabled={busy} aria-pressed={!native} onClick={() => change(false)}>AgentRoam</button>
-        <button type="button" disabled={busy} aria-pressed={native} onClick={() => change(true)}>原生已有</button>
+      {kind !== "history" && <div>
+        <button type="button" disabled={busy} aria-pressed={!native} onClick={() => change(false)}><AppWindow size={15} aria-hidden="true" />AgentRoam</button>
+        <button type="button" disabled={busy} aria-pressed={native} onClick={() => change(true)}><Monitor size={15} aria-hidden="true" />原生</button>
       </div>}
-      <label><Search size={14} /><input type="search" placeholder="搜索名称" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      {!split && <label><Search size={14} aria-hidden="true" /><input type="search" aria-label="搜索名称" placeholder="搜索名称" value={query} onChange={e => setQuery(e.target.value)} /></label>}
     </div>
     {notice && <p className="settings-notice" role="status">{notice}</p>}
     {models && <NativeModelList key={revision} files={files} query={query} onDraft={(modelId, name, type) => {
@@ -159,11 +175,18 @@ export default function NativeSettings({ kind, children }: { kind: SettingKind |
     }} />}
     {native || kind === "history" ? models ? null : <div className="native-list">
       {!visible ? <p role="status">正在读取…</p> : !visible.length ? <p>{query ? "没有匹配项" : native ? "没有发现原生配置" : "暂无同步记录"}</p> :
-        visible.map((x, i) => <div className="settings-card" key={i}>
+        native ? [...nativeGroups].map(([target, group]) => <section key={target} className="native-list__group" aria-label={target}>
+          <h3><Brand name={target} />{target}</h3>
+          {group.map(x => <div className="settings-card native-list__row" key={x.id}>
+            <div><strong>{x.name}</strong>{x.note && <small>{x.note}</small>}</div>
+            {!x.disabled && <button type="button" disabled={busy} className="settings-button" onClick={() => void add(x)}>
+              添加到 AgentRoam
+            </button>}
+          </div>)}
+        </section>) : visible.map((x, i) => <div className="settings-card native-list__row" key={i}>
           <Brand name={x.target} /><div><strong>{x.name}</strong><small>{x.target} {x.time && new Date(x.time).toLocaleString()} {x.disabled && "· 失败"} {x.note}</small></div>
-          {native && !x.disabled && <button type="button" disabled={busy} className="settings-button" onClick={() => add(x)}>添加到 AgentRoam</button>}
         </div>)}
-    </div> : <Context.Provider value={{ draft, query, open, history: items?.filter(x => x.kind === kind) ?? [] }}>
+    </div> : <Context.Provider value={{ draft, query, setQuery, open, history: items?.filter(x => x.kind === kind) ?? [] }}>
       {children}
       {choices && <SyncDialog kind={kind} choices={choices} close={() => open(undefined)} done={results => {
         setRevision(n => n + 1); open(undefined);

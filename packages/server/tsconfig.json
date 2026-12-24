@@ -54,6 +54,7 @@
     ".next-calendar-release-20261117-1500/types/**/*.ts",
     ".next-task-panel-controls-20261117/types/**/*.ts",
     ".next-style-1218/types/**/*.ts",
-    ".next-flat-1218/types/**/*.ts"
+    ".next-flat-1218/types/**/*.ts",
+    ".next-settings-refresh/types/**/*.ts"
   ]
 }

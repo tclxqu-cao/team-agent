@@ -147,18 +147,18 @@
       .composer-picker-check:not(:empty), .composer-model-check:not(:empty),
       .web-native-permission-check:not(:empty), .web-native-effort-check:not(:empty)),
   .theme-popover-item[aria-pressed=true] > svg { animation: ar-check 180ms var(--motion-out); }
-  .desktop-permission-switch[role=switch]::before, input.appearance-switch::after,
+  .desktop-permission-switch[role=switch]::before,
   .personal-agent-switch::after, .skill-settings__switch > span::after {
     transition: transform 200ms var(--motion-out), background-color 200ms var(--motion-out);
   }
   input.personal-agent-switch:checked::after { inset-inline: 3px auto; transform: translateX(17px); }
   button.skill-settings__switch[aria-checked=true] > span { justify-content: flex-start; }
   button.skill-settings__switch[aria-checked=true] > span::after { transform: translateX(13px); }
-  :is(.desktop-permission-switch, .personal-agent-switch, .appearance-switch, .skill-settings__switch > span) {
+  :is(.desktop-permission-switch, .personal-agent-switch, .skill-settings__switch > span) {
     transition: background-color 200ms var(--motion-out);
   }
   .composer-upload-progress progress::-webkit-progress-value { transition: width 160ms linear; }
-  :is(input[type=checkbox], input[type=radio]):not(.personal-agent-switch, .appearance-switch):enabled:checked:focus-visible { animation: ar-check 160ms var(--motion-out); }
+  :is(input[type=checkbox], input[type=radio]):not(.personal-agent-switch):enabled:checked:focus-visible { animation: ar-check 160ms var(--motion-out); }
   :is(.chat-history-retry, .sidebar-load-error, .personal-agent-notice[data-error], .parallel-settings-error) {
     animation: ar-rise 160ms var(--motion-out);
   }

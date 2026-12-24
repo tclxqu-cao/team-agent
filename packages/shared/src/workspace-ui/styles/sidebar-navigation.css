@@ -199,10 +199,6 @@
   border-radius: 8px;
 }
 
-body.layout-compact [data-desktop-workspace] .app-sidebar :is(.sidebar-session-row, .sidebar-session-row > button.sidebar-session-button) {
-  min-height: 30px;
-}
-
 [data-desktop-workspace] .has-all-sessions .sidebar-project-actions .ui-icon-button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--accent-dim);

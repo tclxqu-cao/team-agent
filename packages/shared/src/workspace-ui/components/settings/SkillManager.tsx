@@ -145,21 +145,17 @@ export default function SkillManager() {
   const feedback = <AppActionNotice notice={notice} onDismiss={setNotice} inline />;
   return (
     <div className="settings-page skill-settings">
-      <header className="skill-settings__header">
-        <div className="skill-settings__intro">
-          <h2>技能管理</h2>
-          <p className="settings-copy">配置触发词和提示词，让 Agent 自动激活专属技能。</p>
-        </div>
-        <div className="settings-actions skill-settings__toolbar">
-          <button type="button" className="settings-button" onClick={handleImport} disabled={pending !== null}>
-            <FileUp size={14} aria-hidden="true" />{pending === "import" ? "读取中…" : "导入技能"}
-          </button>
-          <button type="button" className="settings-button settings-button--primary" onClick={() => startDraft(emptySkill(), true)} disabled={pending !== null}>
-            <Plus size={14} aria-hidden="true" />新建技能
-          </button>
+      <div className="settings-toolbar">
+        <button type="button" className="settings-button settings-icon-action" aria-label="导入技能" title="导入技能"
+          aria-busy={pending === "import"} onClick={handleImport} disabled={pending !== null}>
+          <FileUp size={17} aria-hidden="true" />
+        </button>
+        <button type="button" className="settings-button settings-button--primary settings-icon-action" aria-label="新建技能" title="新建技能"
+          onClick={() => startDraft(emptySkill(), true)} disabled={pending !== null}>
+          <Plus size={18} aria-hidden="true" />
+        </button>
           {browser && <input ref={picker} type="file" accept=".md,.markdown,text/markdown" aria-label="选择技能 Markdown 文件" hidden onChange={readImportedSkill} />}
-        </div>
-      </header>
+      </div>
 
       {!editing && feedback}
       {editing && (

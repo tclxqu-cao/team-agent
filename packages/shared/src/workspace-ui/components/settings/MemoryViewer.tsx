@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Plus, Search } from "lucide-react";
 import type { MemoryScope } from "@agent/core";
+import MemoryEngineSettings from "./MemoryEngineSettings";
 
 interface MemoryEntry {
   name: string; description: string; type: string; content: string; created: string; updated: string;
@@ -63,53 +65,34 @@ export default function MemoryViewer() {
 
   return (
     <div className="settings-page">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--settings-page-intro-gap, 24px)" }}>
-        <div>
-          <h2 style={{ fontFamily: "var(--font-display)", fontSize: "var(--settings-page-title-size, 28px)", color: "var(--text-primary)", fontWeight: 400, letterSpacing: "-0.02em" }}>
-            记忆
-          </h2>
-          <p style={{ color: "var(--text-muted)", fontSize: "var(--settings-page-description-size, 14px)", marginTop: 4 }}>
-            跨会话的持久化知识库。
-          </p>
-        </div>
-        <button onClick={() => { setShowNew(true); setEditing(null); setName(""); setDescription(""); setContent(""); setType("user"); }}
-          style={{
-            padding: "10px 20px", borderRadius: "var(--radius-sm)", border: "none",
-            background: "var(--settings-primary, var(--accent))", color: "var(--text-inverse)",
-            fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "var(--font-body)",
-          }}>
-          + 新建
-        </button>
-      </div>
+      <MemoryEngineSettings />
 
-      {/* Search */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 24 }}>
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-          placeholder="搜索记忆..."
-          style={{
-            flex: 1, padding: "10px 14px", borderRadius: "var(--radius-sm)",
-            border: "1px solid var(--border-default)", background: "var(--bg-glass)",
-            color: "var(--text-primary)", fontSize: 14, outline: "none",
-            fontFamily: "var(--font-body)", backdropFilter: "blur(8px)",
-            WebkitBackdropFilter: "blur(8px)",
-          }}
-        />
-        <button onClick={handleSearch} style={btnSecondaryStyle}>搜索</button>
-      </div>
+      <form className="settings-toolbar settings-memory-search" role="search" onSubmit={event => {
+        event.preventDefault(); void handleSearch();
+      }}>
+        <label className="settings-search">
+          <Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="搜索记忆" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索记忆" />
+        </label>
+        <button type="submit" className="settings-button settings-icon-action" aria-label="搜索" title="搜索">
+          <Search size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className="settings-button settings-button--primary settings-icon-action" aria-label="新建记忆" title="新建记忆"
+          onClick={() => { setShowNew(true); setEditing(null); setName(""); setDescription(""); setContent(""); setType("user"); }}>
+          <Plus size={18} aria-hidden="true" />
+        </button>
+      </form>
 
       {notice && (
         <div style={{
           padding: "10px 12px",
           borderRadius: "var(--radius-sm)",
           border: noticeType === "success"
-            ? "1px solid rgba(52,211,153,0.35)"
-            : "1px solid rgba(244,63,94,0.35)",
+            ? "1px solid color-mix(in srgb, var(--success) 35%, var(--border-subtle))"
+            : "1px solid color-mix(in srgb, var(--danger) 35%, var(--border-subtle))",
           background: noticeType === "success"
-            ? "rgba(52,211,153,0.08)"
-            : "rgba(244,63,94,0.08)",
+            ? "color-mix(in srgb, var(--success) 10%, var(--settings-card))"
+            : "color-mix(in srgb, var(--danger) 10%, var(--settings-card))",
           color: noticeType === "success" ? "var(--success)" : "var(--danger)",
           fontSize: 13,
           marginBottom: 16,
@@ -121,7 +104,7 @@ export default function MemoryViewer() {
       {/* New/Edit form */}
       {showNew && (
         <div style={{
-          padding: "var(--settings-section-padding, 20px)", marginBottom: 24, background: "var(--bg-glass)", borderRadius: "var(--radius-md)",
+          padding: "var(--settings-section-padding, 20px)", marginBottom: 24, background: "var(--settings-card, var(--bg-surface))", borderRadius: "var(--radius-md)",
           border: "1px solid var(--border-subtle)", backdropFilter: "blur(12px)",
           WebkitBackdropFilter: "blur(12px)",
         }}>
@@ -148,9 +131,8 @@ export default function MemoryViewer() {
       {/* Cards */}
       {memories.map((m) => (
         <div key={`${m.scope ?? "global"}:${m.scopeId ?? ""}:${m.name}`} style={{
-          padding: "14px 16px", marginBottom: 8, background: "var(--bg-glass)",
+          padding: "14px 16px", marginBottom: 8, background: "var(--settings-card, var(--bg-surface))",
           borderRadius: "var(--radius-sm)", border: "1px solid var(--border-subtle)",
-          backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)",
           transition: "border-color 0.2s",
         }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -158,14 +140,14 @@ export default function MemoryViewer() {
               <span style={{ color: "var(--text-primary)", fontWeight: 600, fontSize: 14 }}>{m.name}</span>
               <span style={{
                 fontSize: 10, padding: "2px 8px", borderRadius: 10,
-                background: "rgba(255,255,255,0.04)", color: "var(--text-muted)",
+                background: "var(--settings-quiet)", color: "var(--text-muted)",
                 textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 500,
               }}>
                 {m.type}
               </span>
               <span style={{
                 fontSize: 10, padding: "2px 8px", borderRadius: 10,
-                background: "rgba(96,165,250,0.12)", color: "var(--accent, #60a5fa)",
+                background: "var(--settings-selected)", color: "var(--settings-ink)",
                 letterSpacing: "0.04em", fontWeight: 500,
               }}>
                 {m.scope ?? "global"}
@@ -208,21 +190,21 @@ export default function MemoryViewer() {
 
 const inputStyle: React.CSSProperties = {
   width: "100%", padding: "11px 14px", borderRadius: "var(--radius-sm)",
-  border: "1px solid var(--border-default)", background: "var(--bg-surface)",
+  border: "1px solid var(--border-default)", background: "var(--settings-control, var(--bg-surface))",
   color: "var(--text-primary)", fontSize: 14, outline: "none",
   fontFamily: "var(--font-body)", boxSizing: "border-box",
 };
 
 const btnSecondaryStyle: React.CSSProperties = {
   padding: "10px 16px", borderRadius: "var(--radius-sm)",
-  border: "1px solid var(--border-default)", background: "var(--bg-glass)",
+  border: "1px solid var(--border-default)", background: "var(--settings-card, var(--bg-surface))",
   color: "var(--text-secondary)", fontSize: 13, fontWeight: 500,
   cursor: "pointer", fontFamily: "var(--font-body)",
 };
 
 const btnSmStyle: React.CSSProperties = {
   padding: "4px 10px", borderRadius: 6, fontSize: 11,
-  border: "none", background: "rgba(255,255,255,0.05)",
+  border: "none", background: "var(--settings-control)",
   color: "var(--text-secondary)", cursor: "pointer",
   fontFamily: "var(--font-body)", fontWeight: 500,
 };

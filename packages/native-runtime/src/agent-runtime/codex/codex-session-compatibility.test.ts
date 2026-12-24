@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AgentRuntimeAdapter, SessionCompatibility, UnifiedSessionDetail } from "../types.js";
 import { RuntimeSessionError } from "../types.js";
 import {
@@ -10,6 +13,7 @@ import {
 import { CodexSessionCompatibilityService } from "./codex-session-compatibility.js";
 import { CodexRuntimeAdapter } from "./codex-runtime-adapter.js";
 import { UnifiedSessionService } from "../session/unified-session-service.js";
+import * as nativeProcesses from "../transport/native-processes.js";
 
 const nativeId = "019f0000-0000-7000-8000-000000000101";
 
@@ -82,10 +86,14 @@ function catalog(repository: SeedRepository, fileSystem?: CodexSessionCatalogFil
   });
 }
 
-function codexWithCatalog(ids: string[], verified = false) {
+function codexWithCatalog(
+  ids: string[],
+  verified = false,
+  options: { platform?: NodeJS.Platform; sessionRoot?: string } = {},
+) {
   const diskCatalog = catalog(new SeedRepository(ids.map(id => entry({
     nativeSessionId: id,
-    canonicalPath: `/sessions/${id}.jsonl`,
+    canonicalPath: join(options.sessionRoot ?? "/sessions", `${id}.jsonl`),
     ...(verified ? { compatibility: { status: "direct" as const, readerVersion: "0.153.0" } } : {}),
   }))));
   vi.spyOn(diskCatalog, "start").mockImplementation(() => undefined);
@@ -122,13 +130,44 @@ function codexWithCatalog(ids: string[], verified = false) {
   const codex = new CodexRuntimeAdapter({
     client,
     discoveryClient: client,
-    platform: "win32",
+    platform: options.platform ?? "win32",
+    sessionRoot: options.sessionRoot,
     sessionCatalog: diskCatalog,
   });
   return { service: new UnifiedSessionService([codex], async () => []), request };
 }
 
 describe("Codex adapter catalog integration", () => {
+  it("tracks the running and completed turns of open catalog-only sessions", async () => {
+    const sessionRoot = await mkdtemp(join(tmpdir(), "codex-catalog-activity-"));
+    const activePath = join(sessionRoot, `${nativeId}.jsonl`);
+    const oldId = "019f0000-0000-7000-8000-000000000102";
+    const oldPath = join(sessionRoot, `${oldId}.jsonl`);
+    const primaryPath = join(sessionRoot, "primary.jsonl");
+    const lifecycle = (type: string) => JSON.stringify({ type: "event_msg", payload: { type } }) + "\n";
+    const openFiles = vi.spyOn(nativeProcesses, "listOpenSessionFiles")
+      .mockResolvedValue(new Set([activePath, primaryPath]));
+    const { service, request } = codexWithCatalog(["primary", nativeId, oldId], true, { platform: "darwin", sessionRoot });
+    try {
+      await Promise.all([activePath, oldPath, primaryPath].map(path => writeFile(path, lifecycle("task_started"))));
+      const sessions = await service.list();
+      expect(sessions.find(session => session.nativeSessionId === nativeId)).toMatchObject({
+        status: "running", occupancy: "available", compatibility: { status: "direct" },
+      });
+      expect(sessions.find(session => session.nativeSessionId === oldId)?.status).toBe("idle");
+      expect(sessions.find(session => session.nativeSessionId === "primary")?.status).toBe("idle");
+
+      await appendFile(activePath, lifecycle("task_complete"));
+      const refreshed = await service.refresh();
+      expect(refreshed.find(session => session.nativeSessionId === nativeId)?.status).toBe("idle");
+      expect(request.mock.calls.map(([method]) => method)).toEqual(["thread/list", "thread/list"]);
+    } finally {
+      openFiles.mockRestore();
+      await service.dispose();
+      await rm(sessionRoot, { recursive: true, force: true });
+    }
+  });
+
   it("uses the same native turn boundaries for verified disk sessions, older pages and the query index", async () => {
     const { service, request } = codexWithCatalog([nativeId], true);
     try {

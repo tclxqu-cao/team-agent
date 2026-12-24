@@ -32,7 +32,7 @@ export function SettingsNavigation({ tab, mobile, onSelect }: {
     const { label, icon: Icon } = sections[id];
     return <button key={id} type="button" className={mobile ? "settings-row" : undefined}
       aria-current={tab === id ? "page" : undefined} onClick={() => onSelect(id)}>
-      {mobile && <Icon size={18} aria-hidden="true" />}<span>{label}</span>
+      <Icon size={mobile ? 18 : 16} aria-hidden="true" /><span>{label}</span>
       {mobile && <ChevronRight size={16} aria-hidden="true" />}
     </button>;
   };

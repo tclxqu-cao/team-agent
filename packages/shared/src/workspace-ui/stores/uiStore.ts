@@ -5,18 +5,12 @@ import { isBrowserRuntime } from "../web/webLayout";
 import { DEFAULT_NAVIGATION_LAYOUT, isNavigationLayout, type NavigationLayout } from "@agent/core/browser";
 
 export type SkinId = "pearl" | "scifi" | "noir" | "mist" | "pine" | "graphite" | "glass";
-export type LayoutId = "standard" | "focus" | "compact";
+export const DEFAULT_WAKE_WORD = "小智";
 
 export interface SkinMeta {
   id: SkinId;
   label: string;
   preview: [string, string]; // [bg, accent] for swatch
-}
-
-export interface LayoutMeta {
-  id: LayoutId;
-  label: string;
-  description: string;
 }
 
 export const SKINS: SkinMeta[] = [
@@ -29,15 +23,8 @@ export const SKINS: SkinMeta[] = [
   { id: "graphite", label: "石墨夜色", preview: ["#202630", "#a4bad2"] },
 ];
 
-export const LAYOUTS: LayoutMeta[] = [
-  { id: "standard", label: "标准", description: "侧边栏 + 对话区" },
-  { id: "focus", label: "专注", description: "隐藏侧边栏，居中沉浸对话" },
-  { id: "compact", label: "紧凑", description: "更小间距与字号，信息密度优先" },
-];
-
 export interface UIState {
   skin: SkinId;
-  layout: LayoutId;
   navigationLayout: NavigationLayout;
   /** 隐藏窗口后持续监听语音唤醒 */
   wakeEnabled: boolean;
@@ -56,7 +43,6 @@ export interface UIState {
   pinnedSessionIds: string[];
 
   setSkin: (skin: SkinId) => void;
-  setLayout: (layout: LayoutId) => void;
   setNavigationLayout: (layout: NavigationLayout) => void;
   setWakeEnabled: (v: boolean) => void;
   setWakeWord: (w: string) => void;
@@ -70,7 +56,7 @@ export interface UIState {
   removePinnedSessions: (ids: readonly string[]) => void;
 }
 
-const UI_PREFERENCES_VERSION = 5;
+const UI_PREFERENCES_VERSION = 6;
 
 export function normalizePinnedSessionIds(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -81,7 +67,6 @@ export function migrateUIPreferences(persisted: unknown, version: number): Parti
   const preferences = (persisted ?? {}) as Partial<UIState>;
   return {
     ...(preferences.skin !== undefined ? { skin: preferences.skin } : {}),
-    ...(preferences.layout !== undefined ? { layout: preferences.layout } : {}),
     ...(isNavigationLayout(preferences.navigationLayout) ? { navigationLayout: preferences.navigationLayout } : {}),
     ...(preferences.wakeEnabled !== undefined ? { wakeEnabled: preferences.wakeEnabled } : {}),
     ...(preferences.wakeWord !== undefined ? { wakeWord: preferences.wakeWord } : {}),
@@ -105,10 +90,9 @@ export const useUIStore = create<UIState>()(
   persist(
     (set) => ({
       skin: "pearl",
-      layout: "standard",
       navigationLayout: DEFAULT_NAVIGATION_LAYOUT,
       wakeEnabled: getDefaultWakeEnabled(),
-      wakeWord: "小智",
+      wakeWord: DEFAULT_WAKE_WORD,
       runningFirst: false,
       groupSessionsByDate: false,
       showSessionPreviews: false,
@@ -118,10 +102,9 @@ export const useUIStore = create<UIState>()(
       pinnedSessionIds: [],
 
       setSkin: (skin) => set({ skin }),
-      setLayout: (layout) => set({ layout }),
       setNavigationLayout: (navigationLayout) => set({ navigationLayout }),
       setWakeEnabled: (wakeEnabled) => set({ wakeEnabled }),
-      setWakeWord: (wakeWord) => set({ wakeWord }),
+      setWakeWord: (wakeWord) => set({ wakeWord: wakeWord.trim() || DEFAULT_WAKE_WORD }),
       setRunningFirst: (runningFirst) => set({ runningFirst }),
       setGroupSessionsByDate: (groupSessionsByDate) => set({ groupSessionsByDate }),
       setShowSessionPreviews: (showSessionPreviews) => set({ showSessionPreviews }),

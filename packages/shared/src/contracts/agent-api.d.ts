@@ -464,6 +464,8 @@ export interface AgentApi {
   deleteSession(id: string): Promise<void>;
   refreshSessions(projectId?: string): Promise<UnifiedSessionSummary[]>;
   getRuntimeHealth(): Promise<RuntimeHealth[]>;
+  readMemoryEngineSettings(signal?: AbortSignal): Promise<import("./memory-engine-settings").MemoryEngineSettings>;
+  saveMemoryEngine(engine: import("./memory-engine-settings").MemoryEngineId, paths?: import("./memory-engine-settings").MemoryEngineOptions): Promise<import("./memory-engine-settings").MemoryEngineSettings>;
   listMemories(): Promise<unknown[]>;
   getMemory(name: string): Promise<unknown>;
   setMemory(entry: Record<string, unknown>): Promise<void>;

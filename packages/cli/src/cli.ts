@@ -261,7 +261,7 @@ async function executeCommand(options: ReturnType<typeof parseArgs>, argv: strin
     }
     if (!options.testNoPairing) {
       mesh = createMeshRuntime({ dataDir: options.dataDir, localUrl: runtime.localUrl, target });
-      detachMesh = attachMeshControl(runtime.process, mesh);
+      detachMesh = runtime.onProcess(child => attachMeshControl(child, mesh!));
       meshOnboarding = mesh.run("onboard", undefined, true)
         .catch(error => { if (!closing) console.error(`⚠ 组网自动入网未完成：${error.message}`); });
     }
@@ -282,7 +282,7 @@ async function executeCommand(options: ReturnType<typeof parseArgs>, argv: strin
       },
       onError: error => console.error("Tunnel status update failed:", error),
     });
-    detachTunnel = attachTunnelControl(runtime.process, tunnel);
+    detachTunnel = runtime.onProcess(child => attachTunnelControl(child, tunnel!));
     const relay = await withCliProgress("Preparing phone access", () => tunnel!.connect(false));
 
     if (controller.signal.aborted) return;
