@@ -16,6 +16,7 @@ const sections = {
   memory: { label: "记忆", icon: Bookmark, Page: lazy(() => import("./MemoryViewer")) },
   skill: { label: "技能", icon: Blocks, Page: lazy(() => import("./SkillManager")) },
   agent: { label: "智能体", icon: Bot, Page: lazy(() => import("../agents/AgentManager")) },
+  bot: { label: "Bot", icon: Bot, Page: lazy(() => import("./BotSettingsPanel")) },
   lsp: { label: "LSP", icon: CodeXml, Page: lazy(() => import("./LSPServerList")) },
   history: { label: "同步记录", icon: History, Page: () => null },
 };
@@ -119,7 +120,7 @@ export default function SettingsDialog({ tab, onSelect, onClose }: {
       <div key={tab} className="app-settings__content">
         <Suspense fallback={<SessionLoading label="正在打开设置" />}>
           {tab === "settings" ? <sections.settings.Page actions={actions} links={mobile && navigation} />
-            : tab === "memory" ? <Page /> : <NativeSettings kind={tab}><Page /></NativeSettings>}
+            : tab === "memory" || tab === "bot" ? <Page /> : <NativeSettings kind={tab}><Page /></NativeSettings>}
         </Suspense>
       </div>
       {!mobile && general && <footer className="app-settings__footer">

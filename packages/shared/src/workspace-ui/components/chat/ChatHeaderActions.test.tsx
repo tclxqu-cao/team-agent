@@ -24,7 +24,7 @@ const updateApi: UpdateNoticeApi = {
 const render = () => renderToStaticMarkup(createElement(UpdateNotice, { api: updateApi }, createElement(ChatHeaderActions, {
   appearanceOpen: false, settingsOpen: false,
   onHideToBackground: noop, onToggleAppearance: noop, onOpenSettings: noop,
-  onToggleFiles: noop, onOpenHub: noop, onOpenDesktopLive: noop,
+  onToggleFiles: noop,
   onOpenCollaborationDashboard: noop, onOpenSessionDashboard: noop,
   sessionActions: [
     { id: "changes", label: "变更与计划", group: "workspace", control: createElement("button", { "aria-label": "显示变更与计划" }) },
@@ -51,7 +51,9 @@ describe("chat header action layout", () => {
     state.navigationLayout = navigationLayout;
     const html = render();
     expect(Array.from(html.matchAll(/class="desktop-header-pin" data-header-action="([^"]+)"/g), match => match[1]))
-      .toEqual(["changes", "files", "desktop-live", "settings"]);
+      .toEqual(["changes", "files", "settings"]);
+    expect(html).not.toContain('data-header-action="desktop-live"');
+    expect(html).not.toContain("桌面直播");
     expect(html).not.toContain('class="desktop-header-menu__item" data-header-action="changes"');
     expect(html).not.toContain('class="desktop-header-menu__item" data-header-action="files"');
     expect(html).toContain('class="desktop-header-menu__item" data-header-action="replace-task"');
@@ -61,9 +63,13 @@ describe("chat header action layout", () => {
     expect(html).not.toContain("chat-header-action--codex-release");
     expect(html).toContain("header-action-menu-trigger");
     expect(html.indexOf('aria-label="检查更新"')).toBeGreaterThan(html.indexOf("header-action-menu-trigger"));
-    for (const label of ["我的文件", "打开 AI Hub", "桌面直播与远程控制", "打开群聊列表", "打开进行中的 Agent 会话", "皮肤", "设置"]) {
+    for (const label of ["我的文件", "打开进行中的 Agent 会话", "皮肤", "设置"]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
+    expect(html).not.toContain('aria-label="打开群聊列表"');
+    expect(html).not.toContain('aria-label="我的 Bot"');
+    expect(html).not.toContain("打开 AI Hub");
+    expect(html).not.toContain("chat-header-action--ai-hub");
     expect(html).toContain(">自定义顶栏<");
     expect(html).toContain("lucide-folder-open");
     expect(html).not.toContain("消息接入");

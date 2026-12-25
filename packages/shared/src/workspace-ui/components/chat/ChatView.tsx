@@ -513,13 +513,10 @@ export interface ChatViewProps {
   onOpenSessionDashboard?: () => void;
   settingsOpen?: boolean;
   onHideToBackground?: () => void;
-  onOpenHub?: () => void;
   onOpenBots?: () => void;
   onOpenCalendar?: () => void;
   onOpenModelQuotas?: () => void;
   personalAgentModel?: { profileId?: string; conversationEngine?: AgentType; onOpenSettings: () => void };
-  onOpenDesktopLive?: () => void;
-  desktopLiveOpen?: boolean;
   fileDrawerOpen?: boolean;
   onToggleFiles?: () => void;
   onOpenArtifact?: (path: string, line?: number) => void;
@@ -635,13 +632,10 @@ export default function ChatView({
   onOpenSessionDashboard,
   settingsOpen = false,
   onHideToBackground,
-  onOpenHub,
   onOpenBots,
   onOpenCalendar,
   onOpenModelQuotas,
   personalAgentModel,
-  onOpenDesktopLive,
-  desktopLiveOpen = false,
   fileDrawerOpen = false,
   onToggleFiles,
   onOpenArtifact,
@@ -5151,8 +5145,6 @@ export default function ChatView({
             onOpenModelQuotas={onOpenModelQuotas}
             appearanceOpen={appearanceOpen}
             settingsOpen={settingsOpen}
-            onOpenDesktopLive={onOpenDesktopLive}
-            desktopLiveOpen={desktopLiveOpen}
             filesOpen={fileDrawerOpen}
             onToggleFiles={onToggleFiles}
             hideToBackgroundTitle={hideToBackgroundTitle}
@@ -5165,7 +5157,6 @@ export default function ChatView({
               onSwitchEngine={(agentType) => void switchEngine(agentType)}
               switching={switchingEngine}
             /> : undefined}
-            onOpenHub={onOpenHub}
             onOpenCollaborationDashboard={onOpenCollaborationDashboard}
             onOpenSessionDashboard={onOpenSessionDashboard}
             onOpenTaskSplit={onOpenTaskSplit}
@@ -5404,6 +5395,7 @@ export default function ChatView({
           const isGoalMessage = transcriptGoalIds.has(msg.id);
           const actionPolicy = messageActionPolicy(renderedMessages, i, isRunning);
           const runResult = chatMsg.presentation?.runResult;
+          const userMemoryReference = isUser ? chatMsg.presentation?.memoryReference : undefined;
 
           if (chatMsg.isCompactionSummary) {
             if (personalAgentModel) {
@@ -5665,16 +5657,6 @@ export default function ChatView({
                   <MessageAttachments attachments={chatMsg.presentation.attachments}
                     gallery={msg.role === "assistant"} onPreview={setPreviewedMessageImage} />
                 )}
-                {isUser && chatMsg.presentation?.memoryReference && (
-                  <button type="button" className="memory-reference-button" aria-haspopup="dialog"
-                    aria-expanded={memoryReference?.id === msg.id}
-                    onClick={() => {
-                      const text = chatMsg.presentation?.memoryReference;
-                      if (text) setOpenMemoryReference({ sessionId: viewSessionId, id: msg.id, text });
-                    }}>
-                    <Link2 size={13} aria-hidden="true" />引用
-                  </button>
-                )}
                 {isUser && chatMsg.presentation?.rawContent && (
                   <details className="chat-message-raw-content">
                     <summary>查看原始内容</summary>
@@ -5767,7 +5749,7 @@ export default function ChatView({
                 </div>
               )}
               {/* User controls and goal markers retain their existing behavior. */}
-              {!actionPolicy.showCompletion && (actionPolicy.showCopy || isGoalMessage) && (
+              {!actionPolicy.showCompletion && (actionPolicy.showCopy || isGoalMessage || userMemoryReference) && (
                 <div className="msg-actions" style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   {isGoalMessage && (
                     <span
@@ -5788,6 +5770,13 @@ export default function ChatView({
                   >
                     <Copy size={13} strokeWidth={1.8} aria-hidden="true" />
                   </button>}
+                  {userMemoryReference && (
+                    <button type="button" className="msg-action-button memory-reference-button" aria-haspopup="dialog"
+                      aria-expanded={memoryReference?.id === msg.id}
+                      onClick={() => setOpenMemoryReference({ sessionId: viewSessionId, id: msg.id, text: userMemoryReference })}>
+                      <Link2 size={13} aria-hidden="true" />引用
+                    </button>
+                  )}
                 </div>
               )}
               {/* Queue / Steer controls for queued user messages */}

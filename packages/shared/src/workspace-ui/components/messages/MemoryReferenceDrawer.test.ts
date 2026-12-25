@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 const component = readFileSync(new URL("./MemoryReferenceDrawer.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("./memory-reference-drawer.css", import.meta.url), "utf8");
+const chatView = readFileSync(new URL("../chat/ChatView.tsx", import.meta.url), "utf8");
+const globalCss = readFileSync(new URL("../../styles/global.css", import.meta.url), "utf8");
 
 describe("memory reference drawer phone layout", () => {
   it("keeps the desktop right-hand drawer and makes the phone dialog edge-to-edge", () => {
@@ -14,6 +16,25 @@ describe("memory reference drawer phone layout", () => {
     expect(rule).toContain("height: 100dvh;");
     expect(rule).toContain("border: 0;");
     expect(rule).toContain("border-radius: 0;");
+  });
+
+  it("keeps the reference entry below the user bubble as a muted hover action", () => {
+    const bubbleStart = chatView.indexOf('className={`chat-message-bubble chat-message-bubble--');
+    const bubbleEnd = chatView.indexOf("{/* Completed assistant footer remains visible", bubbleStart);
+    const messageBubble = chatView.slice(bubbleStart, bubbleEnd);
+    const actionsStart = chatView.indexOf('className="msg-actions"');
+    const actionsEnd = chatView.indexOf("{/* Queue / Steer controls", actionsStart);
+    const actions = chatView.slice(actionsStart, actionsEnd);
+
+    expect(bubbleStart).toBeGreaterThan(-1);
+    expect(actionsStart).toBeGreaterThan(bubbleEnd);
+    expect(messageBubble).not.toContain("memory-reference-button");
+    expect(chatView).toContain("actionPolicy.showCopy || isGoalMessage || userMemoryReference");
+    expect(actions).toContain('className="msg-action-button memory-reference-button"');
+    expect(actions).toContain('aria-haspopup="dialog"');
+    expect(actions).toContain("setOpenMemoryReference({ sessionId: viewSessionId, id: msg.id, text: userMemoryReference })");
+    expect(css).toMatch(/\.memory-reference-button\s*\{[^}]*border: 0;[^}]*background: transparent;/s);
+    expect(globalCss).toContain(".chat-message-content .msg-actions > .msg-action-button.memory-reference-button[aria-expanded=\"true\"] { opacity: 1; }");
   });
 
   it("hides an outer shell tab bar on phones and focuses the header rather than the close button", () => {

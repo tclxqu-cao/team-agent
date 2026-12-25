@@ -1226,13 +1226,10 @@ function AuthenticatedConsole({
     const headerActions: WorkspaceHeaderAction[] = [
       desktopTool("refresh", "refresh", "刷新页面", "workspace"),
       desktopTool("running", "dashboard", "进行中的会话", "workspace"),
-      desktopTool("groups", "collaboration", "群聊", "workspace"),
       desktopTool("files", "files", "我的文件", "workspace"),
       { id: "terminal", label: "新建终端页签", group: "workspace", control:
         <button type="button" className="file-drawer-toggle" aria-label="新建终端页签" disabled={tabs.length >= 8}
           onClick={addTerminal}><SquareTerminal size={17} aria-hidden="true" /></button> },
-      { id: "bots", label: "我的 Bot", group: "apps", control: <button type="button" className="file-drawer-toggle"
-        aria-label="我的 Bot" onClick={openBotsTab}><Bot size={17} aria-hidden="true" /></button> },
       desktopTool("desktop-live", "remote", "远程桌面", "apps"),
       computerManagement,
       desktopTool("calendar", "calendar", "日历", "apps"),

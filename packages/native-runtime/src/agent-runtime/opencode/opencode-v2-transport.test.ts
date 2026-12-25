@@ -8,6 +8,30 @@ const session = { id: "ses_1", projectID: "p1", location: { directory: "/repo" }
 const response = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
 
 describe("OpenCode 2 API transport", () => {
+  it("waits for the queued native compaction's own persisted result", async () => {
+    const model = { id: "pirten/gpt-6.3-astra", providerID: "magpie" };
+    let id: string | undefined;
+    const request = vi.fn<typeof fetch>(async (url, options) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/model")) {
+        expect(JSON.parse(String(options?.body))).toEqual({ model });
+        return response({ data: {} });
+      }
+      if (path.endsWith("/compact")) {
+        expect(options?.method).toBe("POST");
+        id = JSON.parse(String(options?.body)).id;
+        return response({ data: { id, type: "compaction" } });
+      }
+      expect(path).toBe(`/api/session/ses_1/message/${id}`);
+      return request.mock.calls.length === 3
+        ? new Response(null, { status: 404 })
+        : response({ data: { id, type: "compaction", status: "completed" } });
+    });
+    const client = createOpenCodeV2Client(base, "Basic test", request);
+    await expect(client.compactSession!("ses_1", model, new AbortController().signal)).resolves.toBeUndefined();
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+
   it("samples transiently at the exact completed message, ignoring the v2 success marker", async () => {
     const current = { type: "assistant", id: "msg_last" };
     const idle = { type: "idle", outcome: "succeeded" };

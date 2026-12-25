@@ -61,7 +61,7 @@ async function requestAuthorization(dataDir: string, body?: AuthorizationBody, s
 }
 
 function recoveryHint(log: (line: string) => void): void {
-  log("Authorize later: agentroam desktop authorize, or use the Remote Authorization panel in a local browser.");
+  log("Authorize later: agentroam desktop authorize, or open Settings → General → Remote Desktop in a browser on this computer.");
 }
 
 function stalePermissionHint(permission: Permission, log: (line: string) => void): void {

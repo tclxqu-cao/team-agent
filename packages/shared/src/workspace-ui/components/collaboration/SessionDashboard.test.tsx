@@ -87,7 +87,7 @@ it("keeps empty dashboards compact in both display modes", () => {
 it("retains selected sessions independently of result pages and deduplicates appended rows", () => {
   const selected = { id: "codex:selected", agentType: "codex" as const, title: "跨页选择保留", cwd: "/project" };
   const html = renderToStaticMarkup(createElement(MonitoredSessionPicker, { value: [selected], onChange: vi.fn() }));
-  expect(html).toContain("跨页选择保留"); expect(html).toContain("已选 1"); expect(html).toContain("搜索所有原始会话");
+  expect(html).toContain("跨页选择保留"); expect(html).toContain('aria-label="已选会话"'); expect(html).toContain("搜索所有原始会话");
   const row = { ...selected, updated: "2026-10-28", status: "running" as const, canResume: true };
   expect(mergeCatalogPage([row], [row, { ...row, id: "other" }])).toHaveLength(2);
 });

@@ -9,6 +9,7 @@ import os from 'node:os';
 import { RemoteHelper } from './helper-manager.mjs';
 import { PRIMARY_DESKTOP_LIVE_ID, RemoteAudioSession, RemoteInputCoalescer, logGlobal } from '@agent/core';
 import { parseProducerRemoteVideoSignal } from './remote-video-signal.mjs';
+import { runTrackpadSystemGesture } from './trackpad-system-gestures.mjs';
 
 const CAPTURE_RETRY_DELAY_MS = 3000;
 const MAX_CAPTURE_FAILURES = 3;
@@ -621,6 +622,8 @@ export class RemoteAuthorization {
     if (this.enabled && this.online) this.registry.webrtcFromProducer(this.peer, this.sessionId, { kind: 'audio-state', state: 'idle' });
   }
   async dispatch(input) {
+    const systemGesture = await runTrackpadSystemGesture(input, this.platform, this.helper, this.bounds);
+    if (systemGesture) return systemGesture;
     if (input.kind === 'pointer') {
       const x = this.bounds.originX + Math.round(Math.max(0, Math.min(1, input.x)) * (this.bounds.width - 1));
       const y = this.bounds.originY + Math.round(Math.max(0, Math.min(1, input.y)) * (this.bounds.height - 1));
@@ -721,7 +724,7 @@ export class RemoteAuthorization {
       } catch { send(503, { error: '暂时无法读取远程桌面状态' }); }
       return true;
     }
-    if (!isLocalAuthorizationRequest(req)) { send(403, { local: false, error: '请在运行 CLI 的电脑上打开本机 /web 进行远程授权' }); return true; }
+    if (!isLocalAuthorizationRequest(req)) { send(403, { local: false, error: '请在运行 CLI 的电脑上打开本机 /web，前往「设置 → 通用 → 远程桌面」操作' }); return true; }
     try {
       if (req.method === 'GET') send(200, await this.status());
       else if (req.method === 'POST') {

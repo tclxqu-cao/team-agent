@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { sessionPreviewText } from "@agent/core/browser";
 import { CircleAlert, CircleHelp, LockKeyhole, Pin, Trash2 } from "lucide-react";
 import type { SidebarSessionVisualState } from "../../lib/workspaces/sidebar-session-status";
@@ -35,6 +36,8 @@ export interface SidebarDeleteAnchor {
 interface SidebarSessionRowProps {
   session: SidebarSessionRowModel;
   preview?: { text?: string; dateTime: string; time: string };
+  /** 自定义预览头像块（用于 Bot / 群聊条目），默认使用 Agent 品牌图标 */
+  previewAvatar?: ReactNode;
   deleteLabel?: string;
   onSelect(): void;
   onToggleChildren?(): void;
@@ -45,6 +48,7 @@ interface SidebarSessionRowProps {
 export default function SidebarSessionRow({
   session,
   preview,
+  previewAvatar,
   deleteLabel = "删除会话",
   onSelect,
   onToggleChildren,
@@ -70,7 +74,7 @@ export default function SidebarSessionRow({
         title={[title, session.workspacePath].filter(Boolean).join("\n")}
       >
         {preview ? <>
-          <span className="session-preview-avatar" data-agent={session.agentType}>{agent}{status}</span>
+          {previewAvatar ?? <span className="session-preview-avatar" data-agent={session.agentType}>{agent}{status}</span>}
           <span className="session-preview-body">
             <span className="session-preview-heading">
               {pinMarker}

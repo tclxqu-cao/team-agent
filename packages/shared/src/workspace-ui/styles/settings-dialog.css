@@ -119,9 +119,10 @@
   gap: clamp(6px, 1.4vw, 22px);
   min-width: 0;
   margin-inline: var(--settings-pad);
-  border-bottom: 1px solid var(--border-default);
   overflow-x: auto;
+  scrollbar-width: none;
 }
+.app-settings__nav::-webkit-scrollbar { display: none; }
 .app-settings__nav button {
   display: inline-flex;
   align-items: center;
@@ -717,7 +718,8 @@ button.settings-model-tag:disabled { opacity: .55; }
   background: var(--settings-card);
 }
 
-.settings-models .settings-split { min-height: 0; }
+.settings-models .settings-split,
+.native-settings--models .settings-split { min-height: 0; }
 
 .settings-split__sidebar,
 .settings-split__detail {
@@ -750,6 +752,7 @@ button.settings-model-tag:disabled { opacity: .55; }
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   min-width: 0;
   min-height: 40px;
   padding: 6px 8px;

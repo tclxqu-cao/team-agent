@@ -95,7 +95,6 @@ export default function BotGlobalSettings({ mobileHome, onClose, onSaved }: {
       notice={error ? { message: error, error: true } : undefined}
       onRetry={() => { setError(""); setDraft(undefined); setReload(value => value + 1); }}>
       {draft && <>
-        <p className="bot-settings__help">应用于所有 Bot 的默认设置</p>
         {mobile ? <section className="settings-group">
           <label className="settings-row">
             <Box size={18} aria-hidden="true" /><span>默认模型</span>

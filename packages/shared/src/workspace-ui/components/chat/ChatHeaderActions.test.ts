@@ -46,26 +46,16 @@ describe("ChatHeaderActions", () => {
     expect(html).not.toContain("chat-header-action--browser-live");
   });
 
-  it("renders the AI Hub action only when the desktop hub bridge is available", () => {
-    const hidden = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
-    const visible = renderToStaticMarkup(createElement(ChatHeaderActions, {
-      ...baseProps,
-      onOpenHub: () => {},
-    }));
-
-    expect(hidden).not.toContain('aria-label="打开 AI Hub"');
-    expect(visible).toContain('aria-label="打开 AI Hub"');
-    expect(visible).toContain("chat-header-action--ai-hub");
-    expect(visible).not.toContain(">AI Hub · 多模型网页对比<");
-    expect(visible.indexOf('aria-label="打开 AI Hub"')).toBeLessThan(
-      visible.indexOf('aria-label="隐藏后台"'),
-    );
+  it("does not render an AI Hub menu action", () => {
+    const html = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
+    expect(html).not.toContain('aria-label="打开 AI Hub"');
+    expect(html).not.toContain("chat-header-action--ai-hub");
+    expect(html).not.toContain("AI Hub");
   });
 
   it("does not render the Flow Studio action in the conversation title bar", () => {
     const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
       ...baseProps,
-      onOpenHub: () => {},
       onToggleFiles: () => {},
     }));
 
@@ -95,11 +85,10 @@ describe("ChatHeaderActions", () => {
     expect(visible).toContain("chat-header-action--files is-active");
   });
 
-  it("hides AI Hub in the web header even when the host supplies a bridge", () => {
+  it("does not render AI Hub in the web header", () => {
     vi.mocked(isWebShell).mockReturnValue(true);
-    const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
-      ...baseProps, onOpenHub: () => {},
-    }));
+    const html = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
     expect(html).not.toContain("打开 AI Hub");
+    expect(html).not.toContain("AI Hub");
   });
 });

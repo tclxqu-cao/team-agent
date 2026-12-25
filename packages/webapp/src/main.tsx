@@ -1,8 +1,9 @@
 import { isPageActive } from "@agent/shared/workspace-ui/lib/connection/page-activity";
 import { installBrowserCompatibility } from "./infrastructure/browser-compatibility";
-import { BrowserLiveHeaderContext, WebAppHeaderActionsContext } from "@agent/shared/workspace-ui/components/live-view/browser-live-header-context";
+import { BrowserLiveHeaderContext, WebAppHeaderActionsContext, WebRemoteDesktopContext } from "@agent/shared/workspace-ui/components/live-view/browser-live-header-context";
 import { SKINS, useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
-import RemoteAuthorizationControl from "./presentation/RemoteAuthorizationControl";
+import RemoteDesktopReminder from "./presentation/RemoteDesktopReminder";
+import { localRemoteDesktopClient } from "./infrastructure/remote-authorization";
 import WebMobilePairingButton from "./presentation/WebMobilePairingButton";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -97,6 +98,8 @@ const nativePairing = nativeEnvironment.isNativeApp() && !frameBridge ? new Nati
 const authorizedFetch = frameBridge ? nativeFrameFetch(frameBridge) : nativePairing?.fetch;
 if (frameBridge && authorizedFetch) globalThis.fetch = createNativeConsoleFetch(frameBridge.origin, location.href, { fetch: authorizedFetch }, nativeTransport);
 const http = new HttpClient(authorizedFetch);
+const mobileViewer = nativeWorkspace || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const remoteDesktop = localRemoteDesktopClient(http, location.hostname, mobileViewer);
 const consoleHost = wideWorkspace ? window : window.parent;
 const projectBridge = window.parent === window ? undefined : new WebShellProjectBridge(window, undefined, consoleHost);
 const browserBridge = window.parent === window ? undefined : new WebShellBrowserBridge(window, undefined, consoleHost);
@@ -236,7 +239,11 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
     root.render(
       <StrictMode>
         <WebAppHeaderActionsContext.Provider value={<WebMobilePairingButton />}>
-          <BrowserLiveHeaderContext.Provider value={<RemoteAuthorizationControl />}><App /></BrowserLiveHeaderContext.Provider>
+          <WebRemoteDesktopContext.Provider value={remoteDesktop}>
+            <BrowserLiveHeaderContext.Provider value={remoteDesktop ? null : <RemoteDesktopReminder mobile={mobileViewer} />}>
+              <App />
+            </BrowserLiveHeaderContext.Provider>
+          </WebRemoteDesktopContext.Provider>
         </WebAppHeaderActionsContext.Provider>
         {!wideWorkspace && <WebappReadySignal />}
       </StrictMode>,

@@ -47,7 +47,8 @@ describe("all sessions cache presentation", () => {
     }));
     expect(html).toContain("刚发出的任务");
     expect(html.indexOf("刚发出的任务")).toBeLessThan(html.indexOf("旧任务"));
-    expect(html).toContain(">2<");
+    expect(html).toContain('class="sidebar-project-title">工作区</span>');
+    expect(html).not.toContain("sidebar-project-count");
   });
 
   it("renders cached summaries and total synchronously before any request completes", () => {
@@ -60,7 +61,9 @@ describe("all sessions cache presentation", () => {
       onSelect: () => {}, onPin: () => {}, onDelete: () => {},
     }));
     expect(html).toContain("缓存中的任务");
-    expect(html).toContain(">2620<");
+    expect(html).toContain('class="sidebar-project-title">工作区</span>');
+    expect(html).not.toContain("sidebar-project-count");
+    expect(html).not.toContain(">2620<");
     expect(html).toContain("当前显示缓存");
     expect(html).not.toContain("正在加载所有会话…");
     expect(html).not.toContain("加载更早的会话");

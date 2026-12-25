@@ -1,17 +1,13 @@
-import { Bot, LayoutDashboard, MessagesSquare, PieChart, UsersRound } from "lucide-react";
-import type { CollaborationGroup } from "@agent/core/browser";
-import AgentBrandIcon from "../agents/AgentBrandIcon";
+import { LayoutDashboard, MessagesSquare, PieChart } from "lucide-react";
 import { UpdateCheckButton } from "../updates/UpdateNotice";
+import AgentBrandIcon from "../agents/AgentBrandIcon";
 import WorkspaceTabs, { type WorkspaceTabBarProps } from "../../../workspace/WorkspaceTabs";
 import "./collaboration.css";
 
 interface DesktopWorkspaceTabsProps {
   desktopAppearance: boolean;
-  groups: CollaborationGroup[];
   browserTabs?: Pick<WorkspaceTabBarProps, "tabs" | "onReorder" | "toolbar">;
-  dashboardVisible: boolean;
   sessionDashboardVisible?: boolean;
-  botsVisible?: boolean;
   modelQuotasVisible?: boolean;
   activeId: string;
   onActionsTarget?: (element: HTMLDivElement | null) => void;
@@ -19,14 +15,12 @@ interface DesktopWorkspaceTabsProps {
   onClose: (id: string) => void;
 }
 
-export default function DesktopWorkspaceTabs({ desktopAppearance, groups, browserTabs, dashboardVisible, sessionDashboardVisible, botsVisible, modelQuotasVisible, activeId, onActionsTarget, onSelect, onClose }: DesktopWorkspaceTabsProps) {
+/** Bot 与群聊已整合进会话列表并在主会话区内联打开，不再生成独立工作区页签。 */
+export default function DesktopWorkspaceTabs({ desktopAppearance, browserTabs, sessionDashboardVisible, modelQuotasVisible, activeId, onActionsTarget, onSelect, onClose }: DesktopWorkspaceTabsProps) {
   const tabs = [
     { id: "assistant", name: "智能助手", icon: MessagesSquare, closable: false },
-    ...(botsVisible ? [{ id: "bots", name: "我的 Bot", icon: Bot, closable: true }] : []),
     ...(modelQuotasVisible ? [{ id: "model-quotas", name: "模型额度", icon: PieChart, closable: true }] : []),
     ...(sessionDashboardVisible ? [{ id: "sessions", name: "Dashboard", icon: LayoutDashboard, closable: true }] : []),
-    ...(dashboardVisible ? [{ id: "dashboard", name: "群聊列表", icon: UsersRound, closable: true }] : []),
-    ...groups.map(group => ({ id: group.id, name: group.name, icon: MessagesSquare, closable: true })),
   ];
   const brand = desktopAppearance ? <>
     <span className="sidebar-brand-mark" aria-hidden="true"><AgentBrandIcon agentType="customer-agent" size={16} /></span>

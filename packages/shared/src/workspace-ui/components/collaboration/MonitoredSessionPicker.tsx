@@ -77,8 +77,7 @@ export default function MonitoredSessionPicker({ value, onChange }: {
     </div>;
   };
   return <section className="collab-monitor-picker" aria-label="关联原始会话">
-    <div className="collab-monitor-heading"><strong>关联原始会话 <small>选填 · 已选 {value.length}</small></strong></div>
-    <p className="collab-muted">运行中的在前。关联后作为监控对象，恢复或交接时才介入。</p>
+    <div className="collab-monitor-heading"><strong>关联原始会话</strong></div>
     {value.length > 0 && <div className="collab-monitor-selected" aria-label="已选会话">{value.map(session => <span key={session.id} title={`${AGENT_NAMES[session.agentType]} · ${session.cwd}`}>
       <AgentBrandIcon agentType={session.agentType} size={14} /><SessionStatusDot session={byId.get(session.id) ?? session} /><span>{session.title}</span>
       <button type="button" aria-label={`取消关联${session.title}`} onClick={() => onChange(value.filter(item => item.id !== session.id))}><X size={13}/></button>

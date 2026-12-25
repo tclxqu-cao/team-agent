@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { DEFAULT_CALENDAR_TODO_ORDER, isCalendarTodoOrder, type CalendarTodoOrder } from "../lib/calendar/calendar-view";
+import {
+  DEFAULT_SIDEBAR_SECTION_ORDER,
+  moveSectionOrder,
+  normalizeSidebarSectionOrder,
+  type SidebarSectionKind,
+} from "../lib/sessions/unified-sidebar-groups";
 import { isBrowserRuntime } from "../web/webLayout";
 import { DEFAULT_NAVIGATION_LAYOUT, isNavigationLayout, type NavigationLayout } from "@agent/core/browser";
 
@@ -41,6 +47,8 @@ export interface UIState {
   calendarUnfinishedFirst: boolean;
   /** 侧边栏置顶的根会话 ID */
   pinnedSessionIds: string[];
+  /** 全部视图里会话 / Bot / 群聊的拖动顺序 */
+  sidebarSectionOrder: SidebarSectionKind[];
 
   setSkin: (skin: SkinId) => void;
   setNavigationLayout: (layout: NavigationLayout) => void;
@@ -54,6 +62,7 @@ export interface UIState {
   setCalendarUnfinishedFirst: (v: boolean) => void;
   togglePinnedSession: (id: string) => void;
   removePinnedSessions: (ids: readonly string[]) => void;
+  moveSidebarSection: (source: SidebarSectionKind, target: SidebarSectionKind) => void;
 }
 
 const UI_PREFERENCES_VERSION = 6;
@@ -77,6 +86,9 @@ export function migrateUIPreferences(persisted: unknown, version: number): Parti
     ...(isCalendarTodoOrder(preferences.calendarTodoOrder) ? { calendarTodoOrder: preferences.calendarTodoOrder } : {}),
     ...(typeof preferences.calendarUnfinishedFirst === "boolean" ? { calendarUnfinishedFirst: preferences.calendarUnfinishedFirst } : {}),
     pinnedSessionIds: normalizePinnedSessionIds(preferences.pinnedSessionIds),
+    ...(normalizeSidebarSectionOrder(preferences.sidebarSectionOrder)
+      ? { sidebarSectionOrder: normalizeSidebarSectionOrder(preferences.sidebarSectionOrder)! }
+      : {}),
     ...(version < 4 && isBrowserRuntime() ? { wakeEnabled: false } : {}),
   };
 }
@@ -100,6 +112,7 @@ export const useUIStore = create<UIState>()(
       calendarTodoOrder: DEFAULT_CALENDAR_TODO_ORDER,
       calendarUnfinishedFirst: true,
       pinnedSessionIds: [],
+      sidebarSectionOrder: [...DEFAULT_SIDEBAR_SECTION_ORDER],
 
       setSkin: (skin) => set({ skin }),
       setNavigationLayout: (navigationLayout) => set({ navigationLayout }),
@@ -122,6 +135,13 @@ export const useUIStore = create<UIState>()(
           pinnedSessionIds: state.pinnedSessionIds.filter((id) => !removedIds.has(id)),
         };
       }),
+      moveSidebarSection: (source, target) => set((state) => ({
+        sidebarSectionOrder: moveSectionOrder(
+          normalizeSidebarSectionOrder(state.sidebarSectionOrder) ?? [...DEFAULT_SIDEBAR_SECTION_ORDER],
+          source,
+          target,
+        ),
+      })),
     }),
     {
       name: "agent-ui-prefs",

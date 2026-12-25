@@ -1,10 +1,8 @@
-import { lazy, Suspense, useContext, useEffect, useState } from "react";
+import { lazy, Suspense, useContext, useState } from "react";
 import { createPortal } from "react-dom";
 import { WebAppHeaderActionsContext } from "../live-view/browser-live-header-context";
-import { Bot, Columns2, FolderOpen, Image as ImageIcon, LayoutGrid, Monitor, PieChart, UsersRound } from "lucide-react";
-import { isDesktopLiveSetupPending } from "../../lib/live-view/desktop-live-setup";
+import { Bot, Columns2, FolderOpen, Image as ImageIcon, PieChart, UsersRound } from "lucide-react";
 import { hasDesktopWorkspaceLayout, isWebShell, useNarrowViewport } from "../../web/webLayout";
-import type { DesktopLiveStatus } from "../../../contracts/agent-api";
 import MobilePairingButton from "../connection/MobilePairingButton";
 import DesktopAppActions from "../updates/DesktopAppActions";
 import DesktopHeaderActions, { type DesktopHeaderAction } from "../workspaces/DesktopHeaderActions";
@@ -14,40 +12,6 @@ import { toolbarAnchor } from "../../../console/toolbar-anchor";
 import RunningSessionsIcon from "../../../console/RunningSessionsIcon";
 import { computerManagementAction, DesktopServiceOrigin } from "../../../web-console/computers/ComputerManagementAction";
 import WelcomePortraitDialog from "../../../console/WelcomePortraitDialog";
-
-/**
- * Tracks whether remote authorization still needs user action, so the header
- * monitor action can point back to the authorization dialog after dismissal.
- */
-function useDesktopLiveSetupPending(active: boolean): boolean {
-  const [pending, setPending] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const api = window.agentApi;
-    if (!api?.desktopLiveSetup || !api?.onDesktopLiveStatus) return;
-    let mounted = true;
-    let info: { supported: boolean; needsSetup: boolean } | null = null;
-    let status: DesktopLiveStatus | null = null;
-    const evaluate = () => {
-      if (mounted && info && status) setPending(isDesktopLiveSetupPending({ ...info, status }));
-    };
-    const refreshInfo = () => void api.desktopLiveSetup().then((next) => {
-      if (!mounted) return;
-      info = { supported: next.supported, needsSetup: next.needsSetup };
-      evaluate();
-    }).catch(() => undefined);
-    refreshInfo();
-    const unsubscribe = api.onDesktopLiveStatus((next) => {
-      status = next;
-      // Setup may have completed elsewhere (web page / CLI); refresh the stale
-      // needsSetup snapshot once the status reports everything authorized.
-      if (info?.needsSetup && next.enabled && next.permissionScreen === "granted" && next.accessibilityTrusted === true) refreshInfo();
-      evaluate();
-    });
-    return () => { mounted = false; unsubscribe(); };
-  }, [active]);
-  return pending;
-}
 
 export interface ChatHeaderActionsProps {
   desktopTarget?: HTMLElement | null;
@@ -62,12 +26,9 @@ export interface ChatHeaderActionsProps {
   hideToBackgroundTitle?: string;
   onHideToBackground?: () => void;
   mobileEngineSwitcher?: React.ReactNode;
-  onOpenHub?: () => void;
   onOpenCollaborationDashboard?: () => void;
   onOpenSessionDashboard?: () => void;
   onOpenTaskSplit?: () => void;
-  onOpenDesktopLive?: () => void;
-  desktopLiveOpen?: boolean;
   filesOpen?: boolean;
   onToggleFiles?: () => void;
   onToggleAppearance?: (anchor: DOMRect) => void;
@@ -89,12 +50,9 @@ export default function ChatHeaderActions({
   hideToBackgroundTitle = "隐藏到后台",
   onHideToBackground,
   mobileEngineSwitcher,
-  onOpenHub,
   onOpenCollaborationDashboard,
   onOpenSessionDashboard,
   onOpenTaskSplit,
-  onOpenDesktopLive,
-  desktopLiveOpen = false,
   filesOpen = false,
   onToggleFiles,
   onToggleAppearance,
@@ -103,7 +61,6 @@ export default function ChatHeaderActions({
   const desktopOrigin = useContext(DesktopServiceOrigin);
   const [computersOpen, setComputersOpen] = useState(false);
   const [welcomePortraitOpen, setWelcomePortraitOpen] = useState(false);
-  const desktopLivePending = useDesktopLiveSetupPending(Boolean(onOpenDesktopLive));
   const webAppActions = useContext(WebAppHeaderActionsContext);
   const webShell = isWebShell();
   const update = useUpdateCheck();
@@ -134,44 +91,6 @@ export default function ChatHeaderActions({
   >
     <UsersRound size={17} aria-hidden="true" />{label("群聊")}
   </button>;
-  const live = onOpenDesktopLive && (
-    <button
-      type="button"
-      onClick={onOpenDesktopLive}
-      title={desktopLivePending ? "桌面直播与远程控制（待授权）" : "桌面直播与远程控制"}
-      aria-label="桌面直播与远程控制"
-      aria-expanded={desktopLiveOpen}
-      className={`ui-icon-button chat-header-action ${desktopLiveOpen ? "is-active" : ""}`}
-      style={{ position: "relative" }}
-    >
-      <Monitor size={15} aria-hidden="true" />{label("桌面直播")}
-      {desktopLivePending && <span
-        data-desktop-live-pending=""
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: 5,
-          right: 5,
-          width: 7,
-          height: 7,
-          borderRadius: "50%",
-          background: "var(--warning, #f59e0b)",
-          border: "1px solid var(--bg-surface, #fff)",
-        }}
-      />}
-    </button>
-  );
-  const hub = !webShell && onOpenHub && (
-    <button
-      type="button"
-      onClick={onOpenHub}
-      title="AI Hub · 多模型网页对比"
-      aria-label="打开 AI Hub"
-      className="ui-icon-button chat-header-action chat-header-action--ai-hub"
-    >
-      <LayoutGrid size={15} aria-hidden="true" />{label("AI Hub")}
-    </button>
-  );
   const files = onToggleFiles && (
     <button
       type="button"
@@ -228,7 +147,7 @@ export default function ChatHeaderActions({
 
   const engine = mobileEngineSwitcher && <div className="chat-header-engine-switcher">{mobileEngineSwitcher}</div>;
   if (!desktopLayout) return <div className="chat-header-actions" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-    {bots}{webAppActions}{phone}{running}{split}{groups}{live}{hub}{files}{engine}
+    {bots}{webAppActions}{phone}{running}{split}{groups}{files}{engine}
     {background}{appearance}
     {typeof window !== "undefined" && window.parent === window && <HeaderActionMenu>
       <div className="desktop-header-menu__item" data-header-action="settings">{settings}</div>
@@ -242,16 +161,12 @@ export default function ChatHeaderActions({
     { id: "files", label: "文件", group: "workspace", control: files },
     { id: "running", label: "进行中的会话", group: "workspace", control: running },
     { id: "split", label: "任务分屏", group: "workspace", control: split },
-    { id: "groups", label: "群聊", group: "workspace", control: groups },
-    { id: "hub", label: "AI Hub", group: "workspace", control: hub },
-    { id: "bots", label: "我的 Bot", group: "apps", control: bots },
     { id: "calendar", label: "日历", group: "apps", control: calendar },
     { id: "model-quotas", label: "模型额度", group: "apps", control: onOpenModelQuotas &&
       <button type="button" className="ui-icon-button chat-header-action" title="模型额度" aria-label="打开模型额度" onClick={onOpenModelQuotas}>
         <PieChart size={17} aria-hidden="true" />{label("模型额度")}
       </button> },
     { id: "phone", label: "手机连接", group: "apps", control: phone },
-    { id: "desktop-live", label: "桌面直播", group: "apps", control: live },
     ...(desktopOrigin ? [computerManagementAction(() => setComputersOpen(true))] : []),
     { id: "appearance", label: "皮肤", group: "settings", control: appearance },
     { id: "welcome-portrait", label: "首页形象", group: "settings", control: welcomePortrait },

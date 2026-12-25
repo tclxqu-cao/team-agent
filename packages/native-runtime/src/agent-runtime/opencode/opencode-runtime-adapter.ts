@@ -96,6 +96,12 @@ interface PendingPermission {
   permissionId: string;
 }
 
+interface OpenCodeAdmission {
+  controller: AbortController;
+  adapter?: OpenCodeRuntimeAdapter;
+  compacting?: boolean;
+}
+
 interface PendingQuestionGroup {
   request: OpenCodeQuestionRequest;
   directory: string;
@@ -164,7 +170,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
   private disposePromise?: Promise<void>;
   private readonly todoConfigurations = new Map<string, NativeTodoMcpConfiguration>();
   private readonly todoRuns = new Map<string, OpenCodeRuntimeAdapter>();
-  private readonly runAdmissions = new Map<string, { controller: AbortController; adapter?: OpenCodeRuntimeAdapter }>();
+  private readonly runAdmissions = new Map<string, OpenCodeAdmission>();
   private readonly beforePrompt?: (sessionId: string, directory: string) => Promise<void>;
   private readonly todoServerFactory: (configuration: NativeTodoMcpConfiguration) => OpenCodeServerPort;
 
@@ -560,7 +566,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     if (this.runAdmissions.has(nativeSessionId)) {
       throw new RuntimeSessionError("OpenCode session is already running", "SESSION_ALREADY_RUNNING");
     }
-    const admission = { controller: new AbortController(), adapter: undefined as OpenCodeRuntimeAdapter | undefined };
+    const admission: OpenCodeAdmission = { controller: new AbortController() };
     this.runAdmissions.set(nativeSessionId, admission);
     this.predictions.clear(nativeSessionId);
     try {
@@ -596,12 +602,13 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     agentIds: string[] | undefined,
     agentName: string | undefined,
     options: RuntimeRunOptions | undefined,
-    admission: { controller: AbortController; adapter?: OpenCodeRuntimeAdapter },
+    admission: OpenCodeAdmission,
   ): AsyncIterable<AgentEvent> {
     const signal = admission.controller.signal;
+    const compact = input.trim() === "/compact" && !images?.length && !options?.attachments?.length;
     if (options?.todoMcp === null) this.todoConfigurations.delete(nativeSessionId);
     const todoMcp = options?.todoMcp ?? this.todoConfigurations.get(nativeSessionId);
-    if (todoMcp) {
+    if (todoMcp && !compact) {
       const detail = await this.getSessionSummary(nativeSessionId);
       if (signal.aborted) { yield { type: "turn_aborted" }; return; }
       if (detail.occupancy === "owned-externally") throw new RuntimeSessionError("OpenCode session is open in another client", "SESSION_OCCUPIED");
@@ -655,6 +662,24 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     if (signal.aborted) { yield { type: "turn_aborted" }; return; }
     await this.beforePrompt?.(nativeSessionId, detail.cwd);
     if (signal.aborted) { yield { type: "turn_aborted" }; return; }
+    if (compact) {
+      if (!client.compactSession) throw new RuntimeSessionError("原生 /compact 需要 OpenCode 2", "OPERATION_NOT_SUPPORTED");
+      admission.compacting = true;
+      this.ownedSessions.add(nativeSessionId);
+      const model = options?.model;
+      yield { type: "runtime_progress", progressId: "context-compaction", phase: "status", label: "正在压缩上下文" };
+      try {
+        signal.throwIfAborted();
+        await client.compactSession(nativeSessionId, model?.providerID ? { id: model.id, providerID: model.providerID } : undefined, signal);
+      } catch (error) {
+        if (signal.aborted) { yield { type: "turn_aborted" }; return; }
+        yield { type: "error", message: errorMessage(error), code: "NATIVE_PROTOCOL_ERROR" };
+        return;
+      }
+      if (signal.aborted) { yield { type: "turn_aborted" }; return; }
+      yield { type: "done", finalText: "OpenCode 上下文压缩完成" };
+      return;
+    }
     const stagedFiles = await stagePromptFiles(options?.attachments, "opencode");
     const promptParts = stagedFiles ? filePromptParts(input, stagedFiles) : [{ type: "text" as const, text: input }];
     const queue = new AsyncEventQueue<AgentEvent>();
@@ -721,6 +746,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
   }
 
   async steer(nativeSessionId: string, input: string, _messageId?: string, images?: string[]): Promise<boolean> {
+    if (input.trim() === "/compact" && !images?.length) return false;
     const todoRun = this.todoRuns.get(nativeSessionId);
     if (todoRun) return todoRun.steer(nativeSessionId, input, _messageId, images);
     const run = this.activeRuns.get(nativeSessionId);
@@ -761,7 +787,7 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
       await admission.adapter.dispose();
       return;
     }
-    if (admission && !this.activeRuns.has(nativeSessionId)) return;
+    if (admission && !admission.compacting && !this.activeRuns.has(nativeSessionId)) return;
     const ids = nativeSessionId ? [nativeSessionId] : [...this.activeRuns.keys()];
     if (!ids.length) return;
     const client = await this.getClient();

@@ -123,7 +123,10 @@ export class BrowserRemoteDirectInput {
   private settle(operation: Operation, result: Reply, error?: Error): void {
     if (this.pending.get(operation.index) !== operation) return;
     clearTimeout(operation.timer); this.pending.delete(operation.index);
-    if (error) { operation.reject(error); this.stop(); }
+    // A single rejected/stale input must never stop() the shared input transport:
+    // stopping here permanently drops every subsequent click/move/key for the whole
+    // session. Reject only this operation and keep the queue draining.
+    if (error) { operation.reject(error); this.pump(); }
     else { operation.resolve(result); this.pump(); }
   }
   private noteReliable(input: Input, sequence: number): void {

@@ -1,6 +1,6 @@
 import { cloneElement, useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { createPortal } from "react-dom";
-import { CalendarDays, Columns2, Columns4, Grid2X2, LoaderCircle, LogOut, Maximize2, Minimize2, PanelLeftOpen, Plus, RefreshCw, X } from "lucide-react";
+import { CalendarDays, Columns2, Columns4, Grid2X2, LoaderCircle, LogOut, Maximize2, Minimize2, Monitor, PanelLeftOpen, Plus, RefreshCw, X } from "lucide-react";
 import type { CatalogSession, SessionDashboardSnapshot } from "@agent/core/browser";
 import type { UnifiedSessionSummary } from "../../../contracts/agent-api";
 import type { ChatViewProps } from "../chat/ChatView";
@@ -428,6 +428,7 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
         {props.onToggleSidebar && <button className="ui-icon-button" type="button" onClick={props.onToggleSidebar} aria-label="切换任务侧栏"><PanelLeftOpen size={17} /></button>}
         <span className="task-workspace-label"><Columns2 size={16} />任务分屏{state ? <small>{state.panes.length}</small> : null}</span>
         <div className="task-workspace-tools">
+          {webShell && !embeddedWebShell && <button type="button" onClick={() => openSurface("remote-desktop")} title="远程桌面" aria-label="打开远程桌面"><Monitor size={16} aria-hidden="true" /><span>远程桌面</span></button>}
           {webShell && onOpenCalendar && <button type="button" onClick={() => openSurface("calendar", onOpenCalendar)} title="日历与待办" aria-label="打开日历与待办"><CalendarDays size={16} aria-hidden="true" /><span>日历 / 待办</span></button>}
           <button type="button" onClick={() => setPicker("add")} disabled={loading || !state} title="添加任务" aria-label="添加分屏任务"><Plus size={16} /><span>添加任务</span></button>
           <button type="button" onClick={() => { setMaximized(null); setState(value => value ? addTaskWorkspaceColumn(value, crypto.randomUUID()) : value); }} disabled={loading || !state} title="在最右侧新增一列，保留现有布局比例" aria-label="新增一列"><Columns2 size={16} /><span>新增一列</span></button>
@@ -447,9 +448,7 @@ export default function DesktopTaskWorkspace({ enabled, children, onFocusSession
             ? props.onOpenSessionDashboard?.() : openSurface("dashboard", props.onOpenSessionDashboard)}
           onOpenCollaborationDashboard={embeddedWebShell ? undefined : () => props.desktopWorkspaceActive === false
             ? props.onOpenCollaborationDashboard?.() : openSurface("groups", props.onOpenCollaborationDashboard)}
-          onOpenDesktopLive={embeddedWebShell ? undefined : () => props.desktopWorkspaceActive === false
-            ? props.onOpenDesktopLive?.() : openSurface("remote-desktop", props.onOpenDesktopLive)} desktopLiveOpen={props.desktopLiveOpen}
-          onToggleFiles={props.onToggleFiles} filesOpen={props.fileDrawerOpen} onOpenHub={props.onOpenHub}
+          onToggleFiles={props.onToggleFiles} filesOpen={props.fileDrawerOpen}
         />}
       </header>
       {error && <div className="task-workspace-error" role="alert"><span>{error}</span><button type="button" onClick={() => { void initialize(); }}>重试</button></div>}

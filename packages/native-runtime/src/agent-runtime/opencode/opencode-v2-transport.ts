@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { array, record, v2Message, v2Session, OpenCodeV2EventCodec } from "./opencode-v2-codec.js";
+import { randomUUID } from "node:crypto";
+import { array, errorText, record, v2Message, v2Session, OpenCodeV2EventCodec } from "./opencode-v2-codec.js";
 import { createOpencodeClient, type GlobalEvent, type OpencodeClient } from "@opencode-ai/sdk";
 import { createOpenCodeQuestionClient, type OpenCodeQuestionClient } from "./opencode-questions.js";
 import { PREDICTION_PROMPT, PREDICTION_TIMEOUT_MS } from "../execution/composer-predictions.js";
@@ -8,6 +9,7 @@ export type OpenCodeRuntimeClient = OpencodeClient & {
   questions?: OpenCodeQuestionClient;
   listRunningShells?(directory: string): Promise<ReadonlySet<string>>;
   predictNextPrompt?(sessionId: string, messageId: string, signal: AbortSignal): Promise<string | null>;
+  compactSession?(sessionId: string, model: { id: string; providerID: string } | undefined, signal: AbortSignal): Promise<void>;
 };
 
 const MODEL_CATALOG_STARTUP_WAIT_MS = 5_000;
@@ -57,8 +59,37 @@ export function createOpenCodeV2Client(baseUrl: string, authorization: string, r
     }
     return new Set(rows.map(row => row.id as string));
   };
+  const compactSession: NonNullable<OpenCodeRuntimeClient["compactSession"]> = async (sessionId, model, cancel) => {
+    const signal = AbortSignal.any([cancel, AbortSignal.timeout(300_000)]);
+    const path = `/api/session/${encodeURIComponent(sessionId)}`;
+    const headers = { Authorization: authorization, Accept: "application/json", "Content-Type": "application/json" };
+    const post = async (action: string, body: object) => {
+      const response = await request(new URL(`${path}/${action}`, baseUrl), {
+        method: "POST", headers, signal, body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(errorText(await response.json()));
+    };
+    if (model) await post("model", { model });
+    const id = `msg_${randomUUID()}`;
+    await post("compact", { id });
+    // The POST only queues work. Verify this control's durable result even
+    // when the shared event stream disconnects or other history advances.
+    const resultUrl = new URL(`${path}/message/${id}`, baseUrl);
+    while (true) {
+      const response = await request(resultUrl, { headers, signal });
+      if (response.status !== 404) {
+        if (!response.ok) throw new Error(errorText(await response.json()));
+        const message = record(record(await response.json()).data);
+        if (message.type !== "compaction") throw new Error("Invalid OpenCode compaction result");
+        if (message.status === "completed") return;
+        if (message.status === "failed") throw new Error(errorText(message.error));
+        if (message.status !== "running") throw new Error("Invalid OpenCode compaction status");
+      }
+      await delay(500, undefined, { signal });
+    }
+  };
   return Object.assign(client, { questions: createOpenCodeQuestionClient(baseUrl, "form", authorization, request),
-    predictNextPrompt, listRunningShells });
+    predictNextPrompt, listRunningShells, compactSession });
 }
 
 async function* readEvents(response: Response): AsyncGenerator<GlobalEvent> {

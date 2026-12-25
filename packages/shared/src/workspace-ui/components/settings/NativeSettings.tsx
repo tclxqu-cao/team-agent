@@ -1,4 +1,5 @@
 import NativeModelList from "./NativeModelList";
+import NativeItemsSplit from "./NativeItemsSplit";
 import { createContext, useContext, useState, useRef, useEffect, useLayoutEffect, useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AppWindow, Monitor, Search, Upload, X } from "lucide-react";
@@ -148,45 +149,31 @@ export default function NativeSettings({ kind, children }: { kind: SettingKind |
     } catch (e) { setNotice(String(e)); }
     finally { setBusy(false); }
   }
-  const models = native && kind === "model";
+  const nativeModels = native && kind === "model";
   const visible = items?.filter(x => [x.name, x.target, x.note].join(" ").toLowerCase().includes(query.toLowerCase().trim()));
-  const nativeGroups = new Map<string, SyncItem[]>();
-  if (native && !models) for (const item of visible ?? []) {
-    const group = nativeGroups.get(item.target) ?? [];
-    group.push(item);
-    nativeGroups.set(item.target, group);
-  }
-  const split = !native && (kind === "model" || kind === "mcp");
-  return <div className={`settings-page native-settings${split ? " native-settings--split" : ""}`}>
+  const split = kind !== "history";
+  const splitPane = kind === "model" || kind === "mcp";
+  return <div className={`settings-page native-settings${split ? " native-settings--split" : ""}${nativeModels ? " native-settings--models" : ""}`}>
     <div className="native-toolbar">
       {kind !== "history" && <div>
         <button type="button" disabled={busy} aria-pressed={!native} onClick={() => change(false)}><AppWindow size={15} aria-hidden="true" />AgentRoam</button>
         <button type="button" disabled={busy} aria-pressed={native} onClick={() => change(true)}><Monitor size={15} aria-hidden="true" />原生</button>
       </div>}
-      {!split && <label><Search size={14} aria-hidden="true" /><input type="search" aria-label="搜索名称" placeholder="搜索名称" value={query} onChange={e => setQuery(e.target.value)} /></label>}
     </div>
     {notice && <p className="settings-notice" role="status">{notice}</p>}
-    {models && <NativeModelList key={revision} files={files} query={query} onDraft={(modelId, name, type) => {
-      change(false);
-      setDraft({ modelId, name, provider: type === "claude-code" ? "anthropic" : "openai" });
-      setNotice("已带入模型 ID，请核对协议、地址和密钥。原生登录凭据不会复制。");
-    }} refresh={() => {
-      setNotice(""); setItems(undefined); setFiles(undefined); setRevision(r => r + 1);
-    }} />}
-    {native || kind === "history" ? models ? null : <div className="native-list">
-      {!visible ? <p role="status">正在读取…</p> : !visible.length ? <p>{query ? "没有匹配项" : native ? "没有发现原生配置" : "暂无同步记录"}</p> :
-        native ? [...nativeGroups].map(([target, group]) => <section key={target} className="native-list__group" aria-label={target}>
-          <h3><Brand name={target} />{target}</h3>
-          {group.map(x => <div className="settings-card native-list__row" key={x.id}>
-            <div><strong>{x.name}</strong>{x.note && <small>{x.note}</small>}</div>
-            {!x.disabled && <button type="button" disabled={busy} className="settings-button" onClick={() => void add(x)}>
-              添加到 AgentRoam
-            </button>}
-          </div>)}
-        </section>) : visible.map((x, i) => <div className="settings-card native-list__row" key={i}>
-          <Brand name={x.target} /><div><strong>{x.name}</strong><small>{x.target} {x.time && new Date(x.time).toLocaleString()} {x.disabled && "· 失败"} {x.note}</small></div>
-        </div>)}
-    </div> : <Context.Provider value={{ draft, query, setQuery, open, history: items?.filter(x => x.kind === kind) ?? [] }}>
+    {nativeModels && <NativeModelList key={revision} files={files} query={query} onQuery={setQuery}
+      onDraft={(modelId, name, type) => {
+        change(false);
+        setDraft({ modelId, name, provider: type === "claude-code" ? "anthropic" : "openai" });
+        setNotice("已带入模型 ID，请核对协议、地址和密钥。原生登录凭据不会复制。");
+      }} refresh={() => {
+        setNotice(""); setItems(undefined); setFiles(undefined); setRevision(r => r + 1);
+      }} />}
+    {native || kind === "history" ? nativeModels ? null : kind === "history" ? <div className="native-list">
+      {!visible ? <p role="status">正在读取…</p> : !visible.length ? <p>暂无同步记录</p> : visible.map((x, i) => <div className="settings-card native-list__row" key={i}>
+        <Brand name={x.target} /><div><strong>{x.name}</strong><small>{x.target} {x.time && new Date(x.time).toLocaleString()} {x.disabled && "· 失败"} {x.note}</small></div>
+      </div>)}
+    </div> : <NativeItemsSplit items={visible ?? []} busy={busy} query={query} onQuery={setQuery} onAdd={item => void add(item)} split={splitPane} /> : <Context.Provider value={{ draft, query, setQuery, open, history: items?.filter(x => x.kind === kind) ?? [] }}>
       {children}
       {choices && <SyncDialog kind={kind} choices={choices} close={() => open(undefined)} done={results => {
         setRevision(n => n + 1); open(undefined);

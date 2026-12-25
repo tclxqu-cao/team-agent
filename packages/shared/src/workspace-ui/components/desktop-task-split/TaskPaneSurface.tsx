@@ -14,7 +14,6 @@ const CalendarView = lazy(() => import("../calendar/CalendarView"));
 const CollaborationDashboard = lazy(() => import("../collaboration/CollaborationDashboard"));
 const CollaborationPage = lazy(() => import("../collaboration/CollaborationPage"));
 const SessionDashboard = lazy(() => import("../collaboration/SessionDashboard"));
-const DesktopLiveSettings = lazy(() => import("../live-view/DesktopLiveSettings"));
 const BrowserLivePanel = lazy(() => import("../live-view/BrowserLivePanel"));
 const TaskPaneTerminal = lazy(() => import("./TaskPaneTerminal"));
 
@@ -54,9 +53,9 @@ export default function TaskPaneSurface({ kind, paneId, focused, cwd, onOpenSess
           : kind === "calendar" ? <CalendarView loadOverview={loadCalendar} />
           : kind === "terminal" ? <TaskPaneTerminal paneId={paneId} active={active} focused={focused} />
           : kind === "remote-desktop" && isWebShell() ? <BrowserLivePanel open active={active} embedded onClose={onChangeContent} />
-          : kind === "remote-desktop" ? <div className="task-pane-remote-desktop">
-            {typeof window !== "undefined" && typeof window.agentApi?.desktopLiveGetStatus === "function" ? <DesktopLiveSettings />
-              : <div className="task-pane-surface-unavailable"><p>当前客户端不支持远程桌面。</p><button type="button" onClick={onChangeContent}>选择其他内容</button></div>}
+          : kind === "remote-desktop" ? <div className="task-pane-remote-desktop task-pane-surface-unavailable">
+            <p>远程桌面授权已移至「设置 → 通用 → 远程桌面」。</p>
+            <button type="button" onClick={onChangeContent}>选择其他内容</button>
           </div>
           : kind === "groups" ? <CollaborationDashboard cwd={cwd}
             onOpen={item => setGroup({ id: item.id, title: item.name })}

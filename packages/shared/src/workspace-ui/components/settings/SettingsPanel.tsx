@@ -7,6 +7,7 @@ import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../
 import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
 
 import MacDesktopUnlockSettings from "./MacDesktopUnlockSettings";
+import DesktopLiveSettings from "../live-view/DesktopLiveSettings";
 import VoiceWakeSettings from "./VoiceWakeSettings";
 import SettingsSplitPane from "./SettingsSplitPane";
 
@@ -300,6 +301,7 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
               onChange={event => setField("autoCreateWorktree", event.target.checked)} />
           </label>
         </section>
+        <DesktopLiveSettings />
         <VoiceWakeSettings />
         {links}
         <MacDesktopUnlockSettings />

@@ -111,4 +111,17 @@ describe('reliable direct actions', () => {
     third.reliable.onmessage({ data: JSON.stringify({ ...request, kind: 'result', ok: false, error: '控制已归还', code: 'ESTALE' }) });
     await expect(failed).rejects.toMatchObject({ message: '控制已归还', code: 'ESTALE' }); expect(fallback).toHaveBeenCalledTimes(2);
   });
+  it('keeps accepting subsequent clicks after an ESTALE failure instead of stopping the transport', async () => {
+    const f = reliableFixture(), fallback = vi.fn(async () => ({ input: { via: 'ws' } }));
+    const first = f.client.dispatch({ kind: 'key', key: 'x' }, fallback);
+    const req = JSON.parse(f.reliable.send.mock.calls[0][0]);
+    f.reliable.onmessage({ data: JSON.stringify({ ...req, kind: 'result', ok: false, error: '输入会话已过期', code: 'ESTALE' }) });
+    await expect(first).rejects.toMatchObject({ code: 'ESTALE' });
+    // Next input must still go over reliable channel and resolve on ack (not reject with ECANCELED).
+    const second = f.client.dispatch({ kind: 'pointer', action: 'down', x: 0.5, y: 0.5 }, fallback);
+    f.ack(2, { ok: true });
+    await expect(second).resolves.toEqual({ input: { ok: true } });
+    expect(f.reliable.close).not.toHaveBeenCalled();
+    f.client.stop();
+  });
 });

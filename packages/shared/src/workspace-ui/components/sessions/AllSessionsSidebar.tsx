@@ -1,13 +1,16 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useListMotion } from "../../../motion/layout";
-import { CalendarDays, ChevronRight, Filter, ListCollapse, LoaderCircle, Search } from "lucide-react";
+import { Bot as BotIcon, CalendarDays, ChevronRight, Filter, ListCollapse, LoaderCircle, MessageSquare, Plus, Search, Users } from "lucide-react";
 import {
   projectSessionActivity,
   type CatalogSession,
   type SessionCatalogPage,
 } from "@agent/core/browser";
-import { isPersonalAgentSessionId } from "../../../contracts/personal-agent";
+import { isPersonalAgentSessionId, type PersonalAgentBot } from "../../../contracts/personal-agent";
+import type { CollaborationGroup } from "@agent/core/browser";
 import { readSessionCatalogPage, mergeCatalogSessions, mergeCatalogReceipts, catalogPageSessions, catalogSessionReceipt, refreshCatalogWindow, orderAllSessions, type CatalogSessionReceipt } from "../../lib/sessions/all-sessions";
+import { groupItemsByDate, normalizeSidebarSectionOrder, orderContentFilterSections, planContentFilterSections, sectionDragShift, sectionDropTarget, DEFAULT_SIDEBAR_SECTION_ORDER, type SidebarContentFilter as ContentFilter, type SidebarSectionKind } from "../../lib/sessions/unified-sidebar-groups";
+import SidebarContentFilter from "./SidebarContentFilter";
 import { readAllSessionsCache, writeAllSessionsCache } from "../../lib/sessions/all-sessions-cache";
 import { usePageActive, isPageActive } from "../../lib/connection/page-activity";
 import { sessionCompletedAt, getSidebarSessionVisualState, SIDEBAR_SESSION_STATUS_LABELS } from "../../lib/workspaces/sidebar-session-status";
@@ -33,6 +36,16 @@ interface Props {
   deletedSessionIds?: readonly string[];
   supersededSessionIds?: ReadonlySet<string>;
   searchAction?: ReactNode;
+  /** 点击 Bot 分组里的某个 Bot，在当前主会话区打开其 Bot 会话，不新开工作区标签页 */
+  onOpenBot?(bot: PersonalAgentBot): void;
+  /** 点击群聊分组里的某个群，在当前主会话区打开群聊，不新开工作区标签页 */
+  onOpenGroup?(group: CollaborationGroup): void;
+  /** 点击 Bot / 群聊 / 会话 分组标题右侧的「+」 */
+  onCreateBot?(): void;
+  onCreateGroup?(): void;
+  onCreateSession?(): void;
+  selectedBotId?: string | null;
+  selectedGroupId?: string | null;
   onSelect(session: CatalogSession): void;
   onPin(sessionId: string): void;
   onDelete(session: CatalogSession, anchor: SidebarDeleteAnchor): void;
@@ -50,8 +63,14 @@ export default function AllSessionsSidebar(props: Props) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [filterActive, setFilterActive] = useState(false);
+  const [contentFilter, setContentFilter] = useState<ContentFilter>("all");
+  const [bots, setBots] = useState<PersonalAgentBot[]>([]);
+  const [chatGroups, setChatGroups] = useState<CollaborationGroup[]>([]);
   const grouped = useUIStore(state => state.groupSessionsByDate);
   const previews = useUIStore(state => state.showSessionPreviews);
+  const storedSectionOrder = useUIStore(state => state.sidebarSectionOrder);
+  const moveSidebarSection = useUIStore(state => state.moveSidebarSection);
+  const sectionOrder = normalizeSidebarSectionOrder(storedSectionOrder) ?? [...DEFAULT_SIDEBAR_SECTION_ORDER];
   const sentPreviews = useSessionPreviews(state => previews ? state : null);
   // Release the optimistic value only after the matching catalog row is rendered.
   useEffect(() => confirmSentPreviews(sessions), [sessions]);
@@ -84,7 +103,7 @@ export default function AllSessionsSidebar(props: Props) {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const load = useCallback(async (reset: boolean) => {
+  const load = useCallback(async (reset: boolean, quiet = false) => {
     if (!isPageActive() || (!reset && (request.current || !snapshot.current.cursor))) return;
     if (request.current && !request.current.signal.aborted && requestQuery.current === search) return;
     if (reset) request.current?.abort();
@@ -92,7 +111,10 @@ export default function AllSessionsSidebar(props: Props) {
     request.current = controller;
     requestQuery.current = search;
     const previous = snapshot.current;
-    setLoading(true); setAppending(!reset); setError(null);
+    // Viewport fill while the list is already on screen stays silent. A visible
+    // skeleton here is what flashes the sidebar when a section is opened.
+    if (!quiet) { setLoading(true); setAppending(!reset); }
+    setError(null);
     if (!reset || previous.query !== search) setAppendError(null);
     if (reset && previous.query !== search) {
       const cached = search ? null : readAllSessionsCache();
@@ -181,6 +203,25 @@ export default function AllSessionsSidebar(props: Props) {
     return () => window.clearInterval(timer);
   }, [active, discovering, indexing, load]);
 
+  // Load Bots and groups alongside catalog sessions so the unified list can show all three types.
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    const loadLists = () => {
+      if (typeof window !== "undefined" && window.agentApi?.listPersonalAgents) {
+        void window.agentApi.listPersonalAgents({ signal: controller.signal })
+          .then(result => { if (!controller.signal.aborted) setBots(result.bots ?? []); })
+          .catch(() => {});
+      }
+      void collaborationRequest<CollaborationGroup[]>({ action: "groups" }, { signal: controller.signal })
+        .then(list => { if (!controller.signal.aborted) setChatGroups(Array.isArray(list) ? list.filter(g => !g.deletedAt) : []); })
+        .catch(() => {});
+    };
+    loadLists();
+    const timer = window.setInterval(loadLists, 30_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [active, props.revision]);
+
   const merged = applySessionActivity(mergeCatalogReceipts(sessions, [...receipts.current.values()], search), activity, search, true);
   const needsInput = new Set(props.needsInput);
   const activeIds = merged.filter(session => session.id === props.runningSessionId
@@ -194,20 +235,22 @@ export default function AllSessionsSidebar(props: Props) {
   const calendar = sessionCalendar(new Date());
   const groups = grouped ? calendar.groupRows(tree) : null;
   // Running sessions lead the catalog. Stop scanning once we reach idle rows in the filtered view.
+  const sessionListClosed = contentFilter === "all" && collapsed.has("type:session");
   const hasMore = !!nextCursor && (!filterActive || (activeMatches.length > 0 && activeMatches.length === visible.length))
     && !(grouped && collapsed.has("更早") && groups?.some(([label]) => label === "更早"));
-  const canAppend = active && hasMore && !loading && !error && !appendError && query.trim() === search;
+  const canAppend = active && !sessionListClosed && (contentFilter === "all" || contentFilter === "session")
+    && hasMore && !loading && !error && !appendError && query.trim() === search;
   useEffect(() => {
     const root = scroll.current;
     const target = boundary.current;
     if (!canAppend || !root || !target) return;
     // Re-arm after a head refresh or a short page that didn't fill the viewport.
     if (typeof IntersectionObserver === "undefined") {
-      if (root.clientHeight && root.scrollHeight - root.scrollTop - root.clientHeight < 120) void load(false);
+      if (root.clientHeight && root.scrollHeight - root.scrollTop - root.clientHeight < 120) void load(false, root.scrollTop <= 0);
       return;
     }
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) void load(false);
+      if (entries.some(entry => entry.isIntersecting)) void load(false, root.scrollTop <= 0);
     }, { root, rootMargin: "0px 0px 120px 0px" });
     observer.observe(target);
     return () => observer.disconnect();
@@ -215,8 +258,77 @@ export default function AllSessionsSidebar(props: Props) {
   // Bound measurements even when the user has paged through thousands of sessions.
   useListMotion(scroll, tree.slice(0, 40).map(row => row.session.id).join(","),
     ":scope > .sidebar-session-tree:nth-child(-n+40)");
-  const count = filterActive ? activeMatches.length : search ? total : Math.max(total, merged.length);
+  const sessionCount = filterActive ? activeMatches.length : search ? total : Math.max(total, merged.length);
   const pinned = useMemo(() => new Set(props.pinnedIds), [props.pinnedIds]);
+  const botUpdatedBySessionId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const session of merged) if (isPersonalAgentSessionId(session.id)) map.set(session.id, session.updated);
+    return map;
+  }, [merged]);
+  const visibleBots = useMemo(() => {
+    const list = bots.filter(bot => !normalized || bot.name.toLocaleLowerCase().includes(normalized));
+    return [...list].sort((a, b) => (botUpdatedBySessionId.get(b.mainSessionId) ?? "").localeCompare(botUpdatedBySessionId.get(a.mainSessionId) ?? ""));
+  }, [bots, botUpdatedBySessionId, normalized]);
+  const visibleGroups = useMemo(() => {
+    const list = chatGroups.filter(group => !normalized || group.name.toLocaleLowerCase().includes(normalized));
+    return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [chatGroups, normalized]);
+  const sections = orderContentFilterSections(planContentFilterSections({
+    filter: contentFilter, botCount: visibleBots.length, groupCount: visibleGroups.length, sessionCount: tree.length,
+  }), sectionOrder);
+  const sectionDrag = useRef<{
+    kind: SidebarSectionKind;
+    pointerId: number;
+    startY: number;
+    captured?: boolean;
+    target?: SidebarSectionKind;
+    rows?: { id: string; top: number; bottom: number }[];
+  } | null>(null);
+  const [sectionDragPreview, setSectionDragPreview] = useState<{ source: SidebarSectionKind; target: SidebarSectionKind } | null>(null);
+  const canReorderSections = sections.length > 1;
+  const measureSectionRows = () => Array.from(scroll.current?.querySelectorAll<HTMLElement>("[data-sidebar-section]") ?? [], row => {
+    const box = row.getBoundingClientRect();
+    return { id: row.dataset.sidebarSection ?? "", top: box.top, bottom: box.bottom };
+  }).filter(row => row.id);
+  const sectionTargetAt = (clientY: number, startY: number) => {
+    if (Math.abs(clientY - startY) < 4) return;
+    const rows = sectionDrag.current?.rows ?? measureSectionRows();
+    const target = sectionDropTarget(rows, clientY);
+    return target && (DEFAULT_SIDEBAR_SECTION_ORDER as readonly string[]).includes(target) ? target as SidebarSectionKind : undefined;
+  };
+  const beginSectionDrag = (event: ReactPointerEvent<HTMLButtonElement>, kind: SidebarSectionKind) => {
+    if (!canReorderSections || !event.isPrimary || event.button !== 0 || sectionDrag.current) return;
+    sectionDrag.current = { kind, pointerId: event.pointerId, startY: event.clientY };
+  };
+  const trackSectionDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = sectionDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.captured) {
+      if (Math.abs(event.clientY - drag.startY) < 4) return;
+      drag.captured = true;
+      drag.rows = measureSectionRows();
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const target = sectionTargetAt(event.clientY, drag.startY);
+    if (target !== drag.target) {
+      drag.target = target;
+      setSectionDragPreview(target ? { source: drag.kind, target } : null);
+    }
+  };
+  const finishSectionDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = sectionDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const target = drag.target ?? sectionTargetAt(event.clientY, drag.startY);
+    sectionDrag.current = null;
+    setSectionDragPreview(null);
+    if (target && target !== drag.kind) moveSidebarSection(drag.kind, target);
+  };
+  const cancelSectionDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (sectionDrag.current?.pointerId !== event.pointerId) return;
+    sectionDrag.current = null;
+    setSectionDragPreview(null);
+  };
+  const hasVisibleItems = sections.length > 0;
 
   const renderSession = ({ session, children }: SessionTreeNode<CatalogSession>): React.ReactNode => {
     const activity = projectSessionActivity({
@@ -250,6 +362,117 @@ export default function AllSessionsSidebar(props: Props) {
     </div>;
   };
 
+  const renderBot = (bot: PersonalAgentBot) => {
+    const updated = botUpdatedBySessionId.get(bot.mainSessionId);
+    return <SidebarSessionRow key={`bot:${bot.id}`} session={{
+      id: bot.id, title: bot.name, visualState: "completed", statusLabel: "个人 Bot",
+      occupiedExternally: false, canDelete: false, active: props.selectedBotId === bot.id,
+    }} preview={previews ? {
+      text: "个人 Bot · 点击打开会话",
+      dateTime: updated ?? "", time: updated ? calendar.time(updated, grouped) : "",
+    } : undefined}
+      previewAvatar={<span className="session-preview-avatar kind-bot">
+        {bot.avatarDataUrl ? <img src={bot.avatarDataUrl} alt="" /> : <BotIcon size={18} aria-hidden="true" />}
+      </span>}
+      onSelect={() => props.onOpenBot?.(bot)} />;
+  };
+
+  const renderGroup = (group: CollaborationGroup) => <SidebarSessionRow key={`group:${group.id}`} session={{
+    id: group.id, title: group.name, visualState: "completed", statusLabel: "群聊",
+    occupiedExternally: false, canDelete: false, active: props.selectedGroupId === group.id,
+  }} preview={previews ? {
+    text: `群聊 · ${group.members?.length ?? 0} 位成员`,
+    dateTime: group.createdAt, time: calendar.time(group.createdAt, grouped),
+  } : undefined}
+    previewAvatar={<span className="session-preview-avatar kind-group"><Users size={18} aria-hidden="true" /></span>}
+    onSelect={() => props.onOpenGroup?.(group)} />;
+
+  const renderDatedExtras = <T,>(kind: "bot" | "group", items: readonly T[], getUpdated: (item: T) => string | undefined, renderItem: (item: T) => ReactNode) => {
+    const buckets = groupItemsByDate(items, getUpdated);
+    return buckets.map(bucket => {
+      if (!grouped || !bucket.label) return <Fragment key={`${kind}-${bucket.key}`}>{bucket.items.map(renderItem)}</Fragment>;
+      const collapseKey = `sub:${kind}:${bucket.key}`;
+      const expanded = !collapsed.has(collapseKey);
+      return <Fragment key={`${kind}-${bucket.key}`}>
+        <button type="button" className="session-date-subheading" aria-expanded={expanded} onClick={() => toggleDate(collapseKey)}>
+          <ChevronRight size={11} aria-hidden="true" />{bucket.label}
+        </button>
+        {expanded ? bucket.items.map(renderItem) : null}
+      </Fragment>;
+    });
+  };
+
+  const renderSessionsBody = (nested: boolean) => groups
+    ? groups.map(([label, rows]) => {
+      const key = nested ? `sub:session:${label}` : label;
+      const expanded = !collapsed.has(key);
+      return <Fragment key={key}>
+        <button type="button" className={nested ? "session-date-subheading" : "session-date-heading"}
+          aria-expanded={expanded} onClick={() => toggleDate(key)}>
+          <ChevronRight size={nested ? 11 : 14} aria-hidden="true" />{label}
+        </button>
+        {expanded && rows.map(renderSession)}
+      </Fragment>;
+    })
+    : tree.map(renderSession);
+
+  const renderTypeHeading = (section: ReturnType<typeof planContentFilterSections>[number]) => {
+    const expanded = !collapsed.has(section.key);
+    const nudge = (direction: -1 | 1) => {
+      const index = sectionOrder.indexOf(section.kind);
+      const target = sectionOrder[index + direction];
+      if (target) moveSidebarSection(section.kind, target);
+    };
+    const sectionIcon = section.kind === "bot" ? <BotIcon size={15} aria-hidden="true" />
+      : section.kind === "group" ? <Users size={15} aria-hidden="true" />
+        : <MessageSquare size={15} aria-hidden="true" />;
+    return <div className="unified-group-heading-line" key={`heading:${section.key}`}>
+      <button type="button" className={`session-date-heading${canReorderSections ? " is-reorderable" : ""}`} aria-expanded={expanded}
+        title={canReorderSections ? "上下拖动排序" : undefined}
+        onClick={() => toggleDate(section.key)}
+        onPointerDown={canReorderSections ? event => beginSectionDrag(event, section.kind) : undefined}
+        onPointerMove={canReorderSections ? trackSectionDrag : undefined}
+        onPointerUp={canReorderSections ? finishSectionDrag : undefined}
+        onPointerCancel={canReorderSections ? cancelSectionDrag : undefined}
+        onLostPointerCapture={canReorderSections ? cancelSectionDrag : undefined}
+        onKeyDown={canReorderSections ? event => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          nudge(event.key === "ArrowUp" ? -1 : 1);
+        } : undefined}>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span className={`unified-type-icon ${section.kind}`}>{sectionIcon}</span>
+        <span>{section.label}</span>
+      </button>
+      {section.createLabel ? <button type="button" className="unified-group-add"
+        aria-label={section.createLabel} title={section.createLabel}
+        onClick={() => section.kind === "bot" ? props.onCreateBot?.()
+          : section.kind === "group" ? props.onCreateGroup?.() : props.onCreateSession?.()}>
+        <Plus size={14} aria-hidden="true" />
+      </button> : null}
+    </div>;
+  };
+
+  const renderBody = () => {
+    // Pure session view (or default list without Bot/Group sections) keeps the existing session layout unchanged.
+    const onlySessions = sections.length === 1 && sections[0].kind === "session";
+    if (onlySessions) return renderSessionsBody(false);
+    const shifts = sectionDragPreview ? sectionDragShift(sectionDrag.current?.rows ?? [], sectionDragPreview.source, sectionDragPreview.target) : {};
+    return sections.map(section => {
+      const expanded = !collapsed.has(section.key);
+      const shift = shifts[section.kind] ?? 0;
+      return <div key={section.key} className={`unified-section${sectionDragPreview?.source === section.kind ? " is-dragging" : ""}`}
+        data-sidebar-section={section.kind} style={shift ? { transform: `translateY(${shift}px)` } : undefined}>
+        {renderTypeHeading(section)}
+        {expanded && (section.kind === "bot"
+          ? renderDatedExtras("bot", visibleBots, bot => botUpdatedBySessionId.get(bot.mainSessionId), renderBot)
+          : section.kind === "group"
+            ? renderDatedExtras("group", visibleGroups, group => group.createdAt, renderGroup)
+            : renderSessionsBody(true))}
+      </div>;
+    });
+  };
+
   const searchField = <label className="sidebar-search-field all-sessions-search">
     <Search size={15} aria-hidden="true" />
     <input aria-label="搜索所有 Agent 的会话" placeholder="搜索会话标题或正文" value={query}
@@ -258,8 +481,12 @@ export default function AllSessionsSidebar(props: Props) {
   return <>
     {props.searchAction ? <div className="sidebar-search-row">{searchField}{props.searchAction}</div> : searchField}
     <div className="sidebar-project-toolbar">
-      <div className="sidebar-project-heading"><span className="sidebar-project-title">所有会话</span><span className="sidebar-project-count">{count}</span></div>
+      <div className="sidebar-project-heading"><span className="sidebar-project-title">工作区</span></div>
       <div className="sidebar-project-actions">
+        <SidebarContentFilter value={contentFilter} onChange={setContentFilter} counts={{
+          all: Math.max(sessionCount, tree.length) + visibleBots.length + visibleGroups.length,
+          bot: visibleBots.length, group: visibleGroups.length, session: sessionCount,
+        }} />
         <button type="button" className="ui-icon-button" title={previews ? "切换为单行列表" : "显示双行预览"}
           aria-label="双行预览" aria-pressed={previews} onClick={() => useUIStore.getState().setShowSessionPreviews(!previews)}>
           <ListCollapse size={16} aria-hidden="true" />
@@ -278,24 +505,22 @@ export default function AllSessionsSidebar(props: Props) {
         <SidebarRefreshButton loading={loading} error={error} subject="所有会话" onRefresh={() => void load(true)} />
       </div>
     </div>
-    <div ref={scroll} className="app-sidebar-scroll all-sessions-list" aria-label="所有 Agent 会话" aria-busy={(loading || discovering) && !showingCache && !tree.length}
+    <div ref={scroll} className={`app-sidebar-scroll all-sessions-list${sectionDragPreview ? " is-reordering" : ""}`} aria-label="所有 Agent 会话" aria-busy={(loading || discovering) && !showingCache && !hasVisibleItems}
       onScroll={event => {
         const node = event.currentTarget;
         if (canAppend && node.scrollTop > 0 && node.scrollHeight - node.scrollTop - node.clientHeight < 120) void load(false);
       }}>
       {error && <div role="alert" className="sidebar-load-error"><span>{error}</span><button onClick={() => void load(true)}>重试</button></div>}
-      {(loading || discovering) && !tree.length && !showingCache && <p className="all-sessions-empty" role="status">正在加载所有会话…</p>}
-      {(!loading || showingCache) && !discovering && !error && !tree.length && <p className="all-sessions-empty">{filterActive
-        ? "当前列表没有进行中或待确认的会话" : normalized ? "没有匹配的会话" : "暂无会话，开始一个新任务吧"}</p>}
+      {(loading || discovering) && !hasVisibleItems && !showingCache && <p className="all-sessions-empty" role="status">正在加载所有会话…</p>}
+      {(!loading || showingCache) && !discovering && !error && !hasVisibleItems && <p className="all-sessions-empty">{
+        contentFilter === "bot" ? (normalized ? "没有匹配的 Bot" : "暂无 Bot，切换「全部」后点 Bot 分组右侧 + 新增")
+          : contentFilter === "group" ? (normalized ? "没有匹配的群聊" : "暂无群聊，切换「全部」后点群聊分组右侧 + 新增")
+            : filterActive ? "当前列表没有进行中或待确认的会话"
+              : normalized ? "没有匹配的会话" : "暂无会话，开始一个新任务吧"
+      }</p>}
       {normalized && indexing && <p className="sidebar-cache-state" role="status">正在索引历史正文</p>}
-      {groups ? groups.map(([label, rows]) => <Fragment key={label}>
-        <button type="button" className="session-date-heading" aria-expanded={!collapsed.has(label)}
-          onClick={() => toggleDate(label)}>
-          <ChevronRight size={14} aria-hidden="true" />{label}
-        </button>
-        {!collapsed.has(label) && rows.map(renderSession)}
-      </Fragment>) : tree.map(renderSession)}
-      {hasMore && <div ref={boundary} className="all-sessions-boundary">
+      {renderBody()}
+      {!sessionListClosed && (contentFilter === "all" || contentFilter === "session") && hasMore && <div ref={boundary} className="all-sessions-boundary">
         {appending && <div className="all-sessions-loading" role="status">
           <div className="session-preview-skeleton" aria-hidden="true"><i /><i /><i /></div>
           <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />正在加载更早的会话…
@@ -303,7 +528,7 @@ export default function AllSessionsSidebar(props: Props) {
         {appendError && <div role="alert" className="sidebar-load-error"><span>{appendError}</span>
           <button type="button" disabled={loading} onClick={() => void load(false)}>重试</button></div>}
       </div>}
-      {discovering && tree.length > 0 ? <p className="sidebar-cache-state" role="status">正在后台同步会话…</p>
+      {discovering && hasVisibleItems ? <p className="sidebar-cache-state" role="status">正在后台同步会话…</p>
         : showingCache && <p className="sidebar-cache-state" role="status">{loading ? "显示缓存，正在后台更新…" : "当前显示缓存"}</p>}
     </div>
   </>;

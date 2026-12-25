@@ -18,6 +18,8 @@ import { ExternalLink, Hand, Keyboard, LoaderCircle, Lock, LockOpen, Mic, MicOff
 import type { BrowserLiveApi, BrowserLiveSession } from "../../../contracts/agent-api";
 
 import { BrowserLiveTouch } from "./browser-live-touch";
+import { DesktopTouchDeck } from "./DesktopTouchDeck";
+import { trackpadLayoutMode } from "./desktop-trackpad";
 import { trackBrowserLiveViewport } from "./browser-live-viewport";
 import {
   formatRemoteVideoStats,
@@ -332,6 +334,8 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
   adaptiveZoomRef.current = zoom;
   const [panMode, setPanMode] = useState(false);
   const [surfaceSize, setSurfaceSize] = useState({ width: 0, height: 0 });
+  const surfaceHostRef = useRef<HTMLDivElement>(null);
+  const [surfaceHostSize, setSurfaceHostSize] = useState({ width: 0, height: 0 });
   const viewportRef = useRef<HTMLDivElement>(null);
   const panStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const pointerDown = useRef(false);
@@ -373,6 +377,17 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
   const lastTapRef = useRef<{ at: number; x: number; y: number } | null>(null);
   const [pingMs, setPingMs] = useState<number | null>(null);
   const [quickKeysOpen, setQuickKeysOpen] = useState(false);
+  const [rotateLandscape, setRotateLandscape] = useState(false);
+  const rotatedFullscreenRef = useRef(false);
+  const [coarsePointer, setCoarsePointer] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia("(pointer: coarse)");
+    const update = () => setCoarsePointer(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const wakeLockRef = useRef<{ release(): Promise<void> } | null>(null);
   // Real-time WebRTC video (desktop source); JPEG frames remain the fallback.
   const [webrtcState, setWebrtcState] = useState<"off" | "connecting" | "live" | "failed">("off");
@@ -484,6 +499,16 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
     if (!open || !element) return;
     const observer = new ResizeObserver(() => {
       setSurfaceSize({ width: element.clientWidth, height: element.clientHeight });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open, isDesktop, projectionExpanded]);
+
+  useEffect(() => {
+    const element = surfaceHostRef.current;
+    if (!open || !element) return;
+    const observer = new ResizeObserver(() => {
+      setSurfaceHostSize({ width: element.clientWidth, height: element.clientHeight });
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -1225,13 +1250,20 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
     if (input.kind === "pointer") remoteCursorRef.current?.localPoint(input);
     const normalized = { ...input, mobile: window.matchMedia("(pointer: coarse)").matches };
     const fallback = (value: Record<string, unknown>) => api.request<(Record<string, unknown> & { input?: { error?: string } }) | null>("browser:input", { sessionId: selected.id, input: value });
-    return (remoteInputRef.current?.dispatch(normalized, fallback) ?? fallback(normalized))
+    // Unstamped WebSocket delivery bypasses the WebRTC reliable ledger, so input
+    // still reaches the Mac even when the direct input channel was invalidated.
+    const viaWebSocket = () => {
+      const { direct: _direct, ...wsInput } = normalized as Record<string, unknown> & { direct?: unknown };
+      return fallback(wsInput);
+    };
+    return (remoteInputRef.current ? remoteInputRef.current.dispatch(normalized, fallback).catch(() => viaWebSocket()) : viaWebSocket())
       .then((result) => {
         if ((result?.input as { error?: string } | undefined)?.error) throw new Error((result!.input as { error: string }).error);
         return result;
       })
       .catch((requestError) => {
-        if ((requestError as { code?: string })?.code !== "ECANCELED") setError(requestError instanceof Error ? requestError.message : "浏览器输入失败");
+        const noisy = input.kind === "pointer" && (input.action === "move" || input.action === "wheel");
+        if (!noisy && (requestError as { code?: string })?.code !== "ECANCELED") setError(requestError instanceof Error ? requestError.message : "浏览器输入失败");
         return null;
       });
   }, [api, selected, pendingDisplayId, pendingQuality]);
@@ -1343,21 +1375,92 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
     });
   }, [api, liveDisplays, selectedId, canAdjustCapture, pendingDisplayId, pendingQuality]);
 
+  // Once the phone is physically rotated to landscape, native orientation already
+  // matches — drop CSS rotation so it never double-rotates.
+  useEffect(() => {
+    if (!rotateLandscape) return;
+    const check = () => {
+      if (window.innerWidth > window.innerHeight * 1.2) setRotateLandscape(false);
+    };
+    window.addEventListener("resize", check);
+    window.addEventListener("orientationchange", check);
+    return () => {
+      window.removeEventListener("resize", check);
+      window.removeEventListener("orientationchange", check);
+    };
+  }, [rotateLandscape]);
+
+  const toggleLandscapeOrientation = useCallback(async (enable: boolean) => {
+    if (!enable) {
+      setRotateLandscape(false);
+      try { window.screen.orientation?.unlock?.(); } catch { /* unsupported */ }
+      if (rotatedFullscreenRef.current && document.exitFullscreen) {
+        rotatedFullscreenRef.current = false;
+        await document.exitFullscreen().catch(() => undefined);
+      }
+      return;
+    }
+    // Native Screen Orientation API requires fullscreen on Android/iPadOS and is
+    // unsupported on iPhone Safari — fall back to CSS 90° rotation when it throws.
+    let nativeLocked = false;
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+        rotatedFullscreenRef.current = true;
+      }
+      if (window.screen.orientation?.lock) {
+        await window.screen.orientation.lock("landscape");
+        nativeLocked = true;
+      }
+    } catch { /* iOS iPhone or fullscreen denied: use CSS rotation */ }
+    setRotateLandscape(!nativeLocked);
+  }, []);
+
   const pointerCoordinates = useCallback((event: React.PointerEvent<HTMLElement> | React.WheelEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const viewport = frame?.viewport ?? selected?.viewport;
     if (!viewport) return null;
-    const scale = Math.min(rect.width / viewport.width, rect.height / viewport.height);
+    // Under CSS rotate(90deg) on the backdrop, getBoundingClientRect is axis-aligned:
+    // its screen width is the panel's layout height and vice versa.
+    const layoutW = rotateLandscape ? rect.height : rect.width;
+    const layoutH = rotateLandscape ? rect.width : rect.height;
+    let localX = event.clientX - rect.left;
+    let localY = event.clientY - rect.top;
+    if (rotateLandscape) {
+      const dx = event.clientX - (rect.left + rect.width / 2);
+      const dy = event.clientY - (rect.top + rect.height / 2);
+      localX = dy + layoutW / 2;
+      localY = -dx + layoutH / 2;
+    }
+    const scale = Math.min(layoutW / viewport.width, layoutH / viewport.height);
     const contentWidth = viewport.width * scale;
     const contentHeight = viewport.height * scale;
-    const offsetX = (rect.width - contentWidth) / 2;
-    const offsetY = (rect.height - contentHeight) / 2;
-    const x = (event.clientX - rect.left - offsetX) / contentWidth;
-    const y = (event.clientY - rect.top - offsetY) / contentHeight;
+    const offsetX = (layoutW - contentWidth) / 2;
+    const offsetY = (layoutH - contentHeight) / 2;
+    const x = (localX - offsetX) / contentWidth;
+    const y = (localY - offsetY) / contentHeight;
     if (x < 0 || x > 1 || y < 0 || y > 1) return null;
     return { x, y };
-  }, [frame?.viewport, selected?.viewport]);
+  }, [frame?.viewport, selected?.viewport, rotateLandscape]);
 
+  // Use the unclipped surface dimensions: once the portrait deck shrinks the
+  // viewport, using the viewport size would flip into "landscape" and collapse
+  // the trackpad into side rails.
+  const touchDeckLayout = !imeOn && !quickKeysOpen
+    ? trackpadLayoutMode({ coarsePointer, isDesktop, hasControl, panMode, width: surfaceHostSize.width, height: surfaceHostSize.height })
+    : null;
+  // Portrait: the picture keeps its native aspect ratio at full width, and the
+  // Magic Trackpad takes EVERYTHING below it (floored at 28% so an ultra-wide
+  // capture still leaves a usable pad). Computed from the unclipped host size,
+  // so no layout feedback loop with the viewport above.
+  const portraitDeckHeight = touchDeckLayout === "portrait" && surfaceHostSize.width && surfaceHostSize.height
+    ? Math.round(Math.max(
+        surfaceHostSize.height * 0.28,
+        surfaceHostSize.height - 48 - surfaceHostSize.width
+          * ((frame?.viewport ?? selected?.viewport)?.height ?? 900)
+          / ((frame?.viewport ?? selected?.viewport)?.width ?? 1440),
+      ))
+    : 0;
   if (!open || typeof document === "undefined") return null;
 
   const controllable = selected?.online && !selected.controlledByAnotherViewer;
@@ -1382,11 +1485,11 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
           ? "暂无桌面直播"
           : "暂无浏览器直播";
   const emptyDetail = selected?.availability === "unavailable"
-    ? selected.capabilityError || (isDesktop ? "需要在桌面 App 中开启并授予屏幕录制权限" : "当前浏览器不支持实时画面传输")
+    ? selected.capabilityError || (isDesktop ? "请在电脑的「设置 → 通用 → 远程桌面」中检查桌面直播和屏幕录制权限" : "当前浏览器不支持实时画面传输")
     : sessions.length
       ? "画面开始后会自动显示"
       : isDesktop || projection
-        ? "在桌面 App 设置中开启「桌面直播与远程控制」后，画面会出现在这里"
+        ? "请在电脑的「设置 → 通用 → 远程桌面」中开启桌面直播"
         : "Agent 开始浏览网页后，会话会出现在这里";
   const remoteVideoStatsLabel = formatRemoteVideoStats(remoteVideoStats);
   const remoteVideoDecoderLabel = formatRemoteVideoDecoder(remoteVideoStats);
@@ -1409,7 +1512,7 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
   }
 
   const content = (
-    <div ref={backdropRef} className={`browser-live-backdrop${embedded ? " browser-live-backdrop--embedded" : ""}${projection ? " browser-live-backdrop--session" : ""}`} style={{ visibility: active ? undefined : "hidden", pointerEvents: active ? undefined : "none" }} aria-hidden={!active} data-tab-swipe-ignore role="presentation" onMouseDown={(event) => {
+    <div ref={backdropRef} className={`browser-live-backdrop${embedded ? " browser-live-backdrop--embedded" : ""}${projection ? " browser-live-backdrop--session" : ""}${rotateLandscape ? " is-rotated-landscape" : ""}`} style={{ visibility: active ? undefined : "hidden", pointerEvents: active ? undefined : "none" }} aria-hidden={!active} data-tab-swipe-ignore role="presentation" onMouseDown={(event) => {
       if (!embedded && event.target === event.currentTarget) onClose();
     }}>
       <section ref={panelRef} className={`browser-live-panel ${fullscreen ? "is-fullscreen" : ""}${projection ? " browser-live-panel--session" : ""}`} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : true} aria-label={projection ? "会话桌面" : "浏览器直播"}>
@@ -1441,7 +1544,8 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
           </div>
         </header>
 
-        <div className={`browser-live-surface ${hasControl ? "is-controlling" : ""} has-zoom ${hasControl && !panMode && quickKeysOpen ? "has-quickkeys" : ""}`}>
+        <div ref={surfaceHostRef} className={`browser-live-surface ${hasControl ? "is-controlling" : ""} has-zoom ${hasControl && !panMode && quickKeysOpen ? "has-quickkeys" : ""}${touchDeckLayout ? ` has-touch-deck has-touch-deck--${touchDeckLayout}` : ""}`}
+          style={portraitDeckHeight ? { ["--touch-deck-height" as string]: `${portraitDeckHeight}px` } : undefined}>
           {lockNotice && <span className="session-desktop-lock-notice" role="status">{lockNotice}</span>}
           {(
             <div className="browser-live-zoom" role="group" aria-label="桌面画面缩放">
@@ -1592,6 +1696,7 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
                 />
               </span>
               <button type="button" aria-label="快捷键条" aria-pressed={quickKeysOpen} title="展开/收起快捷键（Esc/Tab/复制/粘贴/方向键）" disabled={!frame || !hasControl} onClick={() => setQuickKeysOpen((open) => !open)}><Keyboard size={15} />{quickKeysOpen ? "收起" : "快捷键"}</button>
+              {coarsePointer && <button type="button" aria-label="切换横屏方向" aria-pressed={rotateLandscape} title="旋转成横屏显示（横握手机观看）" onClick={() => { void toggleLandscapeOrientation(!rotateLandscape); }}>{rotateLandscape ? "竖屏" : "横屏"}</button>}
               <button type="button" aria-label="窗口控制" title="全屏看不到左上角按钮时用：第 1 次点=退出全屏（ESC + Ctrl+Cmd+F），第 2 次点=关闭窗口（Cmd+W）" disabled={!frame || !hasControl} onClick={() => {
                 const now = Date.now();
                 if (now - windowControlAtRef.current < 2500) {
@@ -1644,6 +1749,9 @@ export default function BrowserLivePanel({ open, active = true, embedded = false
                 ? "画面当前为只读 · 点击画面开始控制"
                 : "滑动滚动 · 轻点点击 · 双击打开 · 长按拖动 · 按住1秒右键 · 双指缩放"}
             </div>
+          )}
+          {touchDeckLayout && (
+            <DesktopTouchDeck key={touchDeckLayout} layout={touchDeckLayout} sendInput={sendInput} sendKey={sendKey} />
           )}
           <div ref={viewportRef} className="browser-live-viewport" onMouseDown={(event) => {
             // A keyboard resize can move the picture before compatibility

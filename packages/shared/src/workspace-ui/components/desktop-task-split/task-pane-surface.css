@@ -46,6 +46,4 @@
   .task-pane-surface .collab-messages { padding: 12px 8px; }
   .task-pane-surface .collab-composer-area { padding: 7px; }
   .task-pane-surface .collab-composer-hint { display: none; }
-  .task-pane-surface .desktop-permission-row { flex-wrap: wrap; }
-  .task-pane-remote-desktop .desktop-permission-settings > div { flex-wrap: wrap; }
 }

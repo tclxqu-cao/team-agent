@@ -1964,7 +1964,8 @@ input:focus, select:focus, textarea:focus {
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 .chat-message-content:hover .msg-actions > .msg-action-button:not(.msg-goal-marker),
-.chat-message-content:focus-within .msg-actions > .msg-action-button:not(.msg-goal-marker) { opacity: 1; }
+.chat-message-content:focus-within .msg-actions > .msg-action-button:not(.msg-goal-marker),
+.chat-message-content .msg-actions > .msg-action-button.memory-reference-button[aria-expanded="true"] { opacity: 1; }
 
 @media (hover: none) {
   .chat-message-content .msg-actions > .msg-action-button:not(.msg-goal-marker) { opacity: 1; }

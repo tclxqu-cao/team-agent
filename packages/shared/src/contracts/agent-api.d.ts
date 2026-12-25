@@ -694,6 +694,9 @@ export interface DesktopUnlockStatus {
 }
 
 export interface DesktopLiveStatus {
+  platform?: string | null;
+  supported?: boolean;
+  installed?: boolean;
   enabled: boolean;
   permissionScreen: "granted" | "denied" | "not-determined" | "restricted" | "unknown";
   accessibilityTrusted: boolean | null;

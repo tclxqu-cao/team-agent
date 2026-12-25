@@ -9,6 +9,7 @@ import {
 } from "./opencode-runtime-adapter.js";
 import { OpenCodeStreamDisconnect, type OpenCodeServerEvent } from "./opencode-server-client.js";
 import { OpenCodeV2EventCodec, v2Message } from "./opencode-v2-codec.js";
+import type { OpenCodeRuntimeClient } from "./opencode-v2-transport.js";
 import { mergeProjectionMessages } from "../broker/session-projection.js";
 import {
   openCodeFormQuestion, openCodeQuestionId, OPENCODE_QUESTION_ASKED, OPENCODE_QUESTION_RESOLVED,
@@ -29,6 +30,7 @@ function mockServer() {
   let listener: ((event: OpenCodeServerEvent) => void) | undefined;
   const client = {
     predictNextPrompt: vi.fn(async () => "  继续验证一下  "),
+    compactSession: vi.fn<NonNullable<OpenCodeRuntimeClient["compactSession"]>>(async () => undefined),
     questions: {
       list: vi.fn(async (): Promise<OpenCodeQuestionRequest[]> => []),
       reply: vi.fn(async (): Promise<void> => undefined),
@@ -64,6 +66,38 @@ async function drain<T>(iterable: AsyncIterable<T>) {
   for await (const value of iterable) values.push(value);
   return values;
 }
+
+describe("OpenCode manual compaction", () => {
+  it("dispatches a standalone /compact to the native control without sending a prompt", async () => {
+    const fixture = mockServer();
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    const model = { id: "pirten/gpt-6.3-astra", providerID: "magpie" };
+    const events = await drain(adapter.run(session.id, " /compact ", undefined, undefined, undefined, { model }));
+    expect(fixture.client.compactSession).toHaveBeenCalledWith(session.id, model, expect.any(AbortSignal));
+    expect(fixture.client.session.promptAsync).not.toHaveBeenCalled();
+    expect(events.map(event => event.type)).toEqual(["runtime_progress", "done"]);
+  });
+
+  it("surfaces a native compaction failure without retrying as a prompt", async () => {
+    const fixture = mockServer();
+    fixture.client.compactSession.mockRejectedValueOnce(new Error("summary rejected"));
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    const events = await drain(adapter.run(session.id, "/compact"));
+    expect(events.at(-1)).toEqual({ type: "error", message: "summary rejected", code: "NATIVE_PROTOCOL_ERROR" });
+    expect(fixture.client.session.promptAsync).not.toHaveBeenCalled();
+  });
+
+  it("keeps a queued /compact from being steered into the running model as text", async () => {
+    const fixture = mockServer();
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    const running = drain(adapter.run(session.id, "ordinary prompt"));
+    await vi.waitFor(() => expect(fixture.client.session.promptAsync).toHaveBeenCalledOnce());
+    await expect(adapter.steer(session.id, "/compact")).resolves.toBe(false);
+    expect(fixture.client.session.promptAsync).toHaveBeenCalledOnce();
+    fixture.emit({ type: "session.idle", properties: { sessionID: session.id } });
+    await running;
+  });
+});
 
 const questionRequest = openCodeFormQuestion({
   id: "frm_1", sessionID: "ses_1", metadata: { kind: "question" }, fields: [

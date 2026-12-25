@@ -30,11 +30,6 @@ declare module "@agent/shared/workspace-ui/stores/uiStore" {
   };
 }
 
-declare module "@agent/shared/workspace-ui/components/live-view/browser-live-header-context" {
-  export const WebAppHeaderActionsContext: import("react").Context<import("react").ReactNode>;
-  export const BrowserLiveHeaderContext: import("react").Context<import("react").ReactNode>;
-}
-
 declare module "@agent/shared/workspace-ui/components/live-view/BrowserLivePanel" {
   import type { ComponentType } from "react";
   const BrowserLivePanel: ComponentType<{ open: boolean; active?: boolean; embedded?: boolean; agentSessionId?: string | null; showPlayoutExperiment?: boolean; onClose: () => void; onFullscreenChange?: (fullscreen: boolean) => void }>;

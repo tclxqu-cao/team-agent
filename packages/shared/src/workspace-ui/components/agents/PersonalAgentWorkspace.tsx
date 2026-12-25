@@ -37,6 +37,9 @@ type ConversationList = PersonalAgentConversationPage & { botId: string; loading
 
 interface WorkspaceProps {
   sessionRequest?: { sessionId: string };
+  /** 统一会话列表内联模式：不渲染内置 Bot 侧栏，直接打开 botTarget 指定的 Bot 会话 */
+  inline?: boolean;
+  botTarget?: { botId?: string; sessionId?: string } | null;
   onOpenExecution?: (session: MonitoredSession) => void;
   onOpenArtifact?: (path: string, line?: number) => void;
   fileWorkspace?: ReactNode;
@@ -44,7 +47,7 @@ interface WorkspaceProps {
   workspaceHeaderActions?: ChatHeaderActionsProps;
 }
 
-export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions }: WorkspaceProps) {
+export default function PersonalAgentWorkspace({ sessionRequest, inline = false, botTarget, onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions }: WorkspaceProps) {
   const skin = useUIStore(state => state.skin);
   const layout = useUIStore(state => state.layout);
   useEffect(() => { document.documentElement.dataset.skin = skin; }, [skin]);
@@ -66,8 +69,8 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
   const [selectedDesktopBot, setSelectedDesktopBot] = useState(PERSONAL_AGENT_SESSION_ID);
   const [conversations, setConversations] = useState<ConversationList>();
   const conversationRequest = useRef<AbortController>();
-  const initialSessionId = useRef(sessionRequest?.sessionId ?? new URLSearchParams(location.search).get("session"));
-  const explicitConversation = useRef(isPersonalAgentSessionId(initialSessionId.current));
+  const initialSessionId = useRef(botTarget?.sessionId ?? sessionRequest?.sessionId ?? (inline ? null : new URLSearchParams(location.search).get("session")));
+  const explicitConversation = useRef(isPersonalAgentSessionId(initialSessionId.current) || Boolean(inline && botTarget));
   const selectFirstConversation = useRef<string | undefined>(explicitConversation.current ? undefined : PERSONAL_AGENT_SESSION_ID);
   const [conversationToDelete, setConversationToDelete] = useState<PersonalAgentConversation>();
   const [deletingConversation, setDeletingConversation] = useState(false);
@@ -91,7 +94,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
   const sidebarId = useId();
   const railId = useId();
   const inspectorId = useId();
-  const inspectorVisible = desktopBot && !fileWorkspace && (inspectorOpen ?? !narrow);
+  const inspectorVisible = desktopBot && !fileWorkspace && (inspectorOpen ?? (!narrow && !inline));
   const directoryReady = Boolean(directory);
   const activeBotId = desktopBot ? selectedDesktopBot : current?.botId;
   const activeSessionId = current?.session.id;
@@ -159,9 +162,18 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
   }, [openChat]);
 
   useEffect(() => {
+    if (inline) return;
     const sessionId = sessionRequest?.sessionId ?? initialSessionId.current;
     if (sessionId) openNotificationConversation(sessionId);
-  }, [sessionRequest, openNotificationConversation]);
+  }, [inline, sessionRequest, openNotificationConversation]);
+
+  const inlineTargetKey = inline ? `${botTarget?.botId ?? ""}:${botTarget?.sessionId ?? ""}` : "";
+  useEffect(() => {
+    if (!inline || !botTarget || (!botTarget.botId && !botTarget.sessionId)) return;
+    void openChat(botTarget.botId, undefined, botTarget.sessionId);
+    // botTarget is keyed by caller on selection change; avoid re-opening while typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inlineTargetKey]);
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -231,14 +243,14 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
       if (controller.signal.aborted) return;
       setDirectory(result);
       if (result.bots.length) {
-        if (!desktopBot && !explicitConversation.current) void openChat(PERSONAL_AGENT_SESSION_ID);
+        if (!inline && !desktopBot && !explicitConversation.current) void openChat(PERSONAL_AGENT_SESSION_ID);
       }
       else setDrawerOpen(true);
     }).catch(cause => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "无法加载 Bot 列表");
     });
     return () => { controller.abort(); openRequest.current?.abort(); };
-  }, [desktopBot, openChat, revision]);
+  }, [desktopBot, inline, openChat, revision]);
 
   useEffect(() => {
     if (!deleteTarget) return;
@@ -428,7 +440,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
 
   return <section className={`personal-agent-workspace layout-${layout}${desktopBot ? " personal-agent-workspace--desktop" : ""}${mobileHome ? ` personal-agent-workspace--mobile${railCollapsed ? " is-rail-collapsed" : ""}` : ""}`} aria-label="我的 Bot">
     <SessionCompletionTracker viewedSessionId={visible && !opening ? current?.session.id ?? null : null} />
-    {!mobileHome && drawerOpen && <button type="button" className="personal-agent-workspace-scrim" aria-label="收起 Bot 列表" onClick={() => setDrawerOpen(false)} />}
+    {!mobileHome && !inline && drawerOpen && <button type="button" className="personal-agent-workspace-scrim" aria-label="收起 Bot 列表" onClick={() => setDrawerOpen(false)} />}
     {narrow && inspectorVisible && <button type="button" className="personal-agent-workspace-scrim" aria-label="收起会话详情" onClick={() => setInspectorOpen(false)} />}
     {mobileHome ? <aside className="personal-agent-mobile-rail" aria-label="Bot 栏">
       <button type="button" className="personal-agent-mobile-rail-toggle" aria-controls={railId} aria-expanded={!railCollapsed}
@@ -452,7 +464,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
         <button type="button" className="personal-agent-mobile-add" disabled={!directory} aria-label="新建 Bot"
           onClick={() => setPanel({ kind: "settings" })}><Plus size={19} aria-hidden="true" /></button>
       </div>
-    </aside> : <aside id={sidebarId} className={`personal-agent-workspace-sidebar${drawerOpen ? " is-open" : ""}`} aria-label="Bot 列表">
+    </aside> : inline ? null : <aside id={sidebarId} className={`personal-agent-workspace-sidebar${drawerOpen ? " is-open" : ""}`} aria-label="Bot 列表">
       <header className="personal-agent-workspace-header">
         <h2>我的 Bot</h2>
         {desktopBot && activeBot && <button type="button" className="ui-icon-button" aria-label="新建会话" title="新建会话"
@@ -542,7 +554,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
         desktopWorkspaceActive={visible}
         sessionDesktopEnabled={visible}
         sessionNavigationPending={opening} onOpenArtifact={desktopBot ? openBotArtifact : openArtifact}
-        chatHeaderLeading={mobileHome ? undefined : openListButton}
+        chatHeaderLeading={mobileHome || inline ? undefined : openListButton}
         paneControls={desktopHeaderActions}
         workspaceHeaderActions={workspaceHeaderActions}
         desktopBot={desktopBot ? {
@@ -553,7 +565,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, onOpenExecution
           onShowQuestion: () => { if (narrow) setInspectorOpen(false); },
         } : undefined}
         mobileBot={mobileHome ? { header: botHeader } : undefined} renderBotDispatch={renderDispatch} onBotForked={openForkedBot} />
-      : <div className="chat-top-bar personal-agent-workspace-empty-header">{mobileHome ? botHeader : <>{openListButton}<span>{desktopBot ? activeBot?.name ?? "会话" : "会话"}</span>{desktopHeaderActions}</>}</div>}
+      : <div className="chat-top-bar personal-agent-workspace-empty-header">{mobileHome ? botHeader : <>{!inline && openListButton}<span>{desktopBot ? activeBot?.name ?? "会话" : "会话"}</span>{desktopHeaderActions}</>}</div>}
       {!current && workspaceHeaderActions && <ChatHeaderActions {...workspaceHeaderActions} />}
       {opening && <SessionLoading className="personal-agent-workspace-placeholder" label="正在打开 Bot" />}
       {error && <div className="personal-agent-workspace-error" role="alert">

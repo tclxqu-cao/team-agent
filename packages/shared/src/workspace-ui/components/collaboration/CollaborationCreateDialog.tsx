@@ -84,10 +84,14 @@ function MemberEditor({
     };
   }, [member.agentType]);
   return (
-    <fieldset className="collab-member-editor">
+    <fieldset
+      className={`collab-member-editor${owner ? " is-owner" : ""}`}
+    >
       <legend>
         {owner ? <Crown size={14} /> : <Users size={14} />}
-        {owner ? "群主" : `成员 ${index}`}{supervisor ? " · 监工" : ""}
+        {owner ? "群主" : `成员 ${index}`}
+        {supervisor ? " · 监工" : ""}
+        {owner && <span className="collab-member-badge">主理</span>}
       </legend>
       {onRemove && (
         <button
@@ -106,7 +110,6 @@ function MemberEditor({
             value={member.name}
             maxLength={100}
             onChange={(e) => onChange({ ...member, name: e.target.value })}
-            required
           />
         </label>
         <label>
@@ -202,13 +205,6 @@ function MemberEditor({
       <details className="collab-role-options" open={supervisor || undefined}>
         <summary>
           <span>定位与职责</span>
-          <span className="collab-muted">
-            {member.role.trim()
-              ? "已设置"
-              : owner
-                ? "默认安排与汇总"
-                : "留空由群主分配"}
-          </span>
           <ChevronDown size={14} />
         </summary>
         <textarea
@@ -259,6 +255,7 @@ export default function CollaborationCreateDialog({
   const [supervisorId, setSupervisorId] = useState(initialGroup ? initialGroup.monitoring?.supervisorId ?? "" : members[0].id);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [tab, setTab] = useState<"basic" | "members" | "sessions">("basic");
   const [directoryPickerOpen, setDirectoryPickerOpen] = useState(false);
   const [directoryChosen, setDirectoryChosen] = useState(!!initialGroup?.cwd);
   const [choosingDirectory, setChoosingDirectory] = useState(false);
@@ -306,12 +303,15 @@ export default function CollaborationCreateDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="collab-create-title"
+        noValidate
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
           setError("");
           try {
             if (!directory.trim()) throw new Error("请先选择工作目录");
+            if (members.some((m) => !m.name.trim()))
+              throw new Error("请填写每个成员的名称");
             const unavailable = members.find(
               (m) =>
                 health.find((h) => h.agentType === m.agentType)?.available ===
@@ -341,8 +341,11 @@ export default function CollaborationCreateDialog({
           }
         }}
       >
-        <header>
-          <div>
+        <header className="collab-create-header">
+          <div className="collab-create-avatar" aria-hidden="true">
+            <Users size={28} />
+          </div>
+          <div className="collab-create-headline">
             <span className="collab-eyebrow">一起完成一件事</span>
             <h2 id="collab-create-title">
               {initialGroup ? "修改协作群" : "拉个协作群"}
@@ -350,6 +353,7 @@ export default function CollaborationCreateDialog({
           </div>
           <button
             type="button"
+            className="collab-create-close"
             aria-label="关闭群设置"
             onClick={onClose}
             disabled={busy}
@@ -357,84 +361,150 @@ export default function CollaborationCreateDialog({
             <X size={20} />
           </button>
         </header>
+        <nav className="collab-create-nav" aria-label="协作群设置分类">
+          <button
+            type="button"
+            className={tab === "basic" ? "is-active" : undefined}
+            aria-current={tab === "basic" ? "page" : undefined}
+            onClick={() => setTab("basic")}
+          >
+            基本设置
+          </button>
+          <button
+            type="button"
+            className={tab === "members" ? "is-active" : undefined}
+            aria-current={tab === "members" ? "page" : undefined}
+            onClick={() => setTab("members")}
+          >
+            成员与职责 <span className="collab-create-count">{members.length}</span>
+          </button>
+          <button
+            type="button"
+            className={tab === "sessions" ? "is-active" : undefined}
+            aria-current={tab === "sessions" ? "page" : undefined}
+            onClick={() => setTab("sessions")}
+          >
+            关联原始会话 <span className="collab-create-count">{targets.length}</span>
+          </button>
+        </nav>
         <div className="collab-create-scroll">
-          <div className="collab-group-fields">
-            <label>
-              <span>群名称</span>
-              <input
-                autoFocus
-                value={name}
-                maxLength={100}
-                placeholder="例如：产品开发小组"
-                onChange={(e) => setName(e.target.value)}
+          <section className="collab-tab-panel" hidden={tab !== "basic"}>
+            <div className="collab-group-fields">
+              <label>
+                <span>群名称</span>
+                <input
+                  autoFocus
+                  value={name}
+                  maxLength={100}
+                  placeholder="例如：产品开发小组"
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label>
+                <span>工作目录</span>
+                <button
+                  type="button"
+                  className="collab-directory-picker"
+                  aria-label="选择工作目录"
+                  aria-haspopup="dialog"
+                  aria-expanded={directoryPickerOpen}
+                  title={directory || "选择工作目录"}
+                  disabled={busy || choosingDirectory}
+                  onClick={() => void chooseDirectory()}
+                >
+                  <FolderOpen size={16} aria-hidden="true" />
+                  <span className={directory ? undefined : "collab-muted"}>
+                    {choosingDirectory ? "正在选择…" : directory || "选择工作目录"}
+                  </span>
+                  <Plus size={16} aria-hidden="true" />
+                </button>
+              </label>
+            </div>
+            <div className="collab-section-title">
+              <strong>成员概览</strong>
+              <span className="collab-muted">
+                {members.length} 位成员 · 最多同时工作 {Math.min(parallel, members.length)} 人
+              </span>
+            </div>
+            <ul className="collab-create-roster" aria-label="成员概览">
+              {members.map((member, index) => {
+                const owner = member.id === ownerId;
+                return (
+                  <li key={member.id}>
+                    <button type="button" onClick={() => setTab("members")}>
+                      <span className="collab-member-icon" aria-hidden="true">
+                        {owner ? <Crown size={13} /> : <Users size={13} />}
+                      </span>
+                      <strong>{member.name || (owner ? "群主" : `成员 ${index}`)}</strong>
+                      {owner && <span className="collab-member-badge">主理</span>}
+                      <small>{AGENT_NAMES[member.agentType]}</small>
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+          <section className="collab-tab-panel" hidden={tab !== "members"}>
+            <div className="collab-section-title">
+              <strong>成员与职责</strong>
+            </div>
+            <div className="collab-group-fields">
+              <label>
+                群主
+                <CollaborationSelect
+                  value={ownerId}
+                  onChange={(e) => setOwnerId(e.target.value)}
+                >
+                  {members.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name}
+                    </option>
+                  ))}
+                </CollaborationSelect>
+              </label>
+              <label>
+                最多同时工作
+                <CollaborationSelect
+                  value={Math.min(parallel, members.length)}
+                  onChange={(e) => setParallel(Number(e.target.value))}
+                >
+                  {members.map((_, i) => (
+                    <option key={i + 1} value={i + 1}>
+                      {i + 1} 人
+                    </option>
+                  ))}
+                </CollaborationSelect>
+              </label>
+            </div>
+            {members.map((member, index) => (
+              <MemberEditor
+                key={member.id}
+                member={member}
+                index={index}
+                owner={member.id === ownerId}
+                supervisor={targets.length > 0 && member.id === supervisorId}
+                health={health}
+                onChange={(next) =>
+                  setMembers((current) =>
+                    current.map((m) => (m.id === next.id ? next : m)),
+                  )
+                }
+                onRemove={
+                  member.id !== ownerId && members.length > 2
+                    ? () => {
+                        if (member.id === supervisorId) setSupervisorId("");
+                        setMembers((current) =>
+                          current.filter((m) => m.id !== member.id),
+                        )
+                      }
+                    : undefined
+                }
               />
-            </label>
-            <label>
-              <span>工作目录</span>
-              <button
-                type="button"
-                className="collab-directory-picker"
-                aria-label="选择工作目录"
-                aria-haspopup="dialog"
-                aria-expanded={directoryPickerOpen}
-                title={directory || "选择工作目录"}
-                disabled={busy || choosingDirectory}
-                onClick={() => void chooseDirectory()}
-              >
-                <FolderOpen size={16} aria-hidden="true" />
-                <span className={directory ? undefined : "collab-muted"}>
-                  {choosingDirectory ? "正在选择…" : directory || "选择工作目录"}
-                </span>
-                <Plus size={16} aria-hidden="true" />
-              </button>
-            </label>
-          </div>
-          <p className="collab-create-hint collab-muted">
-            {initialGroup
-              ? "配置保存后用于新讨论，已有讨论和聊天记录保留。"
-              : "Agent 可重复加入，职责留空由群主分配。"}
-          </p>
-          {members.map((member, index) => (
-            <MemberEditor
-              key={member.id}
-              member={member}
-              index={index}
-              owner={member.id === ownerId}
-              supervisor={targets.length > 0 && member.id === supervisorId}
-              health={health}
-              onChange={(next) =>
-                setMembers((current) =>
-                  current.map((m) => (m.id === next.id ? next : m)),
-                )
-              }
-              onRemove={
-                member.id !== ownerId && members.length > 2
-                  ? () => {
-                      if (member.id === supervisorId) setSupervisorId("");
-                      setMembers((current) =>
-                        current.filter((m) => m.id !== member.id),
-                      )
-                    }
-                  : undefined
-              }
-            />
-          ))}
-          <div className="collab-create-actions">
-            <label>
-              群主
-              <CollaborationSelect
-                value={ownerId}
-                onChange={(e) => setOwnerId(e.target.value)}
-              >
-                {members.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.name}
-                  </option>
-                ))}
-              </CollaborationSelect>
-            </label>
+            ))}
             <button
               type="button"
+              className="collab-create-add"
               disabled={members.length >= 20}
               onClick={() =>
                 setMembers((current) => [...current, newMember(current.length)])
@@ -443,45 +513,44 @@ export default function CollaborationCreateDialog({
               <Plus size={16} />
               添加成员
             </button>
-            <label>
-              最多同时工作
-              <CollaborationSelect
-                value={Math.min(parallel, members.length)}
-                onChange={(e) => setParallel(Number(e.target.value))}
-              >
-                {members.map((_, i) => (
-                  <option key={i + 1} value={i + 1}>
-                    {i + 1} 人
-                  </option>
-                ))}
-              </CollaborationSelect>
-            </label>
-          </div>
-          <MonitoredSessionPicker value={targets} onChange={setTargets}/>
-          {targets.length > 0 && <label className="collab-supervisor-select">监工
-            <CollaborationSelect aria-label="选择监工成员" value={supervisorId} onChange={event => setSupervisorId(event.target.value)}>
-              <option value="">仅关联，不启用监工</option>
-              {members.map(member => <option value={member.id} key={member.id}>{member.name} · {AGENT_NAMES[member.agentType]}</option>)}
-            </CollaborationSelect>
-            <small className="collab-muted">复用该成员的 Agent、模型和职责，关闭看板后继续监管。</small>
-          </label>}
-        </div>
-        {error && (
-          <p className="collab-error" role="alert">
-            {error}
-          </p>
-        )}
-        <footer>
-          <span className="collab-muted">
-            职责可以留空，发送任务后由群主分配。
-          </span>
-          <button
-            className="collab-primary"
-            disabled={busy || choosingDirectory || !directory.trim()}
-            type="submit"
+          </section>
+          <section
+            className="collab-tab-panel collab-tab-panel--sessions"
+            hidden={tab !== "sessions"}
           >
-            {busy ? "正在保存…" : initialGroup ? "保存修改" : "创建并打开群"}
-          </button>
+            <MonitoredSessionPicker value={targets} onChange={setTargets}/>
+            {targets.length > 0 && <label className="collab-supervisor-select">监工
+              <CollaborationSelect aria-label="选择监工成员" value={supervisorId} onChange={event => setSupervisorId(event.target.value)}>
+                <option value="">仅关联，不启用监工</option>
+                {members.map(member => <option value={member.id} key={member.id}>{member.name} · {AGENT_NAMES[member.agentType]}</option>)}
+              </CollaborationSelect>
+              <small className="collab-muted">复用该成员的 Agent、模型和职责，关闭看板后继续监管。</small>
+            </label>}
+          </section>
+          {error && (
+            <p className="collab-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        <footer>
+          <div className="collab-create-footer-actions">
+            <button
+              type="button"
+              className="collab-create-cancel"
+              onClick={onClose}
+              disabled={busy}
+            >
+              取消
+            </button>
+            <button
+              className="collab-primary"
+              disabled={busy || choosingDirectory || !directory.trim()}
+              type="submit"
+            >
+              {busy ? "正在保存…" : initialGroup ? "保存修改" : "创建并打开群"}
+            </button>
+          </div>
         </footer>
       </form>
       <HostProjectPicker

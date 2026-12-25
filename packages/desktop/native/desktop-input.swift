@@ -581,6 +581,132 @@ struct HelperError: Error, CustomStringConvertible {
     init(_ description: String, code: String = "unlock_failed") { self.description = description; self.code = code }
 }
 
+// Trackpad system gestures. macOS 26's WindowManager ignores synthetic CGEvent
+// hotkeys (Ctrl+ArrowUp never reaches Mission Control), so system-level gestures
+// are executed through LaunchServices and SkyLight directly from this already
+// trusted helper instead of posting keyboard events.
+private typealias SpaceMainConnFn = @convention(c) () -> Int32
+private typealias SpaceCopyDisplaysFn = @convention(c) (Int32) -> CFArray?
+private typealias SpaceSetCurrentFn = @convention(c) (Int32, CFString, UInt64) -> Int32
+private typealias SpaceWindowListFn = @convention(c) (Int32, UInt32, CFArray, UInt32, UnsafeMutablePointer<UInt64>?, UnsafeMutablePointer<UInt64>?) -> CFArray?
+private typealias SpaceAXWindowFn = @convention(c) (AXUIElement, UnsafeMutablePointer<UInt32>) -> AXError
+
+private func displayUUID(atX x: CGFloat, y: CGFloat) -> String? {
+    var count: UInt32 = 0
+    CGGetOnlineDisplayList(0, nil, &count)
+    guard count > 0 else { return nil }
+    var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    CGGetOnlineDisplayList(count, &ids, &count)
+    let point = CGPoint(x: x, y: y)
+    for id in ids where CGDisplayBounds(id).contains(point) {
+        if let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() {
+            return CFUUIDCreateString(nil, uuid) as String
+        }
+    }
+    if let uuid = CGDisplayCreateUUIDFromDisplayID(CGMainDisplayID())?.takeRetainedValue() {
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+    return nil
+}
+
+// CGSManagedDisplaySetCurrentSpace changes the space id but leaves the previous
+// app in front, so the target space's window never comes forward. Raise the
+// frontmost real window on the destination space and make its app frontmost.
+private func revealSpaceOwner(cid: Int32, sky: UnsafeMutableRawPointer, space: UInt64) -> String? {
+    guard let copySym = dlsym(sky, "SLSCopyWindowsWithOptionsAndTags"),
+          let axHandle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_NOW),
+          let axSym = dlsym(axHandle, "_AXUIElementGetWindow") else { return nil }
+    let copyWindows = unsafeBitCast(copySym, to: SpaceWindowListFn.self)
+    let windowID = unsafeBitCast(axSym, to: SpaceAXWindowFn.self)
+    var setTags: UInt64 = 0
+    var clearTags: UInt64 = 0
+    let listed = copyWindows(cid, 0, [NSNumber(value: space)] as CFArray, 0x7, &setTags, &clearTags) as? [NSNumber] ?? []
+    let onSpace = Set(listed.map { $0.uint32Value })
+    guard !onSpace.isEmpty else { return nil }
+    let ordered = (CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]]) ?? []
+    func metric(_ value: Any?) -> Double? {
+        if let number = value as? NSNumber { return number.doubleValue }
+        if let number = value as? Double { return number }
+        if let number = value as? Int { return Double(number) }
+        return nil
+    }
+    var chosenPID: pid_t?
+    var chosenWindow: UInt32 = 0
+    for item in ordered {
+        guard let wid = metric(item["kCGWindowNumber"]).map({ UInt32($0) }), onSpace.contains(wid),
+              metric(item["kCGWindowLayer"]) == 0,
+              let pid = metric(item["kCGWindowOwnerPID"]).map({ pid_t($0) }), pid != getpid(),
+              let bounds = item["kCGWindowBounds"] as? [String: Any] else { continue }
+        guard (metric(bounds["Width"]) ?? 0) >= 200, (metric(bounds["Height"]) ?? 0) >= 80,
+              let app = NSRunningApplication(processIdentifier: pid),
+              app.activationPolicy == .regular,
+              app.bundleIdentifier != "com.agentroam.remote-desktop" else { continue }
+        chosenPID = pid
+        chosenWindow = wid
+        break
+    }
+    guard let pid = chosenPID, let app = NSRunningApplication(processIdentifier: pid) else { return nil }
+    let axApp = AXUIElementCreateApplication(pid)
+    var windowsRef: CFTypeRef?
+    if AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
+       let windows = windowsRef as? [AXUIElement] {
+        for window in windows {
+            var id: UInt32 = 0
+            guard windowID(window, &id) == .success, id == chosenWindow else { continue }
+            AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+            break
+        }
+    }
+    AXUIElementSetAttributeValue(axApp, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    app.activate(options: [.activateIgnoringOtherApps])
+    return app.localizedName ?? app.bundleIdentifier
+}
+
+func switchManagedSpace(next: Bool, x: CGFloat, y: CGFloat) throws -> [String: Any] {
+    guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_NOW),
+          let mainConnSym = dlsym(handle, "SLSMainConnectionID"),
+          let copySym = dlsym(handle, "CGSCopyManagedDisplaySpaces"),
+          let setSym = dlsym(handle, "CGSManagedDisplaySetCurrentSpace") else {
+        throw HelperError("space-api-unavailable", code: "space_api_unavailable")
+    }
+    guard let uuid = displayUUID(atX: x, y: y) else { throw HelperError("no-display", code: "no_display") }
+    let cid = unsafeBitCast(mainConnSym, to: SpaceMainConnFn.self)()
+    let copyDisplays = unsafeBitCast(copySym, to: SpaceCopyDisplaysFn.self)
+    let setSpace = unsafeBitCast(setSym, to: SpaceSetCurrentFn.self)
+    let displays = (copyDisplays(cid) as? [[String: Any]]) ?? []
+    for item in displays {
+        guard let displayUUID = (item["Display Identifier"] ?? item["DisplayUUID"]) as? String, displayUUID == uuid,
+              let rawSpaces = item["Spaces"] as? [[String: Any]] else { continue }
+        let spaces = rawSpaces.compactMap { ($0["id64"] as? NSNumber)?.uint64Value }
+        let current = ((item["Current Space"] as? [String: Any])?["id64"] as? NSNumber)?.uint64Value ?? spaces.first ?? 0
+        guard spaces.count > 1, let idx = spaces.firstIndex(of: current) else {
+            throw HelperError("当前屏幕只有一个桌面", code: "single_space")
+        }
+        let nextIndex = next ? (idx + 1) % spaces.count : (idx - 1 + spaces.count) % spaces.count
+        let target = spaces[nextIndex]
+        let rc = setSpace(cid, displayUUID as CFString, target)
+        let app = revealSpaceOwner(cid: cid, sky: handle, space: target)
+        return ["ok": rc == 0, "space": target, "previous": current, "app": app ?? ""]
+    }
+    throw HelperError("display-not-managed", code: "display_not_managed")
+}
+
+func switchRunningApp(next: Bool) throws -> [String: Any] {
+    let running = NSWorkspace.shared.runningApplications
+        .filter { $0.activationPolicy == .regular && !$0.isHidden && $0.bundleIdentifier != "com.apple.loginwindow" }
+        .sorted { $0.processIdentifier < $1.processIdentifier }
+    guard !running.isEmpty else { throw HelperError("没有可切换的应用", code: "no_apps") }
+    let front = NSWorkspace.shared.frontmostApplication
+    let target: NSRunningApplication
+    if let front, let idx = running.firstIndex(where: { $0.processIdentifier == front.processIdentifier }) {
+        target = running[next ? (idx + 1) % running.count : (idx - 1 + running.count) % running.count]
+    } else {
+        target = running[0]
+    }
+    target.activate(options: [.activateIgnoringOtherApps])
+    return ["ok": true, "app": target.localizedName ?? target.bundleIdentifier ?? ""]
+}
+
 func unlockKeychainUnlocked() -> Bool {
     var keychain: SecKeychain? = nil
     let path = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Keychains/login.keychain-db")
@@ -881,6 +1007,18 @@ func handle(_ line: String) -> String? {
         case "wheel":
             try postWheel(command)
             return reply(id, ["ok": true])
+        case "mission-control":
+            guard NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Mission Control.app")) else {
+                throw HelperError("无法打开调度中心", code: "mission_control_failed")
+            }
+            return reply(id, ["ok": true])
+        case "switch-space":
+            let next = command["next"] as? Bool ?? true
+            let x = CGFloat((command["x"] as? NSNumber)?.doubleValue ?? .infinity)
+            let y = CGFloat((command["y"] as? NSNumber)?.doubleValue ?? .infinity)
+            return reply(id, try switchManagedSpace(next: next, x: x, y: y))
+        case "switch-app":
+            return reply(id, try switchRunningApp(next: command["next"] as? Bool ?? true))
         case "key":
             try postKey(command)
             return reply(id, ["ok": true])

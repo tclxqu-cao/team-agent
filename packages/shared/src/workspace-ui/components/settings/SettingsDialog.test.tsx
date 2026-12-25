@@ -22,14 +22,14 @@ function navigation(tab: SettingsTab, mobile = true) {
 describe("settings navigation", () => {
   it("includes model and manual sync sections", () => {
     const desktop = navigation("memory", false);
-    expect(desktop.labels).toEqual(["通用", "模型", "MCP", "记忆", "技能", "智能体", "LSP", "同步记录"]);
+    expect(desktop.labels).toEqual(["通用", "模型", "MCP", "记忆", "技能", "智能体", "Bot", "LSP", "同步记录"]);
     expect(desktop.selected).toEqual(["记忆"]);
     expect(desktop.html).not.toContain("aria-expanded");
   });
 
   it("lists every other section as a single tap from the phone settings page", () => {
     const index = navigation("settings");
-    expect(index.labels).toEqual(["模型", "MCP", "记忆", "技能", "智能体", "LSP", "同步记录"]);
+    expect(index.labels).toEqual(["模型", "MCP", "记忆", "技能", "智能体", "Bot", "LSP", "同步记录"]);
     expect(index.html).not.toContain("aria-expanded");
     expect(index.html).toContain("settings-group");
   });
