@@ -18,13 +18,15 @@ import {
 } from "@agent/core";
 import {
   createTaskCompletionNotification,
+  separateMemoryReference,
   WEB_SHELL_OPEN_BROWSER_LIVE_TYPE,
 } from "@agent/core/browser";
-import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, Folder, Image as ImageIcon, GitFork, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Send, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
+import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, Folder, Image as ImageIcon, GitFork, Link2, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Send, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
 import EngineSwitchDivider from "./EngineSwitchDivider";
 import { SkillText, UserMessageText } from "./SkillText";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
 import SessionLoading from "../sessions/SessionLoading";
+import MemoryReferenceDrawer from "../messages/MemoryReferenceDrawer";
 import SessionTaskPanel, { SessionTaskPanelToggle } from "../workspaces/SessionTaskPanel";
 import DesktopHeaderActions, { type DesktopHeaderAction } from "../workspaces/DesktopHeaderActions";
 import DesktopSessionGitHead from "../workspaces/DesktopSessionGitHead";
@@ -110,6 +112,7 @@ import { SinglePageHistoryPrefetch } from "../../lib/session-history/session-his
 import { refreshSessionHistoryWhenReady, startSessionHistoryPolling } from "../../lib/session-history/session-history-polling";
 import { SessionHistoryRequests } from "../../lib/session-history/session-history-requests";
 import { presentQuestionAnswers } from "../../lib/chat/ask-user-answer-display";
+import { anchorInlineQuestionMessages, questionEventToolCallId } from "../../lib/chat/question-anchor";
 import { setQuestionClosure, useBotQuestionSync, useQuestionClosures } from "../../lib/chat/question-closures";
 import { QueryNavigationRail } from "../sessions/QueryNavigationRail";
 import type { SessionQueryIndex, SessionQueryIndexEntry } from "../../../contracts/agent-api";
@@ -729,6 +732,9 @@ export default function ChatView({
   );
   const presentsBotDispatch = Boolean(renderBotDispatch);
   const presentsCustomerAgentDispatch = !presentsBotDispatch && (sessionSummary?.agentType ?? activeAgentType) === "customer-agent";
+  // DeepSeek Harness questions belong to a specific step in the transcript; keep them inline
+  // instead of pulling them into the fixed strip above the composer.
+  const inlineQuestionCards = (sessionSummary?.agentType ?? activeAgentType) === "deepseek-harness";
   const closedQuestions = useQuestionClosures();
   const ungroupedMessages = useMemo(() => {
     const messages = visibleMessages.filter((message) => !message.isQueued && (
@@ -739,8 +745,9 @@ export default function ChatView({
       presentsCustomerAgentDispatch ? presentCustomerAgentDispatches(messages) : messages,
       goalState.queued,
     ), (personalAgentModel?.conversationEngine ?? sessionSummary?.agentType ?? activeAgentType) === "codex"), { preserveReasoning: true });
-    return presentsBotDispatch ? presentPersonalAgentDispatches(presented) : presented;
-  }, [activeAgentType, sessionSummary?.agentType, personalAgentModel?.conversationEngine, goalState.queued, visibleMessages, presentsBotDispatch, presentsCustomerAgentDispatch, closedQuestions]);
+    const grouped = presentsBotDispatch ? presentPersonalAgentDispatches(presented) : presented;
+    return inlineQuestionCards ? anchorInlineQuestionMessages(grouped) : grouped;
+  }, [activeAgentType, sessionSummary?.agentType, personalAgentModel?.conversationEngine, goalState.queued, visibleMessages, presentsBotDispatch, presentsCustomerAgentDispatch, closedQuestions, inlineQuestionCards]);
   const renderDispatch = renderBotDispatch ?? (presentsCustomerAgentDispatch
     ? (tool: NonNullable<ChatMessage["toolCalls"]>[number]) => {
       const dispatch = customerAgentDispatchNotice(tool);
@@ -754,6 +761,7 @@ export default function ChatView({
   ));
   const pendingQuestionMessages = unansweredQuestions.filter(message => !closedQuestions.has(message.askUser!.questionId));
   const failedSkips = unansweredQuestions.filter(message => closedQuestions.get(message.askUser!.questionId) === "failed");
+  const bottomPendingQuestionMessages = inlineQuestionCards ? [] : pendingQuestionMessages;
   const pendingQuestionsRef = useRef<HTMLDivElement>(null);
   const latestCodexExecutionTurnId = useMemo(
     () => ungroupedMessages.findLast((message) => message.executionTrace && !message.executionTrace.turnId.startsWith("engine-frozen:"))?.executionTrace?.turnId,
@@ -1125,8 +1133,11 @@ export default function ChatView({
   const desktopToolRunId = isRunning && viewSessionId ? desktopToolRuns.get(viewSessionId) : undefined;
   const sessionDesktop = useSessionDesktopProjection(desktopTaskPane || !pageActive || !sessionDesktopEnabled ? null : viewSessionId,
     observedRunId && observedRunId !== desktopToolRunId ? undefined : desktopToolRunId);
+  const [openMemoryReference, setOpenMemoryReference] = useState<{ sessionId: typeof viewSessionId; id: string; text: string } | null>(null);
+  const memoryReference = openMemoryReference?.sessionId === viewSessionId ? openMemoryReference : null;
+  useEffect(() => setOpenMemoryReference(null), [viewSessionId]);
   const renderedMessages = useMemo<SessionExecutionMessage[]>(
-    () => groupSessionExecutionMessages(ungroupedMessages, isRunning),
+    () => groupSessionExecutionMessages(ungroupedMessages.map(separateMemoryReference), isRunning),
     [isRunning, ungroupedMessages],
   );
   const transcriptGoalIds = useMemo(
@@ -3481,6 +3492,7 @@ export default function ChatView({
             multiSelect: event.multiSelect,
             cancellable: event.cancellable,
             allowFreeText: event.allowFreeText,
+            ...(questionEventToolCallId(event) ? { toolCallId: questionEventToolCallId(event) } : {}),
           },
           timestamp: Date.now(),
         }, eventSid);
@@ -5064,6 +5076,7 @@ export default function ChatView({
   return (
     <AgentStoreProvider store={agentStore}>
     <MessageMediaWorkspace.Provider value={sessionSummary?.cwd ?? workspacePath ?? null}>
+    {memoryReference && <MemoryReferenceDrawer reference={memoryReference.text} close={() => setOpenMemoryReference(null)} />}
     {desktopBot?.files && currentBotResult && createPortal(
       <SessionTurnResults key={currentBotResult.footerId} turn={currentBotResult} workspacePath={turnWorkspace}
         onLoadResult={fetchToolResult} onOpenArtifact={desktopBot.onOpenFiles} deliverablesOnly />,
@@ -5308,7 +5321,7 @@ export default function ChatView({
           const renderTrace = (trace: React.ReactNode) => trace && traceTarget
             ? createPortal(trace, traceTarget, msg.id) : trace;
           if (chatMsg.askUser) {
-            return chatMsg.askUser.answered || chatMsg.askUser.cancelled
+            return chatMsg.askUser.answered || chatMsg.askUser.cancelled || inlineQuestionCards
               ? <div key={msg.id} data-message-id={msg.id}>{renderQuestionCard(chatMsg)}</div>
               : null;
           }
@@ -5651,6 +5664,16 @@ export default function ChatView({
                 {!chatMsg.images?.length && chatMsg.presentation?.attachments && chatMsg.presentation.attachments.length > 0 && (
                   <MessageAttachments attachments={chatMsg.presentation.attachments}
                     gallery={msg.role === "assistant"} onPreview={setPreviewedMessageImage} />
+                )}
+                {isUser && chatMsg.presentation?.memoryReference && (
+                  <button type="button" className="memory-reference-button" aria-haspopup="dialog"
+                    aria-expanded={memoryReference?.id === msg.id}
+                    onClick={() => {
+                      const text = chatMsg.presentation?.memoryReference;
+                      if (text) setOpenMemoryReference({ sessionId: viewSessionId, id: msg.id, text });
+                    }}>
+                    <Link2 size={13} aria-hidden="true" />引用
+                  </button>
                 )}
                 {isUser && chatMsg.presentation?.rawContent && (
                   <details className="chat-message-raw-content">
@@ -6335,10 +6358,10 @@ export default function ChatView({
             <button type="button" title={askUser!.question} onClick={() => setQuestionClosure(askUser!.questionId, null)}>重新打开</button>
           </div>
         ))}
-        {pendingQuestionMessages.length > 0 && (
+        {bottomPendingQuestionMessages.length > 0 && (
           <div ref={pendingQuestionsRef} className="chat-pending-questions" role="region" aria-label="待回答的问题"
             tabIndex={desktopBot ? -1 : undefined} style={{ maxHeight: "min(50vh, 480px)", overflowY: "auto", flexShrink: 0 }}>
-            {pendingQuestionMessages.map(renderQuestionCard)}
+            {bottomPendingQuestionMessages.map(renderQuestionCard)}
           </div>
         )}
         <div ref={pickerAnchorRef} className="composer-anchor" style={{ position: "relative" }}>

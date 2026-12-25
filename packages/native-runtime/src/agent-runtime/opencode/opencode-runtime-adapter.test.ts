@@ -133,6 +133,23 @@ describe("OpenCode background jobs", () => {
     expect((await adapter.getSession(session.id)).messages.filter(row => row.role === "user")).toEqual([]);
   });
 
+  it("reconciles stale OpenCode 2 shell records while retaining verified and unverified work", async () => {
+    const fixture = mockServer();
+    const messages = vi.fn(async () => ({ data: [running] }));
+    const listRunningShells = vi.fn()
+      .mockResolvedValueOnce(new Set(["sh_1"]))
+      .mockRejectedValueOnce(new Error("native status is unavailable"))
+      .mockResolvedValueOnce(new Set<string>());
+    Object.assign(fixture.client, { listRunningShells });
+    Object.assign(fixture.client.session, { messages });
+    const adapter = new OpenCodeRuntimeAdapter({ server: fixture.server });
+    expect(await adapter.listBackgroundJobs(session.id)).toMatchObject([{ id: "sh_1", status: "running" }]);
+    expect(await adapter.listBackgroundJobs(session.id)).toMatchObject([{ id: "sh_1", status: "running" }]);
+    expect(await adapter.listBackgroundJobs(session.id)).toMatchObject([{ id: "sh_1", status: "killed" }]);
+    expect(listRunningShells).toHaveBeenCalledWith(session.directory);
+    expect(messages).toHaveBeenCalledOnce();
+  });
+
   it("preserves pasted markup, unrelated synthetic messages and assistant text", async () => {
     const fixture = mockServer();
     const history = [

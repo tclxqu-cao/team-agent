@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { sessionUserText } from "@agent/core/browser";
+import { sessionUserText, splitMemoryReference } from "@agent/core/browser";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
@@ -23,7 +23,7 @@ function copyText(text) {
 
 export function visibleSearchMessage(locator, role, text, name) {
   if (!dialogRoles.has(role) || internalNames.has(name) || typeof text !== "string") return [];
-  text = text.slice(0, maxMessageChars);
+  text = (role === "user" ? splitMemoryReference(text).content : text).slice(0, maxMessageChars);
   if (!text.trim()) return [];
   return [{
     locator: copyText(String(locator)), role, text: copyText(text),

@@ -1,4 +1,5 @@
 import { open, type FileHandle } from "node:fs/promises";
+import { uptime } from "node:os";
 import { CodexTurnFileIndex } from "./codex-turn-file-index.js";
 
 export type CodexRolloutActivity = "running" | "idle" | "unknown";
@@ -652,6 +653,8 @@ function asString(value: unknown): string {
 
 export class CodexRolloutActivityReader {
   private readonly cache = new Map<string, ActivityCacheEntry>();
+  // Leave a second of margin for platforms that round uptime down.
+  private readonly bootCutoffMs = Date.now() - (uptime() + 1) * 1000;
 
   constructor(private readonly chunkSize = DEFAULT_CHUNK_SIZE) {
     if (!Number.isInteger(chunkSize) || chunkSize <= 0) {
@@ -667,6 +670,11 @@ export class CodexRolloutActivityReader {
       if (!metadata.isFile()) {
         this.cache.delete(path);
         return "unknown";
+      }
+      // Reopening a rollout after a reboot does not resume its interrupted turn.
+      if (metadata.mtimeMs < this.bootCutoffMs) {
+        this.cache.delete(path);
+        return "idle";
       }
 
       const identity = `${metadata.dev}:${metadata.ino}`;

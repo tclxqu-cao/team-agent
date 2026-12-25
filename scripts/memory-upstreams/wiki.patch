@@ -1,9 +1,9 @@
 diff --git a/obsidian_wiki/agentroam_service.py b/obsidian_wiki/agentroam_service.py
 new file mode 100644
-index 0000000..f8194c0
+index 0000000..04a08aa
 --- /dev/null
 +++ b/obsidian_wiki/agentroam_service.py
-@@ -0,0 +1,393 @@
+@@ -0,0 +1,440 @@
 +"""Slim stdlib-only HTTP adapter over obsidian_wiki core pipeline modules.
 +
 +Uses only Python stdlib and core obsidian_wiki modules (memory, graphrag, cache,
@@ -19,11 +19,12 @@ index 0000000..f8194c0
 +import os
 +import re
 +import shutil
++import subprocess
 +from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 +from pathlib import Path
-+from threading import Lock, Thread
++from threading import BoundedSemaphore, Lock, Thread
 +from time import monotonic
-+from urllib.parse import parse_qs, urlparse
++from urllib.parse import parse_qs, unquote, urlparse
 +
 +from obsidian_wiki import cache, clock, graphrag, ingest_guard, memory as mem, page_names, provenance, snapshots
 +from obsidian_wiki.staging import resolve_in_vault
@@ -31,6 +32,9 @@ index 0000000..f8194c0
 +
 +VAULT = Path(os.environ.get("OBSIDIAN_VAULT_PATH", "/vault")).expanduser().resolve()
 +API_KEY = os.environ.get("WIKI_API_KEY", "")
++QMD_BIN = os.environ.get("AGENTROAM_WIKI_QMD_BIN", "")
++QMD_COLLECTION = os.environ.get("AGENTROAM_WIKI_QMD_COLLECTION", "")
++_qmd_slots = BoundedSemaphore(2)
 +
 +_INDEX_TTL = 60.0
 +_index_lock = Lock()
@@ -45,6 +49,73 @@ index 0000000..f8194c0
 +            _cached_index = graphrag.build_index(VAULT)
 +            _index_expires = monotonic() + _INDEX_TTL
 +        return _cached_index
++
++
++def _qmd_candidates(query: str, limit: int) -> list[dict]:
++    if not QMD_BIN or not QMD_COLLECTION or not query or not _qmd_slots.acquire(blocking=False):
++        return []
++    try:
++        # Match wiki-query's typed lexical + semantic interface. Treat the prompt
++        # as query text; do not let embedded newlines introduce a QMD clause.
++        line = " ".join(query.replace('"', " ").split())[:1200]
++        if not line:
++            return []
++        result = subprocess.run(
++            [QMD_BIN, "query", f"lex: {line}\nvec: {line}", "-c", QMD_COLLECTION,
++             "-n", str(limit), "--json", "--no-rerank"],
++            capture_output=True, text=True, timeout=15, check=True,
++        )
++        return json.loads(result.stdout) if result.stdout.strip() else []
++    except (OSError, ValueError, subprocess.SubprocessError):
++        return []
++    finally:
++        _qmd_slots.release()
++
++
++def _retrieval_candidates(query: str, options: dict, limit: int) -> list[dict]:
++    index = _wiki_index()
++    paths = {entry["path"]: entry for entry in graphrag.current_pages(index, _today()).values()}
++    prefix = str(options.get("path_prefix", "")).strip("/")
++    hint = str(options.get("project_hint", ""))
++    if not prefix and re.fullmatch(r"[\w][\w.-]{0,127}", hint):
++        project = f"projects/{hint}"
++        if any(path.startswith(project + "/") for path in paths):
++            prefix = project
++    seen: set[str] = set()
++    out: list[dict] = []
++
++    def include(path: str, score: float, retrieval: str):
++        entry = paths.get(path)
++        if not entry or path in seen or path.startswith(("_", ".", "agentroam-memory/")):
++            return
++        if prefix and path != prefix and not path.startswith(prefix + "/"):
++            return
++        if {"visibility/internal", "visibility/pii"}.intersection(entry.get("tags", [])):
++            return
++        doc = _parse_doc(path)
++        if doc is None:
++            return
++        seen.add(path)
++        out.append({"page": path, "title": entry["title"], "summary": entry["summary"],
++                    "score": score, "retrieval": retrieval,
++                    "frontmatter": doc["frontmatter"], "body": doc["body"]})
++
++    candidate_limit = min(60, max(limit * 4, 16))
++    for hit in _qmd_candidates(query, candidate_limit):
++        if not isinstance(hit, dict):
++            continue
++        uri = urlparse(str(hit.get("file", "")))
++        if uri.scheme == "qmd" and uri.netloc == QMD_COLLECTION:
++            include(unquote(uri.path).lstrip("/"), hit.get("score", 0), "qmd")
++        if len(out) >= limit:
++            return out
++    # Keep the upstream graph available for packaged environments without QMD.
++    result = graphrag.query(VAULT, query, top_n=candidate_limit, path_prefix=prefix, index=index)
++    for hit in result.get("candidates", []):
++        include(str(hit.get("page", "")), hit.get("score", 0), "graph")
++        if len(out) >= limit:
++            break
++    return out
 +
 +
 +def _refresh_index_async():
@@ -251,19 +322,9 @@ index 0000000..f8194c0
 +                limit = max(1, min(10, int(b.get("limit", 5))))
 +                check = dict(cache.check_sources(VAULT, [target]))
 +                guard = ingest_guard.guard_sources(VAULT, [target])
-+                result = graphrag.query(VAULT, query, top_n=limit * 2, index=_wiki_index())
-+                pages = []
-+                for c in result.get("candidates", []):
-+                    r = str(c.get("page", ""))
-+                    if not r or r.startswith("_") or r.startswith("agentroam-memory/"):
-+                        continue
-+                    doc = _parse_doc(r)
-+                    if doc is None:
-+                        continue
-+                    pages.append({"path": r, "title": c.get("title", ""), "summary": c.get("summary", ""),
-+                                  "score": c.get("score", 0), "content": doc["body"][:3500]})
-+                    if len(pages) >= limit:
-+                        break
++                pages = [{"path": hit["page"], "title": hit["title"], "summary": hit["summary"],
++                          "score": hit["score"], "content": hit["body"][:3500]}
++                         for hit in _retrieval_candidates(query, b, limit)]
 +                return self._send(200, {"cache": check, "guard": guard, "pages": pages})
 +
 +            if path == "/v1/agentroam/ingest-commit":
@@ -361,21 +422,7 @@ index 0000000..f8194c0
 +            if path == "/v1/agentroam/recall":
 +                query = str(b.get("query", ""))
 +                limit = max(1, min(50, int(b.get("limit", 8))))
-+                prefix = str(b.get("path_prefix", ""))
-+                result = graphrag.query(VAULT, query, top_n=min(60, max(limit * 4, 16)), path_prefix=prefix, index=_wiki_index())
-+                out = []
-+                for c in result.get("candidates", []):
-+                    rel = str(c.get("page", ""))
-+                    if not rel or rel.startswith("_") or rel.startswith("agentroam-memory/"):
-+                        continue
-+                    doc = _parse_doc(rel)
-+                    if doc is None:
-+                        continue
-+                    out.append({"page": rel, "title": c.get("title", ""), "summary": c.get("summary", ""),
-+                                "score": c.get("score", 0), "frontmatter": doc["frontmatter"], "body": doc["body"]})
-+                    if len(out) >= limit:
-+                        break
-+                return self._send(200, {"candidates": out})
++                return self._send(200, {"candidates": _retrieval_candidates(query, b, limit)})
 +
 +            self._send(404, {"detail": "not found"})
 +        except ValueError as exc:

@@ -6,6 +6,7 @@ import { PREDICTION_PROMPT, PREDICTION_TIMEOUT_MS } from "../execution/composer-
 
 export type OpenCodeRuntimeClient = OpencodeClient & {
   questions?: OpenCodeQuestionClient;
+  listRunningShells?(directory: string): Promise<ReadonlySet<string>>;
   predictNextPrompt?(sessionId: string, messageId: string, signal: AbortSignal): Promise<string | null>;
 };
 
@@ -42,7 +43,22 @@ export function createOpenCodeV2Client(baseUrl: string, authorization: string, r
     const text = record(record(await response.json()).data).text;
     return typeof text === "string" && await isCurrent() ? text : null;
   };
-  return Object.assign(client, { questions: createOpenCodeQuestionClient(baseUrl, "form", authorization, request), predictNextPrompt });
+  const listRunningShells = async (directory: string): Promise<ReadonlySet<string>> => {
+    const path = new URL("/api/shell", baseUrl);
+    path.searchParams.set("location[directory]", directory);
+    const response = await request(path, {
+      headers: { Authorization: authorization, Accept: "application/json" },
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) throw new Error(`OpenCode 2 shell list HTTP ${response.status}`);
+    const rows = record(await response.json()).data;
+    if (!Array.isArray(rows) || rows.some(row => typeof record(row).id !== "string")) {
+      throw new Error("OpenCode 2 returned an invalid running shell list");
+    }
+    return new Set(rows.map(row => row.id as string));
+  };
+  return Object.assign(client, { questions: createOpenCodeQuestionClient(baseUrl, "form", authorization, request),
+    predictNextPrompt, listRunningShells });
 }
 
 async function* readEvents(response: Response): AsyncGenerator<GlobalEvent> {

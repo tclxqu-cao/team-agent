@@ -446,10 +446,26 @@ export class OpenCodeRuntimeAdapter implements AgentRuntimeAdapter {
     try {
       // Listing and expanding jobs reuse the same snapshot as paged history.
       const { data: session } = await client.session.get(request);
-      const cached = this.pagerStates.get(nativeSessionId);
-      if (cached && cached.updated === session.time.updated) return cached.jobs;
-      const { data: history } = await client.session.messages(request);
-      return this.convertHistory(nativeSessionId, history, session.time.updated).jobs;
+      let history = this.pagerStates.get(nativeSessionId);
+      if (!history || history.updated !== session.time.updated) {
+        const { data } = await client.session.messages(request);
+        history = this.convertHistory(nativeSessionId, data, session.time.updated);
+      }
+      const jobs = history.jobs;
+      if (!client.listRunningShells || ![...jobs.values()].some(({ job }) =>
+        job.kind === "shell" && (job.status === "running" || job.status === "stopping"))) return jobs;
+
+      // A Host restart can leave the historical call and durable job marked as
+      // running after the native Shell service has lost the actual process.
+      const running = await client.listRunningShells(session.directory).catch(() => undefined);
+      if (!running) return jobs;
+      const reconciled = new Map(jobs);
+      for (const [id, result] of jobs) {
+        const { job } = result;
+        if (job.kind !== "shell" || (job.status !== "running" && job.status !== "stopping") || running.has(id)) continue;
+        reconciled.set(id, { ...result, job: { ...job, status: "killed", detail: "OpenCode 已无对应的 Shell 进程" } });
+      }
+      return reconciled;
     } catch (error) {
       throw normalizeOpenCodeError(error, nativeSessionId);
     }

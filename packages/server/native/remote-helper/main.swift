@@ -572,7 +572,11 @@ func remoteCommand(_ line: String) {
     switch cmd["op"] as? String {
     case "unlock_status", "unlock_set_enabled", "unlock_save", "unlock_remove", "unlock_saved":
         do { var result = try handleUnlock(cmd); result["ok"] = true; respond(id, result) }
-        catch { respond(id, ["ok": false, "error": "Mac 自动解锁失败，请检查钥匙串、密码及锁屏输入法"]) }
+        catch let error as HelperError {
+            respond(id, ["ok": false, "error": error.description, "errorCode": error.code])
+        } catch {
+            respond(id, ["ok": false, "error": "Mac 自动解锁失败，请检查钥匙串、密码及锁屏输入法", "errorCode": "unlock_failed"])
+        }
 
     case "status": respond(id, ["ok": true, "screen": CGPreflightScreenCaptureAccess(), "accessibility": AXIsProcessTrusted(), "locked": lockedScreen() as Any? ?? NSNull()])
     case "wake": wakeRemoteDisplay(); respond(id, ["ok": true])

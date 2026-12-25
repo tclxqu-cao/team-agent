@@ -11,6 +11,7 @@ import {
   computeSessionHistoryRevision,
   CONTEXT_COMPACTION_PROGRESS_ID,
   decodeSessionHistoryAnchor,
+  memoryReferencePreview,
   normalizeToolPermissionMode,
   PROMPT_FILES_HEADING as CODEX_FILES_HEADING,
   PROMPT_FILES_SAFETY as CODEX_ATTACHMENT_SAFETY,
@@ -2850,11 +2851,12 @@ function codexPromptWithFiles(input: string, references?: string[]): string {
 
 function codexSessionTitle(thread: CodexThread): string {
   const name = thread.name?.trim();
-  if (name) return name;
+  if (name && memoryReferencePreview(name) === undefined) return name;
   // Exec previews can contain the entire first prompt. Read at most two UTF-16
   // code units per title character, leaving the transcript untouched.
   const limit = 60;
-  const preview = thread.preview?.trim().slice(0, limit * 2);
+  const rawPreview = thread.preview?.trim() ?? "";
+  const preview = (memoryReferencePreview(rawPreview) ?? rawPreview).slice(0, limit * 2);
   return preview ? Array.from(preview).slice(0, limit).join("") : "Codex session";
 }
 

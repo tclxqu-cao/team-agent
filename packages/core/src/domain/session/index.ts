@@ -32,3 +32,5 @@ export * from './SessionActivity.js';
 export * from './QuestionReply.js';
 export * from './ParallelSessions.js';
 export * from './CustomerAgentRunMarker.js';
+
+export { memoryReferencePreview, separateMemoryReference, splitMemoryReference } from "./session-preview.js";

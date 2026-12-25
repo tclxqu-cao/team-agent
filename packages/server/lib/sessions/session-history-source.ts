@@ -111,6 +111,7 @@ export function sessionQuestionMessage(
         multiSelect: event.multiSelect ?? false,
         cancellable: event.cancellable,
         allowFreeText: event.allowFreeText,
+        ...(event.toolCallId ? { toolCallId: event.toolCallId } : {}),
         status,
         ...(status === "answered" ? { answer: "已处理" } : {}),
       },

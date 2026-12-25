@@ -57,7 +57,9 @@ export function decodeHarnessQuestions(value: unknown): HarnessQuestion[] {
 export function harnessAskEvent(ref: HarnessQuestionRef, question: HarnessQuestion): AgentEvent {
   return { type: "ask_user", questionId: harnessQuestionId(ref),
     question: [question.header, question.question, question.detail].filter(Boolean).join("\n\n"),
-    options: question.options, multiSelect: question.multiSelect };
+    options: question.options, multiSelect: question.multiSelect,
+    // For question batches requestId is the originating ask_user_question callId.
+    ...(ref.kind === "question" ? { toolCallId: ref.requestId } : {}) };
 }
 export function harnessAnswer(question: HarnessQuestion, answer: RuntimeQuestionAnswer): HarnessAnswerItem {
   const indices = answer.selectedIndices;

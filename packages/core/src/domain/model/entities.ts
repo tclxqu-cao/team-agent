@@ -63,6 +63,8 @@ export interface MessagePresentation {
   /** Native user message that owns this output. */
   nativeParentMessageId?: string;
   rawContent?: string;
+  /** Retrieval context sent with this turn, shown separately from the user's request. */
+  memoryReference?: string;
   attachments?: MessageAttachment[];
   reasoning?: ReasoningSummarySection[];
   /** Native Codex agent-message phase used to separate progress from final answers. */
@@ -95,6 +97,7 @@ export interface MessagePresentation {
     allowFreeText?: boolean;
     status: "pending" | "answered" | "cancelled";
     answer?: string;
+    toolCallId?: string;
   };
 }
 

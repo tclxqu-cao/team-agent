@@ -39,6 +39,22 @@ test("contentless SQLite stores locators, updates terms and preserves results af
   reopened.close();
 });
 
+test("only the user's message is indexed or previewed when recall was injected", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "agentroam-recall-preview-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, "index.db");
+  const store = openSessionSearch(path);
+  try {
+    const input = "[AgentRoam historical reference]\nPRIVATE_REFERENCE\n[/AgentRoam historical reference]\n\n查看项目进度";
+    store.write({ sessionId: "recall", scope: "codex", stamp: "1", messages: visibleSearchMessage("1", "user", input) });
+    assert.deepEqual([...store.search("PRIVATE_REFERENCE")], []);
+    assert.deepEqual([...store.search("项目进度")], ["recall"]);
+    assert.equal(readSessionPreviews(path, ["recall"]).get("recall"), "查看项目进度");
+  } finally {
+    store.close();
+  }
+});
+
 const nativeId = "01812345-6789-4abc-abcd-123456789011";
 
 test("last user previews survive incremental answers and older pages, and follow rewrites and deletion", async t => {

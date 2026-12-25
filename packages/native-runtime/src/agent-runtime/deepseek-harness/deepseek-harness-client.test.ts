@@ -175,6 +175,49 @@ process.on('SIGTERM',()=>setTimeout(()=>process.exit(0),100));
     } finally { await client.dispose(); await host.close(); }
   });
 
+  it("answers an existing event on the peer to which the Host replayed it after credential renewal", async () => {
+    const results: { cookie?: string; args: unknown }[] = [];
+    const server = createServer(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const { rpcId, payload } = JSON.parse(Buffer.concat(chunks).toString());
+      results.push({ cookie: req.headers.cookie, args: payload.args });
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ type: "server-response", rpcId, result: { ok: true } }));
+    });
+    const sockets = new WebSocketServer({ server, path: "/api/remote.mux" });
+    sockets.on("connection", (socket, req) => socket.on("message", (raw) => {
+      const { streamId, endpoint } = JSON.parse(raw.toString());
+      expect(endpoint).toBe("$events");
+      const send = (value: unknown) => socket.send(JSON.stringify({ type: "item", streamId, value }));
+      const fresh = req.headers.cookie === "dsh=fresh";
+      send({ type: "ready", clientId: fresh ? "fresh-peer" : "old-peer" });
+      if (fresh) send({ type: "waterfall", eventId: "unrelated-event" });
+      send({ type: "waterfall", eventId: "pending-event" });
+    }));
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as { port: number };
+    const origin = `http://127.0.0.1:${port}`;
+    const discoverEndpoint = vi.fn().mockResolvedValueOnce({ origin, cookie: "dsh=old", refreshAt: 0 })
+      .mockResolvedValue({ origin, cookie: "dsh=fresh", refreshAt: Date.now() + 60_000 });
+    const client = new DeepSeekHarnessClient({ discoverEndpoint });
+    try {
+      const stream = await client.open("$events", {});
+      const frames = stream.values[Symbol.asyncIterator]();
+      expect((await frames.next()).value).toMatchObject({ clientId: "old-peer" });
+      expect((await frames.next()).value).toMatchObject({ eventId: "pending-event" });
+      const outcome = { kind: "result", value: { answers: [{ id: "sample", selected: ["蓝色"] }] } };
+      await stream.submitInteractionResult!({ clientId: "old-peer", eventId: "pending-event", outcome });
+      expect(results).toEqual([{ cookie: "dsh=fresh", args: { clientId: "fresh-peer", eventId: "pending-event", outcome } }]);
+      expect(discoverEndpoint).toHaveBeenCalledTimes(2);
+    } finally {
+      await client.dispose();
+      sockets.clients.forEach(socket => socket.terminate());
+      await new Promise<void>(resolve => sockets.close(() => resolve()));
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
   it("rediscovers after a broken connection without replaying a write request", async () => {
     const first = await nativeHost();
     const second = await nativeHost();

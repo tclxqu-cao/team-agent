@@ -531,8 +531,9 @@ export class AgentHttpGateway {
     try {
       await this.http.post("/api/agent/answer", { questionId, answer, selectedIndices });
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return false;
+      throw error;
     }
   }
 

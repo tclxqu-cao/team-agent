@@ -117,6 +117,8 @@ type AgentEventPayload =
       multiSelect?: boolean;
       cancellable?: boolean;
       allowFreeText?: boolean;
+      /** Originating tool call id when the question came from a tool call, used to anchor the card in the timeline. */
+      toolCallId?: string;
     }
   | { type: "approval_resolved"; questionId: string; resolvedQuestion?: NonNullable<import("../model/entities.js").MessagePresentation["question"]>; toolCallId?: string; userTurnIndex?: number }
   | { type: "show_widget"; widgetType: string; data: Record<string, unknown>; widgetId: string }

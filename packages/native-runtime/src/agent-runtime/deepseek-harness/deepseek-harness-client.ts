@@ -26,9 +26,16 @@ function harnessError(error: HarnessRecord, fallback: string): RuntimeSessionErr
   return new RuntimeSessionError(typeof error.message === "string" ? error.message : fallback, code);
 }
 
+interface HarnessInteractionResult {
+  clientId: string;
+  eventId: string;
+  outcome: HarnessRecord;
+}
+
 export interface HarnessStream {
   values: AsyncIterable<HarnessRecord>;
   close(): void;
+  submitInteractionResult?(result: HarnessInteractionResult): Promise<unknown>;
   // Follow recovery must stay on the original writer, even during a desktop handoff.
   reopen?(): Promise<HarnessStream>;
   openInteractions?(): Promise<HarnessStream>;
@@ -129,7 +136,7 @@ export class DeepSeekHarnessClient implements HarnessConnection {
     const environment = this.options.env ?? process.env;
     let rawUrl = this.options.url ?? environment.AGENT_DSH_URL;
     if (!rawUrl) {
-      const existing = await (this.options.discoverEndpoint ?? (() => discoverHarnessEndpoint({ environment })))();
+      const existing = await this.discoverEndpoint();
       if (this.disposed) throw new RuntimeSessionError("DeepSeek Harness 连接已关闭", "RUNTIME_UNAVAILABLE");
       if (existing) { this.connectionRefreshAt = existing.refreshAt ?? Infinity; return existing; }
       let executable = this.options.executable ?? environment.AGENT_DSH_EXECUTABLE;
@@ -184,6 +191,11 @@ export class DeepSeekHarnessClient implements HarnessConnection {
     return endpoint;
   }
 
+  private discoverEndpoint(): Promise<HarnessEndpoint | null> {
+    return this.options.discoverEndpoint?.()
+      ?? discoverHarnessEndpoint({ environment: this.options.env ?? process.env });
+  }
+
   async request(method: string, args: HarnessRecord): Promise<unknown> {
     await this.admit();
     try { return await this.connectedRequest(method, args); }
@@ -233,7 +245,8 @@ export class DeepSeekHarnessClient implements HarnessConnection {
     finally { this.inFlight--; }
   }
 
-  private async openAt({ origin, cookie }: HarnessEndpoint, endpoint: string, args: HarnessRecord): Promise<HarnessStream> {
+  private async openAt(host: HarnessEndpoint, endpoint: string, args: HarnessRecord): Promise<HarnessStream> {
+    const { origin, cookie } = host;
     const connection = this.connection;
     const streamId = randomUUID();
     const socket = new WebSocket(`${origin.replace(/^http/, "ws")}/api/remote.mux`, { headers: { cookie } });
@@ -245,10 +258,11 @@ export class DeepSeekHarnessClient implements HarnessConnection {
     }, 15_000);
     const openOnWriter = async (name: string, payload: HarnessRecord) => {
       await this.admit();
-      try { return await this.openAt({ origin, cookie }, name, payload); }
+      try { return await this.openAt(host, name, payload); }
       finally { this.inFlight--; }
     };
     const stream: HarnessStream = {
+      ...(endpoint === "$events" ? { submitInteractionResult: result => this.submitInteractionResult(host, result) } : {}),
       ...(endpoint === "session/follow" ? {
         reopen: () => openOnWriter(endpoint, args),
         openInteractions: () => openOnWriter("$events", {}),
@@ -282,6 +296,44 @@ export class DeepSeekHarnessClient implements HarnessConnection {
       socket.once("error", () => { clearTimeout(timer); reject(new RuntimeSessionError("DeepSeek Harness 事件连接失败", "RUNTIME_UNAVAILABLE")); });
     });
     return stream;
+  }
+
+  private async submitInteractionResult(host: HarnessEndpoint, result: HarnessInteractionResult): Promise<unknown> {
+    await this.admit();
+    try {
+      if (host.refreshAt === undefined || Date.now() < host.refreshAt) {
+        return await this.requestAt(host, "$events/result", { ...result });
+      }
+
+      // A fresh credential owns a different peer. The Host replays pending events
+      // onto a new subscription, which supplies the matching result address.
+      const refreshed = await this.discoverEndpoint();
+      if (refreshed?.origin !== host.origin) {
+        throw new RuntimeSessionError("DeepSeek Harness 原会话连接不可用", "RUNTIME_UNAVAILABLE");
+      }
+      const stream = await this.openAt(refreshed, "$events", {});
+      const timer = setTimeout(() => stream.close(), 3_000);
+      try {
+        const frames = stream.values[Symbol.asyncIterator]();
+        const opening = await frames.next();
+        const clientId = opening.value?.type === "ready" ? opening.value.clientId : undefined;
+        if (typeof clientId === "string") {
+          while (true) {
+            const next = await frames.next();
+            if (next.done || (next.value.type === "cancel" && next.value.eventId === result.eventId)) break;
+            if (next.value.type !== "waterfall" || next.value.eventId !== result.eventId) continue;
+            clearTimeout(timer);
+            return await this.requestAt(refreshed, "$events/result", { ...result, clientId });
+          }
+        }
+        throw new RuntimeSessionError("DeepSeek Harness 未重新发出此问题，请刷新会话后确认问题是否仍在等待", "QUESTION_ANSWER_FAILED");
+      } finally {
+        clearTimeout(timer);
+        stream.close();
+      }
+    } finally {
+      this.inFlight--;
+    }
   }
 
   async dispose(): Promise<void> {

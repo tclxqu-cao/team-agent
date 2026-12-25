@@ -503,7 +503,8 @@ button.settings-model-tag:disabled { opacity: .55; }
 }
 
 @media (max-width: 690px) {
-  .app-settings {
+  /* Outrank :root :is(dialog[open], .computer-dialog) in controls.css so phone settings stay edge-to-edge. */
+  :root .app-settings[open] {
     --settings-page-title-size: 16px;
     --settings-page-description-size: 12px;
     --settings-page-intro-gap: 12px;
@@ -528,6 +529,7 @@ button.settings-model-tag:disabled { opacity: .55; }
     min-height: 54px;
     padding: 4px var(--settings-pad);
   }
+  .app-settings .app-settings__header:focus { outline: none; }
   .app-settings__header :is(h1, h2) { font-size: 18px; text-align: center; }
   .app-settings__header > :first-child { justify-self: start; }
   .app-settings__header > :last-child { justify-self: end; }

@@ -6,6 +6,7 @@ import { Box, History, Blocks, Bookmark, Bot, ChevronLeft, ChevronRight, CodeXml
 import { toolbarAnchor } from "../../../console/toolbar-anchor";
 import { useSettingsViewport } from "./useSettingsViewport";
 import SessionLoading from "../sessions/SessionLoading";
+import { SETTINGS_FULLSCREEN_EVENT } from "../../web/shellEvents";
 import "../../styles/settings-dialog.css";
 
 const sections = {
@@ -70,6 +71,25 @@ export default function SettingsDialog({ tab, onSelect, onClose }: {
     };
   }, []);
 
+  // Inside the browser shell (/web), SettingsDialog lives in the tab iframe and cannot
+  // cover the shell's tab bar on its own. Ask the shell to hide that bar on phone sizes.
+  useLayoutEffect(() => {
+    const host = window.parent;
+    if (!mobile || host === window) return;
+    const send = (fullscreen: boolean) => {
+      try {
+        host.postMessage({ type: SETTINGS_FULLSCREEN_EVENT, fullscreen }, window.location.origin);
+      } catch { /* Cross-origin parent: the dialog stays inside its own frame. */ }
+    };
+    const release = () => send(false);
+    send(true);
+    window.addEventListener("pagehide", release);
+    return () => {
+      window.removeEventListener("pagehide", release);
+      release();
+    };
+  }, [mobile]);
+
   const navigation = <SettingsNavigation tab={tab} mobile={mobile} onSelect={onSelect} />;
   const close = <button type="button" className="ui-icon-button app-settings__close" aria-label="关闭设置" onClick={dismiss}>
     <X size={18} aria-hidden="true" />
@@ -86,7 +106,8 @@ export default function SettingsDialog({ tab, onSelect, onClose }: {
         const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
         if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dismiss();
       }}>
-      <header className="app-settings__header">
+      {/* Give showModal a non-interactive focus target so the header close button gets no outline ring. */}
+      <header className="app-settings__header" tabIndex={mobile ? -1 : undefined}>
         {mobile && (general ? <button type="button" className="app-settings__header-action" aria-label="关闭设置" onClick={dismiss}>
           <X size={21} aria-hidden="true" />
         </button>

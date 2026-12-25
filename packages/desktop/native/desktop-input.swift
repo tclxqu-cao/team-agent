@@ -577,7 +577,17 @@ func setAccessibilityText(_ command: [String: Any]) throws {
 
 struct HelperError: Error, CustomStringConvertible {
     let description: String
-    init(_ description: String) { self.description = description }
+    let code: String
+    init(_ description: String, code: String = "unlock_failed") { self.description = description; self.code = code }
+}
+
+func unlockKeychainUnlocked() -> Bool {
+    var keychain: SecKeychain? = nil
+    let path = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Keychains/login.keychain-db")
+    guard SecKeychainOpen(path, &keychain) == errSecSuccess, let ref = keychain else { return false }
+    var status: SecKeychainStatus = 0
+    guard SecKeychainGetStatus(ref, &status) == errSecSuccess else { return false }
+    return (status & kSecUnlockStateStatus) != 0
 }
 
 let permissionQueue = DispatchQueue(label: "desktop-input.permissions")
@@ -600,6 +610,10 @@ func unlockConfigured() -> Bool {
     query[kSecReturnAttributes as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     var item: CFTypeRef?
+    var allowed = DarwinBoolean(true)
+    _ = SecKeychainGetUserInteractionAllowed(&allowed)
+    SecKeychainSetUserInteractionAllowed(false)
+    defer { SecKeychainSetUserInteractionAllowed(allowed.boolValue) }
     return SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess
 }
 func unlockAttribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -662,37 +676,55 @@ func handleUnlock(_ command: [String: Any]) throws -> [String: Any] {
         return ["configured": false]
     }
     if op == "unlock_save" {
-        guard unlockPreferences.object(forKey: unlockEnabledKey) as? Bool != false else { throw HelperError("请先开启 Mac 自动解锁") }
+        guard unlockPreferences.object(forKey: unlockEnabledKey) as? Bool != false else { throw HelperError("请先开启 Mac 自动解锁", code: "unlock_disabled") }
         guard let password = command["password"] as? String, (1...128).contains(password.utf8.count),
               password.unicodeScalars.allSatisfy({ (32...126).contains($0.value) }),
-              password.allSatisfy({ textKeycode($0) != nil }) else { throw HelperError("密码包含不支持的字符") }
+              password.allSatisfy({ textKeycode($0) != nil }) else { throw HelperError("密码包含不支持的字符", code: "invalid_password_format") }
         let data = Data(password.utf8)
         let query = unlockQuery()
-        var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        var trusted: SecTrustedApplication?
+        let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path
+        guard SecTrustedApplicationCreateFromPath(executable, &trusted) == errSecSuccess, let trusted else { throw HelperError("无法登记原生组件", code: "keychain_save_failed") }
+        var access: SecAccess?
+        guard SecAccessCreate("AgentRoam Mac 自动解锁" as CFString, [trusted] as CFArray, &access) == errSecSuccess, let access else { throw HelperError("无法设置钥匙串访问权限", code: "keychain_save_failed") }
+        // Refresh ACL on updates too: an existing item may still trust a previous ad-hoc helper cdhash.
+        var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data, kSecAttrAccess as String: access] as CFDictionary)
+        if status != errSecSuccess && status != errSecItemNotFound {
+            let deleted = SecItemDelete(query as CFDictionary)
+            if deleted == errSecSuccess || deleted == errSecItemNotFound {
+                var item = query
+                item[kSecValueData as String] = data
+                item[kSecAttrAccess as String] = access
+                status = SecItemAdd(item as CFDictionary, nil)
+            }
+        }
         if status == errSecItemNotFound {
             var item = query
             item[kSecValueData as String] = data
-            var trusted: SecTrustedApplication?
-            let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path
-            guard SecTrustedApplicationCreateFromPath(executable, &trusted) == errSecSuccess, let trusted else { throw HelperError("无法登记原生组件") }
-            var access: SecAccess?
-            guard SecAccessCreate("AgentRoam Mac 自动解锁" as CFString, [trusted] as CFArray, &access) == errSecSuccess else { throw HelperError("无法设置钥匙串访问权限") }
             item[kSecAttrAccess as String] = access
             status = SecItemAdd(item as CFDictionary, nil)
         }
-        guard status == errSecSuccess else { throw HelperError("钥匙串拒绝保存密码") }
+        guard status == errSecSuccess else { throw HelperError("钥匙串拒绝保存密码（状态码 \(status)）", code: "keychain_save_failed") }
+        // Self-check read while unlocked so any one-time keychain prompt can be approved now.
+        var verifyQuery = query
+        verifyQuery[kSecReturnData as String] = true
+        var verified: CFTypeRef?
+        let verifyStatus = SecItemCopyMatching(verifyQuery as CFDictionary, &verified)
+        guard verifyStatus == errSecSuccess, let verifiedData = verified as? Data, String(data: verifiedData, encoding: .utf8) != nil else {
+            throw HelperError("密码已保存，但解锁组件自检读取未获授权（状态码 \(verifyStatus)），请确认钥匙串访问授权", code: "keychain_verify_read_failed")
+        }
         unlockPreferences.set(false, forKey: "submitted")
-        return ["configured": true]
+        return ["configured": true, "verified": true]
     }
     guard op == "unlock_saved" else { throw HelperError("不支持的自动解锁操作") }
     if unlockLocked() == false { return ["unlocked": true] }
-    guard unlockPreferences.object(forKey: unlockEnabledKey) as? Bool != false else { throw HelperError("Mac 自动解锁已关闭") }
+    guard unlockPreferences.object(forKey: unlockEnabledKey) as? Bool != false else { throw HelperError("Mac 自动解锁已关闭", code: "unlock_disabled") }
     guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
           (session["kCGSSessionUserIDKey"] as? NSNumber)?.uint32Value == getuid(),
-          (session["kCGSSessionOnConsoleKey"] as? NSNumber)?.boolValue == true else { throw HelperError("当前会话不属于已配置的用户") }
-    guard unlockLocked() == true, unlockConfigured() else { throw HelperError("未配置 Mac 自动解锁") }
-    guard !unlockPreferences.bool(forKey: "submitted") else { throw HelperError("本次锁屏已尝试解锁，请手动检查密码") }
-    guard AXIsProcessTrusted() else { throw HelperError("请授予辅助功能权限") }
+          (session["kCGSSessionOnConsoleKey"] as? NSNumber)?.boolValue == true else { throw HelperError("当前会话不属于已配置的用户", code: "session_mismatch") }
+    guard unlockLocked() == true, unlockConfigured() else { throw HelperError("未配置 Mac 自动解锁", code: "not_configured") }
+    guard !unlockPreferences.bool(forKey: "submitted") else { throw HelperError("本次锁屏已尝试解锁，请手动检查密码", code: "unlock_already_attempted") }
+    guard AXIsProcessTrusted() else { throw HelperError("请授予辅助功能权限", code: "accessibility_missing") }
     var activity = IOPMAssertionID(0)
     _ = IOPMAssertionDeclareUserActivity("AgentRoam automatic desktop unlock" as CFString, kIOPMUserActiveLocal, &activity)
     defer { if activity != 0 { IOPMAssertionRelease(activity) } }
@@ -703,23 +735,27 @@ func handleUnlock(_ command: [String: Any]) throws -> [String: Any] {
     Thread.sleep(forTimeInterval: 0.2)
     // Real keycodes must use the US/ABC layout. Never reinterpret a password via an IME.
     guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-          let rawID = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { throw HelperError("无法确认键盘布局") }
+          let rawID = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { throw HelperError("无法确认键盘布局", code: "keyboard_layout_unknown") }
     let sourceID = Unmanaged<CFString>.fromOpaque(rawID).takeUnretainedValue() as String
-    guard ["com.apple.keylayout.ABC", "com.apple.keylayout.US"].contains(sourceID) else { throw HelperError("请将锁屏输入法设为 ABC 或美式英文") }
-    guard let login = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.loginwindow" }) else { throw HelperError("无法确认系统锁屏会话") }
+    guard ["com.apple.keylayout.ABC", "com.apple.keylayout.US"].contains(sourceID) else { throw HelperError("请将锁屏输入法设为 ABC 或美式英文", code: "keyboard_layout_not_abc") }
+    guard let login = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.loginwindow" }) else { throw HelperError("无法确认系统锁屏会话", code: "loginwindow_missing") }
     let pid = login.processIdentifier
-    guard let field = unlockFocusedField(pid: pid) ?? unlockFindField(pid: pid) else { throw HelperError("无法定位系统密码框") }
+    guard let field = unlockFocusedField(pid: pid) ?? unlockFindField(pid: pid) else { throw HelperError("无法定位系统密码框", code: "password_field_missing") }
     _ = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-    guard unlockSameField(field, pid: pid), unlockLocked() == true else { throw HelperError("系统密码框未获得焦点") }
+    guard unlockSameField(field, pid: pid), unlockLocked() == true else { throw HelperError("系统密码框未获得焦点", code: "password_field_unfocused") }
+    guard unlockKeychainUnlocked() else { throw HelperError("登录钥匙串处于锁定状态，无法读取已保存密码（解锁屏幕不一定会同步解锁钥匙串）", code: "keychain_locked") }
     var allowed = DarwinBoolean(true)
     _ = SecKeychainGetUserInteractionAllowed(&allowed)
     SecKeychainSetUserInteractionAllowed(false)
     defer { SecKeychainSetUserInteractionAllowed(allowed.boolValue) }
     var query = unlockQuery(); query[kSecReturnData as String] = true
     var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+    let readStatus = SecItemCopyMatching(query as CFDictionary, &item)
+    guard readStatus == errSecSuccess,
           let data = item as? Data, let password = String(data: data, encoding: .utf8),
-          password.allSatisfy({ textKeycode($0) != nil }) else { throw HelperError("锁屏时无法读取密码，请检查钥匙串授权") }
+          password.allSatisfy({ textKeycode($0) != nil }) else {
+        throw HelperError("读取已保存密码失败（钥匙串授权或密码字符不匹配，状态码 \(readStatus)）", code: "keychain_read_denied")
+    }
     // Persist before any credential keystroke. A timeout or restart cannot replay this attempt.
     unlockPreferences.set(true, forKey: "submitted"); unlockPreferences.synchronize()
     try postKey(["code": "KeyA", "modifiers": ["Meta"], "action": "down"])
@@ -738,7 +774,7 @@ func handleUnlock(_ command: [String: Any]) throws -> [String: Any] {
         if unlockLocked() == false { unlockPreferences.set(false, forKey: "submitted"); return ["unlocked": true] }
         Thread.sleep(forTimeInterval: 0.1)
     }
-    throw HelperError("未确认解锁成功，未自动重试")
+    throw HelperError("未确认解锁成功，未自动重试", code: "unlock_unconfirmed")
 }
 
 // OCR runs off the input queue on the exact frame already authorized for capture.

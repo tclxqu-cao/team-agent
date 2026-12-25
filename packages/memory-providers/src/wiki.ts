@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { basename } from "node:path";
 import {
   MEMORY_SCOPE_PRIORITY,
   type MemoryAccess, type MemoryEntry, type MemoryEntryInput, type MemoryQueryOptions,
@@ -208,6 +209,8 @@ export class WikiMemory implements MemoryAccess {
     // Step 2 ($wiki-ingest): gather guard, cache and candidate page context.
     const ctx = await this.http.request<{ pages?: ContextCandidate[] }>("POST", "v1/agentroam/ingest-context", {
       path: rawPath, query: `${input.description}\n${input.content}`, limit: 5,
+      path_prefix: this.pathPrefix,
+      project_hint: scope === "project" ? basename(scopeId) : "",
     });
     const candidates = ctx?.pages ?? [];
     const ownRecord = (await this.readRecords()).find(r => r.entry.name === input.name && matchesScope(r.entry, meta));
@@ -272,9 +275,10 @@ export class WikiMemory implements MemoryAccess {
   async search(query: string, options?: MemoryQueryOptions): Promise<MemorySearchResult[]> {
     if (!query.trim() || options?.scopes?.length === 0) return [];
     const limit = options?.limit ?? 20;
+    const project = options?.scopes?.find(scope => scope.scope === "project");
     const result = await this.http.request<{ candidates?: Array<Record<string, unknown> & { page?: unknown; title?: unknown; summary?: unknown; score?: unknown; frontmatter?: Record<string, unknown>; body?: unknown }> }>(
       "POST", "v1/agentroam/recall",
-      { query, limit: Math.max(limit, 12), path_prefix: this.pathPrefix },
+      { query, limit: Math.max(limit, 12), path_prefix: this.pathPrefix, project_hint: project ? basename(project.scopeId) : "" },
     );
     const out: MemorySearchResult[] = [];
     for (const candidate of result?.candidates ?? []) {

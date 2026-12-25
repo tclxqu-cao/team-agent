@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir, uptime } from "node:os";
 import { join } from "node:path";
 import {
   CodexRolloutActivityReader,
@@ -64,6 +64,17 @@ describe("CodexRolloutActivityReader", () => {
     const path = await temporaryRollout(`${event("task_started")}\n{"type":"event_msg"`);
 
     await expect(new CodexRolloutActivityReader(19).read(path)).resolves.toBe("running");
+  });
+
+  it("ignores a pre-reboot start until the rollout records new activity", async () => {
+    const path = await temporaryRollout(`${event("task_started")}\n`);
+    const beforeBoot = new Date(Date.now() - (uptime() + 60) * 1000);
+    await utimes(path, beforeBoot, beforeBoot);
+    const reader = new CodexRolloutActivityReader(19);
+
+    await expect(reader.read(path)).resolves.toBe("idle");
+    await appendFile(path, `${event("task_started")}\n`);
+    await expect(reader.read(path)).resolves.toBe("running");
   });
 
   it("incrementally transitions from running to completed and aborted", async () => {

@@ -11,6 +11,7 @@ import type { ChatMessage, ContextUsageSnapshot, SessionHistoryWindow } from "..
 import type { SessionGoalState, UnifiedSessionSummary } from "../../../contracts/agent-api";
 import { uniqueSessionMessages } from "./session-message-identity";
 import { insertNativeMessage } from "../chat/native-live-message";
+import { questionEventToolCallId } from "../chat/question-anchor";
 import { mergeRunResultPresentation } from "../session-execution/run-result";
 import type { NativeSessionViewState } from "../sessions/native-session-view-state";
 import {
@@ -25,7 +26,7 @@ import {
 } from "../session-execution/codex-execution-trace";
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "../session-execution/native-runtime-progress";
 import { restoreCustomerAgentDispatches } from "../agents/customer-agent-dispatch";
-import { parseNativeTurnInput, readPromptAttachmentNames, toolResultsByMessage } from "@agent/core/browser";
+import { parseNativeTurnInput, readPromptAttachmentNames, separateMemoryReference, toolResultsByMessage } from "@agent/core/browser";
 
 export const SESSION_HISTORY_PAGE_SIZE = 50;
 /** Paging retains the complete latest user turn, including its tools and answer. */
@@ -56,6 +57,7 @@ export interface PersistedHistoryEvent {
   delta?: string;
   usage?: ContextUsageSnapshot | TokenUsage;
   questionId?: string;
+  toolCallId?: string;
   resolvedQuestion?: MessagePresentation["question"];
   question?: string;
   options?: Array<{ label: string; description: string }>;
@@ -804,9 +806,7 @@ function restoreSessionMessages(
   }
 
   const messageToolResults = toolResultsByMessage(persisted);
-  let restored = persisted
-    .filter(message => (message.role === "user" || message.role === "assistant") && message.name !== "__interrupt__")
-    .map(raw => {
+  const restoreRow = (raw: typeof persisted[number]): ChatMessage | null => {
       const message = toChatMessage(raw);
       if (message.role === "assistant" && message.name === "__thread_switch__") {
         return restoreSwitchDivider(message, detail?.segments);
@@ -854,8 +854,18 @@ function restoreSessionMessages(
         return { ...message, agentName: message.name };
       }
       return message;
-    })
-    .filter((message): message is ChatMessage => message !== null);
+  };
+  let restored: ChatMessage[] = [];
+  // Position (index in restored) right after the message owning each ask_user tool call.
+  const questionAnchorAt = new Map<string, number>();
+  for (const raw of persisted) {
+    if ((raw.role !== "user" && raw.role !== "assistant") || raw.name === "__interrupt__") continue;
+    const chat = restoreRow(raw);
+    if (chat) restored.push(chat);
+    for (const call of raw.toolCalls ?? []) {
+      if (call.name === "ask_user" && call.id) questionAnchorAt.set(call.id, restored.length);
+    }
+  }
 
   const recoveryEvents = !recoverEventTools && detail?.history?.delivery === "core"
     ? events.filter((event) => event.type === "text_chunk" && event.messagePhase === "final_answer"
@@ -873,29 +883,50 @@ function restoreSessionMessages(
   const visibleQuestionIds = new Set(
     restored.flatMap((message) => message.askUser?.questionId ? [message.askUser.questionId] : []),
   );
-  for (const event of events) {
+  const pendingCards: Array<{ insertAt: number; order: number; card: ChatMessage }> = [];
+  events.forEach((event, order) => {
     if (
       event.type !== "ask_user"
       || !event.questionId
       || receipts.has(event.questionId)
       || visibleQuestionIds.has(event.questionId)
-    ) continue;
+    ) return;
     visibleQuestionIds.add(event.questionId);
-    restored.push({
-      id: `question:${event.questionId}`,
-      role: "assistant",
-      content: "",
-      askUser: {
-        questionId: event.questionId,
-        question: event.question ?? "",
-        options: event.options,
-        fields: event.fields,
-        multiSelect: event.multiSelect,
-        cancellable: event.cancellable,
-        allowFreeText: event.allowFreeText,
+    const toolCallId = questionEventToolCallId(event);
+    pendingCards.push({
+      insertAt: (toolCallId && questionAnchorAt.get(toolCallId)) ?? Number.MAX_SAFE_INTEGER,
+      order,
+      card: {
+        id: `question:${event.questionId}`,
+        role: "assistant",
+        content: "",
+        askUser: {
+          questionId: event.questionId,
+          question: event.question ?? "",
+          options: event.options,
+          fields: event.fields,
+          multiSelect: event.multiSelect,
+          cancellable: event.cancellable,
+          allowFreeText: event.allowFreeText,
+          ...(toolCallId ? { toolCallId } : {}),
+        },
+        timestamp: Date.now(),
       },
-      timestamp: Date.now(),
     });
+  });
+  if (pendingCards.length) {
+    // Insert each question beside its originating tool call; fall back to the tail
+    // only when the caller's anchor is outside this history page.
+    pendingCards.sort((a, b) => a.insertAt - b.insertAt || a.order - b.order);
+    const merged: ChatMessage[] = [];
+    let cursor = 0;
+    for (const item of pendingCards) {
+      const target = item.insertAt === Number.MAX_SAFE_INTEGER ? restored.length : Math.min(item.insertAt, restored.length);
+      while (cursor < target) merged.push(restored[cursor++]);
+      merged.push(item.card);
+    }
+    while (cursor < restored.length) merged.push(restored[cursor++]);
+    restored = merged;
   }
   return restored;
 }
@@ -1302,13 +1333,14 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
     };
   }
   // Match the optimistic composer input before reconciling native turn boundaries.
-  const content = message.content ?? "";
+  const projected = separateMemoryReference({ ...message, content: message.content ?? "" });
+  const { content, presentation } = projected;
   const request = message.role === "user" ? parseNativeTurnInput(content) : undefined;
-  const fileAttachmentNames = message.role === "user" && message.presentation?.rawContent
-    ? readPromptAttachmentNames(message.presentation.rawContent)
+  const fileAttachmentNames = message.role === "user" && presentation?.rawContent
+    ? readPromptAttachmentNames(presentation.rawContent)
     : [];
   return {
-    id: (message.role === "assistant" ? message.presentation?.nativeMessageId : undefined) ?? message.historyId ?? crypto.randomUUID(),
+    id: (message.role === "assistant" ? presentation?.nativeMessageId : undefined) ?? message.historyId ?? crypto.randomUUID(),
     role: message.role as "user" | "assistant" | "tool",
     content: request?.content ?? content,
     ...(request?.agentName ? { agentName: request.agentName } : {}),
@@ -1318,12 +1350,12 @@ function toChatMessage(message: NonNullable<SessionHistoryDetail["messages"]>[nu
     name: message.name,
     ...((message.role === "user" && message.name === CA_STEERING_MESSAGE_NAME)
       || message.name?.startsWith("__native_steered:") || message.name === "__native_steering_pending" ? { isSteered: true } : {}),
-    presentation: message.presentation,
+    presentation,
     ...(fileAttachmentNames.length ? { fileAttachmentNames } : {}),
-    ...(message.presentation?.question ? { askUser: {
-      ...message.presentation.question,
-      answered: message.presentation.question.status === "answered",
-      cancelled: message.presentation.question.status === "cancelled",
+    ...(presentation?.question ? { askUser: {
+      ...presentation.question,
+      answered: presentation.question.status === "answered",
+      cancelled: presentation.question.status === "cancelled",
     } } : {}),
     timestamp: Date.now(),
   };

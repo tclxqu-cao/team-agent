@@ -8,10 +8,14 @@ export function readSessionPreviews(path, sessionIds) {
   let db;
   try {
     db = new Database(path, { readonly: true, fileMustExist: true, timeout: 5 });
-    return new Map(db.prepare(`
+    const rows = db.prepare(`
       SELECT session_id, preview FROM session_preview
       WHERE session_id IN (SELECT value FROM json_each(?)) AND preview <> ''
-    `).raw().all(JSON.stringify(sessionIds)));
+    `).raw().all(JSON.stringify(sessionIds));
+    return new Map(rows.flatMap(([id, input]) => {
+      const preview = sessionPreviewText(input);
+      return preview ? [[id, preview]] : [];
+    }));
   } catch {
     // A missing, locked or pre-upgrade index must not block session navigation.
     return new Map();
@@ -88,7 +92,9 @@ export function openSessionSearch(path, readonly = false) {
     },
     readProgress() {
       return new Map(db.prepare(`
-        SELECT s.*, p.session_id IS NULL AS needs_preview FROM search_source s
+        SELECT s.*, (
+          p.session_id IS NULL OR p.preview LIKE '[AgentRoam historical reference%'
+        ) AS needs_preview FROM search_source s
         LEFT JOIN session_preview p ON p.session_id = s.session_id
       `).all().map(row => [row.session_id, row]));
     },

@@ -5,6 +5,7 @@ import { resolve, sep } from "node:path";
 import {
   SessionQueryIndexCache,
   paginateSessionHistory,
+  separateMemoryReference,
   type AgentEvent,
   type SessionHistoryQuery,
   type SessionQueryIndex,
@@ -288,7 +289,7 @@ export class UnifiedSessionService {
     try {
       const detail = await adapter.getSessionPaged(nativeSessionId, query);
       const projects = await this.listProjects();
-      return associateProject(detail, projects);
+      return associateProject({ ...detail, messages: detail.messages.map(separateMemoryReference) }, projects);
     } catch (error) {
       if (!turnTrace && error instanceof RuntimeSessionError && error.code === "OPERATION_NOT_SUPPORTED") return null;
       throw error;
@@ -322,7 +323,8 @@ export class UnifiedSessionService {
   async getUnpaginated(id: string, preferCache = false): Promise<UnifiedSessionDetail> {
     const { adapter, nativeSessionId } = this.resolveAdapter(id);
     const cached = preferCache ? this.detailCache.get(id) : undefined;
-    const detail = cached ?? await adapter.getSession(nativeSessionId);
+    const source = cached ?? await adapter.getSession(nativeSessionId);
+    const detail = cached ?? { ...source, messages: source.messages.map(separateMemoryReference) };
     this.cacheDetail(id, detail);
     const projects = await this.listProjects();
     return associateProject(detail, projects);

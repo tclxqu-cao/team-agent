@@ -12,6 +12,7 @@ interface QuestionBatch {
   answers: Map<string, HarnessAnswerItem>;
   clientId?: string;
   eventId?: string;
+  stream?: HarnessStream;
   submitting?: boolean;
 }
 
@@ -58,7 +59,7 @@ export class HarnessInteractions {
           if (batch) { this.live.delete(frame.eventId); this.resolve(batch); }
         } else if (frame.type === "waterfall" && typeof frame.eventId === "string" && typeof frame.agentId === "string") {
           if (!["user-questions/request", "approval/request"].includes(String(frame.event))) {
-            await this.client.request("$events/result", { clientId, eventId: frame.eventId, outcome: { kind: "next" } });
+            await this.submitResult(stream, { clientId, eventId: frame.eventId, outcome: { kind: "next" } });
             continue;
           }
           const request = harnessRecord(frame.request);
@@ -70,7 +71,7 @@ export class HarnessInteractions {
             : decodeHarnessQuestions(request.questions);
           const batch: QuestionBatch = { sessionId: frame.agentId, kind: approval ? "approval" : "question",
             requestId: !approval && typeof wait.callId === "string" ? wait.callId : frame.eventId,
-            clientId, eventId: frame.eventId, questions, answers: new Map() };
+            clientId, eventId: frame.eventId, stream, questions, answers: new Map() };
           this.live.set(frame.eventId, batch);
           for (const question of questions) this.emit(batch.sessionId, harnessAskEvent(this.ref(batch, question.id), question));
         }
@@ -140,11 +141,12 @@ export class HarnessInteractions {
     if (batch.answers.size === batch.questions.length) {
       batch.submitting = true;
       try {
-        if (batch.eventId) {
-          await this.client.request("$events/result", { clientId: batch.clientId, eventId: batch.eventId,
+        if (batch.eventId && batch.clientId) {
+          await this.submitResult(batch.stream, { clientId: batch.clientId, eventId: batch.eventId,
             outcome: { kind: "result", value: batch.kind === "approval" ? (item.selected[0] === "允许一次" ? "allowed-once" : "rejected")
               : { answers: batch.questions.map(question => batch.answers.get(question.id)!) } } });
-          this.live.delete(batch.eventId);
+          // A reply from a renewed peer can cancel this delivery before the acknowledgement arrives.
+          if (!this.live.delete(batch.eventId)) return true;
         } else {
           const accepted = await this.client.request("userQuestions/answer", { agentId: ref.sessionId, callId: ref.requestId,
             answer: { answers: batch.questions.map(question => batch.answers.get(question.id)!) } });
@@ -157,6 +159,10 @@ export class HarnessInteractions {
     }
     this.emit(batch.sessionId, { type: "approval_resolved", questionId });
     return true;
+  }
+
+  private submitResult(stream: HarnessStream | undefined, result: { clientId: string; eventId: string; outcome: HarnessRecord }): Promise<unknown> {
+    return stream?.submitInteractionResult?.(result) ?? this.client.request("$events/result", result);
   }
 
   private ref(batch: QuestionBatch, itemId: string): HarnessQuestionRef {

@@ -150,10 +150,10 @@ export default function MemoryViewer() {
                 background: "var(--settings-selected)", color: "var(--settings-ink)",
                 letterSpacing: "0.04em", fontWeight: 500,
               }}>
-                {m.scope ?? "global"}
+                {m.tags?.includes("wiki-reference") ? "Wiki" : m.scope ?? "global"}
               </span>
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
+            {!m.tags?.includes("wiki-reference") && <div style={{ display: "flex", gap: 6 }}>
               <button onClick={() => handleEdit(m)} style={btnSmStyle}>编辑</button>
               <button onClick={async () => {
                 if (!window.agentApi) return;
@@ -168,7 +168,7 @@ export default function MemoryViewer() {
                 }
               }}
                 style={{ ...btnSmStyle, color: "var(--danger)" }}>删除</button>
-            </div>
+            </div>}
           </div>
           {m.description && (
             <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>{m.description}</div>

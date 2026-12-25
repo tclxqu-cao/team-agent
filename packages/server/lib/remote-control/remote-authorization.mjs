@@ -691,7 +691,26 @@ export class RemoteAuthorization {
           const result = await this.helper.request({ op, ...(input.action === 'save' ? { password: input.password } : {}) });
           send(200, { configured: result.configured === true, unlocked: result.unlocked === true });
         } else send(405, { error: 'Method not allowed' });
-      } catch { send(400, { error: 'Mac 自动解锁未完成，请检查钥匙串授权、锁屏密码框及已保存的密码；未自动重试' }); }
+      } catch (error) {
+        // Only map structured error codes to fixed strings; never forward raw native error text.
+        const messages = {
+          keychain_locked: '登录钥匙串处于锁定状态，无法读取解锁密码（解锁屏幕不一定同步解锁钥匙串），请先解锁钥匙串或重启后重新登录一次',
+          keychain_read_denied: '钥匙串拒绝当前解锁组件读取密码（访问权限已变化），请在设置中重新保存一次解锁密码',
+          keychain_save_failed: '钥匙串拒绝保存密码，请确认当前已登录用户钥匙串且处于解锁状态',
+          keychain_verify_read_failed: '密码已保存但解锁组件自检读取未获授权，请在钥匙串弹窗中点击“始终允许”后重试',
+          invalid_password_format: '解锁密码包含不支持的字符或长度不符合要求',
+          unlock_already_attempted: '本次锁屏已尝试过一次自动解锁未成功，请手动解锁一次后再试',
+          unlock_disabled: 'Mac 自动解锁开关已关闭',
+          accessibility_missing: '缺少辅助功能权限，请在系统设置中授予解锁组件辅助功能权限',
+          keyboard_layout_not_abc: '锁屏输入法不是 ABC 或美式英文，请将锁屏输入法切换为 ABC 后再试',
+          password_field_missing: '未能定位系统锁屏密码框，请先点亮锁屏界面',
+          unlock_unconfirmed: '已输入密码但未确认解锁成功，请检查保存的密码是否与当前 Mac 登录密码一致',
+          not_configured: '尚未配置 Mac 自动解锁密码',
+          session_mismatch: '当前会话不属于已配置的用户',
+        };
+        const code = error && typeof error.code === 'string' ? error.code : '';
+        send(400, { error: messages[code] || 'Mac 自动解锁未完成，请检查钥匙串授权、锁屏密码框及已保存的密码；未自动重试' });
+      }
       return true;
     }
     if (pathname === '/api/remote-authorization/status') {

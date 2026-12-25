@@ -191,6 +191,8 @@ export interface ChatMessage {
     answered?: boolean;
     cancelled?: boolean;
     answer?: string;
+    /** Originating tool call id used to anchor inline question cards in the timeline. */
+    toolCallId?: string;
   };
   /** Widget card data (from show_widget events) */
   widget?: { widgetId: string; widgetType: string; data: Record<string, unknown> };

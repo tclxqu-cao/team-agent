@@ -11,3 +11,16 @@ export const OPEN_BROWSER_LIVE_EVENT = "agentroam:open-browser-live";
 
 /** Open the shared settings dialog from the browser shell's permanent menu. */
 export const OPEN_SETTINGS_EVENT = "agentroam:open-settings";
+
+/** Ask the outer web shell to hide its tab bar while a phone settings dialog fills an embedded frame. */
+export const SETTINGS_FULLSCREEN_EVENT = "agentroam:settings-fullscreen";
+
+export function readSettingsFullscreen(
+  event: Pick<MessageEvent, "data" | "origin" | "source">,
+  origin: string,
+): { fullscreen: boolean; source: MessageEventSource } | null {
+  if (event.origin !== origin || !event.source) return null;
+  const data = event.data as { type?: unknown; fullscreen?: unknown } | null | undefined;
+  if (data?.type !== SETTINGS_FULLSCREEN_EVENT || typeof data.fullscreen !== "boolean") return null;
+  return { fullscreen: data.fullscreen, source: event.source };
+}

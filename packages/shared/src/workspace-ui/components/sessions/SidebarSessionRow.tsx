@@ -1,3 +1,4 @@
+import { sessionPreviewText } from "@agent/core/browser";
 import { CircleAlert, CircleHelp, LockKeyhole, Pin, Trash2 } from "lucide-react";
 import type { SidebarSessionVisualState } from "../../lib/workspaces/sidebar-session-status";
 import type { AgentType, SessionCompatibility } from "../../../contracts/agent-api";
@@ -51,6 +52,7 @@ export default function SidebarSessionRow({
   onDelete,
 }: SidebarSessionRowProps) {
   const title = sessionDisplayTitle(session.title);
+  const previewText = preview?.text ? sessionPreviewText(preview.text) : "";
   const pinMarker = session.pinned && !session.child && <Pin size={11} className="session-pin-marker" aria-label="已置顶" />;
   const status = <SessionStatusDot session={session} visualState={session.visualState} statusLabel={session.statusLabel} active={session.active} />;
   const agent = session.agentType && <span className="sidebar-session-agent" role="img" aria-label={AGENT_LABELS[session.agentType]} title={AGENT_LABELS[session.agentType]}>
@@ -75,7 +77,7 @@ export default function SidebarSessionRow({
               <span className="sidebar-session-title">{title}</span>
               {preview.time && <time dateTime={preview.dateTime}>{preview.time}</time>}
             </span>
-            <span className="session-preview-message" title={preview.text}>{preview.text || "暂无消息预览"}</span>
+            <span className="session-preview-message" title={previewText || undefined}>{previewText || "暂无消息预览"}</span>
           </span>
         </> : <>
           {status}

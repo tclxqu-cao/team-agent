@@ -77,7 +77,7 @@ import DeferredTabContent from "../tabs/DeferredTabContent";
 import { COLLABORATION_DASHBOARD_TAB, withCollaborationDashboard, SESSION_DASHBOARD_TAB, withSessionDashboard, REMOTE_DESKTOP_TAB, withRemoteDesktopTab, CALENDAR_TAB, withCalendarTab, MODEL_QUOTAS_TAB, BOTS_TAB, withBotsTab, parseWorkspaceSnapshot, restoreWorkspaceTabs, type ConsoleTab } from "../tabs/console-tabs";
 import { resolveWebArtifactPath } from "../../browser/artifact-links";
 import type { BrowserWorkspace } from "../../workspace/BrowserWorkspace";
-import { OPEN_SETTINGS_EVENT } from "../../workspace-ui/web/shellEvents";
+import { OPEN_SETTINGS_EVENT, readSettingsFullscreen } from "../../workspace-ui/web/shellEvents";
 import type { WorkspaceHeaderAction } from "../../workspace/WorkspaceHeaderAction";
 import { WORKSPACE_SESSION_ROUTE } from "../../browser/workspace-window";
 import { observeWebTaskSplit } from "../../workspace-ui/web/webTaskSplit";
@@ -188,6 +188,7 @@ function AuthenticatedConsole({
   const collaborationFrames = useRef(new Map<string, HTMLIFrameElement>());
   const [remoteDesktopReadyEpoch, setRemoteDesktopReadyEpoch] = useState(0);
   const [remoteDesktopFullscreen, setRemoteDesktopFullscreen] = useState(false);
+  const [settingsFullscreenOwner, setSettingsFullscreenOwner] = useState<{ source: MessageEventSource; tabId: string | null } | null>(null);
   const [sessionDesktopFullscreenTab, setSessionDesktopFullscreenTab] = useState<string | null>(null);
   const [botsFrameReadyEpoch, setBotsFrameReadyEpoch] = useState(0);
   const [remoteDesktopContentReady, setRemoteDesktopContentReady] = useState(false);
@@ -556,6 +557,14 @@ function AuthenticatedConsole({
       const sessionFullscreen = readRemoteDesktopFullscreen(event, window.location.origin, sessionSource);
       if (sessionFullscreen !== null) {
         setSessionDesktopFullscreenTab(current => sessionFullscreen ? sessionTabId : current === sessionTabId ? null : current);
+        return;
+      }
+      const settingsFull = readSettingsFullscreen(event, window.location.origin);
+      if (settingsFull) {
+        setSettingsFullscreenOwner(current => {
+          if (settingsFull.fullscreen) return { source: settingsFull.source, tabId: activeTerminalId };
+          return current && current.source === settingsFull.source ? null : current;
+        });
         return;
       }
       if (readWebappReadyMessage(event, window.location.origin, remoteSource)) {
@@ -1058,6 +1067,18 @@ function AuthenticatedConsole({
     (remoteDesktopFullscreen && activeTerminalId === REMOTE_DESKTOP_TAB.id)
     || (sessionDesktopFullscreenTab !== null && activeTerminalId === sessionDesktopFullscreenTab)
   );
+  const settingsFullscreen = settingsFullscreenOwner !== null
+    && settingsFullscreenOwner.tabId === activeTerminalId
+    && !selectedPage;
+  useEffect(() => {
+    if (!settingsFullscreenOwner) return;
+    const frames = [webappFrameRef.current, botsFrameRef.current, calendarFrameRef.current, quotaFrameRef.current];
+    const frame = frames.find(candidate => candidate?.contentWindow === settingsFullscreenOwner.source);
+    if (!frame) return;
+    const clear = () => setSettingsFullscreenOwner(current => current?.source === settingsFullscreenOwner.source ? null : current);
+    frame.addEventListener("load", clear);
+    return () => frame.removeEventListener("load", clear);
+  }, [settingsFullscreenOwner]);
   const hasUpdateCheck = Boolean(useUpdateCheck());
   const toolbarTools: ToolbarItem[] = [
     { id: "refresh", content: <button type="button" className="file-drawer-toggle" aria-label="刷新页面" title="刷新页面" onClick={() => selectedPage ? setPageReloadKey(key => key + 1) : window.location.reload()}><RefreshCw size={17} aria-hidden="true" /></button> },
@@ -1283,7 +1304,7 @@ function AuthenticatedConsole({
   }
 
   return (
-    <div className={`web-root ${desktopFullscreen ? "is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}`} style={rootStyle}>
+    <div className={`web-root${desktopFullscreen ? " is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}${settingsFullscreen ? " is-settings-fullscreen" : ""}`} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
       {consoleDialogs}
 

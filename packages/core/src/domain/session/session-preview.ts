@@ -1,8 +1,41 @@
+import type { MessagePresentation } from "../model/entities.js";
 import { PROMPT_FILES_HEADING, PROMPT_REQUEST_HEADING } from "./PromptAttachment.js";
 import { parsePersistedQuestionReplies } from "./QuestionReply.js";
 
 const NATIVE_TURN_PREFIX = "以下角色与技能仅用于本条消息，后续消息不自动沿用。\n\n";
 const REQUEST_BOUNDARY = "\n\n本次请求\n\n";
+
+const MEMORY_REFERENCE_OPEN = "[AgentRoam historical reference]";
+
+/** Native history can retain the complete prompt that the broker sent to the model. */
+export function splitMemoryReference(input: string): { content: string; reference?: string } {
+  const text = input.trimStart();
+  if (!text.startsWith(MEMORY_REFERENCE_OPEN)) return { content: input };
+  const start = MEMORY_REFERENCE_OPEN.length;
+  const tail = text.slice(start);
+  if (!/^\r?\n/.test(tail)) return { content: input };
+  const boundary = /\r?\n\[\/AgentRoam historical reference\]\r?\n\r?\n/.exec(tail);
+  if (!boundary) return { content: input };
+  const reference = tail.slice(0, boundary.index).trim();
+  const content = tail.slice(boundary.index + boundary[0].length);
+  return { content, ...(reference ? { reference } : {}) };
+}
+
+export function separateMemoryReference<T extends {
+  role: string; content: string; presentation?: MessagePresentation;
+}>(message: T): T {
+  if (message.role !== "user" || message.presentation?.memoryReference) return message;
+  const projected = splitMemoryReference(message.content);
+  const raw = message.presentation?.rawContent;
+  const projectedRaw = raw === undefined ? undefined : splitMemoryReference(raw);
+  const reference = projected.reference ?? projectedRaw?.reference;
+  if (!reference) return message;
+  return { ...message, content: projected.content, presentation: {
+    ...message.presentation,
+    ...(projectedRaw ? { rawContent: projectedRaw.content } : {}),
+    memoryReference: reference,
+  } };
+}
 
 /** Invert the gateway's nativeTurnInput for display without changing the stored prompt. */
 export function parseNativeTurnInput(input: string): { content: string; agentName?: string } | undefined {
@@ -25,9 +58,22 @@ export function parseNativeTurnInput(input: string): { content: string; agentNam
   return { content, agentName: names.join(", ") || undefined };
 }
 
+/** Titles and indexed previews from older clients may have been flattened or clipped. */
+export function memoryReferencePreview(input: string): string | undefined {
+  const text = input.trimStart();
+  if (!text.startsWith(MEMORY_REFERENCE_OPEN)) {
+    if (text.endsWith("…") && text.length > 13 && MEMORY_REFERENCE_OPEN.startsWith(text.slice(0, -1))) return "";
+    return;
+  }
+  const projected = splitMemoryReference(input);
+  if (projected.content !== input) return projected.content;
+  const end = text.indexOf("[/AgentRoam historical reference]", MEMORY_REFERENCE_OPEN.length);
+  return end < 0 ? "" : text.slice(end + "[/AgentRoam historical reference]".length).trimStart();
+}
+
 /** Recover the request without exposing staged files, skill instructions or reply metadata. */
 export function sessionUserText(input: string): string {
-  let text = input.trim();
+  let text = (memoryReferencePreview(input) ?? input).trim();
   const browserContext = text.startsWith('<in-app-browser-context source="ambient-ui-state">');
   if (text.startsWith(PROMPT_FILES_HEADING) || browserContext) {
     const end = browserContext ? text.indexOf("</in-app-browser-context>") : 0;

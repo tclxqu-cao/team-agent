@@ -973,6 +973,18 @@ describe("Mac password settings endpoint", () => {
       expect(result.status).toBe(400); expect(JSON.stringify(result)).not.toContain("fixture-secret");
     } finally { await f.close(); }
   });
+  it("maps known structured unlock error codes to fixed explanations without leaking native text", async () => {
+    const f = await fixture({platform: "darwin"});
+    try {
+      f.helper.request.mockRejectedValue(Object.assign(new Error("password-secret-or-raw"), { code: "keychain_locked" }));
+      const locked = await send(f, {action: "unlock"}, true, true);
+      expect(locked.status).toBe(400);
+      expect(locked.body.error).toContain("登录钥匙串处于锁定状态");
+      expect(JSON.stringify(locked)).not.toContain("password-secret-or-raw");
+      f.helper.request.mockRejectedValue(Object.assign(new Error("raw"), { code: "keychain_read_denied" }));
+      expect((await send(f, {action: "unlock"}, true, true)).body.error).toContain("重新保存一次解锁密码");
+    } finally { await f.close(); }
+  });
 });
 
 it('locks the Mac with the existing native helper and confirms state without observing or unlocking', async () => {
