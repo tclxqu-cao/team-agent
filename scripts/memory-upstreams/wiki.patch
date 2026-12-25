@@ -1,9 +1,9 @@
 diff --git a/obsidian_wiki/agentroam_service.py b/obsidian_wiki/agentroam_service.py
 new file mode 100644
-index 0000000..04a08aa
+index 0000000..3a6b974
 --- /dev/null
 +++ b/obsidian_wiki/agentroam_service.py
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,446 @@
 +"""Slim stdlib-only HTTP adapter over obsidian_wiki core pipeline modules.
 +
 +Uses only Python stdlib and core obsidian_wiki modules (memory, graphrag, cache,
@@ -73,32 +73,35 @@ index 0000000..04a08aa
 +
 +
 +def _retrieval_candidates(query: str, options: dict, limit: int) -> list[dict]:
-+    index = _wiki_index()
-+    paths = {entry["path"]: entry for entry in graphrag.current_pages(index, _today()).values()}
 +    prefix = str(options.get("path_prefix", "")).strip("/")
 +    hint = str(options.get("project_hint", ""))
 +    if not prefix and re.fullmatch(r"[\w][\w.-]{0,127}", hint):
 +        project = f"projects/{hint}"
-+        if any(path.startswith(project + "/") for path in paths):
++        if (VAULT / project).is_dir():
 +            prefix = project
 +    seen: set[str] = set()
 +    out: list[dict] = []
++    today = graphrag.parse_date(_today())
 +
 +    def include(path: str, score: float, retrieval: str):
-+        entry = paths.get(path)
-+        if not entry or path in seen or path.startswith(("_", ".", "agentroam-memory/")):
++        if path in seen or path.startswith(("_", ".", "agentroam-memory/")):
++            return
++        if not path.startswith(("projects/", "skills/", "references/", "concepts/", "entities/", "synthesis/", "wiki/")):
 +            return
 +        if prefix and path != prefix and not path.startswith(prefix + "/"):
-+            return
-+        if {"visibility/internal", "visibility/pii"}.intersection(entry.get("tags", [])):
 +            return
 +        doc = _parse_doc(path)
 +        if doc is None:
 +            return
++        frontmatter = doc["frontmatter"]
++        if not graphrag.is_current(frontmatter, today):
++            return
++        if {"visibility/internal", "visibility/pii"}.intersection(frontmatter.get("tags") or []):
++            return
 +        seen.add(path)
-+        out.append({"page": path, "title": entry["title"], "summary": entry["summary"],
-+                    "score": score, "retrieval": retrieval,
-+                    "frontmatter": doc["frontmatter"], "body": doc["body"]})
++        out.append({"page": path, "title": frontmatter.get("title") or doc["name"],
++                    "summary": frontmatter.get("summary") or "", "score": score, "retrieval": retrieval,
++                    "frontmatter": frontmatter, "body": doc["body"]})
 +
 +    candidate_limit = min(60, max(limit * 4, 16))
 +    for hit in _qmd_candidates(query, candidate_limit):
@@ -108,9 +111,12 @@ index 0000000..04a08aa
 +        if uri.scheme == "qmd" and uri.netloc == QMD_COLLECTION:
 +            include(unquote(uri.path).lstrip("/"), hit.get("score", 0), "qmd")
 +        if len(out) >= limit:
-+            return out
-+    # Keep the upstream graph available for packaged environments without QMD.
-+    result = graphrag.query(VAULT, query, top_n=candidate_limit, path_prefix=prefix, index=index)
++            break
++    if out:
++        return out
++
++    # Fall back to the upstream graph when QMD is unavailable or has no scoped hit.
++    result = graphrag.query(VAULT, query, top_n=candidate_limit, path_prefix=prefix, index=_wiki_index())
 +    for hit in result.get("candidates", []):
 +        include(str(hit.get("page", "")), hit.get("score", 0), "graph")
 +        if len(out) >= limit:
