@@ -1,0 +1,19 @@
+scripts/memory-upstreams/wiki.patch
+  s_5f5a09fbd56886::t_a7c76f842c7dcf 3,6,80,84,87,89,91,96-100,102-104,114-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fdab15ced4a792515dcbc32b6aec461c2979c9c",
+  "prompts": {},
+  "sessions": {
+    "s_5f5a09fbd56886": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2aad5-1a79-75b2-b175-c353107b6f76",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
