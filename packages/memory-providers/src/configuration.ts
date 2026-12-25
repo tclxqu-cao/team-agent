@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { MemoryService, type MemoryAccess, type MemoryEngine } from "@agent/memory";
-import { DocumentMemory } from "./documents.js";
 import { MemoryHttp } from "./http.js";
-import { OpenVikingMemoryDocuments, scopedOpenVikingHttp } from "./openviking.js";
-import { WikiMemoryDocuments } from "./wiki.js";
+import { OpenVikingMemory, scopedOpenVikingHttp } from "./openviking.js";
+import { WikiMemory } from "./wiki.js";
 
 /** The detached broker and stdio tools can outlive or be launched separately from the gateway. */
 export const memoryRuntimeKeys = [
@@ -41,7 +40,7 @@ export function configuredMemoryService(keyword: MemoryAccess, env: NodeJS.Proce
       ? (scope: import("@agent/memory").MemoryScopeRef) => scopedOpenVikingHttp(openVikingUrl, key, scope)
       : undefined;
     const http = scopeHttp && key ? scopedOpenVikingHttp(openVikingUrl, key) : new MemoryHttp(openVikingUrl, headers);
-    providers.openviking = new DocumentMemory(new OpenVikingMemoryDocuments(http, undefined, scopeHttp));
+    providers.openviking = new OpenVikingMemory(http, scopeHttp);
   }
   if (primary === "wiki" && wikiUrl) {
     const key = env.AGENTROAM_WIKI_API_KEY;
@@ -51,16 +50,13 @@ export function configuredMemoryService(keyword: MemoryAccess, env: NodeJS.Proce
       || prefix.split("/").some(part => !part || part === "." || part === ".."))) {
       throw new Error("Wiki knowledge requires an absolute project root and a safe vault-relative prefix");
     }
-    const retrievalUrl = env.AGENTROAM_WIKI_RETRIEVAL_URL;
-    const retrieval = retrievalUrl && env.AGENTROAM_WIKI_RETRIEVAL_KEY ? {
-      http: new MemoryHttp(retrievalUrl, { Authorization: `Bearer ${env.AGENTROAM_WIKI_RETRIEVAL_KEY}` }),
-      expansion: env.AGENTROAM_WIKI_EXPANSION_ENABLED === "1", reranking: env.AGENTROAM_WIKI_RERANKING_ENABLED === "1",
-    } : undefined;
-    providers.wiki = new DocumentMemory(new WikiMemoryDocuments(
+    const vlmUrl = env.AGENTROAM_OPENVIKING_VLM_URL?.trim();
+    const vlmModel = env.AGENTROAM_OPENVIKING_VLM_MODEL?.trim();
+    providers.wiki = new WikiMemory(
       new MemoryHttp(wikiUrl, key ? { Authorization: `Bearer ${key}` } : {}),
-      project && prefix ? { projectRoot: resolve(project), prefix } : undefined,
-      retrieval,
-    ));
+      vlmUrl && vlmModel ? { url: vlmUrl, model: vlmModel, key: env.AGENTROAM_OPENVIKING_VLM_KEY } : undefined,
+      prefix || "",
+    );
   }
   return new MemoryService({ primary, recall: [] }, providers);
 }

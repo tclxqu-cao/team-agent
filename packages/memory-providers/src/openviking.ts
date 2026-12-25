@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import type { ExtractionMessage, MemoryEntry, MemoryQueryOptions, MemoryScopeRef, MemorySearchResult, TemporaryExtractionEngine } from "@agent/memory";
-import type { MemoryDocuments } from "./documents.js";
+import {
+  MEMORY_SCOPE_PRIORITY,
+  type ExtractionMessage, type MemoryAccess, type MemoryEntry, type MemoryEntryInput, type MemoryQueryOptions,
+  type MemoryScope, type MemoryScopeRef, type MemorySearchResult, type MemoryType, type TemporaryExtractionEngine,
+} from "@agent/memory";
 import { MemoryHttp, params } from "./http.js";
 
 interface Result<T> {
@@ -9,13 +12,20 @@ interface Result<T> {
   has_more?: boolean;
 }
 
-type Hit = { uri?: string; name?: string; isDir?: boolean; score?: number };
-const extractionCategories = [
-  { name: "preferences", type: "user" },
-  { name: "events", type: "project" },
-  { name: "experiences", type: "reference" },
-] as const;
+type Hit = { uri?: string; score?: number };
 
+const NATIVE_CATEGORY_TYPES: Record<string, MemoryType> = {
+  preferences: "user",
+  events: "project",
+  experiences: "reference",
+};
+const TYPE_TO_CATEGORY: Record<MemoryType, string> = {
+  user: "preferences",
+  feedback: "preferences",
+  project: "events",
+  reference: "experiences",
+};
+const MEMORIES_ROOT = "viking://~/memories";
 
 export function scopedOpenVikingHttp(endpoint: string, key: string, scope?: MemoryScopeRef) {
   const user = scope && scope.scope !== "global"
@@ -24,137 +34,214 @@ export function scopedOpenVikingHttp(endpoint: string, key: string, scope?: Memo
   return new MemoryHttp(endpoint, { "X-API-Key": key, "X-OpenViking-Account": "agentroam", "X-OpenViking-User": user });
 }
 
-export class OpenVikingMemoryDocuments implements MemoryDocuments {
+function normalizeRel(uri: string | undefined): string | undefined {
+  if (!uri) return undefined;
+  const canonical = uri.replace(/^viking:\/\/user\/[^/]+\//, "viking://~/");
+  const prefix = MEMORIES_ROOT + "/";
+  if (!canonical.startsWith(prefix)) return undefined;
+  const rel = canonical.slice(prefix.length);
+  const parts = rel.split("/");
+  if (parts.length < 2 || !(parts[0] in NATIVE_CATEGORY_TYPES)) return undefined;
+  if (!rel.endsWith(".md") || rel.includes("\\") || rel.includes("%")) return undefined;
+  // Exclude OpenViking L0/L1 sidecars such as .abstract.md / .overview.md and hidden files.
+  if (parts.some(part => !part || part.startsWith(".") || part === "..")) return undefined;
+  return rel;
+}
+
+function categoryType(rel: string): MemoryType {
+  return NATIVE_CATEGORY_TYPES[rel.split("/")[0]] ?? "reference";
+}
+
+function slugifyAscii(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 36) || "memory";
+}
+
+function hashOf(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 8);
+}
+
+function slugFor(name: string): string {
+  return /[a-z0-9]/i.test(name) ? slugifyAscii(name) : `m-${hashOf(name)}`;
+}
+
+function candidateRels(name: string): string[] {
+  const direct = normalizeRel(name.startsWith("viking://") ? name : `${MEMORIES_ROOT}/${name}`);
+  if (direct) return [direct];
+  const base = slugFor(name);
+  return Object.keys(NATIVE_CATEGORY_TYPES).map(cat => `${cat}/${base}.md`);
+}
+
+function scopePriority(entry: MemoryEntry): number {
+  const i = MEMORY_SCOPE_PRIORITY.indexOf(entry.scope);
+  return i === -1 ? MEMORY_SCOPE_PRIORITY.length : i;
+}
+
+function makeEntry(rel: string, content: string, scope: MemoryScopeRef): MemoryEntry {
+  const lines = content.split("\n").map(l => l.trim()).filter(Boolean);
+  const first = (lines[0] || rel).replace(/^#+\s*/, "").slice(0, 120);
+  return {
+    name: rel,
+    description: first || rel,
+    content: content.trim(),
+    type: categoryType(rel),
+    scope: scope.scope,
+    scopeId: scope.scopeId,
+    tags: [rel.split("/")[0]],
+    created: "",
+    updated: "",
+  };
+}
+
+/**
+ * Unified MemoryAccess backed directly by OpenViking's native memory tree and
+ * native search/find retrieval (L0/L1 summaries + vectors), with OpenViking's own
+ * per-user isolation for scopes. Session extraction uses OpenVikingTemporaryExtraction.
+ */
+export class OpenVikingMemory implements MemoryAccess {
   constructor(
     private readonly http: MemoryHttp,
-    private readonly root = "viking://~/memories/agentroam",
     private readonly scopeHttp?: (scope: MemoryScopeRef) => MemoryHttp,
   ) {}
 
-  private uri(path: string): string { return path ? this.root + "/" + path : this.root; }
-
-  private relative(hit: Hit): string | undefined {
-    // The server resolves the caller's home alias when serializing hits.
-    const uri = hit.uri?.replace(/^viking:\/\/user\/[^/]+\//, "viking://~/");
-    if (!uri?.startsWith(this.root + "/")) return undefined;
-    return uri.slice(this.root.length + 1);
+  private clientFor(scope: MemoryScopeRef): MemoryHttp | undefined {
+    if (this.scopeHttp) return this.scopeHttp(scope);
+    if (scope.scope === "global" && scope.scopeId === "") return this.http;
+    return undefined;
   }
 
-  async read(path: string): Promise<string | null> {
-    const result = await this.http.request<Result<string> | null>("GET", `api/v1/content/read?${params({ uri: this.uri(path) })}`, undefined, null);
-    return result?.result ?? null;
+  private defaultScopes(options?: MemoryQueryOptions): readonly MemoryScopeRef[] {
+    return options?.scopes?.length ? options.scopes : [{ scope: "global", scopeId: "" }];
   }
 
-  async write(path: string, markdown: string): Promise<void> {
-    const parent = this.uri(path.slice(0, path.lastIndexOf("/")));
-    if (!await this.exists(parent)) {
-      try { await this.http.request("POST", "api/v1/fs/mkdir", { uri: parent }); }
-      catch (error) { if (!await this.exists(parent)) throw error; }
-    }
-    await this.http.request("POST", "api/v1/content/write", {
-      uri: this.uri(path), mode: "create", content: markdown, wait: true, processing_mode: "vectors_only",
-    });
-  }
-
-  async remove(path: string): Promise<void> {
-    await this.http.request("DELETE", `api/v1/fs?${params({ uri: this.uri(path), wait: "true" })}`, undefined, null);
-  }
-
-  private async exists(uri: string, http = this.http): Promise<boolean> {
+  private async exists(uri: string, http: MemoryHttp): Promise<boolean> {
     return (await http.request("GET", `api/v1/fs/stat?${params({ uri })}`, undefined, null)) !== null;
   }
 
-  async list(prefix: string): Promise<string[]> {
-    const paths: string[] = [];
+  private async readRel(rel: string, http: MemoryHttp, scope: MemoryScopeRef): Promise<MemoryEntry | null> {
+    const res = await http.request<Result<string> | null>(
+      "GET", `api/v1/content/read?${params({ uri: `${MEMORIES_ROOT}/${rel}` })}`, undefined, null,
+    ).catch(() => null);
+    const content = res?.result;
+    return typeof content === "string" && content.trim() ? makeEntry(rel, content, scope) : null;
+  }
+
+  private async listScope(scope: MemoryScopeRef): Promise<MemoryEntry[]> {
+    const http = this.clientFor(scope);
+    if (!http) return [];
+    const rels = new Set<string>();
     for (let offset = 0; ; ) {
-      const query = params({ uri: this.uri(prefix), offset: String(offset), limit: "100", level_limit: "4" });
-      const page = await this.http.request<Result<Hit[]> | null>("GET", `api/v1/fs/tree?${query}`, undefined, null);
-      if (!page) return paths;
-      for (const hit of page.result) {
-        const path = this.relative(hit);
-        if (path?.endsWith(".md") && !path.split("/").at(-1)?.startsWith(".")) paths.push(path);
+      const page = await http.request<Result<Hit[]> | null>(
+        "GET", `api/v1/fs/tree?${params({ uri: MEMORIES_ROOT, offset: String(offset), limit: "100", level_limit: "4" })}`, undefined, null,
+      );
+      if (!page) break;
+      for (const hit of page.result ?? []) {
+        const rel = normalizeRel(hit?.uri);
+        if (rel) rels.add(rel);
       }
-      if (!page.has_more || !page.result.length) return paths;
+      if (!page.has_more || !page.result?.length) break;
       offset += page.result.length;
     }
+    const list = [...rels];
+    const entries: MemoryEntry[] = [];
+    for (let i = 0; i < list.length; i += 8) {
+      const batch = await Promise.all(list.slice(i, i + 8).map(rel => this.readRel(rel, http, scope)));
+      for (const e of batch) if (e) entries.push(e);
+    }
+    return entries;
   }
 
-  async search(query: string, prefixes: string[], limit: number): Promise<string[]> {
-    const candidates = prefixes.map(prefix => this.uri(prefix));
-    const existing = await Promise.all(candidates.map(uri => this.exists(uri)));
-    const targetUris = candidates.filter((_, index) => existing[index]);
-    if (!targetUris.length) return [];
-    return (await this.find(query, targetUris, limit))
-      .map(hit => this.relative(hit)).filter((path): path is string => Boolean(path?.endsWith(".md")));
+  async get(name: string, options?: MemoryQueryOptions): Promise<MemoryEntry | null> {
+    const scopes = [...this.defaultScopes(options)].sort((a, b) => {
+      const pa = MEMORY_SCOPE_PRIORITY.indexOf(a.scope), pb = MEMORY_SCOPE_PRIORITY.indexOf(b.scope);
+      return (pa === -1 ? 99 : pa) - (pb === -1 ? 99 : pb);
+    });
+    const rels = candidateRels(name);
+    for (const scope of scopes) {
+      const http = this.clientFor(scope);
+      if (!http) continue;
+      for (const rel of rels) {
+        const entry = await this.readRel(rel, http, scope);
+        if (entry && (!options?.types || options.types.includes(entry.type))) return entry;
+      }
+    }
+    if (rels.length) return null;
+    const entries = (await this.list({ ...options, limit: undefined })).filter(e => e.name === name || `${MEMORIES_ROOT}/${e.name}` === name);
+    return entries.sort((a, b) => scopePriority(a) - scopePriority(b))[0] ?? null;
   }
 
-  private async find(query: string, targetUri: string | string[], limit: number, http = this.http): Promise<Hit[]> {
-    const { result } = await http.request<Result<{ memories?: Hit[]; resources?: Hit[] }>>(
-      "POST", "api/v1/search/find", { query, limit, target_uri: targetUri },
-    );
-    return [...(result.memories ?? []), ...(result.resources ?? [])];
+  async set(input: MemoryEntryInput): Promise<void> {
+    const scope: MemoryScope = input.scope ?? "global";
+    const scopeId = scope === "global" ? "" : (input.scopeId ?? "");
+    if (scope !== "global" && !scopeId) throw new Error("Missing scope ID");
+    const http = this.clientFor({ scope, scopeId });
+    if (!http) throw new Error("OpenViking scoped client is required for project or agent memories");
+    const category = TYPE_TO_CATEGORY[input.type] ?? "preferences";
+    const rel = candidateRels(input.name).find(r => r.startsWith(category + "/")) ?? `${category}/${slugFor(input.name)}.md`;
+    const uri = `${MEMORIES_ROOT}/${rel}`;
+    const parent = uri.slice(0, uri.lastIndexOf("/"));
+    if (!await this.exists(parent, http)) {
+      try { await http.request("POST", "api/v1/fs/mkdir", { uri: parent }); }
+      catch (error) { if (!await this.exists(parent, http)) throw error; }
+    }
+    // Native default processing mode is semantic_and_vectors (L0/L1 summary + vectors).
+    await http.request("POST", "api/v1/content/write", {
+      uri, mode: "replace", content: input.content, wait: true,
+    });
   }
 
-  async searchReferences(query: string, options: MemoryQueryOptions): Promise<MemorySearchResult[]> {
-    const scopes = (options.scopes ?? []).filter(scope => this.extractedHttp(scope));
-    return (await Promise.all(scopes.map(scope => this.referencesForScope(query, options, scope))))
-      .flat().sort((a, b) => b.score - a.score).slice(0, options.limit ?? 8);
+  async delete(name: string, options?: MemoryQueryOptions): Promise<void> {
+    if (options?.scopes?.length !== 1) throw new Error("Forgetting a memory requires its exact scope");
+    const scope = options.scopes[0];
+    const http = this.clientFor(scope);
+    if (!http) return;
+    const rel = normalizeRel(name.startsWith("viking://") ? name : `${MEMORIES_ROOT}/${name}`);
+    if (!rel) return;
+    await http.request("DELETE", `api/v1/fs?${params({ uri: `${MEMORIES_ROOT}/${rel}`, wait: "true" })}`, undefined, null);
   }
 
-  private extractedHttp(scope: MemoryScopeRef): MemoryHttp | undefined {
-    if (scope.scope === "session") return undefined;
-    if (this.scopeHttp) return this.scopeHttp(scope);
-    if (scope.scope === "global" && scope.scopeId === "") return this.http;
+  async list(options?: MemoryQueryOptions): Promise<MemoryEntry[]> {
+    const groups = await Promise.all(this.defaultScopes(options).map(scope => this.listScope(scope)));
+    return groups.flat()
+      .filter(e => !options?.types || options.types.includes(e.type))
+      .sort((a, b) => scopePriority(a) - scopePriority(b))
+      .slice(0, options?.limit);
   }
 
-  private extractedCategory(path: string) {
-    const match = /^viking:\/\/~\/memories\/([a-z]+)\/(.+\.md)$/.exec(path);
-    if (!match || match[2].includes("\\") || match[2].includes("%")
-      || match[2].split("/").some(part => !part || part.startsWith("."))) return;
-    return extractionCategories.find(group => group.name === match[1] && (this.scopeHttp || group.type === "user"));
-  }
-
-  async readExtracted(path: string, scope: MemoryScopeRef): Promise<MemoryEntry | null> {
-    const group = this.extractedCategory(path);
-    const http = group && this.extractedHttp(scope);
-    if (!group || !http) return null;
-    const response = await http.request<Result<string> | null>(
-      "GET", `api/v1/content/read?${params({ uri: path })}`, undefined, null,
-    );
-    const content = response?.result;
-    return content?.trim() ? {
-      name: path, description: "Memory extracted by OpenViking", type: group.type,
-      content, ...scope, tags: [group.name, "openviking-reference"], created: "", updated: "",
-    } : null;
-  }
-
-  async removeExtracted(path: string, scope: MemoryScopeRef): Promise<boolean> {
-    if (!this.extractedCategory(path)) return false;
-    const http = this.extractedHttp(scope);
-    if (!http) return false;
-    await http.request("DELETE", `api/v1/fs?${params({ uri: path, wait: "true" })}`, undefined, null);
-    return true;
-  }
-
-  private async referencesForScope(query: string, options: MemoryQueryOptions, scope: MemoryScopeRef): Promise<MemorySearchResult[]> {
-    const http = this.extractedHttp(scope)!;
-    const allowed = extractionCategories.filter(group => (this.scopeHttp || group.type === "user")
-      && (!options.types || options.types.includes(group.type)));
-    const targets = await Promise.all(allowed.map(async group => {
-      const root = `viking://~/memories/${group.name}`;
-      return await this.exists(root, http) ? root : null;
+  async search(query: string, options?: MemoryQueryOptions): Promise<MemorySearchResult[]> {
+    if (!query.trim() || options?.scopes?.length === 0) return [];
+    const limit = options?.limit ?? 20;
+    const scopes = this.defaultScopes(options);
+    const groups = await Promise.all(scopes.map(async scope => {
+      const http = this.clientFor(scope);
+      if (!http) return [] as MemorySearchResult[];
+      const cats = Object.keys(NATIVE_CATEGORY_TYPES).filter(c => !options?.types || options.types.includes(NATIVE_CATEGORY_TYPES[c]));
+      const roots = (await Promise.all(cats.map(async c => await this.exists(`${MEMORIES_ROOT}/${c}`, http) ? `${MEMORIES_ROOT}/${c}` : null)))
+        .filter((r): r is string => Boolean(r));
+      if (!roots.length) return [];
+      const { result } = await http.request<Result<{ memories?: Hit[]; resources?: Hit[] }>>(
+        "POST", "api/v1/search/find", { query, limit: Math.max(limit, 8), target_uri: roots },
+      );
+      const hits = result?.memories ?? [];
+      const top = hits.slice(0, Math.max(limit, 8));
+      const out: MemorySearchResult[] = [];
+      for (const hit of top) {
+        const rel = normalizeRel(hit?.uri);
+        if (!rel) continue;
+        const e = await this.readRel(rel, http, scope);
+        if (e) out.push({ entry: e, score: typeof hit.score === "number" ? hit.score : 1, snippet: e.content.slice(0, 400) });
+      }
+      return out;
     }));
-    const available = targets.filter(target => target !== null);
-    if (!available.length) return [];
-    const limit = options.limit ?? 8;
-    const hits = await this.find(query, available, limit, http);
-    const results = await Promise.all(hits.slice(0, limit).map(async (hit, index): Promise<MemorySearchResult | null> => {
-      const path = hit.uri?.replace(/^viking:\/\/user\/[^/]+\//, "viking://~/");
-      if (!path || !available.some(target => path.startsWith(target + "/"))) return null;
-      const entry = await this.readExtracted(path, scope);
-      return entry && { entry, score: hit.score ?? 1 / (1 + index), snippet: entry.content.slice(0, 400) };
-    }));
-    return results.filter((result): result is MemorySearchResult => result !== null);
+    return groups.flat().sort((a, b) => b.score - a.score).slice(0, limit);
+  }
+
+  async generateContext(query: string, maxTokens = 1200, options?: MemoryQueryOptions): Promise<string> {
+    const items = await this.search(query, { ...options, limit: options?.limit ?? 12 });
+    return items.map(({ entry }) => `- ${entry.name} [${entry.scope}]: ${entry.content}`).join("\n").slice(0, maxTokens * 3);
+  }
+
+  async getIndex(options?: MemoryQueryOptions): Promise<string> {
+    return (await this.list(options)).map(entry => `- ${entry.name}: ${entry.description}`).join("\n");
   }
 }
 

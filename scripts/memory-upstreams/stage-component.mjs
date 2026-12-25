@@ -3,6 +3,7 @@ import { access, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { basename, join, resolve, sep } from "node:path";
 import { openVikingCoreFile } from "./openviking-core-files.mjs";
+import { wikiCoreFile } from "./wiki-core-files.mjs";
 
 const [engine, pythonRoot, pythonPath, destination, model] = process.argv.slice(2);
 if (!["openviking", "wiki"].includes(engine) || !pythonRoot || !pythonPath || !destination) {
@@ -29,7 +30,9 @@ await mkdir(target, { recursive: true });
 const filter = source => !["__pycache__", ".pytest_cache"].includes(basename(source))
   && !source.endsWith(".pyc") && !source.endsWith(".pyo");
 await cp(pythonRoot, join(target, "python"), { recursive: true, verbatimSymlinks: true, filter, errorOnExist: true, force: false });
-const packagesFilter = engine === "openviking" ? source => filter(source) && openVikingCoreFile(resolve(pythonPath), source) : filter;
+const packagesFilter = engine === "openviking"
+  ? source => filter(source) && openVikingCoreFile(resolve(pythonPath), source)
+  : source => filter(source) && wikiCoreFile(resolve(pythonPath), source);
 await cp(pythonPath, join(target, "packages"), { recursive: true, filter: packagesFilter, errorOnExist: true, force: false });
 if (model) {
   await mkdir(join(target, "models"), { recursive: true });

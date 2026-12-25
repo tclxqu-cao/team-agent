@@ -1,5 +1,420 @@
+diff --git a/obsidian_wiki/agentroam_service.py b/obsidian_wiki/agentroam_service.py
+new file mode 100644
+index 0000000..f8194c0
+--- /dev/null
++++ b/obsidian_wiki/agentroam_service.py
+@@ -0,0 +1,393 @@
++"""Slim stdlib-only HTTP adapter over obsidian_wiki core pipeline modules.
++
++Uses only Python stdlib and core obsidian_wiki modules (memory, graphrag, cache,
++ingest_guard, snapshots, provenance, page_names, staging, vault, clock).
++No FastAPI, uvicorn, MCP, pydantic or server.py dependency.
++"""
++
++from __future__ import annotations
++
++import base64
++import hmac
++import json
++import os
++import re
++import shutil
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++from pathlib import Path
++from threading import Lock, Thread
++from time import monotonic
++from urllib.parse import parse_qs, urlparse
++
++from obsidian_wiki import cache, clock, graphrag, ingest_guard, memory as mem, page_names, provenance, snapshots
++from obsidian_wiki.staging import resolve_in_vault
++from obsidian_wiki.vault import split_frontmatter
++
++VAULT = Path(os.environ.get("OBSIDIAN_VAULT_PATH", "/vault")).expanduser().resolve()
++API_KEY = os.environ.get("WIKI_API_KEY", "")
++
++_INDEX_TTL = 60.0
++_index_lock = Lock()
++_cached_index = None
++_index_expires = 0.0
++
++
++def _wiki_index():
++    global _cached_index, _index_expires
++    with _index_lock:
++        if _cached_index is None or monotonic() >= _index_expires:
++            _cached_index = graphrag.build_index(VAULT)
++            _index_expires = monotonic() + _INDEX_TTL
++        return _cached_index
++
++
++def _refresh_index_async():
++    def rebuild():
++        global _cached_index, _index_expires
++        with _index_lock:
++            _cached_index = None
++            _index_expires = 0.0
++        _wiki_index()
++    Thread(target=rebuild, daemon=True, name="wiki-index-refresh").start()
++
++
++def _today():
++    return clock.today(clock.wiki_timezone(VAULT))
++
++
++def _parse_doc(rel: str) -> dict | None:
++    try:
++        target = resolve_in_vault(VAULT, rel)
++    except Exception:
++        return None
++    if target.suffix.lower() != ".md" or not target.is_file():
++        return None
++    raw_front, body = split_frontmatter(target.read_text(encoding="utf-8"))
++    return {
++        "path": rel,
++        "name": target.name,
++        "frontmatter": mem.parse_frontmatter(raw_front),
++        "body": body.strip(),
++    }
++
++
++def _write_raw_capture(title: str, content: str, summary: str, tags: list[str], sources: list[str]) -> dict:
++    ascii_stem = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "note"
++    rel = page_names.page_path(VAULT, "_raw", title, ascii_stem)
++    target = resolve_in_vault(VAULT, rel)
++    created = _today()
++    if target.is_file():
++        m = re.search(r"^created:\s*(\S+)", target.read_text(encoding="utf-8"), re.MULTILINE)
++        if m:
++            created = m.group(1).strip("'\"")
++    front = "\n".join([
++        "---",
++        "title: " + json.dumps(title, ensure_ascii=False),
++        "category: _raw",
++        "tags: " + json.dumps(tags, ensure_ascii=False),
++        "sources: " + json.dumps(sources, ensure_ascii=False),
++        "summary: " + json.dumps(summary, ensure_ascii=False),
++        f"created: {created}",
++        f"updated: {_today()}",
++        "---",
++        "",
++        "",
++    ])
++    target.parent.mkdir(parents=True, exist_ok=True)
++    mem.atomic_write(target, front + content.rstrip() + "\n")
++    try:
++        mem.append_log(VAULT, "API_WRITE", {"page": rel, "title": title})
++    except Exception:
++        pass
++    return {"path": rel, "created": created, "updated": _today()}
++
++
++def _raw_docs() -> list[dict]:
++    folder = VAULT / "_raw"
++    if not folder.is_dir():
++        return []
++    out = []
++    for p in sorted(folder.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
++        if p.is_file() and p.name.endswith(".md") and not p.name.startswith("."):
++            d = _parse_doc(p.relative_to(VAULT).as_posix())
++            if d is not None:
++                out.append(d)
++    return out
++
++
++def _manifest_pages() -> list[str]:
++    mp = VAULT / ".manifest.json"
++    if not mp.is_file():
++        return []
++    try:
++        data = json.loads(mp.read_text(encoding="utf-8"))
++    except Exception:
++        return []
++    found: list[str] = []
++
++    def walk(node):
++        if isinstance(node, dict):
++            for k, v in node.items():
++                if k == "pages_produced" and isinstance(v, list):
++                    found.extend(x for x in v if isinstance(x, str))
++                else:
++                    walk(v)
++        elif isinstance(node, list):
++            for item in node:
++                walk(item)
++
++    walk(data)
++    out = []
++    for rel in found:
++        rel = rel.replace("\\", "/")
++        if rel.endswith(".md") and not rel.startswith(("_", "agentroam-memory/", ".")):
++            out.append(rel)
++    return list(dict.fromkeys(out))
++
++
++def _safe_page_rel(rel: str) -> str:
++    rel = rel.strip().replace("\\", "/")
++    parts = rel.split("/")
++    if not rel.endswith(".md") or any(p in ("", ".", "..") or p.startswith("_") or p.startswith(".") for p in parts):
++        raise ValueError(f"invalid wiki page path: {rel}")
++    resolve_in_vault(VAULT, rel)
++    return rel
++
++
++def _archive_raw(raw_rel: str) -> str:
++    raw_file = resolve_in_vault(VAULT, raw_rel)
++    raw_root = (VAULT / "_raw").resolve()
++    if not raw_file.is_relative_to(raw_root):
++        raise ValueError("capture file must be inside _raw/")
++    archive_dir = raw_root / "_archived"
++    archive_dir.mkdir(parents=True, exist_ok=True)
++    dest = archive_dir / raw_file.name
++    n = 2
++    while dest.exists():
++        dest = archive_dir / f"{raw_file.stem}-{n}{raw_file.suffix}"
++        n += 1
++    shutil.move(str(raw_file), str(dest))
++    return dest.resolve().relative_to(VAULT).as_posix()
++
++
++def _has_meta_source(doc: dict | None) -> bool:
++    srcs = (doc["frontmatter"].get("sources") if doc else []) or []
++    if not isinstance(srcs, list):
++        srcs = [srcs]
++    return any(str(s).startswith("agentroam-meta:") for s in srcs)
++
++
++class Handler(BaseHTTPRequestHandler):
++    server_version = "AgentRoamWikiCore/1.0"
++
++    def log_message(self, *args):
++        pass
++
++    def _send(self, status: int, payload):
++        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
++        self.send_response(status)
++        self.send_header("Content-Type", "application/json; charset=utf-8")
++        self.send_header("Content-Length", str(len(body)))
++        self.end_headers()
++        self.wfile.write(body)
++
++    def _authorized(self) -> bool:
++        expected = f"Bearer {API_KEY}"
++        if not API_KEY or not hmac.compare_digest(self.headers.get("Authorization", ""), expected):
++            self._send(401, {"detail": "missing or invalid API key"})
++            return False
++        return True
++
++    def _body(self) -> dict:
++        length = int(self.headers.get("Content-Length") or "0")
++        if length <= 0 or length > 4 * 1024 * 1024:
++            raise ValueError("invalid body size")
++        return json.loads(self.rfile.read(length).decode("utf-8"))
++
++    def do_GET(self):
++        path = urlparse(self.path).path
++        try:
++            if path == "/health":
++                return self._send(200, {"ok": True, "vault": str(VAULT)})
++            if not self._authorized():
++                return
++            if path == "/v1/agentroam/raw-items":
++                return self._send(200, {"items": _raw_docs()})
++            if path == "/v1/agentroam/memory-pages":
++                items = [d for d in (_parse_doc(r) for r in _manifest_pages()) if d is not None]
++                pending = [d for d in _raw_docs() if _has_meta_source(d)]
++                return self._send(200, {"items": items, "pending": pending})
++            self._send(404, {"detail": "not found"})
++        except Exception as exc:
++            self._send(500, {"detail": str(exc)})
++
++    def do_POST(self):
++        path = urlparse(self.path).path
++        if not self._authorized():
++            return
++        try:
++            b = self._body()
++            if path == "/v1/agentroam/capture":
++                out = _write_raw_capture(
++                    str(b.get("title", "")), str(b.get("content", "")), str(b.get("summary", "")),
++                    [str(t) for t in b.get("tags") or []], [str(s) for s in b.get("sources") or []],
++                )
++                return self._send(200, out)
++
++            if path == "/v1/agentroam/ingest-context":
++                rel = str(b.get("path", ""))
++                if not rel.startswith("_raw/"):
++                    return self._send(400, {"detail": "capture path must be inside _raw/"})
++                target = resolve_in_vault(VAULT, rel)
++                if not target.is_file():
++                    return self._send(404, {"detail": "capture file not found"})
++                query = str(b.get("query", ""))
++                limit = max(1, min(10, int(b.get("limit", 5))))
++                check = dict(cache.check_sources(VAULT, [target]))
++                guard = ingest_guard.guard_sources(VAULT, [target])
++                result = graphrag.query(VAULT, query, top_n=limit * 2, index=_wiki_index())
++                pages = []
++                for c in result.get("candidates", []):
++                    r = str(c.get("page", ""))
++                    if not r or r.startswith("_") or r.startswith("agentroam-memory/"):
++                        continue
++                    doc = _parse_doc(r)
++                    if doc is None:
++                        continue
++                    pages.append({"path": r, "title": c.get("title", ""), "summary": c.get("summary", ""),
++                                  "score": c.get("score", 0), "content": doc["body"][:3500]})
++                    if len(pages) >= limit:
++                        break
++                return self._send(200, {"cache": check, "guard": guard, "pages": pages})
++
++            if path == "/v1/agentroam/ingest-commit":
++                action = b.get("action")
++                if action not in ("create", "update", "skip"):
++                    return self._send(400, {"detail": "invalid action"})
++                raw_rel = str(b.get("rawPath", ""))
++                if not raw_rel.startswith("_raw/"):
++                    return self._send(400, {"detail": "capture path must be inside _raw/"})
++                raw_file = resolve_in_vault(VAULT, raw_rel)
++                if not raw_file.is_file():
++                    return self._send(404, {"detail": "capture file not found"})
++                sync_warning = ""
++                if action != "skip":
++                    page_rel = _safe_page_rel(str(b.get("pagePath", "")))
++                    target = resolve_in_vault(VAULT, page_rel)
++                    today = _today()
++                    created = today
++                    if action == "update" and target.is_file():
++                        m = re.search(r"^created:\s*['\"]?(\S+?)['\"]?\s*$", target.read_text(encoding="utf-8"), re.MULTILINE)
++                        if m:
++                            created = m.group(1)
++                    tags = list(dict.fromkeys(str(t) for t in b.get("tags") or [] if t))
++                    meta_token = "agentroam-meta:" + base64.urlsafe_b64encode(
++                        json.dumps(b.get("meta") or {}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
++                    ).decode("ascii").rstrip("=")
++                    front = "\n".join([
++                        "---",
++                        "title: " + json.dumps(str(b.get("title") or page_rel), ensure_ascii=False),
++                        f"category: {page_rel.split('/')[0]}",
++                        "tags: " + json.dumps(tags, ensure_ascii=False),
++                        "sources: " + json.dumps([meta_token, "agent:agentroam"], ensure_ascii=False),
++                        "summary: " + json.dumps(str(b.get("summary") or b.get("title") or page_rel), ensure_ascii=False),
++                        "created: " + json.dumps(created),
++                        "updated: " + json.dumps(today),
++                        "---",
++                        "",
++                        "",
++                    ])
++                    target.parent.mkdir(parents=True, exist_ok=True)
++                    mem.atomic_write(target, front + str(b.get("bodyContent") or b.get("title") or "").rstrip() + "\n")
++                else:
++                    page_rel = ""
++                page_path_out = page_rel if action != "skip" else None
++                archive_rel = _archive_raw(raw_rel)
++                archived_abs = resolve_in_vault(VAULT, archive_rel)
++
++                if action != "skip":
++                    preferred = provenance.prefer_archive_write_path(VAULT, archive_rel)
++                    if preferred:
++                        target_page = resolve_in_vault(VAULT, page_path_out)
++                        existing = snapshots.read_snapshots(target_page)
++                        snapshots.rewrite_page_snapshots(target_page, snapshots.union_snapshot_paths(existing, [preferred]))
++                    cache.update_source(VAULT, archived_abs, pages_produced=[page_path_out])
++                    try:
++                        mem.sync_memory(VAULT, "INGEST", fields={
++                            "source": archive_rel,
++                            "pages_created": 1 if action == "create" else 0,
++                            "pages_updated": 1 if action == "update" else 0,
++                            "mode": "append", "pages": page_path_out,
++                        })
++                    except Exception as exc:
++                        sync_warning = str(exc)
++                else:
++                    cache.update_source(VAULT, archived_abs, pages_produced=[])
++
++                _refresh_index_async()
++                return self._send(200, {"pagePath": page_path_out, "archivePath": archive_rel, "action": action,
++                                       **({"syncWarning": sync_warning} if sync_warning else {})})
++
++            if path == "/v1/agentroam/page-remove":
++                page_rel = _safe_page_rel(str(b.get("path", "")))
++                target = resolve_in_vault(VAULT, page_rel)
++                if not target.is_file():
++                    return self._send(200, {"ok": True})
++                if not _has_meta_source(_parse_doc(page_rel)):
++                    return self._send(403, {"detail": "refusing to delete a page not owned by AgentRoam memory"})
++                target.unlink()
++                try:
++                    mem.sync_memory(VAULT, "API_DELETE", fields={"page": page_rel})
++                except Exception as exc:
++                    return self._send(200, {"ok": True, "syncWarning": str(exc)})
++                _refresh_index_async()
++                return self._send(200, {"ok": True})
++
++            if path == "/v1/agentroam/raw-remove":
++                name = str(b.get("name", ""))
++                folder = (VAULT / "_raw").resolve()
++                target = (folder / Path(name).name).resolve()
++                if target.parent != folder or not target.is_file():
++                    return self._send(404, {"detail": f"not in _raw/: {name}"})
++                target.unlink()
++                return self._send(200, {"ok": True})
++
++            if path == "/v1/agentroam/recall":
++                query = str(b.get("query", ""))
++                limit = max(1, min(50, int(b.get("limit", 8))))
++                prefix = str(b.get("path_prefix", ""))
++                result = graphrag.query(VAULT, query, top_n=min(60, max(limit * 4, 16)), path_prefix=prefix, index=_wiki_index())
++                out = []
++                for c in result.get("candidates", []):
++                    rel = str(c.get("page", ""))
++                    if not rel or rel.startswith("_") or rel.startswith("agentroam-memory/"):
++                        continue
++                    doc = _parse_doc(rel)
++                    if doc is None:
++                        continue
++                    out.append({"page": rel, "title": c.get("title", ""), "summary": c.get("summary", ""),
++                                "score": c.get("score", 0), "frontmatter": doc["frontmatter"], "body": doc["body"]})
++                    if len(out) >= limit:
++                        break
++                return self._send(200, {"candidates": out})
++
++            self._send(404, {"detail": "not found"})
++        except ValueError as exc:
++            self._send(400, {"detail": str(exc)})
++        except Exception as exc:
++            self._send(500, {"detail": str(exc)})
++
++
++def main() -> None:
++    port = int(os.environ.get("WIKI_PORT", "8080"))
++    host = os.environ.get("WIKI_HOST", "127.0.0.1")
++    server = ThreadingHTTPServer((host, port), Handler)
++    server.daemon_threads = True
++    try:
++        server.serve_forever()
++    finally:
++        server.server_close()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/obsidian_wiki/graphrag.py b/obsidian_wiki/graphrag.py
+index 43be1ad..2375b51 100644
+--- a/obsidian_wiki/graphrag.py
++++ b/obsidian_wiki/graphrag.py
+@@ -596,8 +596,10 @@ def query(
+     as_of: Any = None,
+     include_historical: bool = False,
+     path_prefix: str = "",
++    index: dict[str, dict] | None = None,
+ ) -> dict[str, Any]:
+-    index = build_index(vault)
++    if index is None:
++        index = build_index(vault)
+     prefix = path_prefix.strip().strip("/")
+     if not index:
+         return {
 diff --git a/pyproject.toml b/pyproject.toml
-index d253e7b..992a906 100644
+index d253e7b..1c50bf4 100644
 --- a/pyproject.toml
 +++ b/pyproject.toml
 @@ -56,7 +56,7 @@ Repository = "https://github.com/Ar9av/obsidian-wiki"
@@ -11,7 +426,34 @@ index d253e7b..992a906 100644
  
  # Test-only; `uv sync` installs it, so `uv run pytest tests/ -q` needs no extra flags.
  [dependency-groups]
-@@ -84,31 +84,6 @@ exclude = [
+@@ -75,7 +75,25 @@ source = "vcs"
+ # cloned repo. Source paths stay at the repo root (single source of truth).
+ 
+ [tool.hatch.build.targets.wheel]
+-packages = ["obsidian_wiki"]
++only-include = [
++  "obsidian_wiki/__init__.py",
++  "obsidian_wiki/agentroam_service.py",
++  "obsidian_wiki/cache.py",
++  "obsidian_wiki/clock.py",
++  "obsidian_wiki/graph_analysis.py",
++  "obsidian_wiki/graphrag.py",
++  "obsidian_wiki/ingest_guard.py",
++  "obsidian_wiki/links.py",
++  "obsidian_wiki/memory.py",
++  "obsidian_wiki/memory_transaction.py",
++  "obsidian_wiki/page_names.py",
++  "obsidian_wiki/provenance.py",
++  "obsidian_wiki/snapshots.py",
++  "obsidian_wiki/staging.py",
++  "obsidian_wiki/temporal.py",
++  "obsidian_wiki/trust.py",
++  "obsidian_wiki/vault.py",
++]
+ # force-include copies straight from the working tree, not a VCS-filtered
+ # view — without this, a local `scripts/__pycache__` picked up stray .pyc
+ # files into the published wheel.
+@@ -84,31 +102,6 @@ exclude = [
    "**/*.py[co]",
  ]
  
@@ -43,387 +485,3 @@ index d253e7b..992a906 100644
  [tool.hatch.build.targets.sdist]
  # Prune build noise and the committed agent symlink mirrors (the CLI
  # regenerates those; left in, hatchling's VCS walker treats them as the
-diff --git a/obsidian_wiki/agentroam_vectors.py b/obsidian_wiki/agentroam_vectors.py
-new file mode 100644
-index 0000000..3b0a9f9
---- /dev/null
-+++ b/obsidian_wiki/agentroam_vectors.py
-@@ -0,0 +1,124 @@
-+"""A disposable Wiki index over Markdown using the gateway's shared model."""
-+
-+import hashlib
-+import json
-+import math
-+import re
-+import sqlite3
-+from contextlib import closing
-+from dataclasses import dataclass
-+from pathlib import Path
-+from urllib.parse import urlsplit
-+from urllib.error import URLError
-+from urllib.request import ProxyHandler, Request, build_opener
-+
-+_CHUNK_CHARS = 1200
-+_BATCH = 12
-+_MAX_SCORE_ROWS = 20000
-+
-+
-+@dataclass(frozen=True)
-+class VectorDocument:
-+    path: str
-+    text: str
-+    title: str = ""
-+
-+
-+class WikiVectors:
-+    def __init__(self, cache: Path, url: str, key: str, model: str, revision: str, dimension: int):
-+        self.cache = cache
-+        self.url = url.rstrip("/") + "/embeddings"
-+        self.key = key
-+        self.model = model
-+        self.dimension = dimension
-+        self.profile = json.dumps([model, revision, dimension, _CHUNK_CHARS, "wiki-retrieval-v1"])
-+        # Loopback always connects directly. An explicitly configured remote endpoint can use a proxy.
-+        parsed = urlsplit(self.url)
-+        self.http = build_opener(ProxyHandler({})) if parsed.hostname in {"127.0.0.1", "::1", "localhost"} else build_opener()
-+
-+    def _connect(self):
-+        db = sqlite3.connect(self.cache, timeout=2)
-+        db.execute("""CREATE TABLE IF NOT EXISTS wiki_vectors (
-+            profile TEXT NOT NULL, path TEXT NOT NULL, part INTEGER NOT NULL,
-+            digest TEXT NOT NULL, vector TEXT NOT NULL,
-+            PRIMARY KEY (profile, path, part)
-+        )""")
-+        return db
-+
-+    def forget(self, path: str):
-+        try:
-+            if self.cache.is_file():
-+                with closing(self._connect()) as db, db:
-+                    db.execute("DELETE FROM wiki_vectors WHERE path = ?", (path,))
-+        except sqlite3.Error:
-+            # A stale cache row is ignored after the authoritative Markdown file disappears.
-+            return
-+
-+    def _embed(self, texts: list[str]) -> list[list[float]]:
-+        headers = {"Content-Type": "application/json"}
-+        if self.key:
-+            headers["Authorization"] = f"Bearer {self.key}"
-+        payload = json.dumps({"input": texts, "model": self.model, "encoding_format": "float"}).encode()
-+        with self.http.open(Request(self.url, data=payload, headers=headers), timeout=9) as response:
-+            result = json.load(response)["data"]
-+        vectors = [item["embedding"] for item in sorted(result, key=lambda item: item["index"])]
-+        if len(vectors) != len(texts) or any(
-+            len(vector) != self.dimension or not all(math.isfinite(value) for value in vector) for vector in vectors
-+        ):
-+            raise ValueError("Invalid Wiki embedding response")
-+        return vectors
-+
-+    def search(self, question: str, documents: list[VectorDocument], limit: int) -> list[tuple[VectorDocument, float]]:
-+        if not documents:
-+            return []
-+        try:
-+            return self._search(question, documents, limit)
-+        except (OSError, URLError, sqlite3.Error, ValueError, KeyError, TypeError):
-+            # The model may be downloading. The caller can still perform graph or keyword search.
-+            return []
-+
-+    def _search(self, question: str, documents: list[VectorDocument], limit: int) -> list[tuple[VectorDocument, float]]:
-+        values = {}
-+        for document in documents:
-+            for part, offset in enumerate(range(0, len(document.text), _CHUNK_CHARS)):
-+                chunk = document.text[offset:offset + _CHUNK_CHARS]
-+                if chunk.strip():
-+                    value = f"title: {document.title[:120]} | text: {chunk}"
-+                    digest = hashlib.sha256(value.encode()).hexdigest()
-+                    values[(document.path, part)] = (document, digest, value)
-+                if len(values) >= _MAX_SCORE_ROWS:
-+                    break
-+            if len(values) >= _MAX_SCORE_ROWS:
-+                break
-+        if not values:
-+            return []
-+        with closing(self._connect()) as db:
-+            rows = db.execute("SELECT path, part, digest, vector FROM wiki_vectors WHERE profile = ?", (self.profile,))
-+            vectors = {(path, part): json.loads(vector) for path, part, digest, vector in rows
-+                       if (path, part) in values and values[(path, part)][1] == digest}
-+            missing = [key for key in values if key not in vectors][:_BATCH]
-+            query, *new = self._embed([f"task: search result | query: {question[:1000]}",
-+                                      *(values[key][2] for key in missing)])
-+            with db:
-+                db.executemany("INSERT OR REPLACE INTO wiki_vectors VALUES (?, ?, ?, ?, ?)", [
-+                    (self.profile, path, part, values[(path, part)][1], json.dumps(vector))
-+                    for (path, part), vector in zip(missing, new, strict=True)
-+                ])
-+            vectors.update(zip(missing, new, strict=True))
-+        qnorm = math.sqrt(sum(value * value for value in query))
-+        if not qnorm:
-+            return []
-+        scores: dict[str, tuple[VectorDocument, float]] = {}
-+        for key, vector in vectors.items():
-+            norm = math.sqrt(sum(value * value for value in vector))
-+            if norm:
-+                score = sum(a * b for a, b in zip(query, vector, strict=True)) / (qnorm * norm)
-+                if score >= 0.40 and (key[0] not in scores or score > scores[key[0]][1]):
-+                    scores[key[0]] = (values[key][0], score)
-+        return sorted(scores.values(), key=lambda result: (-result[1], result[0].path))[:limit]
-+
-+
-+def document(path: Path, relative: str) -> VectorDocument:
-+    text = path.read_text(encoding="utf-8")
-+    body = re.sub(r"\A---\r?\n.*?\r?\n---\r?\n", "", text, count=1, flags=re.S)
-+    return VectorDocument(relative, body.strip(), path.stem)
-diff --git a/obsidian_wiki/agentroam_service.py b/obsidian_wiki/agentroam_service.py
-new file mode 100644
-index 0000000..b783735
---- /dev/null
-+++ b/obsidian_wiki/agentroam_service.py
-@@ -0,0 +1,233 @@
-+"""Local Wiki memory service for AgentRoam."""
-+
-+import hmac
-+import os
-+import re
-+from pathlib import Path
-+from threading import Lock, Thread
-+from time import monotonic
-+
-+from fastapi import Depends, FastAPI, HTTPException, Request
-+from pydantic import BaseModel, Field
-+
-+from obsidian_wiki import clock
-+from obsidian_wiki.agentroam_vectors import WikiVectors, document
-+from obsidian_wiki.cache import advisory_lock
-+from obsidian_wiki.graphrag import build_index, current_pages, query as graph_query
-+from obsidian_wiki.memory import atomic_write
-+from obsidian_wiki.staging import StagingError, resolve_in_vault
-+
-+_RECORD = re.compile(r"(?:global|project|agent|session)/[a-f0-9]{64}/[a-f0-9]{64}\.md\Z")
-+_PREFIX = re.compile(r"(?:(?:global|project|agent|session)/[a-f0-9]{64})?\Z")
-+
-+
-+class MemoryWrite(BaseModel):
-+    path: str
-+    markdown: str = Field(min_length=1, max_length=64000)
-+
-+
-+class MemorySearch(BaseModel):
-+    query: str = Field(min_length=1, max_length=8000)
-+    prefixes: list[str] = Field(min_length=1, max_length=64)
-+    limit: int = Field(ge=1, le=100)
-+
-+
-+def create_app(vault: Path, api_key: str, vectors: WikiVectors | None = None) -> FastAPI:
-+    if not api_key:
-+        raise ValueError("WIKI_API_KEY is required")
-+    vault = vault.expanduser().resolve()
-+    vault.mkdir(parents=True, exist_ok=True)
-+    if not (vault / "index.md").exists():
-+        with advisory_lock(vault / ".agentroam-wiki-init.lock"):
-+            if not (vault / "index.md").exists():
-+                atomic_write(vault / "index.md", "# Wiki\n")
-+    root = vault / "agentroam-memory"
-+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-+    graph_lock = Lock()
-+    cached_index = None
-+    graph_expires = 0.0
-+
-+    def graph_index():
-+        nonlocal cached_index, graph_expires
-+        with graph_lock:
-+            if cached_index is None or monotonic() >= graph_expires:
-+                cached_index = build_index(vault)
-+                graph_expires = monotonic() + 60
-+            return cached_index
-+
-+    # Warm the reference index while the gateway is starting; managed storage
-+    # and health do not have to wait for a large vault to be scanned.
-+    Thread(target=graph_index, daemon=True, name="wiki-reference-index").start()
-+
-+    def authorize(request: Request) -> None:
-+        if not hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {api_key}"):
-+            raise HTTPException(401, "missing or invalid API key")
-+
-+    def resolve(relative: str) -> Path:
-+        try:
-+            return resolve_in_vault(vault, relative)
-+        except StagingError as exc:
-+            raise HTTPException(400, "invalid Vault path") from exc
-+
-+    def managed(path: str) -> Path:
-+        if not _RECORD.fullmatch(path):
-+            raise HTTPException(400, "invalid memory path")
-+        target = resolve(f"{root.name}/{path}")
-+        if target != root / path:
-+            raise HTTPException(400, "linked memory paths are unsupported")
-+        return target
-+
-+    def reference_path(relative: str) -> Path | None:
-+        try:
-+            path = resolve(relative)
-+        except HTTPException:
-+            return None
-+        if relative.split("/")[0] == root.name or path.is_relative_to(root.resolve()):
-+            return None
-+        return path
-+
-+    @app.get("/health")
-+    def health():
-+        return {"ok": True}
-+
-+    @app.get("/v1/search", dependencies=[Depends(authorize)])
-+    def search(q: str, limit: int = 8, path_prefix: str = ""):
-+        if path_prefix:
-+            resolve(path_prefix)
-+        count = max(1, min(30, limit))
-+        index = graph_index()
-+        result = graph_query(vault, q, top_n=count, path_prefix=path_prefix, index=index)
-+        result["candidates"] = [
-+            item for item in result.get("candidates", []) if reference_path(item["page"]) is not None
-+        ]
-+        if not vectors or (result["candidates"] and result["candidates"][0].get("score", 0) >= 12):
-+            return result
-+        prefix = path_prefix.strip().strip("/")
-+        pages = []
-+        try:
-+            today = clock.today(clock.wiki_timezone(vault))
-+        except clock.TimezoneError:
-+            today = clock.today()
-+        for page in current_pages(index, today).values():
-+            relative = page["path"]
-+            path = vault / relative
-+            if not prefix or relative.startswith(prefix + "/"):
-+                try:
-+                    if reference_path(relative) == path and path.is_file() and path.stat().st_size <= 1_000_000:
-+                        pages.append(document(path, relative))
-+                except (OSError, ValueError):
-+                    continue
-+        semantic = [
-+            {"page": page.path, "summary": page.text[:420], "score": score}
-+            for page, score in vectors.search(q, pages, count)
-+        ]
-+        if semantic:
-+            # Alternate the channels so graph hits and semantic matches both have a chance to surface.
-+            graph = result.get("candidates", [])
-+            seen = set()
-+            merged = []
-+            for i in range(max(len(semantic), len(graph))):
-+                for channel in (semantic, graph):
-+                    if i < len(channel) and channel[i]["page"] not in seen:
-+                        seen.add(channel[i]["page"])
-+                        merged.append(channel[i])
-+            result["candidates"] = merged[:count]
-+        return result
-+
-+    @app.get("/v1/agentroam/memory/references", dependencies=[Depends(authorize)])
-+    def references(q: str, limit: int = 8, path_prefix: str = ""):
-+        return {"candidates": search(q, limit, path_prefix)["candidates"]}
-+
-+    @app.get("/v1/pages/{path:path}", dependencies=[Depends(authorize)])
-+    def read_page(path: str):
-+        page = resolve(path)
-+        if page.suffix.lower() != ".md" or not page.is_file():
-+            raise HTTPException(404, "Wiki page does not exist")
-+        return {"path": path, "markdown": page.read_text(encoding="utf-8")}
-+
-+    @app.get("/v1/agentroam/memory/document", dependencies=[Depends(authorize)])
-+    def read(path: str):
-+        try:
-+            return {"markdown": managed(path).read_text(encoding="utf-8")}
-+        except FileNotFoundError as exc:
-+            raise HTTPException(404, "memory does not exist") from exc
-+
-+    @app.put("/v1/agentroam/memory/document", dependencies=[Depends(authorize)])
-+    def write(body: MemoryWrite):
-+        path = managed(body.path)
-+        with advisory_lock(vault / ".agentroam-wiki-write.lock"):
-+            path.parent.mkdir(parents=True, exist_ok=True)
-+            atomic_write(path, body.markdown)
-+        return {"ok": True}
-+
-+    @app.delete("/v1/agentroam/memory/document", dependencies=[Depends(authorize)])
-+    def remove(path: str):
-+        with advisory_lock(vault / ".agentroam-wiki-write.lock"):
-+            managed(path).unlink(missing_ok=True)
-+        if vectors:
-+            vectors.forget(path)
-+        return {"ok": True}
-+
-+    def managed_paths(prefix: str) -> list[str]:
-+        if not _PREFIX.fullmatch(prefix):
-+            raise HTTPException(400, "invalid memory prefix")
-+        folder = resolve(f"{root.name}/{prefix}")
-+        if folder != root / prefix:
-+            raise HTTPException(400, "linked memory paths are unsupported")
-+        paths = []
-+        for page in sorted(folder.rglob("*.md")):
-+            rel = page.relative_to(root).as_posix()
-+            if _RECORD.fullmatch(rel) and managed(rel) == page:
-+                paths.append(rel)
-+        return paths
-+
-+    @app.get("/v1/agentroam/memory/documents", dependencies=[Depends(authorize)])
-+    def list_documents(prefix: str = ""):
-+        return {"paths": managed_paths(prefix)}
-+
-+    @app.post("/v1/agentroam/memory/search", dependencies=[Depends(authorize)])
-+    def search_memories(body: MemorySearch):
-+        paths = sorted({path for prefix in body.prefixes for path in managed_paths(prefix)})
-+        documents = []
-+        for path in paths:
-+            try:
-+                documents.append(document(managed(path), path))
-+            except (OSError, ValueError):
-+                continue
-+        if not documents:
-+            return {"paths": []}
-+
-+        terms = set(re.findall(r"[\u4e00-\u9fff]{1,2}|[^\W_]+", body.query.casefold()))
-+        lexical = []
-+        for page in documents:
-+            corpus = page.text.casefold()
-+            score = sum(term in corpus for term in terms)
-+            if score:
-+                lexical.append((page.path, score))
-+        lexical.sort(key=lambda item: -item[1])
-+        semantic = vectors.search(body.query, documents, body.limit) if vectors else []
-+        scores: dict[str, float] = {}
-+        for ranked in (lexical, [(page.path, score) for page, score in semantic]):
-+            for index, (path, _) in enumerate(ranked, 1):
-+                scores[path] = scores.get(path, 0) + 1 / index
-+        return {"paths": sorted(scores, key=lambda path: -scores[path])[:body.limit]}
-+
-+    return app
-+
-+
-+def main() -> None:
-+    import uvicorn
-+
-+    url = os.environ.get("WIKI_EMBEDDING_URL")
-+    vectors = WikiVectors(
-+        Path(os.environ["WIKI_EMBEDDING_CACHE"]), url, os.environ.get("WIKI_EMBEDDING_KEY", ""),
-+        os.environ["WIKI_EMBEDDING_MODEL"], os.environ["WIKI_EMBEDDING_REVISION"],
-+        int(os.environ["WIKI_EMBEDDING_DIMENSION"]),
-+    ) if url else None
-+    app = create_app(Path(os.environ["OBSIDIAN_VAULT_PATH"]), os.environ["WIKI_API_KEY"], vectors)
-+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("WIKI_PORT", "8080")),
-+                access_log=False)
-+
-+
-+if __name__ == "__main__":
-+    main()
-diff --git a/obsidian_wiki/graphrag.py b/obsidian_wiki/graphrag.py
---- a/obsidian_wiki/graphrag.py
-+++ b/obsidian_wiki/graphrag.py
-@@ -596,8 +596,10 @@
-     as_of: Any = None,
-     include_historical: bool = False,
-     path_prefix: str = "",
-+    index: dict[str, dict] | None = None,
- ) -> dict[str, Any]:
--    index = build_index(vault)
-+    if index is None:
-+        index = build_index(vault)
-     prefix = path_prefix.strip().strip("/")
-     if not index:
-         return {

@@ -3,8 +3,7 @@ import { once } from "node:events";
 import { expect, it } from "vitest";
 import { extractThenDelete, type ExtractionReceipt } from "@agent/memory";
 import { MemoryHttp } from "./http.js";
-import { DocumentMemory } from "./documents.js";
-import { OpenVikingMemoryDocuments, OpenVikingTemporaryExtraction } from "./openviking.js";
+import { OpenVikingMemory, OpenVikingTemporaryExtraction } from "./openviking.js";
 
 it("sends complete message batches and deletes their temporary OpenViking session only after completion", async () => {
   const batches: Array<Array<{ role: string; content: string }>> = [];
@@ -66,9 +65,9 @@ it("exposes native preferences only to searches with global scope and ignores Op
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(chunk);
       const { target_uri } = JSON.parse(Buffer.concat(chunks).toString());
-      result = target_uri.includes("viking://~/memories/preferences") ? { memories: [{ uri: preference }] } : {
-        memories: [{ uri: target_uri[0] + "/.abstract.md" }],
-      };
+      result = target_uri.includes("viking://~/memories/preferences") ? {
+        memories: [{ uri: target_uri[0] + "/.abstract.md" }, { uri: preference }],
+      } : { memories: [{ uri: target_uri[0] + "/.abstract.md" }] };
     } else if (url.pathname === "/api/v1/content/read") {
       expect(url.searchParams.get("uri")).toBe("viking://~/memories/preferences/default/mobile.md");
       expect(url.searchParams.get("raw")).toBeNull();
@@ -82,7 +81,7 @@ it("exposes native preferences only to searches with global scope and ignores Op
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Missing local test server port");
-    const store = new DocumentMemory(new OpenVikingMemoryDocuments(new MemoryHttp("http://127.0.0.1:" + address.port)));
+    const store = new OpenVikingMemory(new MemoryHttp("http://127.0.0.1:" + address.port));
     expect(await store.search("mobile review", { scopes: [{ scope: "project", scopeId: "/repo" }] })).toEqual([]);
     expect(requests.every(request => !request.includes("preferences"))).toBe(true);
     const hits = await store.search("mobile review", { scopes: [{ scope: "global", scopeId: "" }] });

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { extractThenDelete, MemoryService, type ExtractionReceipt } from "../../packages/memory/src/index.ts";
-import { DocumentMemory, MemoryHttp, OpenVikingMemoryDocuments, OpenVikingTemporaryExtraction } from "../../packages/memory-providers/src/index.ts";
+import { MemoryHttp, OpenVikingMemory, OpenVikingTemporaryExtraction, scopedOpenVikingHttp } from "../../packages/memory-providers/src/index.ts";
 
 const endpoint = process.env.AGENTROAM_OPENVIKING_URL;
 if (!endpoint) throw new Error("Set AGENTROAM_OPENVIKING_URL to an isolated smoke-test instance");
@@ -16,13 +16,14 @@ function check(ok: unknown, message: string): asserts ok {
 const smokeId = randomUUID();
 const scope = { scope: "project", scopeId: `openviking-smoke-${smokeId}` } as const;
 const alternate = { ...scope, scopeId: scope.scopeId + "-other" };
-const documents = new DocumentMemory(new OpenVikingMemoryDocuments(http));
+const ovUrl = endpoint;
+const documents = new OpenVikingMemory(scopedOpenVikingHttp(ovUrl, key || ""), scope => scopedOpenVikingHttp(ovUrl, key || "", scope));
 const name = "mobile-review";
 const content = "手机界面修改完毕后，验收报告需要附真实设备截图。";
 await documents.set({ ...scope, name, description: "手机界面验收要求", type: "project", content });
 check((await documents.get(name, { scopes: [scope] }))?.content === content, "Initial managed read failed");
 const found = await documents.search("移动端视觉改版交付时应提供什么图片证据", { scopes: [scope] });
-check(found.some(hit => hit.entry.name === name), "Semantic recall found no managed memory");
+check(found.some(hit => hit.entry.content.includes("真实设备截图")), "Semantic recall found no managed memory");
 check((await documents.search("验收报告需要附真实设备截图", { scopes: [alternate] })).length === 0, "Other project saw the memory");
 await documents.set({ ...scope, name, description: "手机界面验收要求", type: "project", content: content + "另外附版本号。" });
 check((await documents.get(name, { scopes: [scope] }))?.content.endsWith("另外附版本号。"), "Managed memory update failed");

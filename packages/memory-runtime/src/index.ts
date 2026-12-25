@@ -56,8 +56,7 @@ function member(root: string, path: string) {
 
 async function health(engine: Engine, endpoint: string, token?: string, writes = false): Promise<boolean> {
   try {
-    const wikiProbe = writes ? `/v1/agentroam/memory/documents?prefix=global/${"0".repeat(64)}`
-      : "/v1/search?q=agentroam-health&limit=1";
+    const wikiProbe = writes ? "/v1/agentroam/raw-items" : "/v1/search?q=agentroam-health&limit=1";
     const route = engine === "openviking" ? "/health" : wikiProbe;
     const url = new URL(endpoint.replace(/\/$/, "") + route);
     const headers: Record<string, string> = token
@@ -65,9 +64,9 @@ async function health(engine: Engine, endpoint: string, token?: string, writes =
       : {};
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(1000), redirect: "error" });
     if (!response.ok) return false;
-    const output = await response.json() as { status?: string; healthy?: boolean; candidates?: unknown[]; paths?: unknown[] };
+    const output = await response.json() as { status?: string; healthy?: boolean; candidates?: unknown[]; items?: unknown[] };
     return engine === "openviking" ? output.status === "ok" && typeof output.healthy === "boolean" && output.healthy
-      : Array.isArray(writes ? output.paths : output.candidates);
+      : Array.isArray(writes ? output.items : output.candidates);
   } catch { return false; }
 }
 

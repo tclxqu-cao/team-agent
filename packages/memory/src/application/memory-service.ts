@@ -69,7 +69,10 @@ export class MemoryService implements MemoryAccess {
 
   async generateContext(query: string, maxTokens = 1200, options?: MemoryQueryOptions): Promise<string> {
     const items = await this.search(query, options);
-    return items.map(({ entry }) => `- ${entry.name} [${entry.scope}]: ${entry.content}`).join("\n").slice(0, maxTokens * 3);
+    return items.map(({ entry }) => {
+      const label = entry.tags.includes("wiki-reference") ? "Wiki" : entry.scope;
+      return `- ${entry.name} [${label}]: ${entry.content}`;
+    }).join("\n").slice(0, maxTokens * 3);
   }
 
   async getIndex(options?: MemoryQueryOptions): Promise<string> {

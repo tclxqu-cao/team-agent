@@ -4,27 +4,55 @@ import { extractWithModel } from "./model-extraction.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("extracts into the selected Wiki and recalls exclusively from that Wiki", async () => {
-  let markdown: string | undefined;
-  let path: string | undefined;
-  const keyword = { get: vi.fn(), search: vi.fn(), set: vi.fn() };
-  vi.stubGlobal("fetch", async (target: string | URL, init?: RequestInit) => {
+function fakePipelineHttp(extraCandidates: Array<Record<string, unknown>> = []) {
+  const raw = new Map<string, { path: string; content: string; summary: string; tags: string[]; sources: string[] }>();
+  const pages = new Map<string, { path: string; frontmatter: Record<string, unknown>; body: string }>();
+  return async (target: string | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(target);
     if (url.hostname === "model") {
-      expect(url.pathname).toBe("/v1/chat/completions");
+      const body = JSON.parse(String(init?.body));
+      const sys = body.messages?.[0]?.content ?? "";
+      if (sys.includes("ingestion pass")) {
+        return Response.json({ choices: [{ message: { content: JSON.stringify(null) } }] });
+      }
       return Response.json({ choices: [{ message: { content: JSON.stringify([{ title: "Package manager", content: "Always use Bun" }]) } }] });
     }
-    expect(url.hostname).toBe("wiki");
-    if (init?.method === "PUT") {
-      ({ path, markdown } = JSON.parse(String(init.body)));
-      return Response.json({});
+    if (url.pathname === "/v1/agentroam/capture") {
+      const b = JSON.parse(String(init?.body));
+      const path = `_raw/${b.title}.md`;
+      raw.set(path, { path, content: b.content, summary: b.summary, tags: b.tags, sources: b.sources });
+      return Response.json({ path });
     }
-    if (url.pathname.endsWith("/documents")) return Response.json({ paths: path ? [path] : [] });
-    if (url.pathname === "/v1/agentroam/memory/references") return Response.json({ candidates: [{ page: "build/setup.md", summary: "Bun setup directions", score: 1 }] });
-    if (url.pathname.endsWith("/search")) return Response.json({ paths: path ? [path] : [] });
-    return markdown ? Response.json({ markdown }) : new Response(null, { status: 404 });
+    if (url.pathname === "/v1/agentroam/ingest-context") return Response.json({ cache: {}, guard: {}, pages: [] });
+    if (url.pathname === "/v1/agentroam/ingest-commit") {
+      const b = JSON.parse(String(init?.body));
+      raw.delete(b.rawPath);
+      if (b.action !== "skip") {
+        const srcs = ["agentroam-meta:" + Buffer.from(JSON.stringify(b.meta), "utf8").toString("base64url")];
+        pages.set(b.pagePath, { path: b.pagePath, frontmatter: { title: b.title, summary: b.summary, tags: b.tags, sources: srcs }, body: b.bodyContent });
+      }
+      return Response.json({ pagePath: b.pagePath });
+    }
+    if (url.pathname === "/v1/agentroam/memory-pages") {
+      return Response.json({ items: [...pages.values()], pending: [...raw.values()].map(r => ({
+        path: r.path, name: r.path.split("/").pop(), body: r.content, frontmatter: { summary: r.summary, tags: r.tags, sources: r.sources },
+      })) });
+    }
+    if (url.pathname === "/v1/agentroam/recall") {
+      const own = [...pages.values()].map(p => ({ page: p.path, title: p.frontmatter.title, summary: p.frontmatter.summary, score: 10, frontmatter: p.frontmatter, body: p.body }));
+      return Response.json({ candidates: [...own, ...extraCandidates] });
+    }
+    return new Response(null, { status: 404 });
+  };
+}
+
+it("extracts into the selected Wiki and recalls from settled pages and wiki graph hits", async () => {
+  const keyword = { get: vi.fn(), search: vi.fn(), set: vi.fn() };
+  vi.stubGlobal("fetch", fakePipelineHttp([{ page: "build/setup.md", summary: "Bun setup directions", score: 1, frontmatter: {}, body: "" }]));
+  const memory = configuredMemoryService(keyword as never, {
+    AGENTROAM_MEMORY_ENGINE: "wiki", AGENTROAM_WIKI_URL: "http://wiki",
+    AGENTROAM_OPENVIKING_VLM_URL: "http://model/v1", AGENTROAM_OPENVIKING_VLM_MODEL: "test",
   });
-  const memory = configuredMemoryService(keyword as never, { AGENTROAM_MEMORY_ENGINE: "wiki", AGENTROAM_WIKI_URL: "http://wiki" });
   const scope = { scope: "project", scopeId: "/repo" } as const;
   await extractWithModel({ url: "http://model/v1", model: "test", key: undefined }, memory,
     [{ role: "user", content: "Always use Bun" }], scope);
@@ -35,33 +63,41 @@ it("extracts into the selected Wiki and recalls exclusively from that Wiki", asy
   expect(keyword.search).not.toHaveBeenCalled();
 });
 
-it("adds expanded Wiki candidates and reranks them against the original query", async () => {
-  const lookup: string[] = [];
+it("lets the Wiki rank pages from the whole vault without assigning them to the requesting project", async () => {
+  vi.stubGlobal("fetch", async (target: string | URL) => {
+    const url = new URL(target);
+    if (url.pathname === "/v1/agentroam/memory-pages") return Response.json({ items: [], pending: [] });
+    expect(url.pathname).toBe("/v1/agentroam/recall");
+    return Response.json({ candidates: [
+      { page: "projects/elsewhere/build.md", summary: "Build notes", score: 12, frontmatter: {}, body: "" },
+      { page: "concepts/cache.md", summary: "Shared cache details", score: 9, frontmatter: {}, body: "" },
+    ] });
+  });
+  const memory = configuredMemoryService({} as never, { AGENTROAM_MEMORY_ENGINE: "wiki", AGENTROAM_WIKI_URL: "http://wiki" });
+  const context = await memory.generateContext("build", 200, { scopes: [{ scope: "project", scopeId: "/repo" }] });
+  expect(context.split("\n")).toEqual([
+    "- projects/elsewhere/build.md [Wiki]: Build notes",
+    "- concepts/cache.md [Wiki]: Shared cache details",
+  ]);
+});
+
+it("delegates wiki recall to graph search without custom expansion or rerank calls", async () => {
+  const queries: string[] = [];
   vi.stubGlobal("fetch", async (target: string | URL, init?: RequestInit) => {
     const url = new URL(target);
-    if (url.pathname === "/v1/wiki/expand") {
-      expect(JSON.parse(String(init?.body))).toEqual({ query: "启动" });
-      return Response.json({ queries: ["启动网关"] });
+    if (url.pathname === "/v1/wiki/expand" || url.pathname === "/v1/wiki/rank") {
+      throw new Error("custom retrieval bridge must not be called");
     }
-    if (url.pathname === "/v1/wiki/rank") {
-      const { query, documents } = JSON.parse(String(init?.body));
-      expect(query).toBe("启动");
-      return Response.json({ scores: documents.map((text: string) => text.startsWith("gateway") ? 0.9 : 0.1) });
+    if (url.pathname === "/v1/agentroam/recall") {
+      const { query } = JSON.parse(String(init?.body));
+      queries.push(query);
+      return Response.json({ candidates: [{ page: "gateway.md", summary: "网关启动步骤", score: 5, frontmatter: {}, body: "" }] });
     }
-    if (url.pathname === "/v1/agentroam/memory/references") {
-      const query = url.searchParams.get("q") ?? "";
-      lookup.push(query);
-      return Response.json({ candidates: [{ page: query === "启动网关" ? "gateway.md" : "startup.md", summary: query, score: 1 }] });
-    }
-    return Response.json({ paths: [] });
+    return Response.json({ items: [], pending: [] });
   });
-  const memory = configuredMemoryService({} as never, {
-    AGENTROAM_MEMORY_ENGINE: "wiki", AGENTROAM_WIKI_URL: "http://wiki",
-    AGENTROAM_WIKI_RETRIEVAL_URL: "http://local-model/v1", AGENTROAM_WIKI_RETRIEVAL_KEY: "fixture",
-    AGENTROAM_WIKI_RERANKING_ENABLED: "1", AGENTROAM_WIKI_EXPANSION_ENABLED: "1",
-  });
-  expect((await memory.search("启动", { limit: 1 })).map(result => result.entry.name)).toEqual(["gateway.md"]);
-  expect(lookup.sort()).toEqual(["启动", "启动网关"]);
+  const memory = configuredMemoryService({} as never, { AGENTROAM_MEMORY_ENGINE: "wiki", AGENTROAM_WIKI_URL: "http://wiki" });
+  expect((await memory.search("启动", { limit: 2 })).map(result => result.entry.name)).toEqual(["gateway.md"]);
+  expect(queries).toEqual(["启动"]);
 });
 
 it("keeps the full project convention when a later extraction restates it", async () => {
