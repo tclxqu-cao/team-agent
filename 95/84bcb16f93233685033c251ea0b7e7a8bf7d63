@@ -1,0 +1,19 @@
+scripts/memory-upstreams/wiki.patch
+  s_346a255d2791fc::t_6c9553b5d55053 3,6,43,64,66,68,121-130,139-144,146-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9584bcb16f93233685033c251ea0b7e7a8bf7d63",
+  "prompts": {},
+  "sessions": {
+    "s_346a255d2791fc": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d550a8dbaffex8FKcEJ9J9qe0R",
+        "model": "deepseek-v4.1-flash-free"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
