@@ -1,9 +1,9 @@
 diff --git a/obsidian_wiki/agentroam_service.py b/obsidian_wiki/agentroam_service.py
 new file mode 100644
-index 0000000..3a6b974
+index 0000000..9f10aed
 --- /dev/null
 +++ b/obsidian_wiki/agentroam_service.py
-@@ -0,0 +1,446 @@
+@@ -0,0 +1,468 @@
 +"""Slim stdlib-only HTTP adapter over obsidian_wiki core pipeline modules.
 +
 +Uses only Python stdlib and core obsidian_wiki modules (memory, graphrag, cache,
@@ -40,6 +40,7 @@ index 0000000..3a6b974
 +_index_lock = Lock()
 +_cached_index = None
 +_index_expires = 0.0
++_index_refreshing = False
 +
 +
 +def _wiki_index():
@@ -60,10 +61,11 @@ index 0000000..3a6b974
 +        line = " ".join(query.replace('"', " ").split())[:1200]
 +        if not line:
 +            return []
++        lexical = " ".join(re.sub(r"[？！、。，；：!?;,]", " ", line).split()) or line
 +        result = subprocess.run(
-+            [QMD_BIN, "query", f"lex: {line}\nvec: {line}", "-c", QMD_COLLECTION,
++            [QMD_BIN, "query", f"lex: {lexical}\nvec: {line}", "-c", QMD_COLLECTION,
 +             "-n", str(limit), "--json", "--no-rerank"],
-+            capture_output=True, text=True, timeout=15, check=True,
++            capture_output=True, text=True, timeout=24, check=True, cwd=VAULT,
 +        )
 +        return json.loads(result.stdout) if result.stdout.strip() else []
 +    except (OSError, ValueError, subprocess.SubprocessError):
@@ -116,7 +118,16 @@ index 0000000..3a6b974
 +        return out
 +
 +    # Fall back to the upstream graph when QMD is unavailable or has no scoped hit.
-+    result = graphrag.query(VAULT, query, top_n=candidate_limit, path_prefix=prefix, index=_wiki_index())
++    if QMD_BIN and QMD_COLLECTION:
++        # An unavailable optional retriever must not make a model turn wait for a cold vault scan.
++        index = _cached_index
++        if index is None or monotonic() >= _index_expires:
++            _refresh_index_async()
++        if index is None:
++            return []
++    else:
++        index = _wiki_index()
++    result = graphrag.query(VAULT, query, top_n=candidate_limit, path_prefix=prefix, index=index)
 +    for hit in result.get("candidates", []):
 +        include(str(hit.get("page", "")), hit.get("score", 0), "graph")
 +        if len(out) >= limit:
@@ -125,12 +136,23 @@ index 0000000..3a6b974
 +
 +
 +def _refresh_index_async():
++    global _index_refreshing
++    with _index_lock:
++        if _index_refreshing:
++            return
++        _index_refreshing = True
++
 +    def rebuild():
-+        global _cached_index, _index_expires
-+        with _index_lock:
-+            _cached_index = None
-+            _index_expires = 0.0
-+        _wiki_index()
++        global _cached_index, _index_expires, _index_refreshing
++        try:
++            index = graphrag.build_index(VAULT)
++            with _index_lock:
++                _cached_index = index
++                _index_expires = monotonic() + _INDEX_TTL
++        finally:
++            with _index_lock:
++                _index_refreshing = False
++
 +    Thread(target=rebuild, daemon=True, name="wiki-index-refresh").start()
 +
 +
