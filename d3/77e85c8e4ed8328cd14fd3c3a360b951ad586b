@@ -1,0 +1,421 @@
+packages/shared/src/workspace-ui/lib/sessions/unified-sidebar-groups.test.ts
+  s_79c36971e19840::t_682d3eedd3bfc9 2
+  s_79c36971e19840::t_763ebd6408e993 35-42
+  s_d315b5459627fd::t_bc37b3ac0e3f88 1,3-4,6-7,9-13,15,23-24,45-80
+  s_7b78e9fbf78fb3::t_bc2f5f95506f1a 8
+  s_7b78e9fbf78fb3::t_a17650b9609533 14,16,18-21
+  s_7b78e9fbf78fb3::t_d1c6f0c570cc12 25-34,43-44
+  s_7b78e9fbf78fb3::t_40133e2d077842 5
+  s_7b78e9fbf78fb3::t_39d73dee54425d 17,22
+packages/native-runtime/src/agent-runtime/opencode/opencode-v2-transport.test.ts
+  s_5f5a09fbd56886::t_f0c84cf9afd70a 11-34
+packages/shared/src/workspace-ui/components/settings/NativeSettings.tsx
+  s_7b78e9fbf78fb3::t_155b2a996130de 152
+  s_7b78e9fbf78fb3::t_5ad533a80dac4a 172
+  s_7b78e9fbf78fb3::t_58dfacb9dee994 173-175
+  s_7b78e9fbf78fb3::t_6f386f4e69c07a 176
+  s_7b78e9fbf78fb3::t_868b5e9eb5a990 155
+  s_7b78e9fbf78fb3::t_6c834128975b9a 2,154,156
+  s_7b78e9fbf78fb3::t_5be9ae118deeb0 164-171
+packages/shared/src/workspace-ui/components/sessions/AllSessionsSidebar.tsx
+  s_7b78e9fbf78fb3::t_e7991891e33c04 297
+  s_d315b5459627fd::t_6d6686ce9ae95a 242,261,263-272,274,277,331
+  s_d315b5459627fd::t_efca6518e6d8b0 66,68,217,273,275
+  s_79c36971e19840::t_0993731f7972f5 306-308,310-311
+  s_79c36971e19840::t_3a0b83403f6ce3 430
+  s_d315b5459627fd::t_b4edf35da3e3ad 9-10,13
+  s_7b78e9fbf78fb3::t_0828e438f2b535 421-425,439-441
+  s_79c36971e19840::t_be4bdfff30bcfa 426-428,431-438,442,444
+  s_7b78e9fbf78fb3::t_56dc72a3253041 447,449-450
+  s_d315b5459627fd::t_f548c87d3bab5c 365-420,429,443,445-446,448,451-459,461-462,466-471,473-475,486-489,514-520,522,531
+  s_d315b5459627fd::t_217b0d0f8e124c 206-216,218-224
+  s_d315b5459627fd::t_a5e50f4105a197 39-42,44-45
+  s_79c36971e19840::t_9c9701715ae303 460,463,465
+  s_7b78e9fbf78fb3::t_4d64944d45384b 464,472
+  s_7b78e9fbf78fb3::t_dfc638235b6e0b 71-73
+  s_7b78e9fbf78fb3::t_a108fdcef3aad6 106,114-117
+  s_7b78e9fbf78fb3::t_3a7d12c770e6d0 1
+  s_7b78e9fbf78fb3::t_3e4f1311bd3bea 276,278,287-288,293-294,296,298-305,312-330
+  s_79c36971e19840::t_a16fe03b646486 508
+  s_79c36971e19840::t_a504e15b366ef6 289-292,295,309
+  s_7b78e9fbf78fb3::t_242e0aaa05237a 484
+  s_7b78e9fbf78fb3::t_d5e525f9ccb602 523
+  s_79c36971e19840::t_14c6ba95105660 12
+  s_7b78e9fbf78fb3::t_c7387967ff3fd4 43,46
+  s_79c36971e19840::t_7827db24d81fa9 3
+  s_79c36971e19840::t_64f86316b7b3a5 279-286
+  s_7b78e9fbf78fb3::t_4a59ee0571ca36 238,241,249,253
+  s_d315b5459627fd::t_6a0eeaade50cae 47-48,67
+packages/shared/src/workspace-ui/components/agents/PersonalAgentWorkspace.tsx
+  s_d315b5459627fd::t_e3b22d7ff09a7e 40-42
+  s_d315b5459627fd::t_8df2d961785bfb 253,568
+  s_d315b5459627fd::t_f8d9267228fcb8 443,557
+  s_d315b5459627fd::t_a0c9689545a46f 467
+  s_d315b5459627fd::t_3d8306cddab9c0 50
+  s_d315b5459627fd::t_cf6cde68c855ec 97
+  s_d315b5459627fd::t_f2f0380cb5590f 165,168-176
+  s_d315b5459627fd::t_55e9ae36dd6542 246
+  s_d315b5459627fd::t_585f019655696f 72-73
+packages/shared/src/workspace-ui/components/sessions/SidebarSessionRow.tsx
+  s_d315b5459627fd::t_1317e5575ca22f 1,77
+  s_d315b5459627fd::t_198ee589b3e42f 39-40
+  s_d315b5459627fd::t_27f3d25620ebea 51
+packages/desktop/native/desktop-input.swift
+  s_e1ce57907bb192::t_ee9c6e0f75063e 591-592
+  s_e1ce57907bb192::t_308eae93f34e77 688-689
+  s_e1ce57907bb192::t_26c2a5d061206c 604-605,608,610,612-626,633-635,639,641-664,671,684,690,692,705,708
+  s_e1ce57907bb192::t_e45056624d771f 627-632,636-638,640
+  s_e1ce57907bb192::t_0034f5ac7df6e8 588-590
+  s_e1ce57907bb192::t_41029fb7f5c020 593-595,601-603
+  s_e1ce57907bb192::t_02495509b77899 606-607
+  s_e1ce57907bb192::t_1c64855057534e 609
+  s_e1ce57907bb192::t_fc6199c1c657f4 611
+  s_e1ce57907bb192::t_b0207099a7cffc 665-670
+  s_e1ce57907bb192::t_f33dacc1e56dc5 672-674,681-683
+  s_e1ce57907bb192::t_39b56e3f0d945b 685-687
+  s_e1ce57907bb192::t_d642d79911596f 691
+  s_e1ce57907bb192::t_d20ba6049f9c5b 693-695,702-704
+  s_e1ce57907bb192::t_b6140606b58a01 706-707
+  s_e1ce57907bb192::t_c5482d07d339dc 709
+packages/shared/src/workspace-ui/components/messages/memory-reference-drawer.css
+  s_299fa2aea0267c::t_67c356da4c4b8b 4-10,12,14
+packages/shared/src/workspace-ui/styles/global.css
+  s_299fa2aea0267c::t_00afc6bb916131 1967-1968
+packages/shared/src/workspace-ui/lib/sessions/unified-sidebar-groups.ts
+  s_7b78e9fbf78fb3::t_7e38a5f55b3303 39-81
+  s_d315b5459627fd::t_b02bb61a5e4336 1,4-17,19-21,24-31,33-35,37-38,104-133
+  s_79c36971e19840::t_2dcd859914ff4c 82-103
+  s_7b78e9fbf78fb3::t_fb15542b2cab33 22
+  s_7b78e9fbf78fb3::t_4941fb73215461 32
+  s_7b78e9fbf78fb3::t_b645042119c394 18
+  s_7b78e9fbf78fb3::t_5e3ca3c4cf5074 23,36
+  s_7b78e9fbf78fb3::t_e26ad3eb7183bc 2-3
+packages/shared/src/workspace-ui/components/desktop-task-split/TaskPaneSurface.tsx
+  s_784d63ab5f568d::t_4e727aada345a7 56-58
+packages/shared/src/workspace-ui/components/sessions/SidebarContentFilter.test.tsx
+  s_d315b5459627fd::t_011e6be3326654 1-25
+packages/shared/src/workspace-ui/components/desktop-task-split/DesktopTaskWorkspace.tsx
+  s_7b78e9fbf78fb3::t_a208e7427444c1 451
+  s_784d63ab5f568d::t_33e9c9a0a622e1 3,431
+packages/shared/src/workspace-ui/lib/live-view/remote-desktop-client.ts
+  s_784d63ab5f568d::t_33e9c9a0a622e1 34-37
+  s_784d63ab5f568d::t_c09bc4120ac54d 6,27
+  s_784d63ab5f568d::t_0213bb53e1ccbb 1-5,7-26,28-33,38-60
+packages/webapp/src/main.tsx
+  s_784d63ab5f568d::t_a8129046982055 3,5-6,101-102,242-246
+packages/shared/src/workspace-ui/components/settings/NativeModelList.tsx
+  s_7b78e9fbf78fb3::t_e12bf1a619ba34 2,14,36,45,51,55-57,82-90,92-103
+  s_7b78e9fbf78fb3::t_dc2ea2c61c010b 10,13,17,27-32,35,49-50,53,58-70,72-81,105-116
+  s_7b78e9fbf78fb3::t_523083de078f65 15
+packages/webapp/src/presentation/RemoteDesktopReminder.tsx
+  s_784d63ab5f568d::t_33e9c9a0a622e1 44
+  s_784d63ab5f568d::t_a8129046982055 1-7,11-12,17-19,25-28,33-38,40-41,43,45-59
+packages/shared/src/workspace-ui/components/collaboration/CollaborationCreateDialog.tsx
+  s_8ef19ea8544127::t_fd514a86a0de8e 258
+  s_8ef19ea8544127::t_dabf4c2fde05fd 306
+  s_8ef19ea8544127::t_a303e188360739 87-89,92-94
+  s_8ef19ea8544127::t_35842f25d25a59 517-520
+  s_8ef19ea8544127::t_c8e17e69b0f3b5 313-314
+  s_8ef19ea8544127::t_98da3e686bef5d 424
+  s_8ef19ea8544127::t_23ae1ba5c5d6b2 452-479
+  s_8ef19ea8544127::t_11c5f731d84519 344-348,356,364-389,391-423,425-451,480-502,504,507,516,521-525,527-534,537-553
+packages/webapp/src/infrastructure/remote-authorization.ts
+  s_784d63ab5f568d::t_a8129046982055 1-18
+packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts
+  s_5f5a09fbd56886::t_b4134cc70ea7c8 12,33,70-88,100
+  s_5f5a09fbd56886::t_702411ba91cd8e 89-99
+  s_5f5a09fbd56886::t_da807b8b6ad4c2 101
+packages/shared/src/workspace-ui/components/collaboration/SessionDashboard.test.tsx
+  s_8ef19ea8544127::t_fc24afb2d41807 90
+packages/shared/src/contracts/agent-api.d.ts
+  s_784d63ab5f568d::t_0213bb53e1ccbb 697-699
+packages/shared/src/workspace/WorkspaceHeaderAction.ts
+  s_7b78e9fbf78fb3::t_f9e9b2d6a61497 5
+packages/shared/src/workspace-ui/components/settings/SettingsDialog.tsx
+  s_d315b5459627fd::t_af1e12aba7d44d 19,123
+packages/shared/src/workspace-ui/components/settings/BotSettingsPanel.tsx
+  s_d315b5459627fd::t_c84147f2599881 1-108
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_299fa2aea0267c::t_a3551e0990a6b7 5398
+  s_299fa2aea0267c::t_dbcbe09721ca6e 5752,5773-5779
+packages/shared/src/workspace-ui/components/settings/SettingsDialog.test.tsx
+  s_d315b5459627fd::t_5d95c9f5a4c927 25
+  s_d315b5459627fd::t_33b54182751e97 32
+packages/webapp/src/infrastructure/remote-authorization.test.ts
+  s_784d63ab5f568d::t_ce596c816677b9 1-29
+packages/shared/src/workspace-ui/components/desktop-task-split/TaskPaneChoices.test.tsx
+  s_784d63ab5f568d::t_ce596c816677b9 2,12-20
+packages/server/lib/remote-control/remote-authorization.mjs
+  s_784d63ab5f568d::t_08e0381326106f 727
+  s_75248d17e67143::t_7ebf6c595f9ab8 12,625-626
+packages/shared/src/workspace-ui/components/desktop-task-split/TaskPaneChoices.tsx
+  s_784d63ab5f568d::t_4e727aada345a7 3,16
+packages/shared/src/workspace-ui/styles/native-settings.css
+  s_7b78e9fbf78fb3::t_49da686fd8fbfa 67-70,72,78-80,86-90
+  s_7b78e9fbf78fb3::t_9710b66c68bd9b 10,13,16,18-24
+  s_7b78e9fbf78fb3::t_44153b498f7bf5 71,73-77,81,83-85
+packages/shared/src/workspace-ui/components/collaboration/DesktopWorkspaceTabs.tsx
+  s_d315b5459627fd::t_ce2d21a6519077 1,3,18-19
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.test.tsx
+  s_7b78e9fbf78fb3::t_150ecfcc2cdc29 69-70
+  s_784d63ab5f568d::t_4e727aada345a7 54-56
+  s_7b78e9fbf78fb3::t_f5dee08424e712 27,66,71-72
+packages/shared/src/workspace-ui/components/collaboration/collaboration.css
+  s_8ef19ea8544127::t_98a16d38f9d230 1374,1379-1381
+  s_8ef19ea8544127::t_ae4dfc5562d105 628
+  s_8ef19ea8544127::t_ac3163bf7b420a 1180-1181,1185-1196,1205,1210-1216,1218,1221-1229,1280
+  s_8ef19ea8544127::t_52dd9b48d265a4 1385
+  s_8ef19ea8544127::t_5f2f71de21e398 803-804,809-817
+  s_8ef19ea8544127::t_72d1a6d1713948 1060
+  s_8ef19ea8544127::t_bf5242b91dadbc 1375-1378,1382
+  s_8ef19ea8544127::t_0fcfe736a2ed25 691-692,697-708,710-711,713-715,719-723,725,728-747,750-764,766-776,778,780-800,808,818-820,825-828,837,843-844,855-857,867,870-871,910-991,995,997-1003,1008-1016,1020-1021,1023,1025,1030-1031,1037,1062-1063,1066,1069-1085
+  s_8ef19ea8544127::t_6b1dd73d812c95 1392,1394
+  s_8ef19ea8544127::t_c62aeb728861b8 712
+  s_8ef19ea8544127::t_97653df121cb4d 1057
+packages/shared/src/workspace-ui/components/collaboration/MonitoredSessionPicker.tsx
+  s_8ef19ea8544127::t_ef252796956097 80
+packages/shared/src/workspace-ui/components/settings/SettingsPanel.tsx
+  s_784d63ab5f568d::t_0213bb53e1ccbb 10,304
+packages/shared/src/workspace-ui/components/messages/MemoryReferenceDrawer.test.ts
+  s_299fa2aea0267c::t_2e619776c64645 6-7
+  s_299fa2aea0267c::t_acbcad01037d44 21-39
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.test.ts
+  s_7b78e9fbf78fb3::t_1d46137ec46128 88,90,92
+  s_7b78e9fbf78fb3::t_8e51f2b6112d80 49-53
+packages/cli/src/service/local-desktop-url.ts
+  s_784d63ab5f568d::t_5f40ccae280588 3-5
+packages/shared/src/workspace-ui/App.tsx
+  s_d315b5459627fd::t_120a5dc9bd8d9f 135
+  s_d315b5459627fd::t_c7348f54b4698c 413-414
+  s_d315b5459627fd::t_7f8170c140fbfe 526
+  s_d315b5459627fd::t_e2927e146d2876 482-491,493-506,509-510,617
+  s_d315b5459627fd::t_8a39f0446a5519 397-400
+  s_d315b5459627fd::t_a866fe8235b641 1215-1221,1226
+  s_d315b5459627fd::t_0b988a4fe1295d 2116
+  s_d315b5459627fd::t_cd0631c88895b2 1038-1041
+  s_d315b5459627fd::t_d03d4cbb99a865 507-508
+  s_7b78e9fbf78fb3::t_d70a595e04a436 2305
+  s_d315b5459627fd::t_25e8f7825ab502 3020
+  s_d315b5459627fd::t_1ca882fc577ad4 3026-3043
+  s_d315b5459627fd::t_c7060d3a9afe29 2819
+  s_d315b5459627fd::t_da90e7ebe7896b 542
+  s_d315b5459627fd::t_c44f505d33fcee 633
+  s_d315b5459627fd::t_0b3b01ce8fee24 1257
+  s_d315b5459627fd::t_b90db9052b05c2 2292,2299-2304
+  s_d315b5459627fd::t_5fa4883a41b4a8 492
+  s_d315b5459627fd::t_d1f00239bdec86 83-84,403
+  s_d315b5459627fd::t_2e98d76bd7c4ba 820-821
+  s_d315b5459627fd::t_8ba31dcee8fa50 2798
+  s_d315b5459627fd::t_c2084d987ad3c4 513
+  s_d315b5459627fd::t_f96b85e4cc6c94 458
+  s_d315b5459627fd::t_01a637e85404eb 2989-3012
+packages/shared/src/workspace-ui/components/live-view/DesktopLiveSettings.test.tsx
+  s_7b78e9fbf78fb3::t_2d5667dafd1f6d 34
+  s_784d63ab5f568d::t_ce596c816677b9 1-33,36-88
+  s_7b78e9fbf78fb3::t_8f7d1c1591179f 35
+packages/shared/src/workspace-ui/components/live-view/DesktopLiveSettings.tsx
+  s_7b78e9fbf78fb3::t_16993658e3e699 129-130
+  s_784d63ab5f568d::t_c09bc4120ac54d 39,91
+  s_784d63ab5f568d::t_fea50ef5a98638 1-6,14-16,18-22,25-37,40,42,45,48-52,56-60,63-70,72-73,75-78,80-89,92-94,100-102,105-128,132-156
+  s_784d63ab5f568d::t_33e9c9a0a622e1 55,61,95-99,103-104
+packages/cli/src/service/desktop-authorization.ts
+  s_784d63ab5f568d::t_763ecf4f67d913 64
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.tsx
+  s_7b78e9fbf78fb3::t_223490a7dccc40 4
+  s_7b78e9fbf78fb3::t_66e6d10f813a1a 150
+  s_784d63ab5f568d::t_4e727aada345a7 1
+packages/shared/src/workspace-ui/components/live-view/desktop-trackpad.ts
+  s_299fa2aea0267c::t_d18dc46154d4f3 1-19,21-22,26-58,62-64,80-88,91,97-98,113,125-126,132,151-161,174,195,230,232-235,238-247,249-252,256-257,260-262,266,271-282,284,320-322
+  s_299fa2aea0267c::t_3068b6a943f991 20
+  s_299fa2aea0267c::t_d0b9abf29ad3d2 23-25
+  s_299fa2aea0267c::t_8c8ff2479ad569 59-61
+  s_299fa2aea0267c::t_0b169e3133fafb 65-67,77-79
+  s_299fa2aea0267c::t_02e32dcdded520 89-90
+  s_299fa2aea0267c::t_bcd49afe1ba5eb 92-96
+  s_299fa2aea0267c::t_a29a157285e063 99-101,110-112
+  s_299fa2aea0267c::t_3124f034984e24 114-116,122-124
+  s_299fa2aea0267c::t_b5d3405608226a 127-131
+  s_299fa2aea0267c::t_bc4d52d330cf8c 133-135,148-150
+  s_299fa2aea0267c::t_15720cfa355d86 162-164,171-173
+  s_299fa2aea0267c::t_fe3c42516ccd91 175-177,192-194
+  s_299fa2aea0267c::t_1691cab93b00cf 196-198,227-229
+  s_299fa2aea0267c::t_268a43f717ba2a 231
+  s_299fa2aea0267c::t_18886e97359237 236-237
+  s_299fa2aea0267c::t_8fafafaf2f0930 248
+  s_299fa2aea0267c::t_ada984754706f0 253-255
+  s_299fa2aea0267c::t_a440dff6bb3a5f 258-259
+  s_299fa2aea0267c::t_574840a19ea9dd 263-265
+  s_299fa2aea0267c::t_4b9e3fd7ca81c6 267-270
+  s_299fa2aea0267c::t_c1b3e973b2018d 283
+  s_299fa2aea0267c::t_639fe4fdda14fa 285-287,317-319
+packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts
+  s_5f5a09fbd56886::t_51280fb18d3827 99-104,173,569,605,608,611,665-682,790
+  s_5f5a09fbd56886::t_45565eadbc7c7c 749
+packages/shared/src/workspace-ui/components/sessions/SidebarContentFilter.tsx
+  s_d315b5459627fd::t_20b7a311da1546 1,3-5,7-43,46-70,72-100
+packages/shared/src/workspace-ui/components/settings/NativeItemsSplit.tsx
+  s_7b78e9fbf78fb3::t_dc662c8bbd5a82 7-14
+  s_7b78e9fbf78fb3::t_990ec330de7967 78
+  s_7b78e9fbf78fb3::t_f38c4392281a4e 15,21,35-73,75-76
+  s_7b78e9fbf78fb3::t_0d309437258461 1-6,16-20,22-34,74,77,79-87
+packages/shared/src/workspace-ui/components/sessions/AllSessionsSidebar.test.tsx
+  s_7b78e9fbf78fb3::t_e4dbaea9d38813 64-66
+  s_7b78e9fbf78fb3::t_f5458bc3346c80 50-51
+packages/shared/src/workspace-ui/stores/uiStore.ts
+  s_7b78e9fbf78fb3::t_cd5fad7ce6c473 138-144
+  s_7b78e9fbf78fb3::t_0bc35023fbd59b 50-51
+  s_7b78e9fbf78fb3::t_5e3e22130ef803 65
+  s_7b78e9fbf78fb3::t_20e66df2f4b2d2 89-91
+  s_7b78e9fbf78fb3::t_7368648c69adb0 115
+  s_7b78e9fbf78fb3::t_17a0bf047f07f2 4-9
+packages/shared/src/workspace-ui/components/live-view/browser-live-header-context.ts
+  s_784d63ab5f568d::t_0213bb53e1ccbb 2-3,7
+packages/shared/src/workspace-ui/styles/settings-dialog.css
+  s_7b78e9fbf78fb3::t_705d4304197c37 722
+  s_7b78e9fbf78fb3::t_6792541c19d35d 123,125
+  s_7b78e9fbf78fb3::t_b446ff2c0899f9 721
+  s_7b78e9fbf78fb3::t_dedac779c2e194 755
+packages/shared/src/workspace-ui/components/live-view/desktop-trackpad.test.ts
+  s_299fa2aea0267c::t_d18dc46154d4f3 1,3-12,15-17,19-22,25-26,28-30,35,37-38,40,45-46,48,56-57,60-61,63,68-69,71,177-178,181-182,195-196,199,203,209,213-214
+  s_299fa2aea0267c::t_6a493a77de0174 2
+  s_299fa2aea0267c::t_ad003fa52acb6d 13-14
+  s_299fa2aea0267c::t_cad840af945ce2 18
+  s_299fa2aea0267c::t_215d8b9b1a427a 23-24
+  s_299fa2aea0267c::t_f08f2036d29c34 27
+  s_299fa2aea0267c::t_5d4a6bd1a42381 31-34
+  s_299fa2aea0267c::t_093c5b8b8b79f2 36
+  s_299fa2aea0267c::t_094d0fd3f7e3c2 39
+  s_299fa2aea0267c::t_4b45a923eb9db2 41-44
+  s_299fa2aea0267c::t_50d695bbd21685 47
+  s_299fa2aea0267c::t_d3740ef3b5969c 49-51,53-55
+  s_299fa2aea0267c::t_aff8fb194002d4 58-59
+  s_299fa2aea0267c::t_74fdaa121e9235 62
+  s_299fa2aea0267c::t_5d3e2d390cba24 64-67
+  s_299fa2aea0267c::t_11cd7ef922d301 70
+  s_299fa2aea0267c::t_4197265f49d7bf 72-74,174-176
+  s_299fa2aea0267c::t_be538dc187982b 179-180
+  s_299fa2aea0267c::t_b764f253ee2e28 183-185,192-194
+  s_299fa2aea0267c::t_6de4a262fbfe03 197-198
+  s_299fa2aea0267c::t_6ca28fc39f48cc 200-202
+  s_299fa2aea0267c::t_16103d2290c036 204-208
+  s_299fa2aea0267c::t_f83faa0b585468 210-212
+  s_d315b5459627fd::t_7a10665dc12b90 52,75-173,186-191
+packages/shared/src/workspace-ui/components/live-view/desktop-live-settings.css
+  s_784d63ab5f568d::t_fbb8e80191c4a4 26,48,73-76,92-93,114-115,126,137-156
+  s_ce63b7ef0f8f68::t_a95179f6f0ea9e 157
+packages/native-runtime/src/agent-runtime/opencode/opencode-v2-transport.ts
+  s_5f5a09fbd56886::t_c46aa89ae5f6af 2-3,12,62-90,92
+packages/shared/src/workspace-ui/styles/all-sessions.css
+  s_79c36971e19840::t_0b4815a76397ff 257,259
+  s_d315b5459627fd::t_6ebb736bb030fc 31-42
+  s_d315b5459627fd::t_a3b6030f797146 187-236,274-279,281-286,288,293-313
+  s_79c36971e19840::t_4a62f9fee6a331 237-243,245-246,253-255,258
+  s_79c36971e19840::t_f1e6c0c61194b1 263-273
+  s_79c36971e19840::t_24ac09cc2102cf 244
+  s_7b78e9fbf78fb3::t_e22a4279581e6b 256
+  s_79c36971e19840::t_7a211091045279 289-292
+  s_79c36971e19840::t_065474d72d4f35 280,287
+  s_79c36971e19840::t_ef5d184677f8f4 247-252,260-262
+packages/shared/src/workspace-ui/components/live-view/remote-direct-input.test.ts
+  s_cac3f606a1e1d1::t_4cc4262752a98b 114-126
+packages/webapp/src/presentation/web.css
+  s_75248d17e67143::t_2982724e29d7ae 1355-1458
+packages/server/lib/remote-control/trackpad-system-gestures.mjs
+  s_d315b5459627fd::t_a8dce0fe88b3ba 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d377e85c8e4ed8328cd14fd3c3a360b951ad586b",
+  "prompts": {},
+  "sessions": {
+    "s_299fa2aea0267c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d54fffae9ffeXBkqNSh1oKqRXS",
+        "model": "sensenova/deepseek-flash"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_5f5a09fbd56886": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2aad5-1a79-75b2-b175-c353107b6f76",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_75248d17e67143": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a7d1-908c-70d3-a89b-570849a16f8c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_784d63ab5f568d": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d550afbd0ffepT0vvl6LJ1HoKj",
+        "model": "sensenova/deepseek-flash"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_79c36971e19840": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d536be11affek3aPRKEJAt5Di4",
+        "model": "grok/grok-4.7@500k"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_7b78e9fbf78fb3": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5385082bffe0qIQ39wcK94zLb",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_8ef19ea8544127": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d5387e2a5ffePYfomeKWtIFSy9",
+        "model": "group/free-model"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_cac3f606a1e1d1": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d54c0d6f7ffe6RX7fT2f6j7ImC",
+        "model": "sensenova/deepseek-flash"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_ce63b7ef0f8f68": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d59fb826cffeDdEvE3EfPDXp2L",
+        "model": "deepseek-v4.1-flash-free"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_d315b5459627fd": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d54c78a2affe69nd0p1xd5Zlg4",
+        "model": "grok/grok-4.7@500k"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e1ce57907bb192": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d53fe3a1cffeafxncsCHw47jky",
+        "model": "grok/grok-4.7@500k"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
