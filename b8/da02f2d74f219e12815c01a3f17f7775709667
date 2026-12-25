@@ -1,0 +1,140 @@
+packages/native-runtime/src/agent-runtime/codex/codex-rollout-activity.test.ts
+  s_5f5a09fbd56886::t_16b0c17f9c5402 2-3,69-77
+  s_5f5a09fbd56886::t_acb28d993e8bfc 78-79
+packages/memory-providers/src/wiki.ts
+  s_5f5a09fbd56886::t_cb8b8fcdf02032 2,212-213,278,281
+packages/native-runtime/src/agent-runtime/codex/codex-rollout-activity.ts
+  s_5f5a09fbd56886::t_16b0c17f9c5402 2,656-657,674-677
+  s_5f5a09fbd56886::t_546fcab42144d2 678
+packages/shared/src/workspace-ui/lib/session-history/session-history.ts
+  s_5f5a09fbd56886::t_cb8b8fcdf02032 29,60,809,857-868,886-887,893,895-913,916-929,1336-1337,1339-1340,1343,1353
+  s_5f5a09fbd56886::t_ce24063a28e4f0 14,1355-1358
+packages/shared/src/web-console/shell/WebConsole.tsx
+  s_5f5a09fbd56886::t_cb8b8fcdf02032 80,191,562-569,1070-1081,1307
+packages/core/src/browser.ts
+  s_d2333ef0b6fb3d::t_7b253ae953a291 32
+packages/core/src/domain/session/index.ts
+  s_d2333ef0b6fb3d::t_e6f81e1685c61e 35-36
+packages/core/src/domain/session/session-preview.test.ts
+  s_d2333ef0b6fb3d::t_88ea55c5bfbc5d 1-27
+packages/core/src/domain/session/session-preview.ts
+  s_d2333ef0b6fb3d::t_e42c361472cd2f 1,8-39,61-73,76
+packages/desktop/native/desktop-input.swift
+  s_75248d17e67143::t_a166448f4f17e6 580-590,613-616,679,682,685-700,707-715,717,721,724-727,738,740-741,743,745-746,753-754,756-758,777
+packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts
+  s_d2333ef0b6fb3d::t_ccbc2fd42409c3 14,2854,2858-2859
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-client.test.ts
+  s_d2333ef0b6fb3d::t_b70af1f0980ce4 178-220
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-client.ts
+  s_d2333ef0b6fb3d::t_cb84ed5159da99 29-34,38,139,194-198,248-249,261,265,301-338
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-interactions.ts
+  s_d2333ef0b6fb3d::t_7a10e42fc00584 15,62,74,144-145,148-149,164-167
+packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts
+  s_d2333ef0b6fb3d::t_b0c8ac60779575 136-152
+packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts
+  s_d2333ef0b6fb3d::t_d697cd145561c5 449-468
+packages/native-runtime/src/agent-runtime/opencode/opencode-v2-transport.ts
+  s_d2333ef0b6fb3d::t_9535a39772fea4 9,46-61
+packages/native-runtime/src/agent-runtime/session/unified-session-service.ts
+  s_d2333ef0b6fb3d::t_a89ef03c79267d 8,292,326-327
+packages/server/lib/remote-control/remote-authorization.mjs
+  s_75248d17e67143::t_17696b394f0cb2 694-713
+packages/server/lib/remote-control/remote-authorization.test.ts
+  s_75248d17e67143::t_a758ebc7619f12 976-987
+packages/server/lib/session-search/index.mjs
+  s_d2333ef0b6fb3d::t_4ce11d7802b59c 11,14-18,95-97
+packages/server/lib/session-search/session-search.test.mjs
+  s_d2333ef0b6fb3d::t_51d76673cebca5 42-57
+packages/server/lib/session-search/sources.mjs
+  s_d2333ef0b6fb3d::t_d6b8f1d10e7a98 2,26
+packages/server/native/remote-helper/main.swift
+  s_75248d17e67143::t_91a235f8dc46cf 575-579
+packages/shared/src/console/console-styles.ts
+  s_a198e46d46bb88::t_a0fc9dd9107aa2 5
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_d2333ef0b6fb3d::t_dde3bc94de1b26 534-536
+packages/shared/src/workspace-ui/components/messages/MemoryReferenceDrawer.test.ts
+  s_75248d17e67143::t_73f78e12d328b7 1-27
+packages/shared/src/workspace-ui/components/messages/MemoryReferenceDrawer.tsx
+  s_75248d17e67143::t_33ebb1e3aa6243 1-50
+packages/shared/src/workspace-ui/components/messages/memory-reference-drawer.css
+  s_75248d17e67143::t_988195ac6940e5 1-80
+packages/shared/src/workspace-ui/components/sessions/SidebarSessionRow.tsx
+  s_d2333ef0b6fb3d::t_69e7e3f3ad0be1 1,55,80
+packages/shared/src/workspace-ui/components/settings/MemoryViewer.tsx
+  s_d2333ef0b6fb3d::t_e901aa017c1559 153,156,171
+packages/shared/src/workspace-ui/lib/sessions/session-display-title.test.ts
+  s_d2333ef0b6fb3d::t_1daf3a35df7b32 15-20
+packages/shared/src/workspace-ui/lib/sessions/session-display-title.ts
+  s_d2333ef0b6fb3d::t_3747c0d493bb54 2,6-7
+packages/shared/src/workspace-ui/web/shellEvents.test.ts
+  s_a198e46d46bb88::t_bb020693db585e 1-25
+packages/shared/src/workspace-ui/web/shellEvents.ts
+  s_a198e46d46bb88::t_de9b9706f22bda 14-26
+packages/core/src/domain/agent/entities.ts
+  s_5f5a09fbd56886::t_55095621ff2f13 120-121
+packages/core/src/domain/model/entities.ts
+  s_5f5a09fbd56886::t_11e90eaf5951e8 66-67,100
+packages/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-interaction-codec.ts
+  s_5f5a09fbd56886::t_111339f5ee6eee 60-62
+packages/server/lib/sessions/session-history-source.ts
+  s_5f5a09fbd56886::t_db5aa841e40ab5 114
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_5f5a09fbd56886::t_080c2a865fb68a 21,24,29,115,735-737,748-750,764,1136-1138,1140,3495,5079,5324,5668-5677,6361,6364
+packages/shared/src/workspace-ui/components/settings/SettingsDialog.tsx
+  s_5f5a09fbd56886::t_ea54ccd03c1b6d 9,74-92,109-110
+packages/shared/src/workspace-ui/lib/chat/question-anchor.test.ts
+  s_5f5a09fbd56886::t_b615f5cacb914f 1-47
+packages/shared/src/workspace-ui/lib/chat/question-anchor.ts
+  s_5f5a09fbd56886::t_737a113ae2e58a 1-61
+packages/shared/src/workspace-ui/lib/session-history/harness-question-position.test.ts
+  s_5f5a09fbd56886::t_fe0b1fcc2fd918 1-74
+packages/shared/src/workspace-ui/stores/agentStore.ts
+  s_5f5a09fbd56886::t_1f3fe78ac3c15e 194-195
+packages/shared/src/workspace-ui/styles/settings-dialog.css
+  s_5f5a09fbd56886::t_eaac7367106aee 506-507,532
+packages/shared/src/workspace-ui/web/settings-fullscreen.test.ts
+  s_5f5a09fbd56886::t_a879552612a7ff 1-41
+scripts/memory-upstreams/wiki.patch
+  s_5f5a09fbd56886::t_c078190d90d780 3,6,22,25,27,35-37,54-120,325-327,425
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b8da02f2d74f219e12815c01a3f17f7775709667",
+  "prompts": {},
+  "sessions": {
+    "s_5f5a09fbd56886": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2aad5-1a79-75b2-b175-c353107b6f76",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_75248d17e67143": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a7d1-908c-70d3-a89b-570849a16f8c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_a198e46d46bb88": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d58a0e585ffe9iEgaeA6JOfpT2",
+        "model": "workbuddy/kimi-k3.2-flash"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_d2333ef0b6fb3d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a19b-ac83-77c0-9f56-75ee4a4b4c73",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
