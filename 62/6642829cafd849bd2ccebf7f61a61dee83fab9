@@ -1,0 +1,45 @@
+packages/shared/src/web-console/shell/compact-toolbar.test.tsx
+  s_95192ca152dd26::t_3540247a712987 92-93
+packages/shared/src/web-console/tabs/console-tabs.ts
+  s_95192ca152dd26::t_1882a682114e38 4,18,24
+packages/shared/src/web-console/tabs/console-tabs.test.ts
+  s_95192ca152dd26::t_3540247a712987 2,5-7,23-30
+packages/shared/src/workspace-ui/components/agents/PersonalAgentWorkspace.tsx
+  s_95192ca152dd26::t_3540247a712987 3
+  s_95192ca152dd26::t_810abfebd438f5 6,66,307,318-320,452-453,456-458
+packages/shared/src/web-console/shell/WebConsole.tsx
+  s_95192ca152dd26::t_c868160b8bade5 1243
+  s_95192ca152dd26::t_1882a682114e38 76,81-82,163,209,247,250-252,267,269,280,395,403,413,447-449,455,500-501,504,507-508,510-512,524,526,558,584,589,625,631,634,745-746,748,755-757,760,847,865,1025,1074,1078,1148,1203-1204,1209,1216,1222,1231,1235,1241
+  s_95192ca152dd26::t_3540247a712987 743
+  s_95192ca152dd26::t_810abfebd438f5 13
+packages/shared/src/console/neural-boot.css
+  s_95192ca152dd26::t_3540247a712987 26-27
+packages/shared/src/workspace-ui/App.tsx
+  s_95192ca152dd26::t_3540247a712987 82,1320-1325,2100,2986
+  s_95192ca152dd26::t_c868160b8bade5 481,496,2171
+  s_95192ca152dd26::t_810abfebd438f5 37,398,450-451,453-454,480,490,495,505,524,537,1186,1193,1199-1204,1209-1210,1215,2142,2277-2280,2967,2976
+packages/shared/src/web-console/shell/webappLoading.test.ts
+  s_95192ca152dd26::t_c868160b8bade5 26
+packages/shared/src/workspace-ui/components/sessions/AllSessionsSidebar.tsx
+  s_95192ca152dd26::t_810abfebd438f5 39-40,68-70
+packages/shared/src/web-console/computers/ComputerSwitcher.tsx
+  s_95192ca152dd26::t_3540247a712987 76,362-363,372
+packages/shared/src/web-console/shell/glass-mobile-toolbar.test.ts
+  s_95192ca152dd26::t_9bbb18e2b560c9 74-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "626642829cafd849bd2ccebf7f61a61dee83fab9",
+  "prompts": {},
+  "sessions": {
+    "s_95192ca152dd26": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b2be-47e2-75f1-9c76-dd249c3d8f35",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
