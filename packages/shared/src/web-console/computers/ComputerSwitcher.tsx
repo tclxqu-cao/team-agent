@@ -44,8 +44,6 @@ interface WebSwitcherProps {
   accent: string;
   accentText: string;
   authMode?: WebAuthMode;
-  activeNodeId?: string | null;
-  onCloudDeviceChange?(device: CloudDevice | null): void;
   selectedPageId?: string;
   onSelectPage(page: ComputerPage | null): void;
   onUpdatePage(page: ComputerPage | null): void;
@@ -75,7 +73,7 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
   const openExternal = desktop?.openExternal;
   const web = "configuration" in props ? props : undefined;
   const { configuration, selectedPageId, onUpdatePage, mobileMenu, agentsEntryRequest, csrfToken = "" } = web ?? {};
-  const { authMode = "local", activeNodeId, onCloudDeviceChange } = web ?? {};
+  const { authMode = "local" } = web ?? {};
   const root = useRef<HTMLStyleElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -125,12 +123,6 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
     setOpen(false);
     setError("");
   }, [mobileAnchor]);
-
-  useEffect(() => {
-    if (authMode !== "cloud" || !activeNodeId || !cloudDirectory.loaded || cloudDirectory.directoryFailed) return;
-    const selected = cloudDirectory.devices.find(device => device.nodeId === activeNodeId);
-    onCloudDeviceChange?.(selected ?? null);
-  }, [authMode, activeNodeId, cloudDirectory.devices, cloudDirectory.loaded, cloudDirectory.directoryFailed, onCloudDeviceChange]);
 
   useEffect(() => {
     if (configuration?.loaded && selectedPageId) onUpdatePage?.(configuration.settings.savedPages?.find(page => page.id === selectedPageId) ?? null);
@@ -366,30 +358,18 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
         const status = device.online ? "online" : "offline";
         const label = device.online ? "在线" : "离线";
         const capabilities = cloudDeviceCapabilities(device.capabilities);
-        const currentDevice = device.nodeId === activeNodeId;
         return <div key={device.nodeId} className="computer-menu-row">
-          <button type="button" className="computer-menu-item cloud-device-item" aria-label={`${device.name}，${label}${currentDevice ? "，当前电脑" : ""}`}
-            aria-current={currentDevice ? "true" : undefined} disabled={agentsChooserOpen && (!device.online || openingCloudDevice)}
-            onClick={async () => {
-              if (!agentsChooserOpen) {
-                onCloudDeviceChange?.(device);
-                closeMenu();
-                return;
-              }
-              await openCloudComputer(device);
-            }}>
+          <button type="button" className="computer-menu-item cloud-device-item" aria-label={`${device.name}，${label}`}
+            disabled={!device.online || openingCloudDevice} onClick={() => void openCloudComputer(device)}>
             <Monitor size={17} aria-hidden="true" /><span><strong>{device.name}</strong>
               <small>{cloudDevicePlatform(device.platform)}{capabilities ? ` · ${capabilities}` : ""}</small>
               <small>{cloudDeviceLastSeen(device.lastSeenAt, device.online)}</small>
             </span><span className="computer-status-dot" data-status={status} role="img" aria-label={label} title={label} />
-            {currentDevice && <Check size={16} aria-hidden="true" />}
           </button>
           {(!agentsChooserOpen || cloudDirectory.devices.length > 1) && <button type="button" className="computer-page-control computer-delete-control" aria-label={`删除电脑：${device.name}`} title={`删除电脑：${device.name}`}
             disabled={cloudDirectory.revokingId !== null || openingCloudDevice} onClick={() => {
               if (!window.confirm(`断开并移除“${device.name}”？这台电脑需要在桌面端重新登录后才会回到列表。`)) return;
-              void cloudDirectory.revoke(device.id).then(() => {
-                if (currentDevice) onCloudDeviceChange?.(null);
-              }).catch(() => undefined);
+              void cloudDirectory.revoke(device.id).catch(() => undefined);
             }}><Trash2 size={15} /></button>}
         </div>;
       })}

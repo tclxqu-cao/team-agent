@@ -23,7 +23,7 @@ describe("webapp shell loading state", () => {
   });
 
   it("covers the assistant and utility iframe tabs before their React content mounts", () => {
-    for (const ref of ["webappFrameRef", "botsFrameRef", "calendarFrameRef", "quotaFrameRef"]) {
+    for (const ref of ["webappFrameRef", "calendarFrameRef", "quotaFrameRef"]) {
       expect(pageSource).toMatch(new RegExp(`<WebappTabFrame[^>]*frameRef=\\{${ref}\\}`));
     }
     expect(iframeSource).toContain("readWebappReadyMessage(event, location.origin, source)");

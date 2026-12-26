@@ -10,11 +10,7 @@ export interface BrowserWorkspace {
   tabs: WorkspaceTab[];
   activeId: string;
   assistantId: string;
-  botsVisible: boolean;
-  botsActive: boolean;
   dashboardActive: boolean;
-  groupsActive: boolean;
-  group?: { id: string; discussionId?: string; revision: number };
   fullscreen: boolean;
   headerActions: WorkspaceHeaderAction[];
   headerAccessory?: ReactNode;
@@ -28,7 +24,6 @@ export interface BrowserWorkspace {
   onClose: (id: string) => void;
   onReorder: (source: string, target: string) => void;
   onNavigate: (intent: SessionDashboardIntent) => void;
-  onGroupChanged: (id: string, title?: string) => void;
   onSessionDirectory: (directory: SessionDirectory | null) => void;
   onOpenArtifact: (path: string, line?: number) => void;
   onToggleFiles: () => void;

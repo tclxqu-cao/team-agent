@@ -16,7 +16,6 @@ import SidebarSessionPagination from "./components/sessions/SidebarSessionPagina
 import CollaborationLauncher from "./components/collaboration/CollaborationLauncher";
 import CollaborationCreateDialog from "./components/collaboration/CollaborationCreateDialog";
 import SupervisionNotifier from "./components/collaboration/SupervisionNotifier";
-import { collaborationRequest } from "./components/collaboration/client";
 import { SessionNotFoundError } from "./lib/session-history/session-load-recovery";
 import { getCachedDashboardSession, resolveDashboardSession, initialSessionNavigation } from "./lib/workspaces/dashboard-session-navigation";
 import { postDashboardIntent } from "./lib/workspaces/dashboard-navigation-delivery";
@@ -27,7 +26,6 @@ import type { AgentRailSessions } from "./lib/workspaces/agent-rail-sessions";
 import {
   isAgentType,
   type CollaborationGroup,
-  COLLABORATION_OPEN_TYPE,
   readCollaborationCreate,
   supportsArtifactDefaultAppOpen,
   isWebMediaUrl,
@@ -36,6 +34,7 @@ import {
   type SessionActivity,
 } from "@agent/core/browser";
 import { readSessionDashboardIntent } from "../browser/session-dashboard-bridge";
+import type { SidebarContentFilter } from "./lib/sessions/unified-sidebar-groups";
 import { SESSION_DASHBOARD_NAVIGATE, SESSION_DASHBOARD_CHAT_READY, SESSION_DASHBOARD_APPLIED, type SessionDashboardIntent } from "../contracts/session-dashboard-navigation";
 import { fetchEngineThreadIndex, activeThreadSession, foldEngineThreadSessions, switchEngineThreadEntry, type EngineThreadIndex } from "./lib/sessions/engine-thread-index";
 import DesktopWorkspaceTabs from "./components/collaboration/DesktopWorkspaceTabs";
@@ -80,7 +79,7 @@ import SessionLoading from "./components/sessions/SessionLoading";
 import ChatHeaderActions from "./components/chat/ChatHeaderActions";
 import "./styles/sidebar-navigation.css";
 import "./styles/personal-agent.css";
-import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId, type PersonalAgentBot } from "../contracts/personal-agent";
+import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId } from "../contracts/personal-agent";
 import type { PersonalAgentPanelView } from "./components/agents/PersonalAgentPanel";
 import AgentSessionRail from "./components/sessions/AgentSessionRail";
 import AgentBrandIcon from "./components/agents/AgentBrandIcon";
@@ -396,6 +395,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [inlineBotTarget, setInlineBotTarget] = useState<{ botId?: string; sessionId?: string } | null>(null);
   const [inlineGroupTarget, setInlineGroupTarget] = useState<{ groupId: string; discussionId?: string } | null>(null);
+  const [sessionListFilter, setSessionListFilter] = useState<SidebarContentFilter>("all");
   const [botPanelView, setBotPanelView] = useState<PersonalAgentPanelView>();
   const clearInlineTargets = () => { setInlineBotTarget(null); setInlineGroupTarget(null); };
   const [notificationTaskId, setNotificationTaskId] = useState<string>();
@@ -446,13 +446,12 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const [collaborationDashboardVisible, setCollaborationDashboardVisible] = useState(false);
   const [desktopSessionDashboardOpen, setSessionDashboardOpen] = useState(false);
   const [botsTab, setBotsTab] = useState<"closed" | "inactive" | "active">("closed");
-  const [botSessionRequest, setBotSessionRequest] = useState<{ sessionId: string }>();
   const [modelQuotasTab, setModelQuotasTab] = useState<"closed" | "inactive" | "active">("closed");
-  const botsTabActive = browserWorkspace?.botsActive ?? botsTab === "active";
-  const botsTabVisible = browserWorkspace?.botsVisible ?? botsTab !== "closed";
+  const botsTabActive = botsTab === "active";
+  const botsTabVisible = botsTab !== "closed";
   const modelQuotasTabActive = modelQuotasTab === "active";
-  const activeCollaboration = browserWorkspace ? browserWorkspace.group?.id ?? null : desktopActiveCollaboration;
-  const collaborationDashboardOpen = browserWorkspace?.groupsActive ?? desktopCollaborationDashboardOpen;
+  const activeCollaboration = desktopActiveCollaboration;
+  const collaborationDashboardOpen = desktopCollaborationDashboardOpen;
   const sessionDashboardOpen = browserWorkspace?.dashboardActive ?? desktopSessionDashboardOpen;
   const [sessionDashboardVisible, setSessionDashboardVisible] = useState(false);
   useEffect(() => { void window.agentApi?.setNotificationVisible?.({ sessionId: !calendarOpen && !hubOpen && !inlineBotTarget && !inlineGroupTarget && !sessionDashboardOpen && !collaborationDashboardOpen && !activeCollaboration && !modelQuotasTabActive ? selectedSessionId ?? undefined : undefined }); }, [selectedSessionId, calendarOpen, hubOpen, inlineBotTarget, inlineGroupTarget, sessionDashboardOpen, collaborationDashboardOpen, activeCollaboration, modelQuotasTabActive]);
@@ -463,7 +462,6 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const [pendingSessionNavigation, setPendingSessionNavigation] = useState<{ id: string; title: string } | null>(null);
   /** 进入新建会话态后，等待目标 Agent 的目录列表就绪再落定目录。 */
   const newSessionEntryRef = useRef<{ agentType: AgentType; preferredPath: string | null } | null>(null);
-  const [initialDiscussions, setInitialDiscussions] = useState<Record<string, string | undefined>>({});
   const dashboardNavigation = useRef<(intent: SessionDashboardIntent) => void>(() => {});
   const navigationRequest = useRef<AbortController | null>(null);
   const navigationHistory = useRef<{ controller: AbortController; sessionId: string; seed?: SessionHistorySeed } | null>(null);
@@ -479,7 +477,8 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const chatNavigationInstance = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const leaveBotsTab = () => setBotsTab(current => current === "active" ? "inactive" : current);
   const leaveModelQuotasTab = () => setModelQuotasTab(current => current === "active" ? "inactive" : current);
-  const openInlineBot = (bot: PersonalAgentBot) => {
+  const openInlineBot = (target: { botId?: string; sessionId?: string }) => {
+    if (browserWorkspace && !assistantActive) browserWorkspace.onSelect(assistantTabId);
     leaveBotsTab();
     leaveModelQuotasTab();
     setCalendarOpen(false);
@@ -488,12 +487,13 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     setCollaborationDashboardOpen(false); setCollaborationDashboardVisible(false);
     setActiveCollaboration(null);
     setInlineGroupTarget(null);
-    setInlineBotTarget({ botId: bot.id });
+    setInlineBotTarget(target);
     selectedSessionIdRef.current = null;
     setSelectedSessionId(null);
     if (mobileDrawer) closeSidebarDrawer();
   };
-  const openInlineGroup = (group: CollaborationGroup, discussionId?: string) => {
+  const openInlineGroup = (groupId: string, discussionId?: string) => {
+    if (browserWorkspace && !assistantActive) browserWorkspace.onSelect(assistantTabId);
     leaveBotsTab();
     leaveModelQuotasTab();
     setInlineBotTarget(null);
@@ -502,8 +502,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     setSessionDashboardOpen(false);
     setCollaborationDashboardOpen(false);
     setActiveCollaboration(null);
-    if (discussionId) setInitialDiscussions(current => ({ ...current, [group.id]: discussionId }));
-    setInlineGroupTarget({ groupId: group.id, discussionId });
+    setInlineGroupTarget({ groupId, discussionId });
     selectedSessionIdRef.current = null;
     setSelectedSessionId(null);
     if (mobileDrawer) closeSidebarDrawer();
@@ -522,7 +521,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     setCollaborationDashboardOpen(false); setActiveCollaboration(null);
   };
   const openCollaborationDashboard = () => {
-    if (browserWorkspace) { browserWorkspace.onNavigate({ kind: "groups" }); return; }
+    if (browserWorkspace) { dashboardNavigation.current({ kind: "groups" }); return; }
     clearInlineTargets();
     leaveBotsTab();
     leaveModelQuotasTab();
@@ -535,12 +534,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
   const [collaborationCreateOpen, setCollaborationCreateOpen] = useState(false);
   const [collaborationGroupsRevision, setCollaborationGroupsRevision] = useState(0);
   const openCollaboration = (group: CollaborationGroup) => {
-    if (browserWorkspace) { browserWorkspace.onNavigate({ kind: "group", groupId: group.id, title: group.name }); return; }
-    if (isWebShell() && window.parent !== window) {
-      window.parent.postMessage({type: COLLABORATION_OPEN_TYPE, groupId: group.id, title: group.name}, window.location.origin);
-    } else {
-      openInlineGroup(group);
-    }
+    openInlineGroup(group.id);
   };
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("settings");
 
@@ -1189,53 +1183,39 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     if (mobileDrawer) closeSidebarDrawer();
   };
   dashboardNavigation.current = intent => {
-    if (intent.kind === "bots") {
+    if (intent.kind === "bots" || intent.kind === "group" || intent.kind === "groups" || intent.kind === "session-list") {
       navigationRequest.current?.abort();
       navigationRequest.current = null;
       navigationHistory.current = null;
       setPendingSessionNavigation(null);
     }
     if (browserWorkspace) {
-      if (intent.kind === "bots" || intent.kind === "dashboard" || intent.kind === "groups" || intent.kind === "group") {
+      if (intent.kind === "dashboard") {
         browserWorkspace.onNavigate(intent);
         return;
       }
       if (!assistantActive) browserWorkspace.onSelect(assistantTabId);
     }
-    if (intent.kind === "bots") {
-      if (webShell && window.parent !== window) {
-        window.parent.postMessage({ type: SESSION_DASHBOARD_NAVIGATE, intent }, window.location.origin);
-        return;
-      }
-      setSidebarDrawerOpen(false);
-      leaveModelQuotasTab();
-      setSessionDashboardOpen(false);
-      setCollaborationDashboardOpen(false);
-      setActiveCollaboration(null);
-      setCalendarOpen(false);
-      setHubOpen(false);
-      setInlineGroupTarget(null);
-      setInlineBotTarget(intent.sessionId ? { sessionId: intent.sessionId } : {});
-      if (intent.sessionId) setBotSessionRequest({ sessionId: intent.sessionId });
-      selectedSessionIdRef.current = null;
-      setSelectedSessionId(null);
+    if (intent.kind === "bots" && intent.sessionId) {
+      openInlineBot({ sessionId: intent.sessionId });
+      return;
+    }
+    if (intent.kind === "group") {
+      openInlineGroup(intent.groupId, intent.discussionId);
       return;
     }
     leaveBotsTab();
     leaveModelQuotasTab();
-    if (intent.kind !== "group") clearInlineTargets();
-    if (intent.kind === "session-list") {
+    clearInlineTargets();
+    if (intent.kind === "session-list" || intent.kind === "bots" || intent.kind === "groups") {
       setSessionDashboardOpen(false);
       setCollaborationDashboardOpen(false);
       setActiveCollaboration(null);
       setHubOpen(false);
+      setSessionListFilter(intent.kind === "bots" ? "bot" : intent.kind === "groups" ? "group" : "all");
       setLandingSessionList(true);
       if (!mobileDrawer && sidebarCollapsed) toggleSidebar();
       setSidebarDrawerOpen(true);
-      return;
-    }
-    if (webShell && window.parent !== window && ["dashboard", "groups", "group"].includes(intent.kind)) {
-      window.parent.postMessage({ type: SESSION_DASHBOARD_NAVIGATE, intent }, window.location.origin);
       return;
     }
     navigationRequest.current?.abort();
@@ -1250,15 +1230,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
     }
     void (async () => {
       if (intent.kind === "dashboard") { openSessionDashboard(); return; }
-      if (intent.kind === "groups") { openCollaborationDashboard(); return; }
       if (intent.kind === "new-session") { enterNewSessionComposer(); return; }
-      if (intent.kind === "group") {
-        const discussionId = intent.discussionId;
-        openInlineGroup({ id: intent.groupId, name: intent.title } as CollaborationGroup, discussionId);
-        const group = await collaborationRequest<CollaborationGroup>({ action: "group", groupId: intent.groupId });
-        setInitialDiscussions(current => ({ ...current, [group.id]: discussionId }));
-        openCollaboration(group); return;
-      }
       if (intent.kind === "session") {
         const index = engineThreadIndexRef.current;
         const entry = index?.get(intent.session.id);
@@ -1345,6 +1317,12 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       type: "error",
     }));
     else if (query.get("view") === "bots") dashboardNavigation.current({ kind: "bots" });
+    else if (query.get("view") === "collaboration-dashboard") dashboardNavigation.current({ kind: "groups" });
+    else if (query.get("view") === "collaboration") {
+      const groupId = query.get("groupId");
+      if (groupId) dashboardNavigation.current({ kind: "group", groupId, title: "", discussionId: query.get("discussionId") ?? undefined });
+      else dashboardNavigation.current({ kind: "groups" });
+    }
     else if (query.get("newSession") === "1") enterNewSessionComposer();
     else if (isAgentType(agent)) dashboardNavigation.current({ kind: "agent", agentType: agent });
     return () => { delete document.body.dataset.agentroamChatNavigation; navigationRequest.current?.abort(); window.removeEventListener(SESSION_DASHBOARD_NAVIGATE, local); window.removeEventListener("message", remote); };
@@ -2119,7 +2097,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       />, document.body)}
       {botsTabVisible && <div className="collab-desktop-overlay" style={{ display: botsTabActive ? undefined : "none" }}>
         <Suspense fallback={<WorkspaceTabLoading tab="bots" />}>
-          <PersonalAgentWorkspace visible={botsTabActive} sessionRequest={botSessionRequest} onOpenExecution={session => dashboardNavigation.current({ kind: "session", session })}
+          <PersonalAgentWorkspace visible={botsTabActive} onOpenExecution={session => dashboardNavigation.current({ kind: "session", session })}
             workspaceHeaderActions={hasDesktopWorkspaceTabs ? {
               ...chatHeaderProps, filesOpen: workspaceTreeOpen, desktopTarget: botsTabActive ? workspaceActionsTarget : null,
               browserActions: browserWorkspace?.headerActions,
@@ -2156,15 +2134,13 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
                   else { setCollaborationDashboardOpen(false); setCollaborationDashboardVisible(false); }
                 }}
                 onChanged={(id, group) => {
-                  if (browserWorkspace) { browserWorkspace.onGroupChanged(id, group?.name); return; }
                   setCollaborationGroupsRevision(revision => revision + 1);
                   setCollaborationTabs(current => group ? current.map(item => item.id === id ? group : item) : current.filter(item => item.id !== id));
                   if (!group && activeCollaboration === id) setActiveCollaboration(null);
                 }}
               /> : activeCollaboration && <CollaborationPage
-                key={`${activeCollaboration}-${browserWorkspace?.group?.revision ?? collaborationGroupsRevision}`}
+                key={`${activeCollaboration}-${collaborationGroupsRevision}`}
                 groupId={activeCollaboration}
-                initialDiscussionId={browserWorkspace?.group?.discussionId ?? initialDiscussions[activeCollaboration]}
               />}
             </Suspense>
           </div>
@@ -2192,7 +2168,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
       {mobileDrawer && !sidebarDrawerOpen && !botsTabActive && (
         <button
           className="mobile-drawer-toggle"
-          onClick={() => setSidebarDrawerOpen(true)}
+          onClick={() => { if (webShell) setLandingSessionList(true); setSidebarDrawerOpen(true); }}
           aria-label="会话列表"
           aria-expanded={false}
           style={{
@@ -2298,8 +2274,10 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
           searchAction={hasDesktopWorkspaceTabs ? <SidebarLayoutSwitcher /> : undefined}
           selectedBotId={inlineBotTarget?.botId ?? null}
           selectedGroupId={inlineGroupTarget?.groupId ?? null}
-          onOpenBot={openInlineBot}
-          onOpenGroup={group => openInlineGroup(group)}
+          contentFilter={sessionListFilter}
+          onContentFilterChange={setSessionListFilter}
+          onOpenBot={bot => openInlineBot({ botId: bot.id })}
+          onOpenGroup={group => openInlineGroup(group.id)}
           onCreateBot={() => setBotPanelView({ kind: "settings" })}
           onCreateGroup={() => setCollaborationCreateOpen(true)}
           onCreateSession={handleBottomNewSession}
@@ -2986,16 +2964,16 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
           <Suspense fallback={<WorkspaceTabLoading tab="calendar" />}><CalendarView loadOverview={loadCalendarOverview} onClose={() => setCalendarOpen(false)} initialTaskId={notificationTaskId} focusKey={calendarFocusKey} spreadUndated={!webShell} /></Suspense>
         )}
 
-        {!browserWorkspace && (inlineBotTarget || inlineGroupTarget) && <div className="session-inline-surface">
+        {assistantActive && (inlineBotTarget || inlineGroupTarget) && <div className="session-inline-surface">
           {inlineBotTarget && <Suspense fallback={<WorkspaceTabLoading tab="bots" />}>
             <PersonalAgentWorkspace
               inline={Boolean(inlineBotTarget.botId || inlineBotTarget.sessionId)}
               botTarget={inlineBotTarget}
               visible
-              sessionRequest={botSessionRequest}
               onOpenExecution={session => dashboardNavigation.current({ kind: "session", session })}
               workspaceHeaderActions={hasDesktopWorkspaceTabs ? {
                 ...chatHeaderProps, filesOpen: workspaceTreeOpen, desktopTarget: workspaceActionsTarget,
+                browserActions: browserWorkspace?.headerActions, headerAccessory: browserWorkspace?.headerAccessory,
               } : undefined}
               onOpenArtifact={openArtifact}
               fileWorkspace={fileWorkspaceContent}
@@ -3005,7 +2983,7 @@ export default function App({ browserWorkspace }: { browserWorkspace?: BrowserWo
             <CollaborationPage
               key={`${inlineGroupTarget.groupId}:${inlineGroupTarget.discussionId ?? ""}`}
               groupId={inlineGroupTarget.groupId}
-              initialDiscussionId={inlineGroupTarget.discussionId ?? initialDiscussions[inlineGroupTarget.groupId]}
+              initialDiscussionId={inlineGroupTarget.discussionId}
             />
           </Suspense>}
         </div>}

@@ -227,15 +227,8 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
     const query = new URLSearchParams(location.search);
     const view = query.get("view");
     const sessionWindow = query.get("newSessionWindow") === "1";
-    if (view === "bots" && query.get("surface") === "console" && window.parent !== window && !nativeWorkspace) {
-      document.documentElement.dataset.consoleSurface = "1";
-    }
     const appModule = wideWorkspace ? import("./presentation/WideWebWorkspace") : sessionWindow
       ? import("@agent/shared/workspace-ui/NewSessionWindow")
-      : view === "collaboration"
-      ? import("@agent/shared/workspace-ui/components/collaboration/CollaborationPage")
-      : view === "collaboration-dashboard"
-      ? import("@agent/shared/workspace-ui/components/collaboration/CollaborationDashboard")
       : view === "session-dashboard"
       ? import("@agent/shared/workspace-ui/components/collaboration/SessionDashboard")
       : view === "remote-desktop"
@@ -244,8 +237,6 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
       ? import("./presentation/CalendarPage")
       : view === "model-quotas"
       ? import("@agent/shared/workspace-ui/components/settings/ModelQuotasPage")
-      : view === "bots"
-      ? import("@agent/shared/workspace-ui/components/agents/PersonalAgentWorkspace")
       : view === "todo"
       ? import("./presentation/TodoPage")
       : import("@agent/shared/workspace-ui/App");

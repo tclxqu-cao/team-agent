@@ -36,6 +36,8 @@ interface Props {
   deletedSessionIds?: readonly string[];
   supersededSessionIds?: ReadonlySet<string>;
   searchAction?: ReactNode;
+  contentFilter?: ContentFilter;
+  onContentFilterChange?(filter: ContentFilter): void;
   /** 点击 Bot 分组里的某个 Bot，在当前主会话区打开其 Bot 会话，不新开工作区标签页 */
   onOpenBot?(bot: PersonalAgentBot): void;
   /** 点击群聊分组里的某个群，在当前主会话区打开群聊，不新开工作区标签页 */
@@ -63,7 +65,9 @@ export default function AllSessionsSidebar(props: Props) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [filterActive, setFilterActive] = useState(false);
-  const [contentFilter, setContentFilter] = useState<ContentFilter>("all");
+  const [localContentFilter, setLocalContentFilter] = useState<ContentFilter>("all");
+  const contentFilter = props.contentFilter ?? localContentFilter;
+  const setContentFilter = props.onContentFilterChange ?? setLocalContentFilter;
   const [bots, setBots] = useState<PersonalAgentBot[]>([]);
   const [chatGroups, setChatGroups] = useState<CollaborationGroup[]>([]);
   const grouped = useUIStore(state => state.groupSessionsByDate);

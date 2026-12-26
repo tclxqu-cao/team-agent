@@ -1,8 +1,9 @@
 import WorkspaceTabLoading from "../../../console/WorkspaceTabLoading";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Activity, ChevronDown, ChevronLeft, ChevronRight, Files, MessagesSquare, PanelLeftOpen, PanelRight, Plus, Search, Settings2, SquarePen, Trash2, X } from "lucide-react";
+import { Activity, ChevronDown, ChevronLeft, ChevronRight, Files, MessagesSquare, PanelLeftOpen, PanelRight, Plus, Search, Settings2, SlidersHorizontal, SquarePen, Trash2, X } from "lucide-react";
 import { postDashboardIntent } from "../../lib/workspaces/dashboard-navigation-delivery";
 import { readSessionDashboardIntent } from "../../../browser/session-dashboard-bridge";
+import { webWorkspaceHostWindow } from "../../../browser/workspace-window";
 import { SESSION_DASHBOARD_NAVIGATE } from "../../../contracts/session-dashboard-navigation";
 import { resolveDashboardSession } from "../../lib/workspaces/dashboard-session-navigation";
 import { personalAgentDispatchTarget, readPersonalAgentDelegationReceipt, readPersonalAgentDispatchReceipt } from "../../lib/agents/personal-agent-dispatch";
@@ -61,9 +62,8 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
   const [mobileHome, setMobileHome] = useState<MobileBotHome | null>(null);
   const connected = mobileHome?.connected ?? serviceConnected;
   const desktopLayout = hasDesktopWorkspaceLayout();
-  const cloudSurface = typeof document !== "undefined" && document.documentElement.dataset.consoleSurface === "1";
   const narrow = useNarrowViewport(900, desktopLayout);
-  const desktopBot = !mobileHome && (desktopLayout || (cloudSurface && !narrow));
+  const desktopBot = !mobileHome && desktopLayout;
   const [inspectorOpen, setInspectorOpen] = useState<boolean>();
   const [inspectorTab, setInspectorTab] = useState<"execution" | "files">("execution");
   const [executionTarget, setExecutionTarget] = useState<HTMLDivElement | null>(null);
@@ -304,7 +304,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
 
   useEffect(() => {
     function receive(event: MessageEvent) {
-      if (event.source === window.parent && event.origin === location.origin
+      if (event.source === webWorkspaceHostWindow() && event.origin === location.origin
           && event.data?.type === "agentroam:cloud-bot-job-failed" && typeof event.data.message === "string") {
         setError(event.data.message);
       }
@@ -315,8 +315,9 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
 
   function openDispatch(session: MonitoredSession, deviceId?: string) {
     setError("");
-    if (deviceId && window.parent !== window) {
-      window.parent.postMessage({ type: "agentroam:cloud-bot-job", deviceId, sessionId: session.id }, location.origin);
+    const host = deviceId ? webWorkspaceHostWindow() : null;
+    if (deviceId && host) {
+      host.postMessage({ type: "agentroam:cloud-bot-job", deviceId, sessionId: session.id }, location.origin);
     } else openPanelSession(session);
   }
 
@@ -448,10 +449,13 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
     setInspectorTab("files");
     openArtifact(path, line);
   };
-  const desktopHeaderActions = desktopBot && <div className="personal-agent-chat-actions">
+  const cloudSettings = inline && directory?.devices !== undefined;
+  const desktopHeaderActions = (desktopBot || cloudSettings) && <div className="personal-agent-chat-actions">
     {activeBot && <button type="button" className="ui-icon-button" aria-label={"编辑 " + activeBot.name} title="当前 Bot 设置"
       onClick={() => setPanel({ kind: "settings", botId: activeBot.id })}><Settings2 size={16} aria-hidden="true" /></button>}
-    {!fileWorkspace && <button type="button" className="ui-icon-button" aria-label="会话详情" title="会话详情"
+    {cloudSettings && <button type="button" className="ui-icon-button" aria-label="Bot 默认设置" title="Bot 默认设置"
+      onClick={() => setGlobalSettingsOpen(true)}><SlidersHorizontal size={16} aria-hidden="true" /></button>}
+    {desktopBot && !fileWorkspace && <button type="button" className="ui-icon-button" aria-label="会话详情" title="会话详情"
       aria-controls={inspectorId} aria-expanded={inspectorVisible}
       onClick={() => { setDrawerOpen(false); setInspectorOpen(!inspectorVisible); }}
     ><PanelRight size={17} aria-hidden="true" /></button>}
