@@ -1,8 +1,13 @@
 export type {
   User,
   AuthSession,
+  CloudDevice,
   CreateUserInput,
   CreateAuthSessionInput,
+  DeviceRegistration,
+  InviteCode,
+  InviteIssue,
+  RegisterDeviceInput,
 } from './entities.js';
 export type { AuthStore } from './AuthStore.js';
 export * from './password.js';

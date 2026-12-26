@@ -5,7 +5,7 @@ import {
 import { AGENT_TYPES, isAgentType, NATIVE_AGENT_TYPES } from "@agent/core/browser";
 import {
   DEFAULT_BOT_LOCAL_TOOLS, DEFAULT_BOT_CONVERSATION_ENGINE, DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION,
-  DEFAULT_PERSONAL_AGENT_TYPES, type PersonalAgentProfile,
+  DEFAULT_PERSONAL_AGENT_TYPES, type PersonalAgentOverview, type PersonalAgentProfile,
 } from "../../../contracts/personal-agent";
 import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
 import AgentBrandIcon from "./AgentBrandIcon";
@@ -64,12 +64,13 @@ function ToggleRow({ icon: Icon, label, detail, checked, disabled, onChange }: {
   </label>;
 }
 
-export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, isDefaultBot, active, mobile, creating }: ProfileProps & {
+export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, isDefaultBot, active, mobile, creating, devices }: ProfileProps & {
   onSelectAvatar: () => void;
   isDefaultBot: boolean;
   active: BotSection;
   mobile: boolean;
   creating: boolean;
+  devices?: PersonalAgentOverview["devices"];
 }) {
   const selectedAgents = draft.agentTypes ?? DEFAULT_PERSONAL_AGENT_TYPES;
   const engine = draft.conversationEngine ?? DEFAULT_BOT_CONVERSATION_ENGINE;
@@ -99,6 +100,22 @@ export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, i
   const computer = ca && <ToggleRow icon={Monitor} label="操作电脑" detail={mobile ? undefined : "控制桌面应用"} disabled={busy}
     checked={draft.computerEnabled ?? draft.skills.includes("computer-use")}
     onChange={computerEnabled => setDraft({ ...draft, computerEnabled })} />;
+  const deviceAccess = devices && <details className="bot-settings__scope">
+    <summary className="settings-row">
+      <Monitor size={18} aria-hidden="true" /><span>可用电脑</span>
+      <small>{devices.filter(device => draft.deviceIds?.includes(device.id)).length} 台已选</small>
+      <ChevronRight size={16} aria-hidden="true" />
+    </summary>
+    {!devices.length && <p className="personal-agent-empty">还没有电脑登录此账号。</p>}
+    {devices.map(device => <label className="settings-row" key={device.id}>
+      <span>{device.name} · {device.online ? "在线" : "离线"}</span>
+      <input type="checkbox" disabled={busy} checked={draft.deviceIds?.includes(device.id) ?? false}
+        onChange={event => {
+          const selected = draft.deviceIds ?? [];
+          setDraft({ ...draft, deviceIds: event.currentTarget.checked ? [...selected, device.id] : selected.filter(id => id !== device.id) });
+        }} />
+    </label>)}
+  </details>;
   const scope = (local.read || local.write) && <details className="bot-settings__scope">
     <summary className="settings-row">
       <Folder size={18} aria-hidden="true" /><span>文件访问范围{!mobile && local.shell && <small>目录限制不适用于 Shell</small>}</span>
@@ -216,7 +233,7 @@ export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, i
     {mobile ? <>
       <section className="settings-group">
         <h3><Layers size={19} aria-hidden="true" />协作与控制</h3>
-        {computer}{delegate}
+        {computer}{deviceAccess}{delegate}
         <details>
           <summary className="settings-row"><ShieldCheck size={18} aria-hidden="true" /><span>其他 Agent 的权限</span><ChevronRight size={16} aria-hidden="true" /></summary>
           {access}

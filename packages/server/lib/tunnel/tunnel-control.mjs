@@ -52,11 +52,12 @@ export function createTunnelControlGateway({ desktop, parent = process }) {
       if (req.method === "GET" && path === "/api/desktop/tunnel") { reply(200, status); return true; }
       if (req.method !== "POST" || path !== "/api/desktop/tunnel/connect") { reply(405, { error: "Method not allowed" }); return true; }
       if (!parent.connected || status.phase === "unsupported") { reply(503, status); return true; }
-      if (status.phase !== "ready" && status.phase !== "connecting") {
+      const refresh = new URL(req.url, "http://localhost").searchParams.get("refresh") === "account";
+      if (refresh || status.phase !== "ready" && status.phase !== "connecting") {
         const previous = status;
         status = { ...status, phase: "connecting", stage: "connecting", error: undefined };
         try {
-          parent.send({ type: "agentroam:tunnel-connect" }, error => { if (error) disconnect(); });
+          parent.send({ type: "agentroam:tunnel-connect", refresh }, error => { if (error) disconnect(); });
         } catch { status = { ...previous, phase: "error", error: "无法请求公网连接，请检查后台服务后重试。" }; }
       }
       reply(202, status);

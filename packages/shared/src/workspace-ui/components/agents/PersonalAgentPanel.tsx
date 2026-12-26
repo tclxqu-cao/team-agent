@@ -20,9 +20,10 @@ export type PersonalAgentPanelView =
 
 const emptyProfile: PersonalAgentProfile = { name: "", instructions: "", memory: "", projectIds: [], skills: [] };
 const avatarTypes = ["image/png", "image/jpeg", "image/webp"];
-export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSession, onSaveBot }: {
+export default function PersonalAgentPanel({ view, mobileHome, availableDevices, onClose, onOpenSession, onSaveBot }: {
   view: PersonalAgentPanelView;
   mobileHome?: boolean;
+  availableDevices?: PersonalAgentOverview["devices"];
   onClose: () => void;
   onOpenSession: (session: MonitoredSession, botId?: string) => void;
   onSaveBot?: (bot: PersonalAgentBot, created: boolean) => void;
@@ -177,7 +178,7 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
         </>}>
         {draft && <PersonalAgentSettings draft={draft} setDraft={updateDraft}
           isDefaultBot={view.botId === PERSONAL_AGENT_SESSION_ID} busy={busy} onSelectAvatar={() => avatarInput.current?.click()}
-          active={active} mobile={mobile} creating={creating} />}
+          active={active} mobile={mobile} creating={creating} devices={overview?.devices ?? availableDevices} />}
       </BotSettingsFrame>
       {mobile && <AppActionNotice notice={saveNotice} onDismiss={setSaveNotice} inline />}
     </> : <>

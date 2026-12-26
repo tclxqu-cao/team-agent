@@ -41,6 +41,21 @@ body[data-web-shell="1"] .chat-top-bar {
   padding-left: max(14px, env(safe-area-inset-left));
   padding-right: 8px;
 }
+
+@media (min-width: 900px) {
+  :root[data-console-surface],
+  :root[data-console-surface] :is(body, #root, .personal-agent-workspace--desktop) {
+    background: transparent;
+  }
+
+  :root[data-console-surface] .personal-agent-workspace--desktop .chat-top-bar {
+    background: transparent !important;
+    border-bottom-color: transparent !important;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
 /* the drawer hamburger lives top-left — keep the session title clear of it */
 @media (max-width: 899px) {
   body[data-web-shell="1"] .chat-top-bar {

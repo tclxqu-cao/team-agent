@@ -14,6 +14,7 @@ import { Activity, ArrowLeft, ExternalLink, Bot, CalendarDays, FolderOpen, Globe
 import RunningSessionsIcon from "../../console/RunningSessionsIcon";
 import PwaInstallButton from "./PwaInstallButton";
 import { computerManagementAction } from "../computers/ComputerManagementAction";
+import type { CloudDevice } from "../computers/cloud-device-directory";
 import ComputerSwitcher, { type ComputerToolbarPanel } from "../computers/ComputerSwitcher";
 import ComputerPagePane from "../computers/ComputerPagePane";
 import DefaultHomeDialog from "./DefaultHomeDialog";
@@ -90,7 +91,18 @@ const FileTree = dynamic(() => import("../files/FileTree"), { ssr: false });
 const FilePreview = dynamic(() => import("../files/FilePreview"), { ssr: false });
 const FlowStudioPane = dynamic(() => import("../tabs/FlowStudioPane"), { ssr: false, loading: () => <WorkspaceTabLoading tab="flowstudio" overlay /> });
 const FileWorkspaceDrawer = dynamic(() => import("../../file-workspace/FileWorkspaceDrawer"), { ssr: false });
-const computerUpdates = createHttpUpdateApi(new HttpClient());
+function BrowserConsole(props: Parameters<typeof AuthenticatedConsole>[0]) {
+  const { csrfToken } = props.auth;
+  const updateApi = useMemo(() => {
+    const client = new HttpClient();
+    client.setCsrfToken(csrfToken);
+    return createHttpUpdateApi(client);
+  }, [csrfToken]);
+  return <UpdateNotice api={updateApi} product="电脑上的 AgentRoam CLI" scope="cli"
+    hint="更新期间当前连接的电脑服务会短暂重启。此页面会继续检查更新结果。" installLabel="更新这台电脑">
+    <AuthenticatedConsole {...props} />
+  </UpdateNotice>;
+}
 
 interface WebConsolePageProps {
   workspaceApp?: ComponentType<{ browserWorkspace?: BrowserWorkspace }>;
@@ -111,11 +123,8 @@ export default function WebConsolePage({ workspaceApp, onSharedWorkspaceReady }:
         <AuthenticatedConsole auth={auth} onWorkspaceReady={onWorkspaceReady}
           workspaceApp={workspaceApp} onSharedWorkspaceReady={onSharedWorkspaceReady} />
       ) : (
-        <UpdateNotice api={computerUpdates} product="电脑上的 AgentRoam CLI" scope="cli"
-          hint="更新期间当前连接的电脑服务会短暂重启。此页面会继续检查更新结果。" installLabel="更新这台电脑">
-          <AuthenticatedConsole auth={auth} onWorkspaceReady={onWorkspaceReady}
-            workspaceApp={workspaceApp} onSharedWorkspaceReady={onSharedWorkspaceReady} />
-        </UpdateNotice>
+        <BrowserConsole auth={auth} onWorkspaceReady={onWorkspaceReady}
+          workspaceApp={workspaceApp} onSharedWorkspaceReady={onSharedWorkspaceReady} />
       )}
     </AuthGate>
   );
@@ -148,6 +157,17 @@ function AuthenticatedConsole({
   onWorkspaceReady: () => void;
 } & WebConsolePageProps) {
   const inlineWorkspace = Boolean(WorkspaceApp);
+  const openCloudAgents = useCallback(async (deviceId: string, sessionId?: string) => {
+    const path = `/api/cloud-devices/${encodeURIComponent(deviceId)}/open`;
+    const response = await fetch(sessionId ? path + "?session=" + encodeURIComponent(sessionId) : path, {
+      method: "POST", headers: { "x-csrf-token": auth.csrfToken, "content-type": "application/json" }, body: "{}",
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error?.message ?? "无法打开该电脑");
+    const destination = new URL(body.url);
+    if (destination.protocol !== "https:" || destination.pathname !== "/cloud-console") throw new Error("电脑连接地址无效");
+    window.location.assign(destination.href);
+  }, [auth.csrfToken]);
   const [selectedPage, setSelectedPage] = useState<ComputerPage | null>(null);
   const [computerToolbarPanel, setComputerToolbarPanel] = useState<ComputerToolbarPanel | null>(null);
   const closeComputerToolbarPanel = useCallback(() => {
@@ -289,6 +309,30 @@ function AuthenticatedConsole({
   const [workspaceRestored, setWorkspaceRestored] = useState(false);
   const [workspaceRestoreAttempt, setWorkspaceRestoreAttempt] = useState(0);
   const workspaceStorageKey = `agentroam:workspace:${typeof window === "undefined" ? "" : consoleOrigin()}:${auth.user?.id ?? ""}`;
+  const activeCloudDeviceStorageKey = `${workspaceStorageKey}:active-cloud-device`;
+  const [activeCloudDevice, setActiveCloudDevice] = useState<Pick<CloudDevice, "nodeId" | "name"> | null>(null);
+  useEffect(() => {
+    if (auth.authMode !== "cloud") {
+      setActiveCloudDevice(null);
+      return;
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(activeCloudDeviceStorageKey) ?? "null") as Partial<Pick<CloudDevice, "nodeId" | "name">> | null;
+      setActiveCloudDevice(typeof saved?.nodeId === "string" && saved.nodeId
+        ? { nodeId: saved.nodeId, name: typeof saved.name === "string" ? saved.name : "" }
+        : null);
+    } catch {
+      setActiveCloudDevice(null);
+    }
+  }, [activeCloudDeviceStorageKey, auth.authMode]);
+  const selectCloudDevice = useCallback((device: CloudDevice | null) => {
+    const selection = device ? { nodeId: device.nodeId, name: device.name } : null;
+    setActiveCloudDevice(selection);
+    try {
+      if (selection) localStorage.setItem(activeCloudDeviceStorageKey, JSON.stringify(selection));
+      else localStorage.removeItem(activeCloudDeviceStorageKey);
+    } catch { /* Keep the selection in this tab when storage is unavailable. */ }
+  }, [activeCloudDeviceStorageKey]);
   const fillByTerminal = useRef(new Map<string, (command: string, submit?: boolean) => void>());
   const pendingCommandByTerminal = useRef(new Map<string, string>());
   const registerTerminalFill = useCallback((id: string, fill: (command: string, submit?: boolean) => void) => {
@@ -380,6 +424,8 @@ function AuthenticatedConsole({
   const activeTheme = resolveWebTheme(themeId);
   const agentsTabActive = activeTerminalId === WEBAPP_TAB.id;
   const mobileBotHome = phoneUi && !selectedPage && activeTerminalId === BOTS_TAB.id;
+  const cloudTabs = auth.authMode === "cloud" && tabs.length > 1;
+  const cloudBotSurface = auth.authMode === "cloud" && !selectedPage && activeTerminalId === BOTS_TAB.id;
   const postBotHome = useCallback(() => {
     botsFrameRef.current?.contentWindow?.postMessage({
       type: MOBILE_BOT_HOME,
@@ -388,9 +434,13 @@ function AuthenticatedConsole({
         connected: state.connected,
         accent: activeTheme.keybar.accent,
         accentText: activeTheme.keybar.accentText,
+        authMode: auth.authMode,
+        accountId: auth.user?.id,
+        activeNodeId: activeCloudDevice?.nodeId,
+        activeNodeName: activeCloudDevice?.name,
       } : null,
     }, window.location.origin);
-  }, [phoneUi, auth.user?.username, state.connected, activeTheme.keybar.accent, activeTheme.keybar.accentText]);
+  }, [phoneUi, auth.authMode, auth.user?.id, auth.user?.username, state.connected, activeTheme.keybar.accent, activeTheme.keybar.accentText, activeCloudDevice]);
   useEffect(() => { postBotHome(); }, [postBotHome]);
   useEffect(() => { if (!mobileBotHome) closeBotMenu(); }, [mobileBotHome, closeBotMenu]);
   const swipeStart = useRef<{ x: number; y: number; axis: "pending"|"horizontal"|"vertical"; pointerId: number } | null>(null);
@@ -407,14 +457,23 @@ function AuthenticatedConsole({
       window.location.origin,
     );
   }, []);
+  const postCsrfToWebapp = useCallback(() => {
+    if (auth.authMode !== "cloud") return;
+    const frames = [webappFrameRef.current, botsFrameRef.current, remoteDesktopFrameRef.current, calendarFrameRef.current, quotaFrameRef.current];
+    const targets = frames.map(frame => frame?.contentWindow);
+    if (inlineWorkspace) targets.push(window);
+    for (const target of targets) target?.postMessage({ type: "agent-cloud:csrf:v1", csrfToken: auth.csrfToken }, window.location.origin);
+  }, [auth.authMode, auth.csrfToken, inlineWorkspace]);
+  useEffect(() => { postCsrfToWebapp(); }, [postCsrfToWebapp]);
   const postAppearanceToWebapp = useCallback(() => {
     postSkinToWebapp(themeId);
+    postCsrfToWebapp();
     if (!navigationLayoutLoaded) return;
     const frames = [webappFrameRef.current, remoteDesktopFrameRef.current, collaborationDashboardFrame.current, sessionDashboardFrame.current, ...collaborationFrames.current.values()];
     for (const frame of frames) frame?.contentWindow?.postMessage(
       { type: NAVIGATION_LAYOUT_MESSAGE, navigationLayout }, window.location.origin,
     );
-  }, [themeId, navigationLayout, navigationLayoutLoaded, postSkinToWebapp]);
+  }, [themeId, navigationLayout, navigationLayoutLoaded, postCsrfToWebapp, postSkinToWebapp]);
   useEffect(() => {
     postAppearanceToWebapp();
   }, [postAppearanceToWebapp]);
@@ -517,6 +576,13 @@ function AuthenticatedConsole({
       }
       const dashboardSource = collaborationDashboardFrame.current?.contentWindow ?? null;
       const botsSource = botsFrameRef.current?.contentWindow;
+      if (botsSource && event.source === botsSource && event.origin === window.location.origin
+          && event.data?.type === "agentroam:cloud-bot-job"
+          && typeof event.data.deviceId === "string" && typeof event.data.sessionId === "string") {
+        void openCloudAgents(event.data.deviceId, event.data.sessionId)
+          .catch(error => botsSource.postMessage({ type: "agentroam:cloud-bot-job-failed", message: error.message }, window.location.origin));
+        return;
+      }
       if (mobileBotHome && botsSource && event.source === botsSource && event.origin === window.location.origin && event.data?.type === MOBILE_BOT_MORE) {
         const { right, centerY } = event.data;
         const frame = botsFrameRef.current?.getBoundingClientRect();
@@ -679,7 +745,7 @@ function AuthenticatedConsole({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [activeTerminalId, addTerminal, inlineWorkspace, navigateWorkspace, onWorkspaceReady, openWorkspaceArtifact, rpc, postAppearanceToWebapp, postBotHome, mobileBotHome, phoneUi, returnToDefaultHome, updateGroupTab]);
+  }, [activeTerminalId, addTerminal, inlineWorkspace, navigateWorkspace, onWorkspaceReady, openWorkspaceArtifact, rpc, postAppearanceToWebapp, postBotHome, mobileBotHome, phoneUi, returnToDefaultHome, updateGroupTab, openCloudAgents]);
   useEffect(() => {
     const forward = (event: Record<string, unknown>) => {
       for (const target of [inlineWorkspace ? window : webappFrameRef.current?.contentWindow, botsFrameRef.current?.contentWindow, remoteDesktopFrameRef.current?.contentWindow]) target?.postMessage({
@@ -797,7 +863,11 @@ function AuthenticatedConsole({
     if (listUrl) window.history.replaceState(window.history.state, "", listUrl);
     const query = new URLSearchParams(location.search);
     const session = query.get("session");
-    if (query.get("view") === "bots") {
+    if (query.get("settings") === "default-home") {
+      setActiveTerminalId(WEBAPP_TAB.id);
+      setAgentsAwaitingDevice(auth.authMode === "cloud");
+      setDefaultHomeDialogOpen(true);
+    } else if (query.get("view") === "bots") {
       openBotsTab();
     } else if (session && session.length <= 400) {
       setLinkedSession(session);
@@ -806,10 +876,10 @@ function AuthenticatedConsole({
       if (!inlineWorkspace) openAgentsList();
     } else if (location.hash !== WEB_SHELL_NEW_TERMINAL_HASH) {
       if (defaultHome === "bots") openBotsTab();
-      else if (!inlineWorkspace) requestAgentsEntry();
+      else if (!inlineWorkspace || auth.authMode === "cloud") requestAgentsEntry();
     }
     setHomeInitialized(true);
-  }, [defaultHome, inlineWorkspace, openAgentsList, openBotsTab, phoneUi, preferencesLoaded, requestAgentsEntry, viewportReady]);
+  }, [auth.authMode, defaultHome, inlineWorkspace, openAgentsList, openBotsTab, phoneUi, preferencesLoaded, requestAgentsEntry, viewportReady]);
   useEffect(() => {
     if (!inlineWorkspace || !homeInitialized) return;
     mainFrameReady.current = true;
@@ -840,9 +910,18 @@ function AuthenticatedConsole({
   };
   const closeDefaultHomeDialog = () => {
     setDefaultHomeDialogOpen(false);
+    const url = new URL(location.href);
+    if (url.searchParams.get("settings") === "default-home") {
+      url.searchParams.delete("settings");
+      history.replaceState(history.state, "", url);
+    }
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="更多功能"]')?.focus());
   };
   const openDefaultHomeDialog = () => {
+    if (auth.accountConsoleOrigin) {
+      window.location.assign(new URL("/web?settings=default-home", auth.accountConsoleOrigin).href);
+      return;
+    }
     setDefaultHomeDialogOpen(true);
   };
   const savePreferences=useCallback((update:Record<string,unknown>)=>{fetch("/api/web-console/preferences",{method:"PATCH",credentials:"same-origin",headers:{"content-type":"application/json","x-csrf-token":auth.csrfToken},body:JSON.stringify(update)}).catch(()=>{});},[auth.csrfToken]);
@@ -1002,7 +1081,7 @@ function AuthenticatedConsole({
     "--ui-active-content-bg": activeContentBackground,
     "--ui-terminal-bg": activeTheme.termHostBg,
     "--ui-primary-text": activeTheme.keybar.accentText,
-    background: "var(--ui-root-bg)",
+    background: "var(--ui-console-bg, var(--ui-root-bg))",
     color: "var(--ui-text)",
   } as React.CSSProperties;
   const resetSwipe=useCallback(()=>{swipeStart.current=null;setSwipeDelta(0);setSwiping(false);},[]);
@@ -1126,9 +1205,10 @@ function AuthenticatedConsole({
       setActiveTerminalId(MODEL_QUOTAS_TAB.id);
     }}><PieChart size={17} aria-hidden="true" /></button>;
   const computerManagement = computerManagementAction(() => setComputerToolbarPanel("manage"));
-  const computerSwitcher = <ComputerSwitcher username={auth.user?.username ?? "?"} connected={state.connected} accent={activeTheme.keybar.accent} accentText={activeTheme.keybar.accentText} selectedPageId={selectedPage?.id} onSelectPage={selectComputerPage} onUpdatePage={updateComputerPage} configuration={computerConfiguration} csrfToken={auth.csrfToken}
+  const computerSwitcher = <ComputerSwitcher authMode={auth.authMode} activeNodeId={activeCloudDevice?.nodeId}
+    onCloudDeviceChange={selectCloudDevice} username={auth.user?.username ?? "?"} connected={state.connected} accent={activeTheme.keybar.accent} accentText={activeTheme.keybar.accentText} selectedPageId={selectedPage?.id} onSelectPage={selectComputerPage} onUpdatePage={updateComputerPage} configuration={computerConfiguration} csrfToken={auth.csrfToken}
       agentsEntryRequest={agentsEntryRequest}
-      onOpenAgents={openAgentsList}
+      onOpenAgents={device => device ? openCloudAgents(device.id) : openAgentsList()}
       hideTrigger toolbarPanel={computerToolbarPanel} onCloseToolbarPanel={closeComputerToolbarPanel}
       mobileMenu={mobileBotHome ? {
         anchor: botMenuAnchor, close: closeBotMenu,
@@ -1163,7 +1243,7 @@ function AuthenticatedConsole({
       </div>}
     </>
   ) : tab.kind === "bots" ? (
-    <WebappTabFrame frameRef={botsFrameRef} tab="bots" src={consoleFrameUrl("/app/?view=bots")} title={tab.title} onLoad={() => { postAppearanceToWebapp(); postBotHome(); }} />
+    <WebappTabFrame frameRef={botsFrameRef} tab="bots" src={consoleFrameUrl(auth.authMode === "cloud" ? "/app/?view=bots&surface=console" : "/app/?view=bots")} title={tab.title} onLoad={() => { postAppearanceToWebapp(); postBotHome(); }} />
   ) : tab.kind === "session-dashboard" ? (
     <CollaborationPane view="sessions" title="会话 Dashboard" onFrame={frame => { sessionDashboardFrame.current = frame; }} onLoad={postAppearanceToWebapp}/>
   ) : tab.kind === "collaboration-dashboard" ? (
@@ -1274,7 +1354,7 @@ function AuthenticatedConsole({
       return { id: tab.id, title: tab.title, icon: <Icon size={16} aria-hidden="true" />,
         closable: tab.kind !== "webapp", reorderable: true, onRename: tab.kind ? undefined : () => renameTerminal(tab) };
     });
-    return <div className={`web-root wide-web-workspace${desktopFullscreen ? " is-remote-fullscreen" : ""}`} style={rootStyle}>
+    return <div className={`web-root wide-web-workspace${desktopFullscreen ? " is-remote-fullscreen" : ""}`} data-cloud-bot-surface={cloudBotSurface || undefined} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
       {consoleDialogs}
       {homeInitialized && <WorkspaceApp browserWorkspace={{
@@ -1301,11 +1381,11 @@ function AuthenticatedConsole({
   }
 
   return (
-    <div className={`web-root${desktopFullscreen ? " is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}${settingsFullscreen ? " is-settings-fullscreen" : ""}`} style={rootStyle}>
+    <div className={`web-root${desktopFullscreen ? " is-remote-fullscreen" : ""}${mobileBotHome ? " is-mobile-bot-home" : ""}${settingsFullscreen ? " is-settings-fullscreen" : ""}`} data-cloud-bot-surface={cloudBotSurface || undefined} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
       {consoleDialogs}
 
-      <div className="terminal-tabs">
+      <div className="terminal-tabs" data-cloud-tabs={cloudTabs || undefined}>
         {selectedPage && <div className="computer-page-heading"><button type="button" className="file-drawer-toggle" aria-label="返回电脑会话" title="返回电脑会话" onClick={() => setSelectedPage(null)}><ArrowLeft size={18} /></button><span>{selectedPage.name}</span><a className="file-drawer-toggle" href={selectedPage.url} target="_blank" rel="noopener noreferrer" aria-label="在新页面打开当前页面" title="打开原页面"><ExternalLink size={16} /></a></div>}
         <div className="terminal-tab-group" hidden={Boolean(selectedPage)}>
           <div className="terminal-tab-list" ref={tabBarRef}>
@@ -1314,6 +1394,7 @@ function AuthenticatedConsole({
                 if (tab.id === WEBAPP_TAB.id && activeTerminalId === BOTS_TAB.id) requestAgentsEntry();
                 else setActiveTerminalId(tab.id);
               }} onDoubleClick={() => { if (!tab.kind) renameTerminal(tab); }}>
+                {cloudTabs && (tab.kind === "bots" ? <Bot className="cloud-tab-icon" size={16} aria-hidden="true" /> : tab.kind === "webapp" ? <MessagesSquare className="cloud-tab-icon" size={16} aria-hidden="true" /> : null)}
                 <span>{phoneUi && tab.kind === "webapp" ? "Agents" : tab.title}</span>{tab.kind !== "webapp" && !(phoneUi && tab.kind === "bots") && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
               </div>
             ))}
@@ -1499,7 +1580,7 @@ const S: Record<string, React.CSSProperties> = {
     minHeight: 0,
     display: "flex",
     flexDirection: "column",
-    background: "var(--ui-term-col-bg, #101014)",
+    background: "var(--ui-console-content-bg, var(--ui-term-col-bg, #101014))",
     gridColumn: 1,
     overflow: "hidden",
   },

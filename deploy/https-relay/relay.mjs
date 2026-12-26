@@ -12,7 +12,7 @@ const registrationTimeoutMs = 8_000;
 const hopHeaders = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
   "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]);
 
-export function createRelay({ publicOrigin, privateKey, maxInstallations = 256, maxPerIp = 8, maxStreams = 64, streamTimeoutMs = 8_000, websocket = require("ws") }) {
+export function createRelay({ publicOrigin, privateKey, maxInstallations = 256, maxPerIp = 8, maxStreams = 64, streamTimeoutMs = 8_000, heartbeatMs = 15_000, authorizeDevice = null, websocket = require("ws") }) {
   const origin = new URL(publicOrigin);
   if (origin.protocol !== "https:" || origin.port || origin.username || origin.password ||
       origin.pathname !== "/" || origin.search || origin.hash || !/^[a-z0-9.-]+$/.test(origin.hostname) || isIP(origin.hostname)) {
@@ -28,6 +28,7 @@ export function createRelay({ publicOrigin, privateKey, maxInstallations = 256, 
   const proofLength = Math.ceil(Math.ceil(keyBits / 8) * 4 / 3);
   const root = origin.host;
   const clients = new Map();
+  const controls = new Map();
   const pendingControls = new Map();
   const { WebSocketServer, createWebSocketStream } = websocket;
   const ws = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024, perMessageDeflate: false });
@@ -135,10 +136,11 @@ export function createRelay({ publicOrigin, privateKey, maxInstallations = 256, 
       return;
     }
     const token = bearer.exec(req.headers.authorization)?.[1];
-    const route = token && `d-${createHash("sha256").update(token).digest("hex").slice(0, 32)}.${root}`;
-    const existing = clients.get(route);
+    const installation = token && createHash("sha256").update(token).digest("hex").slice(0, 32);
+    const existing = controls.get(installation);
     const streamId = streamPath.exec(req.url)?.[1];
-    if (streamId && existing?.pending.has(streamId)) {
+    const accountToken = req.headers["x-agentroam-cloud-device"];
+    if (streamId && existing?.pending.has(streamId) && (!authorizeDevice || existing.accountToken === accountToken)) {
       ws.handleUpgrade(req, socket, head, (stream) => {
         existing.streams.add(stream);
         stream.on("error", () => {});
@@ -148,7 +150,8 @@ export function createRelay({ publicOrigin, privateKey, maxInstallations = 256, 
       return;
     }
     const ip = sourceIp(req);
-    if (req.url !== "/v1/connect" || !route || req.headers.origin || existing ||
+    if (req.url !== "/v1/connect" || !installation || req.headers.origin || existing
+        || authorizeDevice && (typeof accountToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(accountToken)) ||
         clients.size + pendingControls.size >= maxInstallations ||
         [...clients.values()].filter(client => client.ip === ip).length + [...pendingControls.values()].filter(peer => peer === ip).length >= maxPerIp) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
@@ -164,17 +167,30 @@ export function createRelay({ publicOrigin, privateKey, maxInstallations = 256, 
       };
       control.on("error", () => {});
       control.once("close", clearPending);
-      control.once("message", (data) => {
-        if (clients.has(route) || !verifiesRegistration(data, token, nonce)) {
+      control.once("message", async (data) => {
+        if (controls.has(installation) || !verifiesRegistration(data, token, nonce)) {
+          control.terminate();
+          return;
+        }
+        const deviceId = authorizeDevice
+          ? await Promise.resolve().then(() => authorizeDevice(accountToken)).catch(() => null) : null;
+        if (authorizeDevice && (typeof deviceId !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(deviceId))) {
+          control.terminate();
+          return;
+        }
+        const route = `d-${deviceId ? deviceId.replaceAll("-", "") : installation}.${root}`;
+        if (!pendingControls.has(control) || clients.has(route) || controls.has(installation)) {
           control.terminate();
           return;
         }
         clearPending();
-        const client = { socket: control, ip, pending: new Map(), streams: new Set(), responsive: true };
+        const client = { socket: control, ip, pending: new Map(), streams: new Set(), responsive: true, accountToken, deviceId, checking: false };
         clients.set(route, client);
+        controls.set(installation, client);
         control.on("pong", () => { client.responsive = true; });
         control.once("close", () => {
           clients.delete(route);
+          controls.delete(installation);
           for (const deliver of client.pending.values()) deliver();
           for (const stream of client.streams) stream.terminate();
         });
@@ -186,9 +202,18 @@ export function createRelay({ publicOrigin, privateKey, maxInstallations = 256, 
   const heartbeat = setInterval(() => {
     for (const client of clients.values()) {
       if (!client.responsive) client.socket.terminate();
-      else { client.responsive = false; client.socket.ping(); }
+      else {
+        client.responsive = false;
+        client.socket.ping();
+        if (authorizeDevice && !client.checking) {
+          client.checking = true;
+          void Promise.resolve().then(() => authorizeDevice(client.accountToken)).then(deviceId => {
+            if (deviceId !== client.deviceId) client.socket.terminate();
+          }).catch(() => client.socket.terminate()).finally(() => { client.checking = false; });
+        }
+      }
     }
-  }, 15_000);
+  }, heartbeatMs);
   heartbeat.unref();
   server.once("close", () => clearInterval(heartbeat));
   return { server, close() {
@@ -220,7 +245,7 @@ function proxyHeaders(req, upgrade) {
   const upgradeHeaders = !upgrade ? {} : { connection: "Upgrade", upgrade: "websocket" };
   for (const name of Object.keys(headers)) {
     if (name.startsWith("x-forwarded-") || name === "forwarded" || name === "x-agentroam-desktop-token" ||
-        name === "cf-connecting-ip" || name === "x-real-ip") delete headers[name];
+        name === "cf-connecting-ip" || name === "x-real-ip" || name === "x-agentroam-cloud-device") delete headers[name];
   }
   if (headers.cookie) {
     const cookies = headers.cookie.split(";").map(value => value.trim())
@@ -243,7 +268,21 @@ function sourceIp(req) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const keyFile = process.env.RELAY_PRIVATE_KEY_FILE?.trim();
   if (!keyFile) throw new Error("Set RELAY_PRIVATE_KEY_FILE to the relay registration private key");
-  const relay = createRelay({ publicOrigin: process.env.PUBLIC_ORIGIN, privateKey: readFileSync(keyFile) });
+  const accountOrigin = process.env.RELAY_ACCOUNT_ORIGIN?.trim();
+  const publicOrigin = new URL(process.env.PUBLIC_ORIGIN).origin;
+  const authorizeDevice = accountOrigin ? async token => {
+    const endpoint = new URL("/api/cloud-auth/devices/self", accountOrigin);
+    if (endpoint.protocol !== "https:" && !(endpoint.protocol === "http:" && endpoint.hostname === "127.0.0.1")) {
+      throw new Error("RELAY_ACCOUNT_ORIGIN must use HTTPS or a local account gateway");
+    }
+    const response = await fetch(endpoint, {
+      headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(4_000),
+    });
+    if (!response.ok) return null;
+    const { device, relayOrigin } = await response.json();
+    return new URL(relayOrigin).origin === publicOrigin ? device?.id : null;
+  } : null;
+  const relay = createRelay({ publicOrigin: process.env.PUBLIC_ORIGIN, privateKey: readFileSync(keyFile), authorizeDevice });
   relay.server.listen(Number(process.env.PORT || 18082), "127.0.0.1");
   process.once("SIGTERM", () => relay.close());
   process.once("SIGINT", () => relay.close());

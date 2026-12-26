@@ -167,6 +167,10 @@ export class SharedServiceConnection {
     return publicChoice(found);
   }
 
+  async serviceDataDir(): Promise<string> {
+    return (await this.connection()).dataDir;
+  }
+
   async json(path: string, method: string, body?: string | ArrayBuffer, descriptor?: ServiceDescriptor): Promise<{ status: number; body: string }> {
     const binary = body instanceof ArrayBuffer;
     if (!["GET", "POST", "PATCH", "DELETE"].includes(method)

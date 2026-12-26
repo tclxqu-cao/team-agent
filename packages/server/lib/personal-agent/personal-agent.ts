@@ -1,3 +1,5 @@
+import { workspaceCloudDevices, cloudModeEnabled } from "../cloud-device-runtime";
+import { cloudPersonalAgentJobs } from "../cloud-personal-agent-tools";
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -12,10 +14,10 @@ import { PersonalAgentJobService, type PersonalAgentDispatch, type PersonalAgent
 import { removedWorkspaceStore } from "../file-workspace/removed-workspace-store";
 import { insertPersonalAgentBot, listPersonalAgentBots, listPersonalAgentConversations, personalAgentBotForSession, personalAgentJobRepository, personalAgentProjectStore, personalAgentTypes, readPersonalAgentBot, readPersonalAgentProfile, updatePersonalAgentProfile } from "./personal-agent-store";
 import { todoServices } from "../todo/todo-service";
-import { anonymousPrincipal } from "../web-auth/anonymous";
+import { anonymousPrincipal, requestPrincipal } from "../web-auth/anonymous";
 import { botDirectories } from "./bot-local-tools";
 
-const workspaceProjectPrefix = "workspace-directory-";
+export const workspaceProjectPrefix = "workspace-directory-";
 type PersonalAgentProject = PersonalAgentDirectory["projects"][number];
 export { settledPersonalAgentJob } from "./personal-agent-jobs";
 export { readPersonalAgentWatch, rememberPersonalAgentWatch } from "./personal-agent-store";
@@ -179,16 +181,27 @@ function personalAgentScheduledJobs(botId: string, projectIds: ReadonlyMap<strin
   });
 }
 
-export async function personalAgentDirectory(): Promise<PersonalAgentDirectory> {
-  const [projects, skills] = await Promise.all([personalAgentProjects(), personalAgentSkillNames()]);
-  return { bots: listPersonalAgentBots(), projects, skills };
+export async function personalAgentDirectory(request?: Request): Promise<PersonalAgentDirectory> {
+  const isCloud = Boolean(request && cloudModeEnabled());
+  const [projects, skills] = await Promise.all([isCloud ? [] : personalAgentProjects(), personalAgentSkillNames()]);
+  const devices = request && isCloud
+    ? (await workspaceCloudDevices(requestPrincipal(request).userId)).map(({ id, name, online }) => ({ id, name, online }))
+    : undefined;
+  return { bots: listPersonalAgentBots(), projects, skills, devices };
 }
 
-export async function personalAgentOverview(botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string): Promise<PersonalAgentOverview> {
+export async function personalAgentOverview(botId = PERSONAL_AGENT_SESSION_ID, sourceSessionId?: string, request?: Request): Promise<PersonalAgentOverview> {
   const bot = readPersonalAgentBot(botId);
-  const [projects, skills] = await Promise.all([personalAgentProjects(), personalAgentSkillNames()]);
-  const jobs = await personalAgentJobs(botId, sourceSessionId, projects);
-  return { bot, profile: readPersonalAgentProfile(botId), conversations: listPersonalAgentConversations(bot), projects, skills, jobs };
+  const isCloud = Boolean(request && cloudModeEnabled());
+  const [projects, skills] = await Promise.all([isCloud ? [] : personalAgentProjects(), personalAgentSkillNames()]);
+  const owner = request && isCloud ? requestPrincipal(request).userId : undefined;
+  const [jobs, devices] = owner
+    ? await Promise.all([
+      cloudPersonalAgentJobs(owner, botId, sourceSessionId),
+      workspaceCloudDevices(owner).then(devices => devices.map(({ id, name, online }) => ({ id, name, online }))),
+    ])
+    : [await personalAgentJobs(botId, sourceSessionId, projects), undefined];
+  return { bot, profile: readPersonalAgentProfile(botId), conversations: listPersonalAgentConversations(bot), projects, skills, jobs, devices };
 }
 
 export function dispatchPersonalAgentJob(input: PersonalAgentDispatch, signal?: AbortSignal): Promise<PersonalAgentJob> {

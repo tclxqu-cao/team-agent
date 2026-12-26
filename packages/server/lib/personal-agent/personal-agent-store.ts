@@ -57,6 +57,7 @@ export const personalAgentProfileSchema = z.object({
   allowAgentDelegation: z.boolean().optional(),
   allowAgentManagement: z.boolean().optional(),
   allowAgentBotCreation: z.boolean().optional(),
+  deviceIds: z.array(z.string().uuid()).max(64).transform(ids => [...new Set(ids)]).optional(),
   agentTypes: z.array(z.custom<NativeAgentType>(isNativeAgentType)).max(20)
     .transform(types => [...new Set(types)]).optional(),
   dispatchPermissionMode: z.enum(["request-approval", "full-access"]).optional(),
@@ -80,7 +81,7 @@ export function personalAgentTypes(profile: PersonalAgentProfile): readonly Nati
 
 type BotRow = { id: string; main_session_id: string; payload: string };
 
-function personalAgentDatabase() {
+export function personalAgentDatabase() {
   const db = getDatabase(getServerBaseDir()).db;
   if (initialized.has(db)) return db;
   db.transaction(() => {

@@ -14,6 +14,7 @@ export class TunnelController {
   private selection: RelaySelection | null = null;
   private pairingRelays = new Map<PairingRelay, Promise<RelaySelection>>();
   private pending: { localOnly: boolean; result: Promise<TunnelStatus> } | null = null;
+  private accountRefresh: Promise<TunnelStatus> | null = null;
   private stopped = false;
   private observers = new Set<(status: TunnelStatus) => void>();
   private state: TunnelStatus;
@@ -96,6 +97,9 @@ export class TunnelController {
     return () => this.observers.delete(listener);
   }
   connect(forcePublic = true): Promise<TunnelStatus> {
+    return this.accountRefresh ?? this.connectCurrent(forcePublic);
+  }
+  private connectCurrent(forcePublic: boolean): Promise<TunnelStatus> {
     if (this.pending) {
       const { localOnly, result } = this.pending;
       return forcePublic && localOnly ? result.then(() => this.connect()) : result;
@@ -106,6 +110,19 @@ export class TunnelController {
     const result = this.attempt(localOnly).finally(() => { this.pending = null; });
     this.pending = { localOnly, result };
     return result;
+  }
+  refreshAccount(): Promise<TunnelStatus> {
+    if (this.accountRefresh) return this.accountRefresh;
+    this.accountRefresh = (async () => {
+      await this.pending?.result;
+      if (this.stopped || this.state.phase === "unsupported") return this.status();
+      const previous = this.selection;
+      this.selection = null;
+      this.set(this.fallback(await this.currentLocalUrl()));
+      await previous?.tunnel?.close();
+      return this.connectCurrent(true);
+    })().finally(() => { this.accountRefresh = null; });
+    return this.accountRefresh;
   }
   private async attempt(localOnly: boolean): Promise<TunnelStatus> {
     let lanUrl = this.options.relay.localUrl;
@@ -186,6 +203,7 @@ export class TunnelController {
   async close(): Promise<void> {
     this.stopped = true;
     this.abort.abort();
+    await this.accountRefresh?.catch(error => this.report(error));
     await this.pending?.result;
     await this.selection?.tunnel?.close().catch(error => this.report(error));
     this.selection = null;
@@ -209,7 +227,10 @@ export function attachTunnelControl(child: ChildProcess, controller: TunnelContr
     if (child.connected) child.send({ type: "agentroam:tunnel-status", status }, () => {});
   });
   const receive = (message: unknown) => {
-    if ((message as { type?: string })?.type === "agentroam:tunnel-connect") void controller.connect().catch(() => {});
+    const control = message as { type?: string; refresh?: boolean } | null;
+    if (control?.type === "agentroam:tunnel-connect") {
+      void (control.refresh ? controller.refreshAccount() : controller.connect()).catch(() => {});
+    }
     const request = message as { type?: string; id?: string; route?: string } | null;
     if (request?.type !== "agentroam:pairing-route" || typeof request.id !== "string") return;
     const id = request.id;

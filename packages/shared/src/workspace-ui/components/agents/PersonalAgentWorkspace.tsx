@@ -60,8 +60,10 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileHome, setMobileHome] = useState<MobileBotHome | null>(null);
   const connected = mobileHome?.connected ?? serviceConnected;
-  const desktopBot = hasDesktopWorkspaceLayout() && !mobileHome;
-  const narrow = useNarrowViewport(900, desktopBot);
+  const desktopLayout = hasDesktopWorkspaceLayout();
+  const cloudSurface = typeof document !== "undefined" && document.documentElement.dataset.consoleSurface === "1";
+  const narrow = useNarrowViewport(900, desktopLayout);
+  const desktopBot = !mobileHome && (desktopLayout || (cloudSurface && !narrow));
   const [inspectorOpen, setInspectorOpen] = useState<boolean>();
   const [inspectorTab, setInspectorTab] = useState<"execution" | "files">("execution");
   const [executionTarget, setExecutionTarget] = useState<HTMLDivElement | null>(null);
@@ -85,7 +87,6 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
   const [deleteError, setDeleteError] = useState("");
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const conversationDeleteTitle = useId();
-  const conversationDeleteDescription = useId();
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [saveNotice, setSaveNotice] = useState<AppActionNoticeValue | null>(null);
   const [error, setError] = useState("");
@@ -116,7 +117,11 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
       if (event.data?.type !== MOBILE_BOT_HOME) return;
       const home = event.data.home;
       if (home === null || (typeof home?.username === "string" && typeof home.connected === "boolean"
-        && typeof home.accent === "string" && typeof home.accentText === "string")) setMobileHome(home);
+        && typeof home.accent === "string" && typeof home.accentText === "string"
+        && (home.authMode === undefined || home.authMode === "local" || home.authMode === "cloud")
+        && (home.accountId === undefined || typeof home.accountId === "string")
+        && (home.activeNodeId === undefined || typeof home.activeNodeId === "string")
+        && (home.activeNodeName === undefined || typeof home.activeNodeName === "string"))) setMobileHome(home);
     }
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
@@ -297,6 +302,24 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
     else postDashboardIntent({ kind: "session", session });
   }
 
+  useEffect(() => {
+    function receive(event: MessageEvent) {
+      if (event.source === window.parent && event.origin === location.origin
+          && event.data?.type === "agentroam:cloud-bot-job-failed" && typeof event.data.message === "string") {
+        setError(event.data.message);
+      }
+    }
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, []);
+
+  function openDispatch(session: MonitoredSession, deviceId?: string) {
+    setError("");
+    if (deviceId && window.parent !== window) {
+      window.parent.postMessage({ type: "agentroam:cloud-bot-job", deviceId, sessionId: session.id }, location.origin);
+    } else openPanelSession(session);
+  }
+
   async function createConversation() {
     if (!activeBotId || creatingConversation || opening) return;
     const previousRequest = openRequest.current;
@@ -398,9 +421,10 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
     if (receipt) {
       const project = directory?.projects.find(item => item.id === receipt.projectId);
       const target = personalAgentDispatchTarget(receipt, project);
-      const label = project?.name ?? "已派发";
+      const device = directory?.devices?.find(item => item.id === receipt.deviceId);
+      const label = project?.name ?? device?.name ?? "已派发";
       return target && <AgentDispatchNotice key={tool.id} agentName={label} avatarId={receipt.projectId}
-        onOpen={() => openPanelSession(target)} />;
+        onOpen={() => openDispatch(target, receipt.deviceId)} />;
     }
     const { agentName, subSessionId } = tool.arguments;
     return tool.name === "dispatch_agent" && typeof subSessionId === "string" && typeof agentName === "string" && agentName.trim()
@@ -454,7 +478,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
             <PersonalAgentAvatar connected={connected} src={bot.avatarDataUrl} botId={bot.id} />
           </BotAvatarButton>)}
         </div>
-        <button type="button" className="personal-agent-mobile-computer" aria-label="Bot 菜单" aria-haspopup="dialog" onClick={event => {
+        <button type="button" className="personal-agent-mobile-computer" aria-label={mobileHome.activeNodeName ? `Bot 菜单 · ${mobileHome.activeNodeName}` : "Bot 菜单"} aria-haspopup="dialog" onClick={event => {
           const { right, top, height } = event.currentTarget.getBoundingClientRect();
           window.parent.postMessage({ type: MOBILE_BOT_MORE, right, centerY: top + height / 2 }, location.origin);
         }}>
@@ -615,15 +639,12 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
     </dialog>}
     {visible && conversationToDelete && <dialog ref={conversationDeleteDialog}
       className="personal-agent-panel personal-agent-conversation-delete-dialog"
-      aria-labelledby={conversationDeleteTitle} aria-describedby={conversationDeleteDescription}
+      aria-labelledby={conversationDeleteTitle}
       open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
       onCancel={event => { event.preventDefault(); if (!deletingConversation) setConversationToDelete(undefined); }}>
       <div className="personal-agent-conversation-delete-content">
         <span className="personal-agent-conversation-delete-icon" aria-hidden="true"><Trash2 size={20} /></span>
-        <div>
-          <h2 id={conversationDeleteTitle}>删除会话「{conversationToDelete.title}」？</h2>
-          <p id={conversationDeleteDescription}>聊天记录将永久删除。</p>
-        </div>
+        <h2 id={conversationDeleteTitle}>删除会话「{conversationToDelete.title}」？</h2>
       </div>
       {conversationDeleteError && <p className="personal-agent-notice" data-error="true" role="alert">{conversationDeleteError}</p>}
       <footer className="personal-agent-conversation-delete-actions">
@@ -635,7 +656,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
         </button>
       </footer>
     </dialog>}
-    {visible && panel && <PersonalAgentPanel view={panel} mobileHome={Boolean(mobileHome)}
+    {visible && panel && <PersonalAgentPanel view={panel} mobileHome={Boolean(mobileHome)} availableDevices={directory?.devices}
       onClose={() => setPanel(undefined)} onOpenSession={openPanelSession} onSaveBot={saveBot} />}
     {visible && globalSettingsOpen && <BotGlobalSettings mobileHome={Boolean(mobileHome)}
       onSaved={() => setSaveNotice({ type: "success", message: "保存成功" })}

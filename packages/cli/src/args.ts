@@ -2,9 +2,10 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { isIPv4 } from "node:net";
 import { parseAgentRoamVersion } from "./update/update-channel.js";
+import type { AccountAction } from "./account/cloud-account.js";
 
 export type RelayMode = "auto" | "cloudflare" | "pinggy" | "custom" | "self-hosted";
-export type CliCommand = "start" | "doctor" | "version" | "service" | "unlock-service" | "update" | "update-worker" | "pair" | "devices" | "revoke" | "approvals" | "approve" | "deny" | "lock" | "unlock" | "audit" | "codex-desktop" | "desktop" | "mesh";
+export type CliCommand = "start" | "doctor" | "version" | "service" | "unlock-service" | "update" | "update-worker" | "pair" | "devices" | "revoke" | "approvals" | "approve" | "deny" | "lock" | "unlock" | "audit" | "codex-desktop" | "desktop" | "mesh" | "account";
 export type DesktopAction = "authorize" | "status" | "disable";
 export type MeshAction = "status" | "onboard" | "offboard" | "qr" | "nodes";
 export type ServiceAction = "install" | "start" | "stop" | "status" | "url" | "logs" | "restart" | "uninstall";
@@ -42,18 +43,26 @@ export interface CliOptions {
   desktopAction?: DesktopAction;
   meshAction?: MeshAction;
   meshNodeName?: string;
+  accountAction?: AccountAction;
+  cloudServerUrl?: string;
 }
 
 export function parseArgs(argv: string[]): CliOptions {
   const values = [...argv];
   let command: CliOptions["command"] = "start";
-  if (values[0] && ["start", "doctor", "version", "service", "unlock-service", "update", "update-worker", "pair", "devices", "revoke", "approvals", "approve", "deny", "lock", "unlock", "audit", "codex-desktop", "desktop", "mesh"].includes(values[0])) {
+  if (values[0] && ["start", "doctor", "version", "service", "unlock-service", "update", "update-worker", "pair", "devices", "revoke", "approvals", "approve", "deny", "lock", "unlock", "audit", "codex-desktop", "desktop", "mesh", "account"].includes(values[0])) {
     command = values.shift() as CliOptions["command"];
   }
   let serviceAction: ServiceAction | null = null;
   let unlockServiceAction: UnlockServiceAction | null = null;
   let desktopAction: DesktopAction | undefined;
   let meshAction: MeshAction | undefined;
+  let accountAction: AccountAction | undefined;
+  if (command === "account") {
+    const action = values.shift();
+    if (!action || !["login", "register", "status", "logout"].includes(action)) throw cliError("account requires login, register, status, or logout");
+    accountAction = action as AccountAction;
+  }
   if (command === "mesh") {
     const action = values.shift();
     if (!action || !["status", "onboard", "offboard", "qr", "nodes"].includes(action)) {
@@ -121,6 +130,7 @@ export function parseArgs(argv: string[]): CliOptions {
     updateStateFile,
     ...(desktopAction ? { desktopAction } : {}),
     ...(meshAction ? { meshAction } : {}),
+    ...(accountAction ? { accountAction } : {}),
   };
 
   for (let index = 0; index < values.length && command !== "update-worker"; index++) {
@@ -133,6 +143,9 @@ export function parseArgs(argv: string[]): CliOptions {
     }
     if (command === "codex-desktop" && !["--restart", "--dry-run", "--setup", "--status", "--repair", "--data-dir", "--help", "-h"].includes(arg!)) {
       throw cliError("codex-desktop accepts only --setup, --restart, --dry-run, --status, --repair and --data-dir");
+    }
+    if (command === "account" && !["--server", "--data-dir", "--help", "-h"].includes(arg!)) {
+      throw cliError("account accepts only --server and --data-dir");
     }
     const next = () => {
       const value = values[++index];
@@ -159,6 +172,7 @@ export function parseArgs(argv: string[]): CliOptions {
       if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(name)) throw cliError("node name must be 1-63 letters, digits or hyphens and cannot start or end with a hyphen");
       options.meshNodeName = name;
     }
+    else if (arg === "--server" && command === "account") options.cloudServerUrl = next();
     else if (arg === "--root") options.roots.push(resolve(next()));
     else if (arg === "--port") {
       const port = Number(next());
@@ -182,6 +196,9 @@ export function parseArgs(argv: string[]): CliOptions {
   }
 
   if (command === "approve" && !options.approvalPhrase) throw cliError("approve requires --phrase matching the phone");
+  if (command === "account" && (options.accountAction === "login" || options.accountAction === "register") && !options.cloudServerUrl) {
+    throw cliError(`account ${options.accountAction} requires --server https://your-server`);
+  }
   if (command === "codex-desktop" && options.desktopSetup && (options.desktopRestart || options.desktopDryRun)) {
     throw cliError("--setup cannot be combined with --restart or --dry-run");
   }

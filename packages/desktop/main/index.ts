@@ -25,6 +25,7 @@ import { DesktopComputerRuntime } from "./computer-use/desktop-computer-runtime.
 import { DesktopInputAdapter } from "./computer-use/desktop-input-adapter.js";
 import { displayForComputerCapture, ElectronScreenCaptureAdapter } from "./computer-use/electron-screen-capture-adapter.js";
 import { MacAccessibilityAdapter } from "./computer-use/mac-accessibility-adapter.js";
+import { DesktopCloudAccount } from "./cloud-account.js";
 import { readDesktopLiveState, writeDesktopLiveState } from "./live-view/desktop-live-state.js";
 import { DesktopLiveCliProxy } from "./live-view/desktop-live-cli-proxy.js";
 import { MeshStatusProxy } from "./service/mesh-status-proxy.js";
@@ -177,6 +178,7 @@ const appIconPath = [
   join(process.resourcesPath, "app.asar.unpacked", "assets", "app-icon.png"),
 ].find((candidate) => existsSync(candidate));
 const sharedService = new SharedServiceConnection(join(app.getPath("userData"), "shared-service.json"));
+const cloudAccount = new DesktopCloudAccount(() => sharedService.serviceDataDir());
 const rendererWindows = new DesktopRendererWindows(id => sharedService.stop(id));
 const notificationSubscription = new DesktopNotificationSubscription(sharedService, join(app.getPath("userData"), "notification-cursors.json"), (n, prefs, serviceId, onRead) => taskCompletionNotifier.notifyPersistent(n, prefs, serviceId, onRead), error => globalLogger.warn("Notification subscription failed", error));
 const runtimeBootstrap = new DesktopRuntimeBootstrap(app.isPackaged, process.resourcesPath);
@@ -241,6 +243,18 @@ ipcMain.handle("service:select", async (event, id: string) => {
   notificationSubscription.reconnect();
   await desktopLiveProxy.refresh().catch(() => undefined);
   return selected;
+});
+ipcMain.handle("service:cloud-account-status", (event) => {
+  trustedServiceSender(event);
+  return cloudAccount.status();
+});
+ipcMain.handle("service:cloud-account-login", (event, serverUrl: string) => {
+  trustedServiceSender(event);
+  return cloudAccount.login(serverUrl);
+});
+ipcMain.handle("service:cloud-account-logout", (event) => {
+  trustedServiceSender(event);
+  return cloudAccount.logout();
 });
 ipcMain.handle("service:request", (event, path: string, method: string, body?: string | ArrayBuffer) => { trustedServiceSender(event); return sharedService.json(path, method, body); });
 ipcMain.handle("notification:visible", (event, target: { sessionId?: string; taskId?: string }) => { trustedServiceSender(event); taskCompletionNotifier.setVisible({ sessionId: typeof target?.sessionId === "string" ? target.sessionId.slice(0, 400) : undefined, taskId: typeof target?.taskId === "string" ? target.taskId.slice(0, 200) : undefined }); });

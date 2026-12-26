@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export const workspaceHeaderActionIds = [
   "changes", "files", "replace-task", "receipts", "session-desktop", "top-tools",
-  "running", "split", "groups", "bots", "calendar", "model-quotas", "phone", "desktop-live",
+  "running", "split", "groups", "bots", "calendar", "model-quotas", "phone", "cloud-account", "desktop-live",
   "appearance", "welcome-portrait", "settings", "update", "background",
   "refresh", "terminal", "install", "computers", "default-home", "shortcuts", "codex-check", "open-page", "release-codex",
 ] as const;

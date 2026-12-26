@@ -11,6 +11,7 @@ import {
 import { stageCaFiles, SubAgentDispatcher } from "@agent/native-runtime";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
 import { AskUserTool, CaRunPlan, type AskUserRequest, type ToolPermissionGate } from "ca-agent/host";
+import { cloudModeEnabled } from "../../cloud-device-runtime";
 import { registerCustomerComputerSkill, registerCustomerComputerTool } from "../../computer-use/computer-use";
 import { getEngineSwitchRepository } from "../../engine-switch/state";
 import { engineSessionDetail } from "../../engine-switch/session-access";
@@ -290,10 +291,10 @@ export async function executeHostedCaRun(
         }
         agent = await plan.build();
         await resources.applySkills();
-        if (computerEnabled) registerCustomerComputerSkill(plan);
+        if (computerEnabled && (!personal || !cloudModeEnabled())) registerCustomerComputerSkill(plan);
         else plan.getSkillRegistry().unregister(COMPUTER_USE_SKILL_NAME);
         if (!personal) registerCustomerTools(plan, sessionId, emitChild, (request, id) => questions.createQuestion(request, id), dispatcher, options.allowBotTools !== false);
-        if (computerEnabled) await registerCustomerComputerTool(plan, { run: { sessionId, runId, title: session.title } });
+        if (computerEnabled && (!personal || !cloudModeEnabled())) await registerCustomerComputerTool(plan, { run: { sessionId, runId, title: session.title } });
         if (personal) {
           const registry = plan.getToolRegistry();
           for (const tool of registry.getAll()) {

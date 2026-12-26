@@ -1,5 +1,8 @@
 import { nativeTurnInput } from "../../../../lib/settings/native-turn";
 import { updateSessionPreview } from "../../../../lib/session-search/observe";
+import { cloudAccountUserId } from "../../../../lib/cloud-device-access";
+import { cloudModeEnabled } from "../../../../lib/cloud-device-runtime";
+import { setCloudAccountOwner } from "../../../../lib/web-auth/anonymous";
 import { NextResponse } from "next/server";
 import { AgentRunError, readPromptAttachments, StartAgentRunUseCase, type AgentEvent, type AgentRunSource, type SkillDefinition } from "@agent/core";
 import { authorizePromptUploads, RuntimeSessionError } from "@agent/native-runtime";
@@ -58,6 +61,12 @@ export async function POST(request: Request) {
         delete body.metadata.delegatedByPersonalAgentSession;
         delete body.metadata.delegatedPersonalAgentName;
       }
+    }
+
+    if (isPersonalAgentSessionId(body.sessionId) && cloudModeEnabled()) {
+      const owner = cloudAccountUserId(request);
+      if (!owner) return personalAgentAccessDenied();
+      setCloudAccountOwner(owner);
     }
 
     if (!body.input) {

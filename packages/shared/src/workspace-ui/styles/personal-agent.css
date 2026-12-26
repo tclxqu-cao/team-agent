@@ -44,7 +44,7 @@
 .personal-agent-conversation-delete-content {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   gap: 14px;
 }
 
@@ -61,13 +61,6 @@
   margin: 0;
   font: 600 16px/1.45 var(--font-display);
   overflow-wrap: anywhere;
-}
-
-.personal-agent-conversation-delete-content p {
-  margin: 5px 0 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
 }
 
 .personal-agent-conversation-delete-dialog .personal-agent-notice {
@@ -723,4 +716,9 @@ button.personal-agent-dispatch-notice { cursor: pointer; }
 }
 .personal-agent-panel[data-mobile-home="true"] .personal-agent-footer {
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.personal-agent-account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 600px) {
+  .personal-agent-mcp-editor .mcp-form-field-row { flex-direction: column; }
 }

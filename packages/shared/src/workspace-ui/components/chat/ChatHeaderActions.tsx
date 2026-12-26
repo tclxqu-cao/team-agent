@@ -1,4 +1,5 @@
 import { lazy, Suspense, useContext, useState } from "react";
+import CloudAccountButton from "../settings/CloudAccountButton";
 import { createPortal } from "react-dom";
 import { WebAppHeaderActionsContext } from "../live-view/browser-live-header-context";
 import { Bot, Columns2, FolderOpen, Image as ImageIcon, PieChart, UsersRound } from "lucide-react";
@@ -80,6 +81,9 @@ export default function ChatHeaderActions({
   const calendar = onOpenCalendar && <DesktopAppActions onOpenCalendar={onOpenCalendar} labelled />;
   const phone = typeof window !== "undefined" && typeof window.sharedServiceApi?.mobilePairing === "function"
     && <MobilePairingButton labelled={!webShell} />;
+  const cloudAccount = typeof window !== "undefined" && typeof window.sharedServiceApi?.cloudAccountStatus === "function"
+    ? <CloudAccountButton labelled={!webShell} />
+    : undefined;
   const running = onOpenSessionDashboard && <button type="button" onClick={onOpenSessionDashboard} title="进行中的 Agent 会话" aria-label="打开进行中的 Agent 会话" className="ui-icon-button chat-header-action"><RunningSessionsIcon size={17} aria-hidden="true" />{label("进行中的会话")}</button>;
   const split = onOpenTaskSplit && <button type="button" onClick={onOpenTaskSplit} title="任务分屏" aria-label="打开任务分屏" className="ui-icon-button chat-header-action"><Columns2 size={17} aria-hidden="true" />{label("任务分屏")}</button>;
   const groups = onOpenCollaborationDashboard && <button
@@ -147,7 +151,7 @@ export default function ChatHeaderActions({
 
   const engine = mobileEngineSwitcher && <div className="chat-header-engine-switcher">{mobileEngineSwitcher}</div>;
   if (!desktopLayout) return <div className="chat-header-actions" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-    {bots}{webAppActions}{phone}{running}{split}{groups}{files}{engine}
+    {bots}{webAppActions}{phone}{cloudAccount}{running}{split}{groups}{files}{engine}
     {background}{appearance}
     {typeof window !== "undefined" && window.parent === window && <HeaderActionMenu>
       <div className="desktop-header-menu__item" data-header-action="settings">{settings}</div>
@@ -169,6 +173,7 @@ export default function ChatHeaderActions({
     { id: "phone", label: "手机连接", group: "apps", control: phone },
     ...(desktopOrigin ? [computerManagementAction(() => setComputersOpen(true))] : []),
     { id: "appearance", label: "皮肤", group: "settings", control: appearance },
+    { id: "cloud-account", label: "服务器账号", group: "apps", control: cloudAccount },
     { id: "welcome-portrait", label: "首页形象", group: "settings", control: welcomePortrait },
     { id: "update", label: "检查更新", group: "settings", control: update && <UpdateCheckButton className="ui-icon-button chat-header-action" labelled /> },
     { id: "settings", label: "设置", group: "settings", control: settings },

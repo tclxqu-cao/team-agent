@@ -56,6 +56,10 @@
   background: transparent;
 }
 
+:root[data-skin] body[data-web-shell="1"] .personal-agent-workspace--desktop {
+  background: var(--glass-workspace-bg);
+}
+
 :root[data-skin] [data-desktop-workspace] .cal-aurora {
   background: none;
   animation: none;
@@ -64,7 +68,9 @@
 :root[data-skin] [data-desktop-workspace]
   :is(.personal-agent-workspace-sidebar, .personal-agent-inspector, .collab-sidebar, .collab-conversation-heading,
       .collab-composer, .collab-group-card, .session-dashboard-stats, .session-dashboard-group, .session-dashboard-agent-session,
-      .cal-grid-wrap, .cal-detail, .cal-unscheduled, .aihub-topbar, .aihub-composer) {
+      .cal-grid-wrap, .cal-detail, .cal-unscheduled, .aihub-topbar, .aihub-composer),
+:root[data-skin] body[data-web-shell="1"] .personal-agent-workspace--desktop
+  :is(.personal-agent-workspace-sidebar, .personal-agent-inspector) {
   background: var(--glass-surface) !important;
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);

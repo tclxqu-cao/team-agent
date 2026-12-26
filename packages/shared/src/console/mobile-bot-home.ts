@@ -7,4 +7,8 @@ export interface MobileBotHome {
   connected: boolean;
   accent: string;
   accentText: string;
+  authMode?: "local" | "cloud";
+  accountId?: string;
+  activeNodeId?: string;
+  activeNodeName?: string;
 }

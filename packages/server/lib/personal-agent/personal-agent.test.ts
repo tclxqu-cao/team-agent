@@ -8,6 +8,7 @@ import { POST as callSessionMcp } from "../../app/api/internal/todo-mcp/route";
 import { callBotSessionTool, customerBotSessionTools } from "./bot-session-tools";
 import { issueTodoCredential } from "../todo/todo-mcp-credentials";
 import { forkCustomerSession } from "../sessions/session-fork-service";
+import { executeCloudNodeCommand } from "../cloud-node-operations";
 import { personalAgentTools } from "./personal-agent-tools";
 import { todoServices } from "../todo/todo-service";
 import { readTodoCalendar } from "../calendar/todo-reminder-source";
@@ -502,6 +503,22 @@ describe("personal agent", () => {
     });
     expect((await store.get(id))?.messages).toEqual(transcript);
     expect((await (await post({ action: "open", botId: copy.id })).json()).id).toBe(forked.id);
+  });
+
+  it("applies cloud Bot permissions on the authorized node before queueing", async () => {
+    const sessionId = "runtime:codex:node";
+    fixtures.runtime.create.mockResolvedValue({ id: sessionId });
+    fixtures.runtime.get.mockResolvedValue({
+      id: sessionId, cwd: join(fixtures.dir, "refund"), agentType: "codex", occupancy: "available", permissionMode: "request-approval",
+    });
+    fixtures.runtime.enqueueMessage.mockResolvedValue({ started: true });
+    expect(await executeCloudNodeCommand({ action: "projects" })).toMatchObject([{ id: "refund" }]);
+    expect(await executeCloudNodeCommand({
+      action: "dispatch", requestId: "cloud-test", projectId: "refund", agentType: "codex", task: "查看项目", permissionMode: "full-access",
+    })).toEqual({ sessionId, status: "running" });
+    expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith(sessionId, "full-access");
+    expect(fixtures.runtime.setPermissionMode.mock.invocationCallOrder[0])
+      .toBeLessThan(fixtures.runtime.enqueueMessage.mock.invocationCallOrder[0]!);
   });
 
   it("reads every visible workspace root across Agents and pages within the permitted directories", async () => {

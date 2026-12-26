@@ -16,6 +16,9 @@ import { useComputerDirectory, type DirectoryRequest } from "./useComputerDirect
 import { createPairingScanner, decodePairingImage, supportsLiveCamera } from "@agent/shared/browser/pairing-scan";
 import { consoleOrigin, nativeConsole } from "../../console/console-environment";
 import { navigateWebConsole } from "../../browser/workspace-window";
+import type { WebAuthMode } from "./useWebAuth";
+import { cloudDeviceCapabilities, cloudDeviceLastSeen, cloudDevicePlatform, type CloudDevice } from "./cloud-device-directory";
+import { useCloudDevices } from "./useCloudDevices";
 
 type Computer = { origin: string; name: string };
 export type ComputerToolbarPanel = "manage" | "tools" | "shortcuts" | "codex";
@@ -40,13 +43,16 @@ interface WebSwitcherProps {
   connected: boolean;
   accent: string;
   accentText: string;
+  authMode?: WebAuthMode;
+  activeNodeId?: string | null;
+  onCloudDeviceChange?(device: CloudDevice | null): void;
   selectedPageId?: string;
   onSelectPage(page: ComputerPage | null): void;
   onUpdatePage(page: ComputerPage | null): void;
   configuration: ComputerSettingsController;
   csrfToken: string;
   agentsEntryRequest: number;
-  onOpenAgents(): void;
+  onOpenAgents(device?: CloudDevice): void | Promise<void>;
   mobileMenu?: BotHomeMenu;
   hideTrigger?: boolean;
   toolbarPanel?: ComputerToolbarPanel | null;
@@ -69,10 +75,12 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
   const openExternal = desktop?.openExternal;
   const web = "configuration" in props ? props : undefined;
   const { configuration, selectedPageId, onUpdatePage, mobileMenu, agentsEntryRequest, csrfToken = "" } = web ?? {};
+  const { authMode = "local", activeNodeId, onCloudDeviceChange } = web ?? {};
   const root = useRef<HTMLStyleElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const directory = useComputerDirectory(csrfToken, desktopOrigin, desktop?.request);
+  const directory = useComputerDirectory(csrfToken, desktopOrigin, desktop?.request, authMode === "local");
+  const cloudDirectory = useCloudDevices(authMode === "cloud", csrfToken);
   const computers = directory.computers;
   const [origin, setOrigin] = useState("");
   const [portalNode, setPortalNode] = useState<HTMLElement | null>(null);
@@ -84,13 +92,15 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
   const [error, setError] = useState("");
   const [agentsChooserOpen, setAgentsChooserOpen] = useState(false);
   const handledAgentsEntry = useRef(0);
+  const [openingCloudDevice, setOpeningCloudDevice] = useState(false);
   const [availability, setAvailability] = useState<Record<string, ComputerAvailability>>({});
   const current = computers.find(computer => computer.origin === origin);
   const pages = configuration?.settings.savedPages ?? [];
   const connectedComputer = current ?? (origin ? { origin, name: "当前电脑" } : null);
   const selectableComputers = connectedComputer && !computers.some(computer => computer.origin === origin)
     ? [connectedComputer, ...computers] : computers;
-  const readingAgentsComputers = !directory.loaded && !directory.error;
+  const readingAgentsComputers = authMode === "cloud"
+    ? !cloudDirectory.loaded && !cloudDirectory.error : !directory.loaded && !directory.error;
   const mobileAnchor = agentsChooserOpen ? null : mobileMenu?.anchor;
   const openedFromToolbar = Boolean(toolbarPanel);
   const open = !dialog && !pageDialog && (agentsChooserOpen || openedFromToolbar || (mobileMenu ? Boolean(mobileAnchor) : web && !web.hideTrigger && toolbarOpen));
@@ -115,6 +125,12 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
     setOpen(false);
     setError("");
   }, [mobileAnchor]);
+
+  useEffect(() => {
+    if (authMode !== "cloud" || !activeNodeId || !cloudDirectory.loaded || cloudDirectory.directoryFailed) return;
+    const selected = cloudDirectory.devices.find(device => device.nodeId === activeNodeId);
+    onCloudDeviceChange?.(selected ?? null);
+  }, [authMode, activeNodeId, cloudDirectory.devices, cloudDirectory.loaded, cloudDirectory.directoryFailed, onCloudDeviceChange]);
 
   useEffect(() => {
     if (configuration?.loaded && selectedPageId) onUpdatePage?.(configuration.settings.savedPages?.find(page => page.id === selectedPageId) ?? null);
@@ -224,9 +240,33 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
     }
   }
 
+  async function openCloudComputer(device: CloudDevice) {
+    if (openingCloudDevice) return;
+    setOpeningCloudDevice(true);
+    setError("");
+    try {
+      await web?.onOpenAgents(device);
+      closeMenu();
+    } catch (cause) {
+      setAgentsChooserOpen(true);
+      setError(cause instanceof Error ? cause.message : "无法打开该电脑");
+    } finally {
+      setOpeningCloudDevice(false);
+    }
+  }
+
   async function openAgents() {
     setError("");
     closeExternal?.();
+    if (authMode === "cloud") {
+      const [onlyDevice] = cloudDirectory.devices;
+      if (cloudDirectory.loaded && !cloudDirectory.directoryFailed && cloudDirectory.devices.length === 1 && onlyDevice?.online) {
+        await openCloudComputer(onlyDevice);
+        return;
+      }
+      setAgentsChooserOpen(true);
+      return;
+    }
     if (directory.loaded && !directory.error && selectableComputers.length === 1) {
       await openLocalComputer(selectableComputers[0], true);
       return;
@@ -288,6 +328,7 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
         const rect = trigger.current!.getBoundingClientRect();
         const menuWidth = Math.min(292, innerWidth - 24);
         setPosition({ top: rect.bottom + 8, right: Math.max(12, Math.min(innerWidth - menuWidth - 12, innerWidth - rect.right)) });
+        if (!open && authMode === "cloud") void cloudDirectory.reload();
         setOpen(value => !value);
       }}>
         {(web.username.trim()[0] ?? "?").toUpperCase()}
@@ -304,7 +345,7 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
       {mobile && !mobileAnchor && <SheetGrip onDismiss={closeMenu} />}
       {view !== "bot" && <div className="computer-menu-heading">
         <strong>{title}</strong>
-        {managing && <button type="button" className="computer-page-control" aria-label="扫码添加电脑" title="扫码添加电脑" disabled={!directory.loaded || directory.saving} onClick={() => {
+        {managing && authMode === "local" && <button type="button" className="computer-page-control" aria-label="扫码添加电脑" title="扫码添加电脑" disabled={!directory.loaded || directory.saving} onClick={() => {
           const native = nativeConsole();
           if (native) void native.scan().catch(cause => setError((cause as Error).message));
           else setDialog("add");
@@ -312,14 +353,57 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
         <button type="button" className="computer-close" aria-label="关闭电脑菜单" onClick={() => { closeMenu(); trigger.current?.focus(); }}><X size={20} /></button>
       </div>}
       {view === "bot" && mobileMenu && <>
-        <button type="button" className="computer-menu-item" aria-label="Agents 会话" disabled={readingAgentsComputers} onClick={() => void openAgents()}>
-          <Layers size={17} aria-hidden="true" /><span>{readingAgentsComputers ? "正在读取电脑…" : "Agents 会话"}</span><ChevronRight size={16} aria-hidden="true" />
+        <button type="button" className="computer-menu-item" aria-label="Agents 会话" disabled={readingAgentsComputers || openingCloudDevice} onClick={() => void openAgents()}>
+          <Layers size={17} aria-hidden="true" /><span>{openingCloudDevice ? "正在连接电脑…" : readingAgentsComputers ? "正在读取电脑…" : "Agents 会话"}</span><ChevronRight size={16} aria-hidden="true" />
         </button>
         <button type="button" className="computer-menu-item" onClick={() => { closeMenu(); mobileMenu.onOpenBotSettings(); }}>
           <SlidersHorizontal size={17} aria-hidden="true" /><span>Bot 全局配置</span><ChevronRight size={16} aria-hidden="true" />
         </button>
       </>}
-      {view === "computers" && <>
+      {view === "computers" && authMode === "cloud" && <>
+      {!cloudDirectory.loaded && <p className="computer-save-status" role="status">{cloudDirectory.error ? "云端电脑尚未加载" : "正在发现账号下的电脑…"}</p>}
+      {cloudDirectory.devices.map(device => {
+        const status = device.online ? "online" : "offline";
+        const label = device.online ? "在线" : "离线";
+        const capabilities = cloudDeviceCapabilities(device.capabilities);
+        const currentDevice = device.nodeId === activeNodeId;
+        return <div key={device.nodeId} className="computer-menu-row">
+          <button type="button" className="computer-menu-item cloud-device-item" aria-label={`${device.name}，${label}${currentDevice ? "，当前电脑" : ""}`}
+            aria-current={currentDevice ? "true" : undefined} disabled={agentsChooserOpen && (!device.online || openingCloudDevice)}
+            onClick={async () => {
+              if (!agentsChooserOpen) {
+                onCloudDeviceChange?.(device);
+                closeMenu();
+                return;
+              }
+              await openCloudComputer(device);
+            }}>
+            <Monitor size={17} aria-hidden="true" /><span><strong>{device.name}</strong>
+              <small>{cloudDevicePlatform(device.platform)}{capabilities ? ` · ${capabilities}` : ""}</small>
+              <small>{cloudDeviceLastSeen(device.lastSeenAt, device.online)}</small>
+            </span><span className="computer-status-dot" data-status={status} role="img" aria-label={label} title={label} />
+            {currentDevice && <Check size={16} aria-hidden="true" />}
+          </button>
+          {(!agentsChooserOpen || cloudDirectory.devices.length > 1) && <button type="button" className="computer-page-control computer-delete-control" aria-label={`删除电脑：${device.name}`} title={`删除电脑：${device.name}`}
+            disabled={cloudDirectory.revokingId !== null || openingCloudDevice} onClick={() => {
+              if (!window.confirm(`断开并移除“${device.name}”？这台电脑需要在桌面端重新登录后才会回到列表。`)) return;
+              void cloudDirectory.revoke(device.id).then(() => {
+                if (currentDevice) onCloudDeviceChange?.(null);
+              }).catch(() => undefined);
+            }}><Trash2 size={15} /></button>}
+        </div>;
+      })}
+      {cloudDirectory.loaded && !cloudDirectory.error && cloudDirectory.devices.length === 0 && <p className="cloud-device-empty">还没有接入电脑。</p>}
+      {!mobileMenu && <>
+      <p className="cloud-device-note">在另一台电脑登录 AgentRoam 后自动出现。</p>
+      <div className="computer-menu-divider" />
+      <button type="button" className="computer-menu-item" disabled={cloudDirectory.refreshing} onClick={() => { void cloudDirectory.reload(); }}>
+        <RefreshCw size={16} aria-hidden="true" /><span>{cloudDirectory.refreshing ? "正在刷新…" : "刷新云端电脑"}</span>
+      </button>
+      </>}
+      {cloudDirectory.error && <p className="computer-error" role="alert">{cloudDirectory.error}</p>}
+      </>}
+      {view === "computers" && authMode === "local" && <>
       {!directory.loaded && <p className="computer-save-status" role="status">{directory.error ? "电脑列表尚未加载" : "正在读取电脑列表…"}</p>}
       {selectableComputers.map(computer => {
         const status = computer.origin === origin ? connected ? "online" : "offline" : availability[computer.origin] ?? "checking";
@@ -352,7 +436,9 @@ export default function ComputerSwitcher(props: WebSwitcherProps | DesktopSwitch
         {pages.map(page => <div key={page.id}>{pageLink(page)}</div>)}
         {configuration.loaded && pages.length === 0 && <p className="computer-save-status">暂无快捷链接</p>}
       </>}
-      {view === "codex" && <CodexSharingStatus csrfToken={csrfToken} checkOnly computerName={connectedComputer?.name} />}
+      {view === "codex" && (authMode === "cloud"
+        ? <p className="computer-save-status" role="status">请先选择电脑并进入它的 Agents 会话。</p>
+        : <CodexSharingStatus csrfToken={csrfToken} checkOnly computerName={connectedComputer?.name} />)}
       {view === "tools" && configuration && <div className="computer-tools-list">
         {TOOL_OPTIONS.map(({ id, name, Icon }) => <label key={id} className="computer-tool-option"><Icon size={17} aria-hidden="true" /><span>{name}</span><input type="checkbox" aria-label={`显示${name}`} checked={configuration.settings.visibleTools.includes(id)} disabled={!configuration.loaded || configuration.saving} onChange={event => {
           const tools = configuration.settings.visibleTools;
@@ -493,6 +579,7 @@ const STYLES = `
 .computer-delete-control{margin-inline-end:8px}
 .computer-menu-item{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .computer-menu-item svg{flex-shrink:0}.computer-menu-item span{flex:1;min-width:0;font-size:13px}.computer-menu-item strong{display:block;font-weight:500;overflow-wrap:anywhere}.computer-menu-item small{display:block;color:var(--ui-muted-text,#999dab);font-size:11px;font-weight:400;overflow-wrap:anywhere;margin-top:3px}
+.cloud-device-note,.cloud-device-empty{margin:8px 10px;color:var(--ui-muted-text,#999dab);font-size:12px;line-height:1.55}.cloud-device-empty{padding:12px;border:1px dashed var(--ui-tabbar-border,#303442);border-radius:10px;text-align:center}.cloud-device-item small+small{margin-top:1px}
 .computer-menu-item[aria-current=true],.computer-menu-row:has(>.computer-menu-item[aria-current=true]){background:color-mix(in srgb,var(--ui-tab-accent,#7aa2f7) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ui-tab-accent,#7aa2f7) 22%,transparent)}
 .computer-menu-item[aria-current=true]>svg{color:var(--ui-tab-accent,#7aa2f7)}.computer-menu-item[aria-current=true]>span{font-weight:600}
 .computer-menu-row>.computer-menu-item{flex:1;min-width:0;background:transparent;box-shadow:none}

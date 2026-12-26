@@ -44,6 +44,7 @@
     },
     "./browser/computer-directory": "./src/browser/computer-directory.js",
     "./browser/pairing-scan": "./src/browser/pairing-scan.js",
+    "./workspace-ui/lib/messages/workspace-storage-key": "./src/workspace-ui/lib/messages/workspace-storage-key.ts",
     "./workspace-ui/lib/connection/page-activity": "./src/workspace-ui/lib/connection/page-activity.ts",
     "./workspace-ui/web/webTaskSplit": "./src/workspace-ui/web/webTaskSplit.ts",
     "./workspace-ui/web/mobileSessionReload": "./src/workspace-ui/web/mobileSessionReload.ts",
