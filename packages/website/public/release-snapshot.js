@@ -1,6 +1,17 @@
 // Published release fallback for GitHub API outages or rate limits. Refresh on release.
 export const releaseSnapshot = [
   {
+    "tag_name": "android-v0.2.0-preview.55",
+    "published_at": "2026-12-29T15:33:23Z",
+    "assets": [
+      {
+        "name": "AgentRoam-0.2.0-preview.55-android.apk",
+        "size": 33056439,
+        "browser_download_url": "https://github.com/tclxqu-cao/team-agent/releases/download/android-v0.2.0-preview.55/AgentRoam-0.2.0-preview.55-android.apk"
+      }
+    ]
+  },
+  {
     "tag_name": "desktop-lite-v0.2.0-preview.58",
     "published_at": "2026-12-22T17:11:22Z",
     "assets": [
