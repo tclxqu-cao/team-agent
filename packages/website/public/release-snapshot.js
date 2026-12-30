@@ -1,6 +1,38 @@
 // Published release fallback for GitHub API outages or rate limits. Refresh on release.
 export const releaseSnapshot = [
   {
+    "tag_name": "desktop-lite-v0.2.0-preview.60",
+    "published_at": "2026-12-30T03:15:01Z",
+    "assets": [
+      {
+        "name": "AgentRoam-Lite-0.2.0-preview.60-arm64.dmg",
+        "size": 251264396,
+        "browser_download_url": "https://github.com/tclxqu-cao/team-agent/releases/download/desktop-lite-v0.2.0-preview.60/AgentRoam-Lite-0.2.0-preview.60-arm64.dmg"
+      },
+      {
+        "name": "AgentRoam-Lite-Setup-0.2.0-preview.60-x64.exe",
+        "size": 153622408,
+        "browser_download_url": "https://github.com/tclxqu-cao/team-agent/releases/download/desktop-lite-v0.2.0-preview.60/AgentRoam-Lite-Setup-0.2.0-preview.60-x64.exe"
+      }
+    ]
+  },
+  {
+    "tag_name": "desktop-v0.2.0-preview.60",
+    "published_at": "2026-12-30T03:14:50Z",
+    "assets": [
+      {
+        "name": "AgentRoam-0.2.0-preview.60-arm64.dmg",
+        "size": 254356318,
+        "browser_download_url": "https://github.com/tclxqu-cao/team-agent/releases/download/desktop-v0.2.0-preview.60/AgentRoam-0.2.0-preview.60-arm64.dmg"
+      },
+      {
+        "name": "AgentRoam-Setup-0.2.0-preview.60-x64.exe",
+        "size": 156128823,
+        "browser_download_url": "https://github.com/tclxqu-cao/team-agent/releases/download/desktop-v0.2.0-preview.60/AgentRoam-Setup-0.2.0-preview.60-x64.exe"
+      }
+    ]
+  },
+  {
     "tag_name": "desktop-lite-v0.2.0-preview.59",
     "published_at": "2026-12-30T01:31:48Z",
     "assets": [
