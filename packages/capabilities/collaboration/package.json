@@ -1,0 +1,32 @@
+{
+  "name": "@agent/collaboration",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build ./src/index.ts ./src/browser.ts --outdir ./dist --target node --format esm --external zod --external @agent/core && bunx tsc --emitDeclarationOnly"
+  },
+  "dependencies": {
+    "@agent/core": "*",
+    "@agent/channel-protocol": "*",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0"
+  }
+}

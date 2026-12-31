@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const page = readFileSync(new URL("./WebConsole.tsx", import.meta.url), "utf8");
 const header = readFileSync(new URL("../../workspace-ui/components/workspaces/DesktopHeaderActions.tsx", import.meta.url), "utf8");
-const headerStore = readFileSync(new URL("../../workspace-ui/stores/desktopHeaderStore.ts", import.meta.url), "utf8");
+const computers = readFileSync(new URL("../computers/ComputerSwitcher.tsx", import.meta.url), "utf8");
 
 describe("wide web workspace header alignment", () => {
   it("hides the browser account avatar but keeps its dialogs mounted", () => {
@@ -19,14 +19,15 @@ describe("wide web workspace header alignment", () => {
     expect(header).toContain("togglePinned(id)");
   });
 
-  it("pins remote desktop by default", () => {
-    expect(page).toContain('desktopTool("desktop-live", "remote", "远程桌面", "apps")');
-    expect(headerStore).toContain('const DEFAULT_PINNED: WorkspaceHeaderActionId[] = ["changes", "files", "desktop-live", "settings"]');
+  it("opens remote desktop from each computer instead of the workspace header", () => {
+    expect(page).not.toContain('id: "desktop-live",');
+    expect(computers).toContain('openCloudComputer(device, "remote-desktop")');
+    expect(computers).toContain('openLocalComputer(computer, "remote-desktop")');
   });
 
-  it("keeps the session computer action available in every header layout", () => {
+  it("keeps the separate session desktop action in the conversation header", () => {
     const chatView = readFileSync(new URL("../../workspace-ui/components/chat/ChatView.tsx", import.meta.url), "utf8");
-    expect(chatView).toContain("const sessionDesktopAction = sessionDesktop.available && <button");
+    expect(chatView).toMatch(/const sessionDesktopAction = sessionDesktop\.available && [^;\n]*<button/);
     expect(chatView).toContain('aria-label="查看会话桌面"');
     expect(chatView).not.toContain("sessionDesktop.available && (!desktopHeader || sessionDesktop.isOperating)");
   });

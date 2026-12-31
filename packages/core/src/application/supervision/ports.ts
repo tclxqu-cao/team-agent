@@ -1,4 +1,4 @@
-import type { CollaborationGroup } from "../../domain/collaboration/types.js";
+import type { CollaborationGroup } from "../../shared-kernel/collaboration.js";
 import type { InterventionReceipt, MonitoredSession, SessionObservation, SupervisionDecision, SupervisionIncident, SupervisionMessage, SupervisionMessageContext, SupervisionMessagePage, SupervisionMessageQuery, SupervisionState } from "../../domain/supervision/types.js";
 
 export interface SupervisionRepository {

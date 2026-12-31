@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
+import { zstdCompressSync } from "node:zlib";
 import Database from "better-sqlite3";
 import { openSessionSearch, readSessionPreviews, searchIndexedSessions, sessionSearchPath } from "./index.mjs";
 import { databaseSearchMessages, fileSearchSessionId, fileSearchUpdates, listDatabaseSessions, visibleSearchMessage } from "./sources.mjs";
@@ -262,6 +263,9 @@ test("worker backfills and observes a native Codex write independently of chat r
   const transcript = join(codexRoot, "2026", "12", "03", filename);
   await mkdir(dirname(transcript), { recursive: true });
   await writeFile(transcript, event("历史问答"), { mode: 0o600 });
+  const compressed = join(dirname(transcript), filename.replace(nativeId, "019f0000-0000-7000-8000-000000000102") + ".zst");
+  assert.notEqual(fileSearchSessionId("codex", compressed), fileSearchSessionId("codex", transcript));
+  await writeFile(compressed, zstdCompressSync(Buffer.from(completedUser("去哪儿的分阶段赔付").trimEnd())));
   const originalDb = join(dir, ".agent-data", "agent.db");
   await mkdir(dirname(originalDb));
   const db = new Database(originalDb);
@@ -300,6 +304,7 @@ test("worker backfills and observes a native Codex write independently of chat r
     assert.fail(`Background worker did not index ${keyword}`);
   }
   await expectHit("历史问答");
+  await expectHit("去哪儿的分阶段赔付", [fileSearchSessionId("codex", compressed)]);
   const cached = () => readSessionPreviews(sessionSearchPath(dir), expected).get(expected[0]);
   const first = cached();
   assert.match(first, /历史问答/);

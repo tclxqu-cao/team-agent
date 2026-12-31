@@ -15,10 +15,14 @@ files:
   # @agent/* 是软链到 workspace 的包，打包时只带构建产物，不带 sourcemap
   - "!node_modules/@agent/core/dist/**/*.d.ts.map"
   - "!node_modules/@agent/core/dist/**/*.js.map"
+  - "!node_modules/@agent/remote-desktop/dist/**/*.map"
   - "!node_modules/@agent/computer-use/dist/**/*.d.ts.map"
   - "!node_modules/@agent/computer-use/dist/**/*.js.map"
   - "!node_modules/@agent/native-runtime/dist/**/*.d.ts.map"
   - "!node_modules/@agent/native-runtime/dist/**/*.js.map"
+  # The renderer bundles Lucide. Keep the package's module entry points.
+  - "!**/node_modules/lucide-react/**/*.map"
+  - "!**/node_modules/lucide-react/dist/umd{,/**/*}"
   # SQLite loads the platform addon from prebuilds.
   - "!**/node_modules/better-sqlite3/{deps,src}{,/**/*}"
   # The renderer bundles Mermaid with Vite. Markdown file previews load its standalone browser script.
@@ -53,6 +57,7 @@ mac:
       filter:
         - node_modules/better-sqlite3/prebuilds/darwin-${arch}.node
         - "!**/node_modules/better-sqlite3/prebuilds/!(darwin-${arch}).node"
+        - "!**/node_modules/@anthropic-ai/claude-agent-sdk-!(darwin-${arch}){,/**/*}"
   icon: assets/app-icon.icns
   target:
     - target: dmg
@@ -67,6 +72,7 @@ win:
       filter:
         - node_modules/better-sqlite3/prebuilds/win32-${arch}.node
         - "!**/node_modules/better-sqlite3/prebuilds/!(win32-${arch}).node"
+        - "!**/node_modules/@anthropic-ai/claude-agent-sdk-!(win32-${arch}){,/**/*}"
   icon: assets/app-icon.ico
   target:
     - target: nsis

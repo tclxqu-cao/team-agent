@@ -22,15 +22,21 @@ describe("navigation layout persistence", () => {
 
   it.each([null, "{bad", "[]", '{"state":{"navigationLayout":"glass"}}'])("recovers invalid or absent preferences %j", initial => {
     const store = storage(initial);
-    expect(readNavigationLayoutPreference(store)).toBe("agent-rail");
+    expect(readNavigationLayoutPreference(store)).toBe("all-sessions");
     writeNavigationLayoutPreference(store, "classic");
     expect(readNavigationLayoutPreference(store)).toBe("classic");
     expect(JSON.parse(store.getItem()!).version).toBe(4);
   });
 
+  it("upgrades the old default and keeps a deliberate layout choice after upgrading", () => {
+    const state = { navigationLayout: "agent-rail" };
+    expect(readNavigationLayoutPreference(storage(JSON.stringify({ version: 6, state })))).toBe("all-sessions");
+    expect(readNavigationLayoutPreference(storage(JSON.stringify({ version: 7, state })))).toBe("agent-rail");
+  });
+
   it("degrades safely when browser storage is blocked", () => {
     const store = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
-    expect(readNavigationLayoutPreference(store)).toBe("agent-rail");
+    expect(readNavigationLayoutPreference(store)).toBe("all-sessions");
     expect(() => writeNavigationLayoutPreference(store, "classic")).not.toThrow();
     expect(UI_PREFERENCES_KEY).toBe("agent-ui-prefs");
   });

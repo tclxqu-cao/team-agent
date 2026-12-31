@@ -1,15 +1,17 @@
+import { useConversationApi } from "../connection/ConversationApiContext";
 import { useEffect, useState } from "react";
 import type { NativeComposerCatalog } from "../../../contracts/agent-api";
 
 const EMPTY_CATALOG: NativeComposerCatalog = { skills: [], files: [] };
 
 function useCatalogRequest(cwd: string, active: boolean, query?: string, loadForHistory = false): NativeComposerCatalog {
+  const conversationApi = useConversationApi();
   const key = JSON.stringify([cwd, query]);
   const [result, setResult] = useState<{ key: string; catalog: NativeComposerCatalog }>();
   const ready = result?.key === key;
   const load = active || (loadForHistory && !ready);
   useEffect(() => {
-    const api = window.agentApi;
+    const api = conversationApi;
     if (!api?.getCodexComposerCatalog || !load) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {

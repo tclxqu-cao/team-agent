@@ -90,6 +90,8 @@ type AgentEventPayload =
       text: string;
       itemId?: string;
       messagePhase?: "commentary" | "final_answer";
+      /** A complete mid-turn notice, displayed independently of collapsible progress. */
+      isAsyncNotice?: boolean;
     }
   | { type: "text_done" }
   | { type: "turn_start"; turnId: string; sessionId?: string }
@@ -204,9 +206,9 @@ export interface AgentConfig {
   toolExecutor: import("../tool/entities.js").IToolExecutor;
   contextAssembler: import("../context/entities.js").IContextAssembler;
   skillRegistry: import("../skill/entities.js").ISkillRegistry;
-  memoryStore: Pick<import("../memory/entities.js").MemoryAccess, "generateContext">;
+  memoryStore: Pick<import("@agent/memory").MemoryAccess, "generateContext">;
   /** Memory scopes this run may read, narrowest first. Omitted means every scope. */
-  memoryScopes?: readonly import("../memory/entities.js").MemoryScopeRef[];
+  memoryScopes?: readonly import("@agent/memory").MemoryScopeRef[];
   sessionStore?: {
     get(id: string): Promise<Pick<import("../session/entities.js").Session, "messages"> | null>;
     addMessage(id: string, message: import("../model/entities.js").Message): Promise<void>;

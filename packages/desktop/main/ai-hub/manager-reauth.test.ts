@@ -77,18 +77,8 @@ function makeManager(profile: string | null = null) {
 const cookie = { url: "https://gemini.google.com/", name: "test", value: "test-only" };
 
 describe("AI Hub reauth session routing", () => {
-  it("denies camera and microphone requests from arbitrary task-pane websites while preserving Hub media", async () => {
+  it("allows Hub media permissions and denies unrelated permissions", async () => {
     const { manager } = makeManager();
-    const focused = vi.fn();
-    manager.subscribe(focused);
-    await manager.openEmbeddedPage("task-pane-left", "https://example.com/", { allowMedia: false });
-    (mock.views[0] as any).webContents.emit("focus");
-    expect(focused).toHaveBeenCalledWith({ type: "focused", siteId: "task-pane-left" });
-    const taskSession = mock.sessions.get("persist:embedded-task-pane-left")!;
-    const taskPermission = taskSession.setPermissionRequestHandler.mock.calls.at(-1)![0];
-    const denied = vi.fn();
-    taskPermission({}, "media", denied);
-    expect(denied).toHaveBeenCalledWith(false);
     await manager.openSite("deepseek");
     const hubSession = mock.sessions.get("persist:aihub-deepseek")!;
     const hubPermission = hubSession.setPermissionRequestHandler.mock.calls.at(-1)![0];
@@ -98,41 +88,6 @@ describe("AI Hub reauth session routing", () => {
     const other = vi.fn();
     hubPermission({}, "geolocation", other);
     expect(other).toHaveBeenCalledWith(false);
-  });
-
-  it("reuses the native view pool for an isolated embedded page without joining Hub layout", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hub-manager-embedded-"));
-    roots.push(root);
-    const addChildView = vi.fn();
-    const removeChildView = vi.fn();
-    const manager = new AIHubManager({
-      configPath: join(root, "config.json"),
-      getWindow: () => ({ contentView: { addChildView, removeChildView } }) as never,
-    });
-
-    await manager.openEmbeddedPage("task-pane-right", "https://example.com/first");
-    manager.setEmbeddedPageBounds("task-pane-right", { x: 0, y: 52, width: 1200, height: 748 });
-
-    expect(mock.views).toHaveLength(1);
-    expect(mock.views[0].webPreferences).toMatchObject({ partition: "persist:embedded-task-pane-right" });
-    expect((mock.views[0] as any).webContents.loadURL).toHaveBeenCalledWith(
-      "https://example.com/first",
-    );
-    expect(addChildView).toHaveBeenCalledWith(mock.views[0]);
-    expect(mock.views[0].setBounds).toHaveBeenLastCalledWith({ x: 0, y: 52, width: 1200, height: 748 });
-
-    await manager.openSite("deepseek");
-    manager.setBounds([{ siteId: "deepseek", x: 0, y: 0, width: 600, height: 600 }]);
-    manager.setBounds([]);
-    expect(removeChildView).toHaveBeenCalledWith(mock.views[1]);
-    expect(removeChildView).not.toHaveBeenCalledWith(mock.views[0]);
-
-    manager.setEmbeddedPageBounds("task-pane-right", null);
-    expect(removeChildView).toHaveBeenCalledWith(mock.views[0]);
-    manager.closeEmbeddedPage("task-pane-right");
-    await manager.openEmbeddedPage("task-pane-right", "https://example.com/");
-    expect(mock.views).toHaveLength(3);
-    expect((mock.views[2] as any).webContents.loadURL).toHaveBeenCalledWith("https://example.com/");
   });
 
   it("starts managed login without importing browser history or a profile", () => {

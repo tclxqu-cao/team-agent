@@ -3,6 +3,7 @@ import { createPersonalAgentBot, personalAgentDirectory, personalAgentOverview, 
 import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../lib/personal-agent/personal-agent-access";
 import { deletePersonalAgentBot, deletePersonalAgentConversation, openPersonalAgentSession, pagePersonalAgentConversations, personalAgentBotForSession, personalAgentProfileSchema } from "../../../lib/personal-agent/personal-agent-store";
 import { z } from "zod";
+import { cloudAccountUserId } from "../../../lib/cloud-device-access";
 
 export const dynamic = "force-dynamic";
 const id = z.string().min(1).max(200);
@@ -57,9 +58,12 @@ export async function POST(request: Request) {
       return Response.json({ deleted: true });
     }
     if (body.action === "open" || body.action === "new-conversation") {
+      const sourceDeviceId = cloudAccountUserId(request)
+        ? request.headers.get("x-agentroam-device-id")?.slice(0, 128)
+        : undefined;
       const session = body.action === "open"
-        ? await openPersonalAgentSession(body.botId, body.sessionId)
-        : await openPersonalAgentSession(body.botId, undefined, body.title);
+        ? await openPersonalAgentSession(body.botId, body.sessionId, undefined, sourceDeviceId)
+        : await openPersonalAgentSession(body.botId, undefined, body.title, sourceDeviceId);
       return Response.json({ id: session.id, title: session.title, agentType: "customer-agent", cwd: "", projectId: session.projectId });
     }
     if (!await savePersonalAgentProfile(body.profile, body.previous, body.botId)) {

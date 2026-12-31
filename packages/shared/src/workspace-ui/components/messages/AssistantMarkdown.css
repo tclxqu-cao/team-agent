@@ -48,7 +48,7 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   overflow: auto;
-  background: var(--bg-surface);
+  background: var(--chat-table-bg, var(--bg-surface));
 }
 .chat-markdown-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .chat-markdown-table :is(th, td) {

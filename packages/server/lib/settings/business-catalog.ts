@@ -1,4 +1,4 @@
-import { configuredMemoryService } from "@agent/memory-providers";
+import { createMemoryService } from "@agent/memory-providers";
 import { readMemoryEngineSettings } from "../memory/engine-settings";
 import { existsSync } from "node:fs";
 import { importedSkill } from "./skill-bundle";
@@ -7,9 +7,20 @@ import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  SQLiteAgentStore, SQLiteLSPServerStore, SQLiteMCPServerStore, SQLiteSkillStore,
-  SQLiteUploadStore, SQLiteMemoryStore, SkillLoader, MCPManager,
-  type AgentDefinition, type LSPServerConfig, type MCPServerConfig, type SkillDefinition, type UploadEntry, type MemoryEntryInput, type MemoryScopeRef,
+  SQLiteAgentStore,
+  SQLiteLSPServerStore,
+  SQLiteMCPServerStore,
+  SQLiteSkillStore,
+  SQLiteUploadStore,
+  SkillLoader,
+  MCPManager,
+  type AgentDefinition,
+  type LSPServerConfig,
+  type MCPServerConfig,
+  type SkillDefinition,
+  type UploadEntry,
+  type MemoryEntryInput,
+  type MemoryScopeRef,
 } from "@agent/core";
 import { COMPUTER_USE_SKILL } from "@agent/computer-use";
 import { getServerBaseDir } from "../host/server-data-dir";
@@ -25,7 +36,7 @@ export class BusinessCatalog {
     this.mcp = new SQLiteMCPServerStore(baseDir);
     this.skills = new SQLiteSkillStore(baseDir);
     this.uploads = new SQLiteUploadStore(baseDir);
-    this.memory = configuredMemoryService(new SQLiteMemoryStore(baseDir));
+    this.memory = createMemoryService(baseDir);
   }
   async call(method: string, args: unknown[]): Promise<unknown> {
     const id = () => requiredString(args[0]);

@@ -10,14 +10,14 @@ import {
   type StreamEvent,
   type StreamOptions,
 } from "@agent/core";
-import { AgentBuilder } from "../../../ca-agent/src/engine.js";
+import { AgentBuilder } from "../../../agents/ca-agent/src/engine.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 // These unit tests exercise host orchestration with a deterministic model.
 // The SDK/App Server transport has a separate process integration test.
 vi.mock("ca-agent/host", async (importOriginal) => ({
   ...await importOriginal<typeof import("ca-agent/host")>(),
-  CaRunPlan: (await import("../../../ca-agent/src/engine.js")).AgentBuilder,
+  CaRunPlan: (await import("../../../agents/ca-agent/src/engine.js")).AgentBuilder,
 }));
 
 const isolatedAgentData = vi.hoisted(() => {

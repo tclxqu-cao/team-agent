@@ -68,62 +68,68 @@ export default function ThemePicker({ themeId, onThemeChange }: Props) {
     {popup.mounted && portalNode && createPortal(<div {...popup.props} ref={popoverRef} className="theme-popover" role="dialog" aria-label="选择皮肤" data-toolbar-overlay
       style={{ position: "fixed", ...position, zIndex: 210, width: Math.min(176, innerWidth - 16), maxHeight: "calc(100dvh - 16px)", overflowY: "auto", boxSizing: "border-box", padding: 8, borderRadius: 10, border: "1px solid var(--ui-tabbar-border, #282b36)", background: "var(--ui-tab-active-bg, #262b38)", boxShadow: "0 10px 28px rgba(0,0,0,.45)" }}>
       <div style={{ fontSize: 10, color: "var(--ui-connection-text, #777b8c)", margin: "2px 4px 6px", letterSpacing: 0.5 }}>皮肤</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              {WEB_THEMES.map((theme) => {
-                const active = theme.id === themeId;
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    className="theme-popover-item"
-                    aria-label={theme.label}
-                    aria-pressed={active}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => {
-                      onThemeChange(theme.id);
-                      setOpen(false);
-                    }}
-                    style={{ color: "var(--ui-text)" }}
-                  >
-                    <span
-                      style={{
-                        width: 18,
-                        height: 18,
-                        borderRadius: 5,
-                        flexShrink: 0,
-                        background: `linear-gradient(135deg, ${theme.preview[0]} 55%, ${theme.preview[1]} 55%)`,
-                        boxShadow: "inset 0 0 0 1px rgba(128,128,160,.25)",
-                      }}
-                    />
-                    <span
-                      style={{
-                        flex: 1,
-                        textAlign: "left",
-                        fontSize: 12,
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      {theme.label}
-                    </span>
-                    {active && (
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="m5 12 4 4L19 6" />
-                      </svg>
-                    )}
-                  </button>
-                );
-              })}
-      </div>
+      <ThemeChoices themeId={themeId} onThemeChange={id => {
+        onThemeChange(id);
+        setOpen(false);
+      }} />
     </div>, portalNode)}
   </div>;
+}
+
+export function ThemeChoices({ themeId, onThemeChange }: Props) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      {WEB_THEMES.map((theme) => {
+        const active = theme.id === themeId;
+        return (
+          <button
+            key={theme.id}
+            type="button"
+            className="theme-popover-item"
+            aria-label={theme.label}
+            aria-pressed={active}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onThemeChange(theme.id)}
+            style={{ color: "var(--ui-text)" }}
+          >
+            <span
+              style={{
+                width: 18,
+                height: 18,
+                borderRadius: 5,
+                flexShrink: 0,
+                background: `linear-gradient(135deg, ${theme.preview[0]} 55%, ${theme.preview[1]} 55%)`,
+                boxShadow: "inset 0 0 0 1px rgba(128,128,160,.25)",
+              }}
+            />
+            <span
+              style={{
+                flex: 1,
+                textAlign: "left",
+                fontSize: "var(--settings-text-size, 12px)",
+                fontWeight: active ? 600 : 400,
+              }}
+            >
+              {theme.label}
+            </span>
+            {active && (
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m5 12 4 4L19 6" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
 }

@@ -23,10 +23,10 @@ import { resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const CLI_PKG = resolve(ROOT, "packages/cli/package.json");
 
-/** 平台包名 → 目录名：去掉 scope 与 "agentroam-" 前缀 */
 function dirOf(packageName) {
-  const bare = packageName.replace(/^@[^/]+\//, "");
-  return resolve(ROOT, "packages", bare.replace(/^agentroam-/, ""));
+  const match = /^(?:@[^/]+\/)?agentroam-(runtime|cloudflared|tailscale)-(darwin-arm64|win32-x64)$/.exec(packageName);
+  if (!match) throw new Error(`Unknown platform package: ${packageName}`);
+  return resolve(ROOT, "packages/distribution", match[1], match[2]);
 }
 
 function readJson(path) {

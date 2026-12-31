@@ -14,8 +14,8 @@ function render(mobile: boolean, overrides: Partial<PersonalAgentProfile> = {}, 
 }
 
 describe("PersonalAgentSettings", () => {
-  it("keeps the mobile icon actions accessible and submits the settings form from the header", () => {
-    const html = renderToStaticMarkup(<BotSettingsFrame titleId="title" title="编辑 Bot" mobile ready busy={false}
+  it("submits the mobile new Bot form from a checkmark in the header", () => {
+    const html = renderToStaticMarkup(<BotSettingsFrame titleId="title" title="新建 Bot" creating mobile ready busy={false}
       active="basic" sections={botSections} onSelect={() => {}} onDismiss={() => {}} onSave={() => {}} onRetry={() => {}}>
       <input name="name" />
     </BotSettingsFrame>);
@@ -23,9 +23,9 @@ describe("PersonalAgentSettings", () => {
     const formId = html.match(/<form id="([^"]+)"/)?.[1];
     expect(formId).toBeTruthy();
     expect(header).toMatch(/<header[^>]*tabindex="-1"/i);
-    expect(header).toMatch(/<button type="button"[^>]*aria-label="关闭编辑 Bot"[^>]*><svg/);
+    expect(header).toMatch(/<button type="button"[^>]*aria-label="关闭新建 Bot"[^>]*><svg/);
     expect(header).toContain(`type="submit" form="${formId}"`);
-    expect(header).toMatch(/aria-label="保存"[^>]*><svg/);
+    expect(header).toMatch(/aria-label="创建 Bot"[^>]*><svg[^>]*lucide-check\b/);
     expect(html).not.toContain("<footer");
   });
 

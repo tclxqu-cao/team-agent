@@ -1,3 +1,5 @@
+import { PRIMARY_DESKTOP_LIVE_ID } from "@agent/remote-desktop";
+
 export const WEBAPP_BROWSER_REQUEST_TYPE = "agent-webapp:browser-request:v1";
 export const WEBAPP_BROWSER_RESPONSE_TYPE = "agent-web-shell:browser-response:v1";
 export const WEBAPP_BROWSER_EVENT_TYPE = "agent-web-shell:browser-event:v1";
@@ -19,6 +21,24 @@ export const WEB_BROWSER_METHODS = [
 ] as const;
 
 export type WebBrowserMethod = typeof WEB_BROWSER_METHODS[number];
+
+export const REMOTE_DESKTOP_CONNECTION_PATH = "/api/remote-desktop/connection";
+export const REMOTE_DESKTOP_SOCKET_PATH = "/ws/remote-desktop";
+
+const remoteDesktopMethods = new Set<string>([
+  "browser:watch", "browser:takeover", "browser:return", "browser:input",
+  "browser:set-display", "browser:webrtc", "browser:system",
+]);
+const remoteDesktopSocketMethods = new Set<string>([
+  "ping", "browser:ping", "browser:list", "browser:unwatch", "browser:frame-ack",
+]);
+
+export function isRemoteDesktopMessage(value: unknown): boolean {
+  if (!value || typeof value !== "object" || !("type" in value) || typeof value.type !== "string") return false;
+  return remoteDesktopSocketMethods.has(value.type) || (
+    remoteDesktopMethods.has(value.type) && "sessionId" in value && value.sessionId === PRIMARY_DESKTOP_LIVE_ID
+  );
+}
 
 export interface WebBrowserRequest {
   type: typeof WEBAPP_BROWSER_REQUEST_TYPE;

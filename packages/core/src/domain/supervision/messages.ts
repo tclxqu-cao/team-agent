@@ -1,4 +1,4 @@
-import type { CollaborationGroup } from "../collaboration/types.js";
+import type { CollaborationGroup } from "../../shared-kernel/collaboration.js";
 import type { SupervisionIncident, SupervisionMessage } from "./types.js";
 
 /** The same saved incident projection is used for live updates and legacy history. */

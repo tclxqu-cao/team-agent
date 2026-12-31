@@ -15,7 +15,7 @@ import {
 } from "./file-preview-service.mjs";
 
 const temporaryDirectories: string[] = [];
-const wsServerSource = readFileSync(new URL("../../ws-server.mjs", import.meta.url), "utf8");
+const wsServerSource = readFileSync(new URL("./gateway-files.mjs", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../../ws-server.mjs", import.meta.url), "utf8");
 
 function temporaryDirectory(name: string) {
   const directory = mkdtempSync(join(tmpdir(), `${name}-`));

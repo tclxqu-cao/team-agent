@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CronTasks } from "@agent/core";
-import { groupFixture } from "../../../core/src/domain/collaboration/__tests__/fixtures.js";
+import { groupFixture } from "../../../core/src/shared-kernel/__tests__/group.js";
 import { cancelCustomerSchedule, cancelGroupSchedules } from "./schedules";
 
 const directories: string[] = [];

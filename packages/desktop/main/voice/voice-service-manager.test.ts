@@ -16,7 +16,7 @@ function options(overrides: Partial<ConstructorParameters<typeof VoiceServiceMan
     remoteToken: null,
     localUrl: "http://127.0.0.1:17863",
     localToken: null,
-    serviceEntry: "/repo/packages/voice-service/dist/main.js",
+    serviceEntry: "/repo/packages/capabilities/voice/dist/main.js",
     runtimeExecutable: "/opt/homebrew/bin/node",
     cwd: "/repo",
     env: {},
@@ -64,8 +64,8 @@ describe("findVoiceServiceEntry", () => {
   it("finds a development sibling build", () => {
     const root = mkdtempSync(join(tmpdir(), "voice-entry-"));
     const desktop = join(root, "packages/desktop");
-    const entry = join(root, "packages/voice-service/dist/main.js");
-    mkdirSync(join(root, "packages/voice-service/dist"), { recursive: true });
+    const entry = join(root, "packages/capabilities/voice/dist/main.js");
+    mkdirSync(join(root, "packages/capabilities/voice/dist"), { recursive: true });
     mkdirSync(desktop, { recursive: true });
     writeFileSync(entry, "");
     expect(findVoiceServiceEntry(desktop, "/Applications/App/Contents/Resources")).toBe(entry);
@@ -96,7 +96,7 @@ describe("local voice service runtime", () => {
     const launch = getLocalVoiceServiceLaunch(options());
 
     expect(launch.command).toBe("/opt/homebrew/bin/node");
-    expect(launch.args).toEqual(["/repo/packages/voice-service/dist/main.js"]);
+    expect(launch.args).toEqual(["/repo/packages/capabilities/voice/dist/main.js"]);
     expect(launch.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
   });
 });

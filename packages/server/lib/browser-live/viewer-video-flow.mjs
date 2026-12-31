@@ -1,4 +1,4 @@
-import { parseViewerRemoteVideoSignal } from '../remote-control/remote-video-signal.mjs';
+import { parseViewerRemoteVideoSignal } from '@agent/remote-desktop/application/remote-video-signal.mjs';
 
 /** Authorization must succeed before a viewer can change its JPEG delivery. */
 export function relayViewerVideoSignal(registry, peer, sessionId, value, frameFlow) {

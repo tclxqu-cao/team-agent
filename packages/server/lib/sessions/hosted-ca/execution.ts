@@ -276,6 +276,14 @@ export async function executeHostedCaRun(
           .withSessionStore(sessionStore)
           .withToolPermissionGate(toolPermissionGate);
         resources = await configureSharedRun(plan, settings, { ...options, agentIds: agentIds[index] ? [agentIds[index]!] : [] });
+        if (resources.skippedMcpServers?.length) {
+          const names = resources.skippedMcpServers.join("、");
+          serverLogger().warn("MCP startup skipped", { sessionId, runId, servers: resources.skippedMcpServers });
+          emitChild({
+            type: "runtime_progress", phase: "status", progressId: "mcp:startup-warning",
+            label: "MCP " + names + " 启动失败，本次已跳过。可在设置中检查连接。",
+          });
+        }
         plan.withWorkingDirectory(runWorkingDirectory)
           .withTool(new AskUserTool(async (request: AskUserRequest) => questions.createQuestion(request, sessionId)));
         if (personal) {

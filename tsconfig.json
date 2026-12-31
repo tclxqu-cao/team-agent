@@ -20,10 +20,10 @@
     "paths": {
       "@agent/core": ["./packages/core/src"],
       "@agent/core/*": ["./packages/core/src/*"],
-      "@agent/computer-use": ["./packages/computer-use/src"],
-      "@agent/computer-use/*": ["./packages/computer-use/src/*"],
-      "@agent/native-runtime": ["./packages/native-runtime/src"],
-      "@agent/native-runtime/*": ["./packages/native-runtime/src/*"],
+      "@agent/computer-use": ["./packages/capabilities/computer-use/src"],
+      "@agent/computer-use/*": ["./packages/capabilities/computer-use/src/*"],
+      "@agent/native-runtime": ["./packages/agents/native-runtime/src"],
+      "@agent/native-runtime/*": ["./packages/agents/native-runtime/src/*"],
       "@agent/sdk": ["./packages/sdk/src"]
     }
   },

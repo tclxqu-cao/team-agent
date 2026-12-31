@@ -1,0 +1,21 @@
+.default-home-settings { max-width: 480px; }
+.default-home-settings__choices { display: grid; gap: 7px; }
+.default-home-settings__choices label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 50px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.default-home-settings__choices label:has(input:checked) { background: var(--control-active); }
+.default-home-settings__choices label > svg { color: var(--accent); flex: none; }
+.default-home-settings__choices label > span { flex: 1; }
+.default-home-settings__choices strong,
+.default-home-settings__choices small { display: block; }
+.default-home-settings__choices small { color: var(--text-secondary); }
+.default-home-settings__choices input { accent-color: var(--accent); }
+.default-home-settings__actions { display: flex; align-items: center; gap: 9px; margin-top: 10px; font-size: 12px; }

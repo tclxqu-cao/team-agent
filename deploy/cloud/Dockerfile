@@ -10,7 +10,7 @@ COPY packages ./packages
 RUN --mount=type=cache,id=agentroam-workspace-bun,target=/root/.bun/install/cache \
     ln -s /usr/local/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js /usr/local/bin/node-gyp \
     && npm_config_nodedir=/usr/local bun install --frozen-lockfile
-COPY scripts/dev-mobile-pairing.mjs ./scripts/dev-mobile-pairing.mjs
+COPY scripts/dev-mobile-pairing.mjs scripts/prepare-source-remote-helper.mjs ./scripts/
 RUN bun run build:workspaces \
     && bun run --cwd packages/webapp build \
     && (cd packages/server \
@@ -18,7 +18,10 @@ RUN bun run build:workspaces \
         && node --input-type=module -e 'import {getDatabase} from "@agent/core"; getDatabase(process.env.AGENT_DATA_DIR).close()' \
         && bun run build) \
     && rm -rf /tmp/agentroam-build
-RUN install -d -m 0750 -o node -g node /data /workspace
+# Workspaces can run as a host UID other than the image's node user.
+RUN find ./packages -type d ! -perm -005 -exec chmod o+rx {} + \
+    && find ./packages -type f ! -perm -004 -exec chmod o+r {} + \
+    && install -d -m 0750 -o node -g node /data /workspace
 
 ENV NODE_ENV=production \
     NEXT_DIST_DIR=.next \

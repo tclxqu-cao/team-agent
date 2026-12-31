@@ -55,9 +55,10 @@ export async function resolveDashboardSession(api: AgentApi, target: MonitoredSe
     sessions: cached?.sessions.filter(session => session.agentType === target.agentType && session.id !== target.id) ?? [],
   };
   const known = cached?.sessions.find(session => session.id === target.id);
-  const projectId = detail.projectId ?? known?.projectId ?? target.projectId;
+  const projectId = detail.projectId || known?.projectId || target.projectId || undefined;
+  const cwd = detail.cwd || target.cwd || "";
   const findWorkspace = () => snapshot.workspaces.find(workspace => workspace.workspaceId === projectId)
-    ?? snapshot.workspaces.find(workspace => workspace.roots.includes(detail.cwd || target.cwd));
+    ?? (cwd ? snapshot.workspaces.find(workspace => workspace.roots.includes(cwd)) : undefined);
   let workspace = findWorkspace();
   if (isPersonalAgentSessionId(target.id)) {
     workspace = { agentType: "customer-agent", workspaceId: PERSONAL_AGENT_SESSION_ID, roots: [], name: "我的 Bot", order: snapshot.workspaces.length, source: "derived", canCreateSession: false };
@@ -78,9 +79,9 @@ export async function resolveDashboardSession(api: AgentApi, target: MonitoredSe
     cursors.add(cursor);
   }
   const workspaceId = workspace?.workspaceId ?? projectId ?? `session-${detail.id}`;
-  if (!workspace) snapshot.workspaces.push({ agentType: target.agentType, workspaceId, roots: [detail.cwd || target.cwd], name: (detail.cwd || target.cwd).split(/[\\/]/).filter(Boolean).at(-1) || "会话工作区", order: snapshot.workspaces.length, source: "derived", canCreateSession: false });
+  if (!workspace) snapshot.workspaces.push({ agentType: target.agentType, workspaceId, roots: cwd ? [cwd] : [], name: cwd.split(/[\\/]/).filter(Boolean).at(-1) || "会话工作区", order: snapshot.workspaces.length, source: "derived", canCreateSession: false });
   const { messages: _messages, events: _events, history: _history, ...summary } = detail;
-  const session = { ...summary, cwd: detail.cwd || target.cwd, projectId: workspaceId };
+  const session = { ...summary, cwd, projectId: workspaceId };
   snapshot.sessions.push(session);
   return { session, snapshot, initialHistory: { sessionId: session.id, detail } };
 }

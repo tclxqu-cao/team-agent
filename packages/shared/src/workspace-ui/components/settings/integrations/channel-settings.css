@@ -1,0 +1,14 @@
+.ar-channels .ar-channel-switch { display:flex; gap:4px; width:fit-content; padding:3px; background:color-mix(in srgb,currentColor 6%,transparent); border-radius:10px }
+.ar-channels .ar-channel-switch button { padding:6px 14px; background:none; border:0; border-radius:8px }
+.ar-channels .ar-channel-switch [aria-pressed=true] { background:var(--bg-primary,Canvas); box-shadow:0 1px 3px #0002; font-weight:600 }
+.ar-channels button.ar-channel-primary { padding:8px 18px; color:white; background:#1861bd; border:0 }
+.ar-channels button.ar-channel-primary:hover { background:#114e9c }
+.ar-channels details,.ar-channel-entry { padding-block:10px; border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent) }
+.ar-channels details > * + * { margin-top:12px }
+.ar-channels details small { display:block }
+.ar-channels summary { cursor:pointer; font-weight:500 }
+.ar-channel-scan { display:flex; align-items:center; flex-wrap:wrap; gap:16px }
+.ar-channel-scan > div { flex:1 1 175px }
+.ar-channel-scan img { border-radius:10px; max-width:100%; height:auto }
+.ar-channel-scan p { font-size:13px; opacity:.8; margin:6px 0 12px }
+.ar-channel-code { font-size:23px; letter-spacing:.22em; font-variant-numeric:tabular-nums }

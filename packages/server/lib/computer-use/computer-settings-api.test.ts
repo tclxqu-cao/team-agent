@@ -8,7 +8,7 @@ import { getDatabase } from "@agent/core";
 
 const state = vi.hoisted(() => ({ store: null as SQLiteWebConsoleStore | null }));
 vi.mock("../web-auth/anonymous", () => ({
-  anonymousPrincipal: () => ({ userId: "owner" }),
+  requestPrincipal: () => ({ userId: "owner" }),
   webConsoleStore: {
     getComputerSettings: (id: string) => state.store!.getComputerSettings(id),
     saveComputerSettings: (...args: Parameters<SQLiteWebConsoleStore["saveComputerSettings"]>) => state.store!.saveComputerSettings(...args),

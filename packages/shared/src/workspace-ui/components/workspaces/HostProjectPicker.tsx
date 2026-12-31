@@ -33,6 +33,7 @@ interface HostDirectoryEntry {
 interface HostProjectPickerProps {
   open: boolean;
   initialPath?: string;
+  portalTarget?: HTMLElement | null;
   onCancel: () => void;
   onConfirm: (path: string) => Promise<void> | void;
 }
@@ -97,7 +98,7 @@ export function buildProjectBreadcrumbs(rootPath: string, currentPath: string): 
   return breadcrumbs;
 }
 
-export default function HostProjectPicker({ open, initialPath, onCancel, onConfirm }: HostProjectPickerProps) {
+export default function HostProjectPicker({ open, initialPath, portalTarget, onCancel, onConfirm }: HostProjectPickerProps) {
   const [roots, setRoots] = useState<string[]>([]);
   const [root, setRoot] = useState("");
   const [current, setCurrent] = useState("");
@@ -153,11 +154,14 @@ export default function HostProjectPicker({ open, initialPath, onCancel, onConfi
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancel();
+      if (event.key === "Escape") {
+        if (portalTarget) event.preventDefault();
+        onCancel();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onCancel]);
+  }, [open, onCancel, portalTarget]);
 
   if (!open) return null;
 
@@ -192,7 +196,8 @@ export default function HostProjectPicker({ open, initialPath, onCancel, onConfi
             <h2 id="host-project-picker-title">选择宿主机项目</h2>
             <p>文件将直接在运行 AgentRoam 的机器上读写</p>
           </div>
-          <button type="button" className="ui-icon-button" onClick={onCancel} aria-label="关闭目录选择器" title="关闭">
+          <button type="button" className="ui-icon-button" onClick={onCancel} aria-label="关闭目录选择器" title="关闭"
+            autoFocus={Boolean(portalTarget)}>
             <X size={16} aria-hidden="true" />
           </button>
         </header>
@@ -275,6 +280,6 @@ export default function HostProjectPicker({ open, initialPath, onCancel, onConfi
         </footer>
       </section>
     </div>,
-    document.body,
+    portalTarget ?? document.body,
   );
 }

@@ -1,7 +1,19 @@
-.welcome-portrait-dialog {
+.welcome-portrait-dialog,
+.welcome-portrait-form {
   --portrait-accent: var(--ui-tab-accent, var(--accent, #5267e8));
   --portrait-border: var(--ui-glass-border, var(--border-default, #d6daea));
   --portrait-tile: var(--ui-glass-cell, var(--bg-surface, #f6f7fc));
+  --portrait-on-accent: var(--ui-tab-accent-text, var(--text-inverse, #fff));
+}
+
+.welcome-portrait-form--inline {
+  --portrait-accent: var(--settings-primary, var(--accent));
+  --portrait-border: var(--border-default);
+  --portrait-tile: var(--settings-control, var(--bg-surface));
+  --portrait-on-accent: var(--text-inverse);
+}
+
+.welcome-portrait-dialog {
   box-sizing: border-box;
   width: min(420px, calc(100% - 28px));
   padding: 0;
@@ -30,7 +42,7 @@
 
 .welcome-portrait-header {
   align-items: flex-start;
-  margin-bottom: 14px;
+  margin-bottom: var(--settings-section-gap, 14px);
 }
 
 .welcome-portrait-header h2 {
@@ -87,7 +99,7 @@
 }
 
 .welcome-portrait-option:has(input:focus-visible),
-.welcome-portrait-dialog button:focus-visible {
+.welcome-portrait-form button:focus-visible {
   outline: 2px solid var(--portrait-accent);
   outline-offset: 1px;
 }
@@ -121,11 +133,11 @@
   place-items: center;
   border-radius: 50%;
   background: var(--portrait-accent);
-  color: var(--ui-tab-accent-text, #fff);
+  color: var(--portrait-on-accent);
 }
 
 .welcome-portrait-footer {
-  margin-top: 14px;
+  margin-top: var(--settings-section-gap, 14px);
 }
 
 .welcome-portrait-footer button {
@@ -151,10 +163,10 @@
   min-width: 92px;
   border-color: var(--portrait-accent);
   background: var(--portrait-accent);
-  color: var(--ui-tab-accent-text, #fff);
+  color: var(--portrait-on-accent);
 }
 
-.welcome-portrait-dialog button:disabled {
+.welcome-portrait-form button:disabled {
   opacity: .6;
   cursor: default;
 }
@@ -162,4 +174,15 @@
 .welcome-portrait-error {
   margin: 9px 0 0;
   color: var(--ui-error, var(--danger, #b42318));
+}
+
+.welcome-portrait-form--inline .welcome-portrait-header p {
+  margin: 0;
+  font-size: var(--settings-detail-size, 12px);
+}
+
+.welcome-portrait-form--inline .welcome-portrait-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  max-height: none;
+  overflow: visible;
 }

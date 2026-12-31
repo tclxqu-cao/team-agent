@@ -149,6 +149,14 @@ describe("navigation layout preferences", () => {
     },
   );
 
+  it("enables avatars and date grouping on upgrade, then preserves subsequent toggles", () => {
+    const preferences = { navigationLayout: "agent-rail", groupSessionsByDate: false, showSessionPreviews: false };
+    expect(migrateUIPreferences(preferences, 6)).toMatchObject({
+      navigationLayout: "all-sessions", groupSessionsByDate: true, showSessionPreviews: true,
+    });
+    expect(migrateUIPreferences(preferences, 7)).toMatchObject(preferences);
+  });
+
   it("migrates a valid preference without accepting skin or chat layout IDs as navigation", () => {
     expect(migrateUIPreferences({ navigationLayout: "classic", skin: "glass" }, 4)).toMatchObject({ navigationLayout: "classic", skin: "glass" });
     expect(migrateUIPreferences({ navigationLayout: "compact" }, 4)).not.toHaveProperty("navigationLayout");
@@ -160,7 +168,7 @@ describe("navigation layout preferences", () => {
     localStorage.setItem("agent-ui-prefs", JSON.stringify({ version: 5, state: { layout, ...preferences } }));
     await useUIStore.persist.rehydrate();
     const saved = JSON.parse(localStorage.getItem("agent-ui-prefs")!).state;
-    expect(saved).toMatchObject(preferences);
+    expect(saved).toMatchObject({ ...preferences, navigationLayout: "all-sessions" });
     expect(saved).not.toHaveProperty("layout");
     expect(useUIStore.getState()).not.toHaveProperty("layout");
   });
@@ -174,5 +182,18 @@ describe("retired read-aloud preference", () => {
     }, 4);
     expect(restored).not.toHaveProperty("autoSpeak");
     expect(restored).toMatchObject({ skin: "glass", wakeEnabled: true, wakeWord: "小智" });
+  });
+});
+
+describe("scoped find preferences", () => {
+  it("keeps separate shortcuts for the session list and the active conversation", () => {
+    expect(useUIStore.getState().searchShortcuts).toEqual({ sessions: "Ctrl+F", messages: "Ctrl+F" });
+    const { setSearchShortcut } = useUIStore.getState();
+    setSearchShortcut("sessions", "Ctrl+K");
+    setSearchShortcut("messages", "⌘+Shift+G");
+    expect(JSON.parse(localStorage.getItem("agent-ui-prefs")!).state.searchShortcuts)
+      .toEqual({ sessions: "Ctrl+K", messages: "⌘+Shift+G" });
+    setSearchShortcut("sessions", "Ctrl+F");
+    expect(useUIStore.getState().searchShortcuts).toEqual({ sessions: "Ctrl+F", messages: "⌘+Shift+G" });
   });
 });

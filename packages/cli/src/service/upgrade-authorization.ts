@@ -1,3 +1,4 @@
+import { loadRemoteComponent } from "../runtime/remote-component.js";
 import { readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,7 +44,7 @@ export async function resetUpgradeAuthorization(config: ServiceConfig, target: P
     finally { store.close(); }
   }
   if (target === "darwin-arm64") {
-    const { MacRemoteHelperApp } = await import(pathToFileURL(join(runtimeRoot, "lib/remote-control/macos-helper-app.mjs")).href);
+    const { MacRemoteHelperApp } = await loadRemoteComponent(runtimeRoot);
     await new MacRemoteHelperApp().revokePermissions();
   }
   await writePrivateText(stampPath, stamp);

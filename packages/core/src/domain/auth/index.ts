@@ -9,6 +9,6 @@ export type {
   InviteIssue,
   RegisterDeviceInput,
 } from './entities.js';
-export type { AuthStore } from './AuthStore.js';
+export type { AccountActivity, AuthStore } from './AuthStore.js';
 export * from './password.js';
 export * from './WebAuthService.js';

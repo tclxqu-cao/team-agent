@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentEvent, CollaborationExecution } from "@agent/core";
-import { groupFixture } from "../../../core/src/domain/collaboration/__tests__/fixtures";
+import type { AgentEvent } from "@agent/core";
+import type { CollaborationExecution } from "@agent/collaboration";
+import { groupFixture } from "../../../core/src/shared-kernel/__tests__/group";
 
 const mocks = vi.hoisted(() => ({
   native: {

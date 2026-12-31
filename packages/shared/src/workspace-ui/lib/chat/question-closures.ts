@@ -1,3 +1,4 @@
+import { useConversationApi } from "../connection/ConversationApiContext";
 import { create } from "zustand";
 import { useEffect } from "react";
 import type { SessionHistoryDetail } from "../session-history/session-history";
@@ -43,9 +44,10 @@ if (typeof window !== "undefined") {
 // While a Bot owns a live run, normal history following is suspended. Check
 // only the outstanding IDs for receipts missed during a disconnect or tab switch.
 export function useBotQuestionSync(sessionId: string | null, ids: string[]) {
+  const conversationApi = useConversationApi();
   const pending = JSON.stringify(ids);
   useEffect(() => {
-    const api = window.agentApi;
+    const api = conversationApi;
     if (!sessionId || !api || pending === "[]") return;
     const expected = new Set<string>(JSON.parse(pending));
     const controller = new AbortController();

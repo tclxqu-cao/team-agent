@@ -1,0 +1,39 @@
+{
+  "name": "@agent/cloud",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build ./src/index.ts --outdir ./dist --target node --format esm --sourcemap=external --external @agent/core --external @agent/computer-use --external ws --external zod && bunx tsc --emitDeclarationOnly",
+    "build:service": "bun build ./src/deployment/start.mjs --tsconfig-override=./tsconfig.json --outfile ./dist/service.mjs --target node --format esm --external better-sqlite3 --external bindings --external ws",
+    "start": "node dist/service.mjs"
+  },
+  "dependencies": {
+    "@agent/computer-use": "*",
+    "@agent/collaboration": "*",
+    "@agent/core": "*",
+    "@peculiar/x509": "1.14.3",
+    "ws": "^8.21.3",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@agent/native-runtime": "*",
+    "@agent/shared": "*",
+    "@types/ws": "^8.18.1"
+  }
+}

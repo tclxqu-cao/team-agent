@@ -6,7 +6,7 @@ export const NAVIGATION_LAYOUT_LABELS: Record<NavigationLayout, string> = {
   "all-sessions": "所有会话",
 };
 
-export const DEFAULT_NAVIGATION_LAYOUT: NavigationLayout = "agent-rail";
+export const DEFAULT_NAVIGATION_LAYOUT: NavigationLayout = "all-sessions";
 export const NAVIGATION_LAYOUT_MESSAGE = "agent-web-shell:navigation-layout:v1";
 
 export function isNavigationLayout(value: unknown): value is NavigationLayout {

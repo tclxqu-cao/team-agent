@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SESSION_DASHBOARD_TAB, withSessionDashboard, REMOTE_DESKTOP_TAB, withRemoteDesktopTab } from "./console-tabs";
+import { REMOTE_DESKTOP_TAB, withRemoteDesktopTab } from "./console-tabs";
 import { parseWorkspaceSnapshot, restoreWorkspaceTabs } from "./console-tabs";
-
-it("keeps the session Dashboard available as a single tab", () => {
-  const tabs = withSessionDashboard([]);
-  expect(tabs).toEqual([SESSION_DASHBOARD_TAB]);
-  expect(withSessionDashboard(tabs)).toBe(tabs);
-});
 
 it("drops retired messaging tabs and restores the assistant when it was selected", () => {
   const chat = { id: "webapp-agent", title: "Assistant", kind: "webapp" as const };
@@ -20,7 +14,7 @@ it("drops retired messaging tabs and restores the assistant when it was selected
 
 describe("workspace refresh recovery", () => {
   const chat = { id: "webapp-agent", title: "Assistant", kind: "webapp" as const };
-  it.each(["bots", "collaboration-dashboard", "collaboration"])("drops retired %s tabs on refresh", kind => {
+  it.each(["bots", "collaboration-dashboard", "collaboration", "session-dashboard"])("drops retired %s tabs on refresh", kind => {
     const oldTab = { id: kind, kind, title: "旧页签", groupId: "example" };
     const saved = parseWorkspaceSnapshot(JSON.stringify({
       tabs: [chat, oldTab, REMOTE_DESKTOP_TAB],

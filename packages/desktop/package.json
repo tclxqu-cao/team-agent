@@ -11,7 +11,7 @@
     "build:bootstrap": "bun run --cwd ../cli build && tsc -p tsconfig.bootstrap.json && bun build scripts/runtime-bootstrap-worker.ts --target=node --outfile=assets/bootstrap/runtime-bootstrap.mjs",
     "build:helper": "bash scripts/build-desktop-input.sh",
     "smoke:computer-use": "bun ../../scripts/computer-use-smoke.mjs",
-    "compile": "bun run --cwd ../voice-service build && bunx tsc -p tsconfig.build.json && bunx tsc -p tsconfig.preload.json && mv dist/main/preload.js dist/main/preload.cjs && mv dist/main/lite-preload.js dist/main/lite-preload.cjs",
+    "compile": "bun run --cwd ../capabilities/voice build && bunx tsc -p tsconfig.build.json && bunx tsc -p tsconfig.preload.json && mv dist/main/preload.js dist/main/preload.cjs && mv dist/main/lite-preload.js dist/main/lite-preload.cjs",
     "build:lite": "bun run build:bootstrap && bunx --bun vite build --config vite.lite.config.ts && bun run compile",
     "package:lite:mac": "node scripts/verify-staged-runtime.mjs --target darwin-arm64 && bun run build:lite && node ../../scripts/stage-agent-packages-for-packaging.mjs && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --config electron-builder-lite.yml --mac dmg --arm64",
     "package:lite:win": "node scripts/verify-staged-runtime.mjs --target windows-amd64 && bun run build:lite && node ../../scripts/stage-agent-packages-for-packaging.mjs && electron-builder --config electron-builder-lite.yml --win nsis --x64",
@@ -33,7 +33,8 @@
     "qrcode-terminal": "^0.12.0",
     "ws": "^8.18.0",
     "zod": "^4.0.0",
-    "zustand": "^4.5.0"
+    "zustand": "^4.5.0",
+    "@agent/remote-desktop": "*"
   },
   "devDependencies": {
     "@electron/osx-sign": "1.3.1",
@@ -48,7 +49,6 @@
     "react-dom": "^18.3.0",
     "vite": "^5.4.0",
     "@agent/shared": "*",
-    "agentroam": "*",
-    "@agent/server": "*"
+    "agentroam": "*"
   }
 }

@@ -7,19 +7,30 @@ import "../../styles/desktop-chat-header.css";
 
 export type DesktopHeaderAction = WorkspaceHeaderAction;
 
+export function DesktopHeaderPreferences({ actions }: { actions: DesktopHeaderAction[] }) {
+  const pinned = useDesktopHeaderStore(state => state.pinned);
+  const togglePinned = useDesktopHeaderStore(state => state.togglePinned);
+  return <div className="desktop-header-menu__grid desktop-header-menu__preferences">
+    {actions.filter(action => action.control && action.pinned === undefined).map(({ id, label }) => <label key={id}>
+      <input type="checkbox" checked={pinned.includes(id)} onChange={() => togglePinned(id)} />
+      <span>{label}</span>
+    </label>)}
+  </div>;
+}
+
 const GROUPS = [
   { id: "workspace", label: "工作区" },
   { id: "apps", label: "应用与设备" },
   { id: "settings", label: "" },
 ] as const;
 
-export default function DesktopHeaderActions({ actions, engine, inWorkspaceTabs }: {
+export default function DesktopHeaderActions({ actions, engine, inWorkspaceTabs, pinsOnly = false }: {
   actions: DesktopHeaderAction[];
   engine?: ReactNode;
   inWorkspaceTabs?: boolean;
+  pinsOnly?: boolean;
 }) {
   const pinned = useDesktopHeaderStore(state => state.pinned);
-  const togglePinned = useDesktopHeaderStore(state => state.togglePinned);
   const [editing, setEditing] = useState(false);
   const stopEditing = useCallback(() => setEditing(false), []);
   const availableActions = actions.filter(action => Boolean(action.control));
@@ -34,7 +45,7 @@ export default function DesktopHeaderActions({ actions, engine, inWorkspaceTabs 
     <div className="desktop-header-pins">
       {topActions.map(action => <div key={action.id} className="desktop-header-pin" data-header-action={action.id}>{action.control}</div>)}
     </div>
-    <HeaderActionMenu onClose={stopEditing} aboveWorkspace={inWorkspaceTabs}>
+    {pinsOnly ? engine : <HeaderActionMenu onClose={stopEditing} aboveWorkspace={inWorkspaceTabs}>
       <div className="desktop-header-menu">
         <div className="desktop-header-menu__actions" hidden={editing}>
           {GROUPS.map(({ id, label }) => {
@@ -50,17 +61,12 @@ export default function DesktopHeaderActions({ actions, engine, inWorkspaceTabs 
             </div>;
           })}
         </div>
-        {editing && <div className="desktop-header-menu__grid desktop-header-menu__preferences">
-          {availableActions.filter(action => action.pinned === undefined).map(({ id, label }) => <label key={id}>
-            <input type="checkbox" checked={pinned.includes(id)} onChange={() => togglePinned(id)} />
-            <span>{label}</span>
-          </label>)}
-        </div>}
+        {editing && <DesktopHeaderPreferences actions={availableActions} />}
         <button className="ui-quiet-button desktop-header-menu__customize" type="button"
           aria-expanded={editing} onClick={() => setEditing(value => !value)}>
           <SlidersHorizontal size={15} aria-hidden="true" />{editing ? "完成" : "自定义顶栏"}
         </button>
       </div>
-    </HeaderActionMenu>
+    </HeaderActionMenu>}
   </div>;
 }

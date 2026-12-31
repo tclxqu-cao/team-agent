@@ -2,6 +2,7 @@ import { importedSkill } from "./skill-bundle";
 import { existsSync } from "node:fs";
 import {
   MCPManager,
+  type MCPServerConfig,
   SkillLoader,
   LSPManager,
   readPromptAttachments,
@@ -137,6 +138,25 @@ export function resolveSharedRunModel(
 }
 
 /** Each admitted run receives its own builder/config snapshot and MCP clients. */
+// Keep policy selection and catalog errors strict. Only a server startup failure is recoverable.
+export async function connectRunMcpServers(
+  manager: Pick<MCPManager, "connectServer">,
+  configs: readonly MCPServerConfig[],
+  enabled?: readonly string[],
+): Promise<string[]> {
+  const skipped: string[] = [];
+  for (const config of configs) {
+    if (enabled && !enabled.includes(config.id)) continue;
+    try {
+      await manager.connectServer(config);
+    } catch {
+      // Never forward server stderr, URLs, or credentials to the session.
+      skipped.push(config.id);
+    }
+  }
+  return skipped;
+}
+
 export async function configureSharedRun(builder: CaRunPlan, settings: SharedSettings, options: SharedRunOptions) {
   const catalog = businessCatalog();
   const definitionId = options.agentIds?.[0];
@@ -213,13 +233,10 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
   const manager = new MCPManager(tools);
   const lsp = new LSPManager();
   const close = async () => { for (const config of manager.listServers()) await manager.disconnectServer(config.id).catch(() => undefined); await lsp.shutdownAll(); };
+  let skippedMcpServers: string[];
   try {
-    for (const config of await catalog.mcp.list()) {
-      if (effectiveMCPServers !== undefined && !effectiveMCPServers.includes(config.id)) continue;
-      await manager.connectServer(config);
-      // MCPManager registers proxy tools into its registry.
-      for (const tool of tools.getAll()) builder.withTool(tool);
-    }
+    skippedMcpServers = await connectRunMcpServers(manager, await catalog.mcp.list(), effectiveMCPServers);
+    for (const tool of tools.getAll()) builder.withTool(tool);
   } catch (error) { await close(); throw error; }
   if (memoryEnabled) {
     const memoryOptions = { agentId: options.memoryAgentId ?? definitionId, defaultScope: options.memoryAgentId ? "agent" as const : undefined };
@@ -233,6 +250,7 @@ export async function configureSharedRun(builder: CaRunPlan, settings: SharedSet
     .withTool(new LspDefinitionTool(lsp, getConfigs)).withTool(new LspReferencesTool(lsp, getConfigs));
   return {
     close,
+    skippedMcpServers,
     mcpToolNames: tools.getAll().map(tool => tool.name),
     async applySkills() {
       for (const skill of await catalog.skills.listAll()) {

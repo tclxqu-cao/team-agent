@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
 import type { SyncItem } from "../../../contracts/native-settings";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
-import SettingsSplitPane from "./SettingsSplitPane";
+import SettingsSplitPane from "./layout/SettingsSplitPane";
 
 const icons: Record<string, "codex" | "claude-code" | "opencode" | "qoder" | "workbuddy" | "zcode" | "copilot" | "grok" | "deepseek-harness" | "agy"> = {
   Codex: "codex", "Claude Code": "claude-code", OpenCode: "opencode", Qoder: "qoder", WorkBuddy: "workbuddy", ZCode: "zcode", Copilot: "copilot", Grok: "grok", DeepSeek: "deepseek-harness", Antigravity: "agy",

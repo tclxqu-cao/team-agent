@@ -4,7 +4,7 @@ import { DesktopRendererWindows, newSessionWindowQuery } from "./new-session-win
 
 function renderer() {
   const closed = new Set<() => void>();
-  const webContents = { mainFrame: {}, isDestroyed: () => false };
+  const webContents = { mainFrame: {}, isDestroyed: () => false, on: vi.fn() };
   const window = { webContents, once: (name: string, listener: () => void) => { if (name === "closed") closed.add(listener); } };
   return {
     window: window as unknown as BrowserWindow,

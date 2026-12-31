@@ -172,7 +172,7 @@ export function parseArgs(argv: string[]): CliOptions {
       if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(name)) throw cliError("node name must be 1-63 letters, digits or hyphens and cannot start or end with a hyphen");
       options.meshNodeName = name;
     }
-    else if (arg === "--server" && command === "account") options.cloudServerUrl = next();
+    else if (arg === "--server" && (command === "account" || (command === "service" && options.serviceAction === "install"))) options.cloudServerUrl = next();
     else if (arg === "--root") options.roots.push(resolve(next()));
     else if (arg === "--port") {
       const port = Number(next());
@@ -196,9 +196,6 @@ export function parseArgs(argv: string[]): CliOptions {
   }
 
   if (command === "approve" && !options.approvalPhrase) throw cliError("approve requires --phrase matching the phone");
-  if (command === "account" && (options.accountAction === "login" || options.accountAction === "register") && !options.cloudServerUrl) {
-    throw cliError(`account ${options.accountAction} requires --server https://your-server`);
-  }
   if (command === "codex-desktop" && options.desktopSetup && (options.desktopRestart || options.desktopDryRun)) {
     throw cliError("--setup cannot be combined with --restart or --dry-run");
   }

@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { CloudDesktopCredentials, CloudDesktopPhoneCodeRequest } from "@agent/shared/contracts/desktop-connection";
 
 // Hidden WebRTC capture page signaling (desktop live real-time stream).
 contextBridge.exposeInMainWorld("webrtcLiveApi", {
@@ -241,11 +242,6 @@ contextBridge.exposeInMainWorld("desktopDeviceApi", {
     return () => ipcRenderer.removeListener("hub:event", handler);
   },
 
-  taskPageOpen: (paneId: string, url: string) => ipcRenderer.invoke("task-page:open", paneId, url),
-  taskPageSetBounds: (paneId: string, rect: { x: number; y: number; width: number; height: number } | null) =>
-    ipcRenderer.invoke("task-page:set-bounds", paneId, rect),
-  taskPageReload: (paneId: string) => ipcRenderer.invoke("task-page:reload", paneId),
-  taskPageClose: (paneId: string) => ipcRenderer.invoke("task-page:close", paneId),
 
   // AI Hub 浏览器 Profile 导入 + 托管 Google 重登录（只传固定来源 id，不传路径）
   hubListProfileSources: () => ipcRenderer.invoke("hub:list-profile-sources"),
@@ -305,13 +301,14 @@ contextBridge.exposeInMainWorld("sharedServiceApi", {
   prepareRuntime: () => ipcRenderer.invoke("service:bootstrap"),
   select: (id: string) => ipcRenderer.invoke("service:select", id),
   cloudAccountStatus: () => ipcRenderer.invoke("service:cloud-account-status"),
-  cloudAccountLogin: (serverUrl: string) => ipcRenderer.invoke("service:cloud-account-login", serverUrl),
+  cloudAccountLogin: (credentials: CloudDesktopCredentials) => ipcRenderer.invoke("service:cloud-account-login", credentials),
+  cloudAccountSendPhoneCode: (input: CloudDesktopPhoneCodeRequest) => ipcRenderer.invoke("service:cloud-account-send-phone-code", input),
   cloudAccountLogout: () => ipcRenderer.invoke("service:cloud-account-logout"),
   request: (path: string, method: string, body?: string | ArrayBuffer) => ipcRenderer.invoke("service:request", path, method, body),
   stream: (id: string, path: string, lastEventId: string) => ipcRenderer.invoke("service:stream", id, path, lastEventId),
   stop: (id: string) => ipcRenderer.invoke("service:stream-stop", id),
   terminalSocket: {
-    open: (id: string, mode?: "terminal" | "desktop-preview") => ipcRenderer.invoke("service:terminal-open", id, mode),
+    open: (id: string, mode?: import("@agent/shared/contracts/desktop-connection").ServiceSocketMode) => ipcRenderer.invoke("service:terminal-open", id, mode),
     send: (id: string, data: string | Uint8Array) => ipcRenderer.invoke("service:terminal-send", id, data),
     close: (id: string) => ipcRenderer.invoke("service:terminal-stop", id),
     onFrame: (callback: (frame: unknown) => void) => {

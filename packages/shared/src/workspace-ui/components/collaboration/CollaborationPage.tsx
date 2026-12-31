@@ -1,3 +1,6 @@
+import { ShareConversation } from "../collaboration/ShareConversation";
+import { channel, type ChannelState } from "../../../contracts/channels";
+import { EditChannels } from "./ChannelPicker";
 import WorkspaceTabLoading from "../../../console/WorkspaceTabLoading";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -14,23 +17,20 @@ import {
   Users,
   X,
 } from "lucide-react";
-import {
-  type CollaborationMember,
-  type CollaborationMessage,
-  COLLABORATION_CONTENT_READY_TYPE,
-} from "@agent/core/browser";
+import { type CollaborationMember, COLLABORATION_CONTENT_READY_TYPE } from "@agent/core/browser";
+import type { CollaborationMessage } from "@agent/collaboration/browser";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
 import { useUIStore } from "../../stores/uiStore";
-import CollaborationMessageText from "./CollaborationMessageText";
-import GroupSupervisionSummary from "./GroupSupervisionSummary";
-import SupervisionMessageItem from "./SupervisionMessageItem";
-import { useSupervisionMessages } from "./useSupervisionMessages";
-import { groupTimeline } from "./supervision-timeline";
-import CollaborationImages from "./CollaborationImages";
+import CollaborationMessageText from "./discussion/CollaborationMessageText";
+import GroupSupervisionSummary from "./supervision/GroupSupervisionSummary";
+import SupervisionMessageItem from "./supervision/SupervisionMessageItem";
+import { useSupervisionMessages } from "./supervision/useSupervisionMessages";
+import { groupTimeline } from "./supervision/supervision-timeline";
+import CollaborationImages from "./discussion/CollaborationImages";
 import MessageImageLightbox from "../messages/MessageImageLightbox";
-import { useCollaborationComposer } from "./useCollaborationComposer";
+import { useCollaborationComposer } from "./discussion/useCollaborationComposer";
 import { AGENT_NAMES, DISCUSSION_STATUS, collaborationRequest } from "./client";
-import { useCollaborationDiscussion } from "./useCollaborationDiscussion";
+import { useCollaborationDiscussion } from "./discussion/useCollaborationDiscussion";
 import "./collaboration.css";
 
 function CollaborationAvatar({ member, isUser = false, isOwner = false }: {
@@ -135,10 +135,31 @@ export default function CollaborationPage({
     send,
     setError,
     updateRole,
+    refreshChannels,
   } = useCollaborationDiscussion(groupId, initialDiscussionId);
   const supervision = useSupervisionMessages(groupId);
   const { draft, setDraft, images, reading, addImages, removeImage, submit: submitDraft } =
     useCollaborationComposer(groupId, selected, setError);
+  const [channels, setChannels] = useState<ChannelState>();
+  const [editing, setEditing] = useState(false), [sendingOutside, setSendingOutside] = useState(false);
+  const [target, setTarget] = useState<{room: string; ids: string[]; reply?: string}>();
+  const external = selected && target?.room === selected ? target : undefined;
+  useEffect(() => {
+    setTarget(undefined); setChannels(undefined); setEditing(false);
+    if (!selected) return;
+    let live = true;
+    let generation = 0;
+    const refresh = () => {
+      const request = ++generation;
+      void channel({ op:"list", room:selected }).then(result => {
+        if (live && generation === request) setChannels(result);
+      }).catch(() => {});
+    };
+    refreshChannels.current = refresh;
+    refresh();
+    const t = setInterval(refresh, 4000);
+    return () => { live = false; refreshChannels.current = null; clearInterval(t); };
+  }, [selected, refreshChannels]);
   const [drawer, setDrawer] = useState(false),
     [detailMember, setDetailMember] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -174,9 +195,9 @@ export default function CollaborationPage({
     return error ? <div className="collab-loading"><p role="alert">{error}</p></div>
       : <WorkspaceTabLoading tab="collaboration" />;
   }
-  const owner = group.members.find((m) => m.id === group.ownerId)!;
+  const owner = group.members.find((m) => m.id === group.ownerId);
   const mode = discussion?.mode ?? "task-graph";
-  const isChat = mode === "chat";
+  const isChat = !owner || mode === "chat";
   const mentionMembers = mention
     ? group.members.filter((m) =>
         `${m.name} ${m.id}`.toLowerCase().includes(mention.query.toLowerCase()),
@@ -244,7 +265,18 @@ export default function CollaborationPage({
     }
   };
   const submit = async () => {
-    if (busy || reading) return;
+    if (busy || reading || sendingOutside) return;
+    if (external?.ids.length) {
+      if (images.length) { setError("此渠道仅支持文字，请移除图片"); return; }
+      setSendingOutside(true);
+      try {
+        if (await submitDraft(async (text, messageId) => {
+          setChannels(await channel({ op:"deliver", room:external.room, links:external.ids, reply:external.reply, text, messageId }));
+          return true;
+        })) { setTarget(undefined); setMention(null); follow.current = true; }
+      } catch (e) { setError(String(e)); } finally { setSendingOutside(false); }
+      return;
+    }
     if (await submitDraft(send)) {
       setMention(null);
       follow.current = true;
@@ -281,10 +313,10 @@ export default function CollaborationPage({
         </header>
         <div className="collab-roster" aria-label="群成员">
           <span className="collab-section-label">群成员</span>
-          {[owner, ...group.members.filter((m) => m.id !== owner.id)].map(
+          {(owner ? [owner, ...group.members.filter((m) => m.id !== owner.id)] : group.members).map(
             (member) => {
               const task = activeTasks.find((t) => t.memberId === member.id),
-                planning = member.id === owner.id && discussion?.planning;
+                planning = member.id === owner?.id && discussion?.planning;
               const queued = queuedTasks.find((t) => t.memberId === member.id);
               const questions = discussion?.messages.some(
                 (m) =>
@@ -316,7 +348,7 @@ export default function CollaborationPage({
                     }
                     aria-expanded={detailMember === member.id}
                   >
-                    <CollaborationAvatar member={member} isOwner={member.id === owner.id} />
+                    <CollaborationAvatar member={member} isOwner={member.id === owner?.id} />
                     <span className="collab-member-name">
                       <strong>
                         {member.name}
@@ -328,7 +360,7 @@ export default function CollaborationPage({
                   <p className={detailMember === member.id ? "is-expanded" : undefined}>
                     {member.role ||
                       discussion?.roles[member.id] ||
-                      "等待群主分配定位"}
+                      (owner ? "等待群主分配定位" : "可通过 @ 指派任务")}
                   </p>
                   {detailMember === member.id && (
                     <div className="collab-member-detail">
@@ -449,7 +481,11 @@ export default function CollaborationPage({
           </div>
         </section>
         <footer className="collab-sidebar-footer" title={group.cwd}>
-          <GroupSupervisionSummary group={group}/>
+          <GroupSupervisionSummary group={group} onView={supervision.messages.length ? () => {
+            follow.current = false;
+            const items = scroller.current?.querySelectorAll("[data-supervision-message]");
+            if (items?.length) items[items.length - 1].scrollIntoView({ block: "nearest" });
+          } : undefined} />
           {group.cwd}
         </footer>
       </aside>
@@ -473,7 +509,16 @@ export default function CollaborationPage({
             />
           </div>
           <div className="collab-heading-actions">
-            {discussion && (
+            {selected && typeof window !== "undefined" && <ShareConversation key={selected} kind="discussion" id={selected} api={window.agentApi}/>}
+            <button className="ar-action" title="为本讨论配置渠道" onClick={async () => {
+              try {
+                if (!selected && !await create()) return;
+                setEditing(true);
+              } catch (e) { setError(String(e)); }
+            }}>渠道</button>
+            {editing && selected && channels && <EditChannels room={selected} value={channels.links}
+              done={result => { if (result) setChannels(result); setEditing(false); }}/>}
+            {owner && discussion && (
               <div
                 className="collab-mode-toggle"
                 role="group"
@@ -571,15 +616,15 @@ export default function CollaborationPage({
               <p>
                 {isChat ? (
                   <>
-                    在群里 @ 成员直接做事，或 @群主 让它拆解安排。
+                    {owner ? "在群里 @ 成员直接做事，或 @群主 让它拆解安排。" : "可以自由发言，需要协助时再 @ 执行成员。"}
                     <br />
                     没有 @ 的消息不会触发回应。
                   </>
                 ) : (
                   <>
-                    {owner.name}会安排分工，成员会在这里汇报进展。
+                    {owner ? `${owner.name}会安排分工，成员会在这里汇报进展。` : "自由讨论，普通消息不会启动 Agent。"}
                     <br />
-                    @某位成员可直接指派；不 @ 则由{owner.name}安排。
+                    {owner ? `@成员可直接指派，未指定时由${owner.name}安排。` : "需要协助时可 @ 指定的执行成员。"}
                   </>
                 )}
               </p>
@@ -597,25 +642,52 @@ export default function CollaborationPage({
             if (entry.kind === "supervision") return <SupervisionMessageItem key={`supervision:${entry.message.id}`} message={entry.message} group={group}/>;
             const message = entry.message;
             const member = group.members.find((m) => m.id === message.memberId);
+            const incoming = message.source && message.source.kind !== "outbound";
+            const deliveries = channels?.deliveries.filter(d => d.message === message.id) ?? [];
+            const task = message.taskId ? discussion?.tasks.find(t => t.id === message.taskId) : null;
+            const source = task?.originMessageId && task.status === "completed"
+              ? discussion?.messages.find(m => m.id === task.originMessageId) : undefined;
             return (
               <article
                 key={`discussion:${message.id}`}
-                className={`collab-message collab-message--${message.kind}`}
+                className={`collab-message collab-message--${incoming ? "member" : message.kind}`}
               >
                 <CollaborationAvatar
                   member={member}
-                  isUser={message.kind === "user"}
-                  isOwner={message.kind !== "user" && member?.id === owner.id}
+                  isUser={message.kind === "user" && !incoming}
+                  isOwner={message.kind !== "user" && member?.id === owner?.id}
                 />
                 <div className="collab-message-body">
+                  {message.source && <div className="ar-route">
+                    <b title={message.source.authorId}>{message.source.author}</b>
+                    {message.source.kind === "channel" && <small>ID {message.source.authorId}</small>}
+                    {message.source.kind === "outbound" && " → "}{message.source.label}{message.source.mentioned && " · @我"}
+                    {selected && channels?.links.some(l => l.id === message.source?.bindingId && l.direction !== "receive") &&
+                      <button onClick={() => {
+                        setTarget({room:selected, ids:[message.source!.bindingId!], reply:message.id}); textarea.current?.focus();
+                      }}>回复原群</button>}
+                    {deliveries.map(d => <span key={d.id}>
+                      {(incoming || deliveries.length > 1) && channels?.links.find(l => l.id === d.link)?.name} · {({ pending:"待发送", delivered:"已送达", accepted:"已受理", failed:"失败", unknown:"待核实" } as Record<string,string>)[d.state]}
+                      {["failed","unknown"].includes(d.state) && <button onClick={() => void channel({op:"retry",room:selected,deliveryId:d.id})
+                        .then(setChannels).catch(e => setError(e.message))}>重试</button>}
+                    </span>)}
+                  </div>}
+                  {message.kind === "member" && selected && source?.source?.kind === "channel" &&
+                    channels?.links.some(l => l.id === source.source?.bindingId && l.direction !== "receive") &&
+                    <div className="ar-route"><button onClick={() => {
+                      if (draft.trim() && !confirm("用此结果替换当前草稿？")) return;
+                      setDraft(message.content); setTarget({room:selected,ids:[source.source!.bindingId!],reply:source.id});
+                      textarea.current?.focus();
+                    }}>编辑后回复到 {source.source.label}</button></div>}
                   <CollaborationImages images={message.images ?? []} onPreview={setPreviewImage}/>
+                  {incoming ? <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{message.content}</div> :
                   <CollaborationMessageText
                     text={message.content}
                     cwd={
                       discussion?.tasks.find((task) => task.id === message.taskId)
                         ?.cwd || group.cwd
                     }
-                  />
+                  />}
                   {message.kind === "question" && selected && (
                     <Question
                       message={message}
@@ -645,7 +717,7 @@ export default function CollaborationPage({
               )}
               <span>
                 {arranging
-                  ? `${owner.name}正在安排下一步`
+                  ? `${owner?.name ?? "群主"}正在安排下一步`
                   : isQueued
                     ? queuedStatus
                     : activeTasks
@@ -665,6 +737,16 @@ export default function CollaborationPage({
               {error}
             </p>
           )}
+          {selected && channels?.links.some(l => l.direction !== "receive") && <div className="ar-route">
+            <b>{external?.ids.length ? (external.reply ? "引用回复到" : "发到") : "当前群聊"}</b>
+            {channels.links.filter(l => l.direction !== "receive").map(l => <label key={l.id}>
+              <input type="checkbox" checked={!!external?.ids.includes(l.id!)} onChange={e => {
+                const ids = (external?.ids ?? []).filter(id => id !== l.id);
+                if (e.target.checked) ids.push(l.id!);
+                setTarget({ room:selected, ids, reply:e.target.checked || external?.ids[0] !== l.id ? external?.reply : undefined });
+              }}/>{channels.accounts.find(a => a.id === l.connection)?.name} · {l.name}</label>)}
+            {external?.ids.length ? <button onClick={() => setTarget(undefined)}>仅群内</button> : null}
+          </div>}
           <div className="collab-composer">
             <CollaborationImages images={images} onPreview={setPreviewImage} onRemove={removeImage}/>
             <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden aria-label="选择群聊图片"
@@ -683,7 +765,7 @@ export default function CollaborationPage({
                       aria-selected={i === mentionIndex}
                       className={i === mentionIndex ? "is-active" : ""}
                       title={
-                        m.id === owner.id
+                        m.id === owner?.id
                           ? "提及群主：触发一轮安排"
                           : `指派给 ${m.name}`
                       }
@@ -695,7 +777,7 @@ export default function CollaborationPage({
                       <AgentBrandIcon agentType={m.agentType} size={15} />
                       <span>{m.name}</span>
                       <small>
-                        {m.id === owner.id
+                        {m.id === owner?.id
                           ? "群主 · 安排分工"
                           : AGENT_NAMES[m.agentType]}
                       </small>
@@ -709,7 +791,7 @@ export default function CollaborationPage({
               aria-label="发送群消息"
               value={draft}
               placeholder={
-                isChat ? "@成员 或 @群主，说说要做什么…" : "告诉群主，你想完成什么…"
+                !owner ? "发送群消息…" : isChat ? "@成员 或 @群主，说说要做什么…" : "告诉群主，你想完成什么…"
               }
               rows={3}
               onPaste={event => {
@@ -763,7 +845,7 @@ export default function CollaborationPage({
             <footer>
               <button type="button" className="collab-add-image" aria-label="添加群聊图片" title="添加图片" disabled={busy || reading} onClick={() => fileInput.current?.click()}><ImagePlus size={18}/></button>
               <span>
-                {reading ? "正在处理图片…" : draft.includes("@")
+                {reading ? "正在处理图片…" : external?.ids.length ? "将发送到已勾选的外部目标" : !owner ? "自由讨论 · 仅 @ 指定 Agent 时执行" : draft.includes("@")
                   ? "@成员 直接指派，不打扰群主；@群主 触发一轮安排"
                   : isChat
                     ? "chat 模式：@成员 直接指派 · @群主 安排分工 · 无 @ 不会回应"
@@ -775,7 +857,7 @@ export default function CollaborationPage({
                 aria-label="发送群消息"
                 className="collab-primary"
                 disabled={
-                  busy || reading || (!draft.trim() && !images.length) || discussion?.status === "stopping"
+                  busy || sendingOutside || reading || (!draft.trim() && !images.length) || discussion?.status === "stopping"
                 }
                 onClick={() => {
                   void submit();

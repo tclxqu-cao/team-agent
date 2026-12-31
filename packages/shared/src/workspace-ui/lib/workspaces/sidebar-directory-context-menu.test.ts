@@ -21,12 +21,12 @@ describe("sidebar directory context menu", () => {
   });
 
   it("keeps the renderer, preload, shared proxy, and main IPC wiring connected", () => {
-    const app = readFileSync(new URL("../../App.tsx", import.meta.url), "utf8");
+    const directory = readFileSync(new URL("../../components/workspaces/WorkspaceDirectoryList.tsx", import.meta.url), "utf8");
     const preload = readFileSync(new URL("../../../../../desktop/main/preload.ts", import.meta.url), "utf8");
     const main = readFileSync(new URL("../../../../../desktop/main/index.ts", import.meta.url), "utf8");
     const shared = readFileSync(new URL("../connection/shared-service.ts", import.meta.url), "utf8");
 
-    expect(app).toContain("onContextMenu={(event) => handleProjectContextMenu(event, project, isInvalid)}");
+    expect(directory).toContain("onContextMenu={(event) => handleProjectContextMenu(event, project, isInvalid)}");
     expect(preload).toContain('showDirectoryContextMenu: (path: string) => ipcRenderer.invoke("directory:show-context-menu", path)');
     expect(main).toContain('ipcMain.handle("directory:show-context-menu"');
     expect(shared).toContain('"showDirectoryContextMenu"');

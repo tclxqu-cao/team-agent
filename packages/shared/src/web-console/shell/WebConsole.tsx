@@ -5,24 +5,17 @@ import "../../motion/install";
 // - phone: terminal fullscreen; file tree = right-edge drawer; preview = sheet
 // - Desktop browsers: one shared work area, mounted by the WebApp entry
 
-import { useListMotion, useTabMotion } from "../../motion/layout";
 import dynamic from "./client-only-component";
 import { CONSOLE_CSS } from "../../console/console-styles";
 import { consoleFrameUrl, consoleOrigin, nativeConsole } from "../../console/console-environment";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { Activity, ArrowLeft, ExternalLink, CalendarDays, FolderOpen, Globe, House, Image as ImageIcon, SlidersHorizontal, X, LayoutGrid, MessagesSquare, MonitorUp, PieChart, Plus, RefreshCw, Smartphone, SquareTerminal } from "lucide-react";
-import RunningSessionsIcon from "../../console/RunningSessionsIcon";
+import { ArrowLeft, ExternalLink, CalendarDays, Globe, X, LayoutGrid, MessagesSquare, MonitorUp, Smartphone, SquareTerminal } from "lucide-react";
 import PwaInstallButton from "./PwaInstallButton";
-import { computerManagementAction } from "../computers/ComputerManagementAction";
 import type { CloudDevice } from "../computers/cloud-device-directory";
-import ComputerSwitcher, { type ComputerToolbarPanel } from "../computers/ComputerSwitcher";
+import ComputerSwitcher, { type ComputerEntryRequest, type ComputerToolbarPanel } from "../computers/ComputerSwitcher";
 import ComputerPagePane from "../computers/ComputerPagePane";
-import DefaultHomeDialog from "./DefaultHomeDialog";
-import WelcomePortraitDialog from "../../console/WelcomePortraitDialog";
+import { createPortal } from "react-dom";
 import {
-  DEFAULT_WEB_CONSOLE_HOME,
-  readWebConsoleHome,
-  type WebConsoleHome,
   type FileWorkspaceGateway,
   type PinnedCommand,
   defaultPinnedCommands,
@@ -48,21 +41,21 @@ import {
   REMOTE_DESKTOP_CONTENT_READY_TYPE,
 } from "@agent/core/browser";
 import type { ComputerPage } from "../computers/ComputerPageDialog";
-import ResponsiveToolbar, { type ToolbarAction, type ToolbarItem } from "../../console/ResponsiveToolbar";
-import UpdateNotice, { UpdateCheckButton, useUpdateCheck } from "../../workspace-ui/components/updates/UpdateNotice";
+import UpdateNotice, { SettingsUpdateControl, useUpdateCheck } from "../../workspace-ui/components/updates/UpdateNotice";
 import { HttpClient } from "../../infrastructure/http/http-client";
 import { createHttpUpdateApi } from "../../infrastructure/http/http-update-api";
 import { useComputerSettings } from "../computers/useComputerSettings";
 import { forwardWebProjectRequest } from "../files/projectFrameBridge";
 import type { FileTreeRevealRequest } from "../files/fileTreeReveal";
+import FileTreeHeader from "../../file-workspace/FileTreeHeader";
 import type { FilePreviewSelection } from "../files/FilePreview";
 import { useGateway } from "../../console/useGateway";
 import { useFrameActivity } from "./useFrameActivity";
 import AuthGate, { type WebAuthController } from "../computers/AuthGate";
 import HistoryPanel from "../terminal/HistoryPanel";
-import ThemePicker from "./ThemePicker";
+import { ThemeChoices } from "./ThemePicker";
 import { readNavigationLayoutPreference, UI_PREFERENCES_KEY } from "./navigation-layout-preference";
-import { resetHorizontalScroll, resolveVisualViewport } from "../../console/mobileViewport";
+import { resolveVisualViewport } from "../../console/mobileViewport";
 import { DEFAULT_THEME_ID, resolveWebTheme, type WebThemeId } from "../../console/themes";
 import { readWebappTabSwipeMessage } from "../tabs/webappTabSwipe";
 import { readWebappReadyMessage } from "./webappReady";
@@ -71,16 +64,16 @@ import { readSessionDirectoryChanged, type SessionDirectory } from "../../browse
 import { SESSION_DASHBOARD_NAVIGATE, type SessionDashboardIntent } from "../../contracts/session-dashboard-navigation";
 
 import WorkspaceTabLoading from "../../console/WorkspaceTabLoading";
-import CollaborationPane from "../tabs/CollaborationPane";
 import DeferredTabContent from "../tabs/DeferredTabContent";
-import { SESSION_DASHBOARD_TAB, withSessionDashboard, REMOTE_DESKTOP_TAB, withRemoteDesktopTab, CALENDAR_TAB, withCalendarTab, MODEL_QUOTAS_TAB, parseWorkspaceSnapshot, restoreWorkspaceTabs, type ConsoleTab } from "../tabs/console-tabs";
+import { REMOTE_DESKTOP_TAB, parseWorkspaceSnapshot, restoreWorkspaceTabs, type ConsoleTab } from "../tabs/console-tabs";
 import { resolveWebArtifactPath } from "../../browser/artifact-links";
 import type { BrowserWorkspace } from "../../workspace/BrowserWorkspace";
-import { OPEN_SETTINGS_EVENT, readSettingsFullscreen } from "../../workspace-ui/web/shellEvents";
+import { OPEN_FILE_MANAGER_EVENT, OPEN_REMOTE_DESKTOP_TAB_EVENT, OPEN_SETTINGS_EVENT, readSettingsFullscreen, WEB_SETTINGS_ACTION_EVENT, WEB_SETTINGS_PANE_EVENT, isEmbeddedWebSetting, type EmbeddedWebSetting } from "../../workspace-ui/web/shellEvents";
 import type { WorkspaceHeaderAction } from "../../workspace/WorkspaceHeaderAction";
 import { isPersonalAgentSessionId } from "../../contracts/personal-agent";
-import { navigateWebConsole, WORKSPACE_SESSION_ROUTE } from "../../browser/workspace-window";
-import { observeWebTaskSplit } from "../../workspace-ui/web/webTaskSplit";
+import { navigateWebConsole, OPEN_WORKSPACE_DEVICES, WORKSPACE_SESSION_ROUTE } from "../../browser/workspace-window";
+import { useBrowserWorkspaceDevices } from "../computers/BrowserWorkspaceDevices";
+import { observeWideWorkspace } from "../../workspace-ui/web/wideWorkspace";
 import { mobileSessionListUrl, PHONE_VIEWPORT } from "../../workspace-ui/web/mobileSessionReload";
 import WideWorkspaceFrame from "../tabs/WideWorkspaceFrame";
 import WebappTabFrame from "../tabs/WebappTabFrame";
@@ -113,16 +106,16 @@ export default function WebConsolePage({ workspaceApp, onSharedWorkspaceReady }:
   useEffect(() => {
     // Only the outer console chooses a frame. The wide frame supplies its own workspaceApp.
     if (workspaceApp || nativeConsole()) return;
-    return observeWebTaskSplit(window, setWideBrowser);
+    return observeWideWorkspace(window, setWideBrowser);
   }, [workspaceApp]);
 
   return (
     <AuthGate>
-      {(auth, onWorkspaceReady) => wideBrowser ? <WideWorkspaceFrame onReady={onWorkspaceReady} /> : nativeConsole() ? (
-        <AuthenticatedConsole auth={auth} onWorkspaceReady={onWorkspaceReady}
+      {(auth, onWorkspaceReady, workspaceReady) => wideBrowser ? <WideWorkspaceFrame onReady={onWorkspaceReady} /> : nativeConsole() ? (
+        <AuthenticatedConsole auth={auth} onWorkspaceReady={onWorkspaceReady} workspaceReady={workspaceReady}
           workspaceApp={workspaceApp} onSharedWorkspaceReady={onSharedWorkspaceReady} />
       ) : (
-        <BrowserConsole auth={auth} onWorkspaceReady={onWorkspaceReady}
+        <BrowserConsole auth={auth} onWorkspaceReady={onWorkspaceReady} workspaceReady={workspaceReady}
           workspaceApp={workspaceApp} onSharedWorkspaceReady={onSharedWorkspaceReady} />
       )}
     </AuthGate>
@@ -144,14 +137,18 @@ const WEBAPP_SKIN_MESSAGE_TYPE = "agent-web-shell:skin:v1";
 function AuthenticatedConsole({
   auth,
   onWorkspaceReady,
+  workspaceReady,
   workspaceApp: WorkspaceApp,
   onSharedWorkspaceReady,
 }: {
   auth: WebAuthController;
   onWorkspaceReady: () => void;
+  workspaceReady: boolean;
 } & WebConsolePageProps) {
   const inlineWorkspace = Boolean(WorkspaceApp);
-  const openCloudAgents = useCallback(async (deviceId: string, sessionId?: string) => {
+  const [initialSearch] = useState(() => typeof location === "undefined" ? "" : location.search);
+  const [initialHash] = useState(() => typeof location === "undefined" ? "" : location.hash);
+  const openCloudDevice = useCallback(async (deviceId: string, sessionId?: string, view?: "remote-desktop") => {
     const path = `/api/cloud-devices/${encodeURIComponent(deviceId)}/open`;
     const response = await fetch(sessionId ? path + "?session=" + encodeURIComponent(sessionId) : path, {
       method: "POST", headers: { "x-csrf-token": auth.csrfToken, "content-type": "application/json" }, body: "{}",
@@ -160,14 +157,15 @@ function AuthenticatedConsole({
     if (!response.ok) throw new Error(body.error?.message ?? "无法打开该电脑");
     const destination = new URL(body.url);
     if (destination.protocol !== "https:" || destination.pathname !== "/cloud-console") throw new Error("电脑连接地址无效");
+    if (view) destination.searchParams.set("view", view);
     navigateWebConsole(destination.href);
   }, [auth.csrfToken]);
+  const { show: openDevicePicker, dialog: workspaceDevicePicker, name: workspaceDeviceName } = useBrowserWorkspaceDevices({
+    accountOrigin: auth.accountConsoleOrigin ?? undefined, cloud: auth.authMode === "cloud",
+    search: initialSearch, hash: initialHash, connect: openCloudDevice,
+  });
+  const hasAccountWorkspace = auth.authMode === "cloud" || Boolean(auth.accountConsoleOrigin);
   const [selectedPage, setSelectedPage] = useState<ComputerPage | null>(null);
-  const [computerToolbarPanel, setComputerToolbarPanel] = useState<ComputerToolbarPanel | null>(null);
-  const closeComputerToolbarPanel = useCallback(() => {
-    setComputerToolbarPanel(null);
-    document.querySelector<HTMLButtonElement>('button[aria-label="更多功能"]')?.focus();
-  }, []);
   const activityTrackRef = useRef<HTMLDivElement>(null);
   const [pageReloadKey, setPageReloadKey] = useState(0);
   const selectComputerPage = useCallback((page: ComputerPage | null) => {
@@ -178,11 +176,10 @@ function AuthenticatedConsole({
   const webappFrameRef = useRef<HTMLIFrameElement>(null);
   const remoteDesktopFrameRef = useRef<HTMLIFrameElement>(null);
   const calendarFrameRef = useRef<HTMLIFrameElement>(null);
-  const quotaFrameRef = useRef<HTMLIFrameElement>(null);
-  const sessionDashboardFrame = useRef<HTMLIFrameElement | null>(null);
   const pendingSessionNavigation = useRef<SessionDashboardIntent | null>(null);
   const mainFrameReady = useRef(false);
   const pendingSettings = useRef(false);
+  const pendingRemoteDesktop = useRef(false);
   const openSettings = useCallback(() => {
     setSelectedPage(null);
     setActiveTerminalId(WEBAPP_TAB.id);
@@ -227,10 +224,11 @@ function AuthenticatedConsole({
     subscribe: (_type, listener) => onEvent("fs:event", listener),
   }), [onEvent, rpc]);
   browserFrameAck.current = (channelId, sequence) => {
-    void rpc("browser:frame-ack", { channelId, sequence }).catch(() => undefined);
+    void rpc("browser:frame-ack", { channelId, sequence,
+      viewportEdge: Math.ceil(Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 1)),
+    }).catch(() => undefined);
   };
   const [linkedSession, setLinkedSession] = useState<string | null>(null);
-  const [initialSearch] = useState(() => typeof location === "undefined" ? "" : location.search);
   const [tabs, setTabs] = useState<ConsoleTab[]>([{ ...WEBAPP_TAB }]);
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -239,10 +237,8 @@ function AuthenticatedConsole({
   const [viewportReady, setViewportReady] = useState(false);
   const [homeInitialized, setHomeInitialized] = useState(false);
   const initialHomeApplied = useRef(false);
-  const [defaultHome, setDefaultHome] = useState<WebConsoleHome>(DEFAULT_WEB_CONSOLE_HOME);
-  const [defaultHomeDialogOpen, setDefaultHomeDialogOpen] = useState(false);
-  const [welcomePortraitDialogOpen, setWelcomePortraitDialogOpen] = useState(false);
-  const [agentsEntryRequest, setAgentsEntryRequest] = useState(0);
+  const [settingsTargets, setSettingsTargets] = useState<Partial<Record<EmbeddedWebSetting, HTMLElement>>>({});
+  const [agentsEntryRequest, setAgentsEntryRequest] = useState<ComputerEntryRequest | null>(null);
   const [agentsAwaitingDevice, setAgentsAwaitingDevice] = useState(false);
   const openBotList = useCallback(() => {
     setSelectedPage(null);
@@ -254,7 +250,7 @@ function AuthenticatedConsole({
     setSelectedPage(null);
     setActiveTerminalId(WEBAPP_TAB.id);
     setAgentsAwaitingDevice(true);
-    setAgentsEntryRequest(current => current + 1);
+    setAgentsEntryRequest({ mode: "agents" });
   }, []);
   const openAgentsList = useCallback(() => {
     const intent: SessionDashboardIntent = { kind: "session-list" };
@@ -263,10 +259,17 @@ function AuthenticatedConsole({
     setActiveTerminalId(WEBAPP_TAB.id);
     setAgentsAwaitingDevice(false);
   }, [sendAssistantIntent]);
-  const returnToDefaultHome = useCallback(() => {
-    if (defaultHome === "bots") openBotList();
-    else openAgentsList();
-  }, [defaultHome, openAgentsList, openBotList]);
+  const sendRemoteDesktopTab = useCallback(() => {
+    if (inlineWorkspace) window.dispatchEvent(new Event(OPEN_REMOTE_DESKTOP_TAB_EVENT));
+    else webappFrameRef.current?.contentWindow?.postMessage({ type: OPEN_REMOTE_DESKTOP_TAB_EVENT }, location.origin);
+  }, [inlineWorkspace]);
+  const openRemoteDesktopTab = useCallback(() => {
+    setSelectedPage(null);
+    setAgentsAwaitingDevice(false);
+    setActiveTerminalId(WEBAPP_TAB.id);
+    if (mainFrameReady.current) sendRemoteDesktopTab();
+    else pendingRemoteDesktop.current = true;
+  }, [sendRemoteDesktopTab]);
   useEffect(() => {
     const viewport = window.matchMedia(PHONE_VIEWPORT);
     const sync = () => {
@@ -346,19 +349,11 @@ function AuthenticatedConsole({
       setDrawerTab("files");
       if (previewPath && !isWebMediaUrl(previewPath)) setFileTreeReveal({
         scope: fileTreeScope,
-        request: { path: previewPath, requestId: ++artifactRequestId.current, rootAtParent: !sessionDirectory },
+        request: { path: previewPath, requestId: ++artifactRequestId.current,
+          sessionRoot: sessionDirectory?.cwd, rootAtParent: !sessionDirectory },
       });
     }
     setDrawerOpen(open);
-  };
-  const toggleFileDrawer = () => {
-    setSelectedPage(null);
-    if (inlineWorkspace) { setWorkspaceDrawer(!drawerOpen); return; }
-    if (!drawerOpen && sessionDirectory) {
-      setDrawerTab("files");
-      setFileTreeReveal(null);
-    }
-    setDrawerOpen(!drawerOpen);
   };
   const [keybarHidden,setKeybarHidden]=useState(false);
   const [keyOrder,setKeyOrder]=useState<string[]>([]);
@@ -383,16 +378,11 @@ function AuthenticatedConsole({
   const computerConfiguration = useComputerSettings(auth.csrfToken);
   const [webappReady, setWebappReady] = useState(false);
   const activeTheme = resolveWebTheme(themeId);
-  const agentsTabActive = activeTerminalId === WEBAPP_TAB.id;
   const swipeStart = useRef<{ x: number; y: number; axis: "pending"|"horizontal"|"vertical"; pointerId: number } | null>(null);
   const [swipeDelta,setSwipeDelta]=useState(0);
   const [swiping,setSwiping]=useState(false);
-  const draggedTab = useRef<string | null>(null);
-  const tabBarRef = useRef<HTMLDivElement>(null);
-  useTabMotion(tabBarRef, activeTerminalId);
-  useListMotion(tabBarRef, tabs.map(tab => tab.id).join(","), ".terminal-tab");
   const postSkinToWebapp = useCallback((skin: WebThemeId) => {
-    const frames = [webappFrameRef.current, remoteDesktopFrameRef.current, calendarFrameRef.current, quotaFrameRef.current, sessionDashboardFrame.current];
+    const frames = [webappFrameRef.current, remoteDesktopFrameRef.current, calendarFrameRef.current];
     for (const frame of frames) frame?.contentWindow?.postMessage(
       { type: WEBAPP_SKIN_MESSAGE_TYPE, skin },
       window.location.origin,
@@ -400,7 +390,7 @@ function AuthenticatedConsole({
   }, []);
   const postCsrfToWebapp = useCallback(() => {
     if (auth.authMode !== "cloud") return;
-    const frames = [webappFrameRef.current, remoteDesktopFrameRef.current, calendarFrameRef.current, quotaFrameRef.current];
+    const frames = [webappFrameRef.current, remoteDesktopFrameRef.current, calendarFrameRef.current];
     const targets = frames.map(frame => frame?.contentWindow);
     if (inlineWorkspace) targets.push(window);
     for (const target of targets) target?.postMessage({ type: "agent-cloud:csrf:v1", csrfToken: auth.csrfToken }, window.location.origin);
@@ -410,7 +400,7 @@ function AuthenticatedConsole({
     postSkinToWebapp(themeId);
     postCsrfToWebapp();
     if (!navigationLayoutLoaded) return;
-    const frames = [webappFrameRef.current, remoteDesktopFrameRef.current, sessionDashboardFrame.current];
+    const frames = [webappFrameRef.current, remoteDesktopFrameRef.current];
     for (const frame of frames) frame?.contentWindow?.postMessage(
       { type: NAVIGATION_LAYOUT_MESSAGE, navigationLayout }, window.location.origin,
     );
@@ -444,14 +434,9 @@ function AuthenticatedConsole({
   }, [activeTheme]);
   const navigateWorkspace = useCallback((navigation: SessionDashboardIntent) => {
     setSelectedPage(null);
-    if (navigation.kind === "dashboard") {
-      setTabs(withSessionDashboard);
-      setActiveTerminalId(SESSION_DASHBOARD_TAB.id);
-    } else {
-      sendAssistantIntent(navigation);
-      setAgentsAwaitingDevice(false);
-      setActiveTerminalId(WEBAPP_TAB.id);
-    }
+    sendAssistantIntent(navigation);
+    setAgentsAwaitingDevice(false);
+    setActiveTerminalId(WEBAPP_TAB.id);
   }, [sendAssistantIntent]);
   const openWorkspaceArtifact = useCallback((request: Omit<WebArtifactOpenRequest, "type">) => {
     const scope = latestFileTreeScope.current;
@@ -497,22 +482,26 @@ function AuthenticatedConsole({
         setWebappSessionDirectory(directory.session);
         return;
       }
+      if (hasAccountWorkspace && assistantSource && event.source === assistantSource
+          && event.origin === window.location.origin && event.data?.type === OPEN_WORKSPACE_DEVICES) {
+        openDevicePicker();
+        return;
+      }
       if (auth.authMode === "cloud" && assistantSource && event.source === assistantSource
           && event.origin === window.location.origin && event.data?.type === "agentroam:cloud-bot-job"
           && typeof event.data.deviceId === "string" && typeof event.data.sessionId === "string") {
-        void openCloudAgents(event.data.deviceId, event.data.sessionId)
+        void openCloudDevice(event.data.deviceId, event.data.sessionId)
           .catch(error => assistantSource.postMessage({ type: "agentroam:cloud-bot-job-failed", message: error.message }, window.location.origin));
         return;
       }
-      const dashboardSource = sessionDashboardFrame.current?.contentWindow ?? null;
-      const trustedSource = event.source === dashboardSource ? dashboardSource : assistantSource;
-      const navigation = readSessionDashboardIntent(event, window.location.origin, trustedSource);
+      const navigation = readSessionDashboardIntent(event, window.location.origin, assistantSource);
       if (navigation) { navigateWorkspace(navigation); return; }
-      const groupRequest = readCollaborationOpen(event, window.location.origin, trustedSource);
+      const groupRequest = readCollaborationOpen(event, window.location.origin, assistantSource);
       if (groupRequest) { navigateWorkspace({ kind: "group", ...groupRequest }); return; }
       if (readWebShellOpenTerminal(event, window.location.origin, assistantSource)) {
         setSelectedPage(null);
-        addTerminal();
+        const existing = tabsRef.current.find(tab => !tab.kind);
+        if (existing) setActiveTerminalId(existing.id); else addTerminal();
         return;
       }
       const remoteSource = remoteDesktopFrameRef.current?.contentWindow ?? null;
@@ -552,12 +541,11 @@ function AuthenticatedConsole({
         setRemoteDesktopReadyEpoch(0);
         setRemoteDesktopContentReady(false);
         if (!phoneUi) setActiveTerminalId(WEBAPP_TAB.id);
-        else if (activeTerminalId === REMOTE_DESKTOP_TAB.id) returnToDefaultHome();
+        else if (activeTerminalId === REMOTE_DESKTOP_TAB.id) openAgentsList();
         return;
       }
       if (readWebShellOpenBrowserLive(event, window.location.origin, assistantSource)) {
-        setTabs(withRemoteDesktopTab);
-        setActiveTerminalId(REMOTE_DESKTOP_TAB.id);
+        openRemoteDesktopTab();
         return;
       }
       const readyMessage = readWebappReadyMessage(
@@ -570,7 +558,6 @@ function AuthenticatedConsole({
         mainFrameReady.current = true;
         setWebappReady(true);
         postAppearanceToWebapp();
-        onWorkspaceReady();
         if (pendingSettings.current) {
           webappFrameRef.current?.contentWindow?.postMessage({ type: OPEN_SETTINGS_EVENT }, location.origin);
           pendingSettings.current = false;
@@ -579,9 +566,13 @@ function AuthenticatedConsole({
           webappFrameRef.current?.contentWindow?.postMessage({ type: SESSION_DASHBOARD_NAVIGATE, intent: pendingSessionNavigation.current }, window.location.origin);
           pendingSessionNavigation.current = null;
         }
+        if (pendingRemoteDesktop.current) {
+          pendingRemoteDesktop.current = false;
+          sendRemoteDesktopTab();
+        }
         return;
       }
-      const artifactRequest = readWebArtifactOpenRequest(event, window.location.origin, trustedSource);
+      const artifactRequest = readWebArtifactOpenRequest(event, window.location.origin, assistantSource);
       if (artifactRequest) {
         openWorkspaceArtifact(artifactRequest);
         return;
@@ -622,13 +613,13 @@ function AuthenticatedConsole({
       void forwardWebProjectRequest(
         event,
         window.location.origin,
-        [assistantSource, dashboardSource],
+        [assistantSource],
         rpc,
       );
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [activeTerminalId, addTerminal, inlineWorkspace, navigateWorkspace, onWorkspaceReady, openWorkspaceArtifact, rpc, postAppearanceToWebapp, phoneUi, returnToDefaultHome, auth.authMode, openCloudAgents]);
+  }, [activeTerminalId, addTerminal, inlineWorkspace, navigateWorkspace, openWorkspaceArtifact, rpc, postAppearanceToWebapp, phoneUi, openAgentsList, auth.authMode, hasAccountWorkspace, openCloudDevice, openDevicePicker, openRemoteDesktopTab, sendRemoteDesktopTab]);
   useEffect(() => {
     const forward = (event: Record<string, unknown>) => {
       for (const target of [inlineWorkspace ? window : webappFrameRef.current?.contentWindow, remoteDesktopFrameRef.current?.contentWindow]) target?.postMessage({
@@ -661,7 +652,6 @@ function AuthenticatedConsole({
       event: { type: "browser:connection", connected: state.connected, epoch },
     }, window.location.origin);
   }, [state.connected, epoch, remoteDesktopReadyEpoch]);
-  const prevTabCount = useRef(0);
   const cwdHint = sessionDirectory ? sessionDirectory.cwd : activeTerminalId ? cwdByTerminal[activeTerminalId] ?? null : null;
 
   useEffect(() => {
@@ -714,7 +704,6 @@ function AuthenticatedConsole({
     void fetch("/api/web-console/preferences", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
       .then(response => { if (!response.ok) throw new Error("无法读取偏好"); return response.json(); })
       .then(({ preferences }) => {
-      setDefaultHome(readWebConsoleHome(preferences?.defaultHome));
       if (typeof preferences?.keybarHidden === "boolean") setKeybarHidden(preferences.keybarHidden);
       if (Array.isArray(preferences?.keyOrder)) setKeyOrder(preferences.keyOrder);
       if (Array.isArray(preferences?.pinnedCommands)) setPinnedCommands(preferences.pinnedCommands);
@@ -739,9 +728,11 @@ function AuthenticatedConsole({
     const query = new URLSearchParams(location.search);
     const session = query.get("session");
     if (query.get("settings") === "default-home") {
-      setActiveTerminalId(WEBAPP_TAB.id);
-      setAgentsAwaitingDevice(false);
-      setDefaultHomeDialogOpen(true);
+      query.delete("settings");
+      window.history.replaceState(window.history.state, "", `${location.pathname}${query.size ? `?${query}` : ""}${location.hash}`);
+    }
+    if (query.get("view") === "remote-desktop") {
+      openRemoteDesktopTab();
     } else if (session && session.length <= 400 && isPersonalAgentSessionId(session)) {
       navigateWorkspace({ kind: "bots", sessionId: session });
     } else if (query.get("view") === "bots") {
@@ -749,15 +740,15 @@ function AuthenticatedConsole({
     } else if (session && session.length <= 400) {
       setLinkedSession(session);
       setActiveTerminalId(WEBAPP_TAB.id);
+    } else if (auth.authMode === "cloud") {
+      openAgentsList();
     } else if (query.get("view") === "agents") {
       if (!inlineWorkspace) openAgentsList();
-    } else if (location.hash !== WEB_SHELL_NEW_TERMINAL_HASH) {
-      if (defaultHome === "bots") openBotList();
-      else if (auth.authMode === "cloud") openAgentsList();
-      else if (!inlineWorkspace) requestAgentsEntry();
+    } else if (!inlineWorkspace && location.hash !== WEB_SHELL_NEW_TERMINAL_HASH) {
+      requestAgentsEntry();
     }
     setHomeInitialized(true);
-  }, [auth.authMode, defaultHome, inlineWorkspace, navigateWorkspace, openAgentsList, openBotList, preferencesLoaded, requestAgentsEntry, viewportReady]);
+  }, [auth.authMode, inlineWorkspace, navigateWorkspace, openAgentsList, openBotList, openRemoteDesktopTab, preferencesLoaded, requestAgentsEntry, viewportReady]);
   useEffect(() => {
     if (!inlineWorkspace || !homeInitialized) return;
     mainFrameReady.current = true;
@@ -770,38 +761,14 @@ function AuthenticatedConsole({
       sendAssistantIntent(pendingSessionNavigation.current);
       pendingSessionNavigation.current = null;
     }
+    if (pendingRemoteDesktop.current) {
+      pendingRemoteDesktop.current = false;
+      sendRemoteDesktopTab();
+    }
     onWorkspaceReady();
     onSharedWorkspaceReady?.();
-  }, [homeInitialized, inlineWorkspace, onSharedWorkspaceReady, onWorkspaceReady, sendAssistantIntent]);
+  }, [homeInitialized, inlineWorkspace, onSharedWorkspaceReady, onWorkspaceReady, sendAssistantIntent, sendRemoteDesktopTab]);
 
-  const saveDefaultHome = async (home: WebConsoleHome) => {
-    const response = await fetch("/api/web-console/preferences", {
-      method: "PATCH", credentials: "same-origin",
-      headers: { "content-type": "application/json", "x-csrf-token": auth.csrfToken },
-      body: JSON.stringify({ defaultHome: home }),
-    });
-    const body = await response.json().catch(() => null);
-    if (!response.ok || body?.preferences?.defaultHome !== home) {
-      throw new Error(body?.error?.message ?? "默认首页保存失败，请重试。");
-    }
-    setDefaultHome(home);
-  };
-  const closeDefaultHomeDialog = () => {
-    setDefaultHomeDialogOpen(false);
-    const url = new URL(location.href);
-    if (url.searchParams.get("settings") === "default-home") {
-      url.searchParams.delete("settings");
-      history.replaceState(history.state, "", url);
-    }
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="更多功能"]')?.focus());
-  };
-  const openDefaultHomeDialog = () => {
-    if (auth.accountConsoleOrigin) {
-      window.location.assign(new URL("/web?settings=default-home", auth.accountConsoleOrigin).href);
-      return;
-    }
-    setDefaultHomeDialogOpen(true);
-  };
   const savePreferences=useCallback((update:Record<string,unknown>)=>{fetch("/api/web-console/preferences",{method:"PATCH",credentials:"same-origin",headers:{"content-type":"application/json","x-csrf-token":auth.csrfToken},body:JSON.stringify(update)}).catch(()=>{});},[auth.csrfToken]);
   useEffect(()=>{if(!preferencesLoaded)return;const timer=setTimeout(()=>savePreferences({keybarHidden,keyOrder,pinnedCommands,theme:themeId}),500);return()=>clearTimeout(timer);},[keybarHidden,keyOrder,pinnedCommands,themeId,preferencesLoaded,savePreferences]);
   const persistDeviceState=useCallback((payload:Record<string,unknown>)=>{if(!auth.csrfToken)return;fetch("/api/web-console/device-state",{method:"PUT",credentials:"same-origin",keepalive:true,headers:{"content-type":"application/json","x-csrf-token":auth.csrfToken},body:JSON.stringify(payload)}).catch(()=>{});},[auth.csrfToken]);
@@ -843,12 +810,15 @@ function AuthenticatedConsole({
       if (cancelled) return;
       let saved = null;
       try { saved = parseWorkspaceSnapshot(localStorage.getItem(workspaceStorageKey)); } catch {}
-      const restoredTabs = restoreWorkspaceTabs(saved, result.tabs, tabsRef.current).filter(tab => tab.kind !== "aihub");
-      setTabs(restoredTabs);
+      const restoreTabs = (current: ConsoleTab[]) => restoreWorkspaceTabs(saved, result.tabs, current)
+        .filter(tab => tab.kind !== "aihub" && tab.kind !== "remote-desktop");
+      setTabs(restoreTabs);
       const route = new URLSearchParams(initialSearch);
+      const savedActiveId = saved?.activeTerminalId;
       if (inlineWorkspace && !route.has("session") && !route.has("view") && location.hash !== WEB_SHELL_NEW_TERMINAL_HASH
-        && saved?.activeTerminalId && restoredTabs.some(tab => tab.id === saved.activeTerminalId)) {
-        setActiveTerminalId(saved.activeTerminalId);
+        && savedActiveId && restoreTabs(tabsRef.current).some(tab => tab.id === savedActiveId)) {
+        // A tab opened while term:list was in flight takes priority over the saved selection.
+        setActiveTerminalId(current => current === WEBAPP_TAB.id ? savedActiveId : current);
       }
       restored = true;
       setWorkspaceRestored(true);
@@ -897,23 +867,12 @@ function AuthenticatedConsole({
     // waiting on it made close feel stuck (or hung until timeout).
     setTabs(current => current.filter(tab => tab.id !== id));
     if (activeTerminalId === id) {
-      if (phoneUi) returnToDefaultHome();
+      if (phoneUi) openAgentsList();
       else setActiveTerminalId(tabs.find(tab => tab.id !== id)?.id ?? null);
     }
     if (!closingKind) void rpc("term:kill", { id }).catch(() => {});
   };
 
-
-  const openRemoteDesktopTab = useCallback(() => {
-    setTabs(withRemoteDesktopTab);
-    setActiveTerminalId(REMOTE_DESKTOP_TAB.id);
-  }, []);
-
-
-  const openCalendarTab = useCallback(() => {
-    setTabs(withCalendarTab);
-    setActiveTerminalId(CALENDAR_TAB.id);
-  }, []);
 
   useEffect(() => {
     const off = onEvent("term:exited", (msg: any) => {
@@ -979,40 +938,6 @@ function AuthenticatedConsole({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [activeTerminalId, handleTabSwipeEnd, resetSwipe]);
-  const scrollActiveTabIntoView = useCallback((behavior: ScrollBehavior = "smooth") => {
-    const bar = tabBarRef.current;
-    if (!bar || !activeTerminalId) return;
-    const tab = bar.querySelector<HTMLElement>(`[data-terminal-id="${activeTerminalId}"]`);
-    if (!tab) return;
-    if (tab === bar.querySelector<HTMLElement>("[data-terminal-id]")) {
-      resetHorizontalScroll(bar);
-      return;
-    }
-    const margin = 8;
-    const tabStart = tab.offsetLeft;
-    const tabEnd = tabStart + tab.offsetWidth;
-    const viewStart = bar.scrollLeft;
-    const viewEnd = viewStart + bar.clientWidth;
-    if (tabStart < viewStart + margin) {
-      bar.scrollTo({ left: Math.max(0, tabStart - margin), behavior });
-    } else if (tabEnd > viewEnd - margin) {
-      bar.scrollTo({ left: tabEnd - bar.clientWidth + margin, behavior });
-    }
-  }, [activeTerminalId]);
-
-  useLayoutEffect(() => {
-    if (!activeTerminalId) return;
-    const instant = tabs.length > prevTabCount.current;
-    prevTabCount.current = tabs.length;
-    scrollActiveTabIntoView(instant ? "auto" : "smooth");
-  }, [activeTerminalId, tabs.length, scrollActiveTabIntoView]);
-
-  useEffect(() => {
-    const resetRestoredScroll = () => requestAnimationFrame(() => scrollActiveTabIntoView("auto"));
-    window.addEventListener("pageshow", resetRestoredScroll);
-    return () => window.removeEventListener("pageshow", resetRestoredScroll);
-  }, [scrollActiveTabIntoView]);
-
   const desktopFullscreen = !selectedPage && (
     (remoteDesktopFullscreen && activeTerminalId === REMOTE_DESKTOP_TAB.id)
     || (sessionDesktopFullscreenTab !== null && activeTerminalId === sessionDesktopFullscreenTab)
@@ -1022,7 +947,7 @@ function AuthenticatedConsole({
     && !selectedPage;
   useEffect(() => {
     if (!settingsFullscreenOwner) return;
-    const frames = [webappFrameRef.current, calendarFrameRef.current, quotaFrameRef.current];
+    const frames = [webappFrameRef.current, calendarFrameRef.current];
     const frame = frames.find(candidate => candidate?.contentWindow === settingsFullscreenOwner.source);
     if (!frame) return;
     const clear = () => setSettingsFullscreenOwner(current => current?.source === settingsFullscreenOwner.source ? null : current);
@@ -1030,89 +955,97 @@ function AuthenticatedConsole({
     return () => frame.removeEventListener("load", clear);
   }, [settingsFullscreenOwner]);
   const hasUpdateCheck = Boolean(useUpdateCheck());
-  const toolbarTools: ToolbarItem[] = [
-    { id: "refresh", content: <button type="button" className="file-drawer-toggle" aria-label="刷新页面" title="刷新页面" onClick={() => selectedPage ? setPageReloadKey(key => key + 1) : window.location.reload()}><RefreshCw size={17} aria-hidden="true" /></button> },
-    { id: "dashboard", content: <button type="button" className="file-drawer-toggle" aria-label="打开进行中的 Agent 会话" aria-pressed={!selectedPage && activeTerminalId === SESSION_DASHBOARD_TAB.id} title="进行中的 Agent 会话" onClick={() => { setSelectedPage(null); setTabs(withSessionDashboard); setActiveTerminalId(SESSION_DASHBOARD_TAB.id); }}><RunningSessionsIcon size={17} aria-hidden="true"/></button> },
-    { id: "install", content: <PwaInstallButton bottomSheet={phoneUi} />, mobilePinnedContent: <PwaInstallButton listenForGuide={false} bottomSheet /> },
-    { id: "remote", content: <button type="button" className="file-drawer-toggle" aria-label="打开远程桌面" aria-pressed={!selectedPage && activeTerminalId === REMOTE_DESKTOP_TAB.id} title="远程桌面 · 浏览器直播" onClick={() => { setSelectedPage(null); openRemoteDesktopTab(); }}><MonitorUp size={17} aria-hidden="true" /></button> },
-    { id: "theme", content: <ThemePicker themeId={themeId} onThemeChange={setThemeId} /> },
-    { id: "files", content: <button type="button" className="file-drawer-toggle" aria-label={drawerOpen ? "关闭我的文件" : "打开我的文件"} title="我的文件" aria-expanded={drawerOpen} onClick={toggleFileDrawer}><FolderOpen size={17} aria-hidden="true" /></button> },
-    { id: "calendar", content: <button type="button" className="file-drawer-toggle" aria-label="打开智能体日历" aria-pressed={!selectedPage && activeTerminalId === CALENDAR_TAB.id} title="日历 · 定时任务与待办" onClick={() => { setSelectedPage(null); openCalendarTab(); }}><CalendarDays size={17} aria-hidden="true" /></button> },
-  ];
-  const pinnedTools = computerConfiguration.settings.visibleTools.flatMap(id => toolbarTools.find(item => item.id === id) ?? []);
-  const agentsOverflowActions: ToolbarAction[] = agentsTabActive ? [
-    { id: "default-home", label: "默认首页", content:
-      <button type="button" className="file-drawer-toggle" aria-label="默认首页" title="默认首页"
-        disabled={!preferencesLoaded} onClick={openDefaultHomeDialog}><House size={17} aria-hidden="true" /></button> },
-    { id: "welcome-portrait", label: "首页形象", content:
-      <button type="button" className="file-drawer-toggle" aria-label="首页形象" title="首页形象" aria-haspopup="dialog"
-        onClick={() => setWelcomePortraitDialogOpen(true)}><ImageIcon size={17} aria-hidden="true" /></button> },
-    { id: "shortcuts", label: "快捷链接", content:
-      <button type="button" className="file-drawer-toggle" aria-label="快捷链接" title="快捷链接"
-        onClick={() => setComputerToolbarPanel("shortcuts")}><Globe size={17} aria-hidden="true" /></button> },
-    { id: "top-tools", label: "配置顶部工具", content:
-      <button type="button" className="file-drawer-toggle" aria-label={inlineWorkspace ? "自定义顶栏" : "配置顶部工具"} title="配置顶部工具"
-        onClick={() => setComputerToolbarPanel("tools")}><SlidersHorizontal size={17} aria-hidden="true" /></button> },
-    { id: "codex-check", label: "检测 Codex", content:
-      <button type="button" className="file-drawer-toggle" aria-label="检测 Codex" title="检测 Codex"
-        onClick={() => setComputerToolbarPanel("codex")}><Activity size={17} aria-hidden="true" /></button> },
-  ] : [];
-  const consoleDialogs = <>
-    {defaultHomeDialogOpen && <DefaultHomeDialog bottomSheet={phoneUi} value={defaultHome} onSave={saveDefaultHome} onClose={closeDefaultHomeDialog} />}
-    {welcomePortraitDialogOpen && <WelcomePortraitDialog bottomSheet={phoneUi} onClose={() => {
-        setWelcomePortraitDialogOpen(false);
-        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="更多功能"]')?.focus());
-      }} />}
-  </>;
-  const modelQuotasControl = <button type="button" className="file-drawer-toggle" aria-label="打开模型额度" title="模型额度"
-    aria-pressed={!selectedPage && activeTerminalId === MODEL_QUOTAS_TAB.id} onClick={() => {
-      setSelectedPage(null);
-      setTabs(current => current.some(tab => tab.id === MODEL_QUOTAS_TAB.id) ? current : [...current, MODEL_QUOTAS_TAB]);
-      setActiveTerminalId(MODEL_QUOTAS_TAB.id);
-    }}><PieChart size={17} aria-hidden="true" /></button>;
-  const computerManagement = computerManagementAction(() => setComputerToolbarPanel("manage"));
-  const computerSwitcher = <ComputerSwitcher authMode={auth.authMode} username={auth.user?.username ?? "?"} connected={state.connected} accent={activeTheme.keybar.accent} accentText={activeTheme.keybar.accentText} selectedPageId={selectedPage?.id} onSelectPage={selectComputerPage} onUpdatePage={updateComputerPage} configuration={computerConfiguration} csrfToken={auth.csrfToken}
-      agentsEntryRequest={agentsEntryRequest}
-      onOpenAgents={device => device ? openCloudAgents(device.id) : openAgentsList()}
-      hideTrigger toolbarPanel={computerToolbarPanel} onCloseToolbarPanel={closeComputerToolbarPanel}
-    />;
-  const consoleToolbar = <ResponsiveToolbar
-    overflowOrderKey={`${workspaceStorageKey}:bot-more-order`}
-    hideAvatar
-    overflowActions={[
-      { id: "settings", label: "设置", content: <button type="button" className="file-drawer-toggle" aria-label="设置" title="设置"
-        onClick={openSettings}><SlidersHorizontal size={17} aria-hidden="true" /></button> },
-      { id: "terminal", label: "终端", content: <button type="button" className="file-drawer-toggle" aria-label="终端" title="新建终端页签"
-        disabled={tabs.length >= 8} onClick={addTerminal}><SquareTerminal size={17} aria-hidden="true" /></button> },
-      { id: "model-quotas", label: "模型额度", content: modelQuotasControl },
-      { id: computerManagement.id, label: computerManagement.label, content: computerManagement.control },
-      ...agentsOverflowActions,
-      ...(hasUpdateCheck ? [{ id: "update", label: "检查更新", content: <UpdateCheckButton iconOnly /> }] : []),
-    ]}
-    avatar={computerSwitcher}
-    items={pinnedTools}
-    mobileMenuItems={inlineWorkspace ? [] : toolbarTools}
-  />;
+  useEffect(() => {
+    if (inlineWorkspace) return;
+    const onFrameAction = (event: MessageEvent) => {
+      const frame = webappFrameRef.current;
+      if (event.origin !== location.origin || !frame || event.source !== frame.contentWindow) return;
+      const data = event.data;
+      if (data?.type === OPEN_FILE_MANAGER_EVENT) {
+        if (activeTerminalId === WEBAPP_TAB.id && !selectedPage && !desktopFullscreen) setWorkspaceDrawer(true);
+        return;
+      }
+      if (data?.type === WEB_SETTINGS_PANE_EVENT && isEmbeddedWebSetting(data.name)) {
+        const name = data.name;
+        const target = data.open === true ? frame.contentDocument?.querySelector<HTMLElement>(`[data-embedded-setting="${name}"]`) : null;
+        setSettingsTargets(current => ({ ...current, [name]: target ?? undefined }));
+        return;
+      }
+      if (data?.type !== WEB_SETTINGS_ACTION_EVENT) return;
+      switch (data.action) {
+        case "desktop-live": openRemoteDesktopTab(); break;
+        case "appearance": {
+          const skin = event.data.skin;
+          if (typeof skin === "string" && resolveWebTheme(skin).id === skin) setThemeId(skin);
+          break;
+        }
+      }
+    };
+    window.addEventListener("message", onFrameAction);
+    return () => window.removeEventListener("message", onFrameAction);
+  });
+  const activeConsolePage = tabs.find(tab => tab.id === activeTerminalId && tab.id !== WEBAPP_TAB.id);
+  const returnToSessions = () => {
+    setSelectedPage(null);
+    setActiveTerminalId(WEBAPP_TAB.id);
+  };
+  const utilitySettings = <button type="button" className="file-drawer-toggle" aria-label="设置" onClick={openSettings}>设置</button>;
+  const utilityHeader = !desktopFullscreen && (selectedPage || activeConsolePage) && <header className="console-utility-header">
+    <button type="button" className="file-drawer-toggle" aria-label="返回会话" onClick={returnToSessions}><ArrowLeft size={17} /></button>
+    <strong>{selectedPage?.name ?? activeConsolePage?.title}</strong>
+    {selectedPage && <a className="file-drawer-toggle" href={selectedPage.url} target="_blank" rel="noopener noreferrer" aria-label="打开原页面"><ExternalLink size={16} /></a>}
+    {activeConsolePage && !selectedPage && <button type="button" className="file-drawer-toggle" aria-label="关闭当前页面" onClick={() => closeTerminal(activeConsolePage.id)}><X size={16} /></button>}
+    {utilitySettings}
+  </header>;
+  const computerSwitcherProps = {
+    authMode: auth.authMode,
+    username: auth.user?.username ?? "?",
+    connected: state.connected,
+    accent: activeTheme.keybar.accent,
+    accentText: activeTheme.keybar.accentText,
+    selectedPageId: selectedPage?.id,
+    onSelectPage: selectComputerPage,
+    onUpdatePage: updateComputerPage,
+    configuration: computerConfiguration,
+    csrfToken: auth.csrfToken,
+    onOpenAgents: (device?: CloudDevice) =>
+      device ? openCloudDevice(device.id) : openAgentsList(),
+    onOpenRemoteDesktop: (device?: CloudDevice) => {
+      if (device) return openCloudDevice(device.id, undefined, "remote-desktop");
+      openRemoteDesktopTab();
+    },
+    hideTrigger: true,
+  };
+  const computerSwitcher = <ComputerSwitcher {...computerSwitcherProps}
+    agentsEntryRequest={agentsEntryRequest} />;
+  const renderComputerSettings = (panel: ComputerToolbarPanel) =>
+    <ComputerSwitcher {...computerSwitcherProps} key={panel} toolbarPanel={panel} embedded />;
+  const embeddedSettings = {
+    computers: renderComputerSettings("manage"),
+    "codex-check": renderComputerSettings("codex"),
+    install: <PwaInstallButton embedded bottomSheet={phoneUi} />,
+    update: hasUpdateCheck && <SettingsUpdateControl />,
+  };
+  const mobileSettings = Object.entries(settingsTargets).map(([name, target]) =>
+    isEmbeddedWebSetting(name) && target?.isConnected ? createPortal(embeddedSettings[name], target, name) : null);
   const assistantUrl = consoleFrameUrl(linkedSession ? "/app/?session=" + encodeURIComponent(linkedSession) : "/app/");
   const renderConsoleTab = (tab: ConsoleTab) => tab.kind === "webapp" ? (
     <>
       <WebappTabFrame key={assistantUrl} src={assistantUrl} frameRef={webappFrameRef} tab="webapp"
-        title={phoneUi ? "Agents" : tab.title} onLoad={postAppearanceToWebapp} pending={!homeInitialized} blocked={agentsAwaitingDevice} />
+        title={phoneUi ? "Agents" : tab.title} onLoad={postAppearanceToWebapp}
+        onSettled={onWorkspaceReady} pending={!homeInitialized} blocked={agentsAwaitingDevice}
+        showLoading={workspaceReady || (viewportReady && !phoneUi)} />
       {agentsAwaitingDevice && <div className="agents-entry-placeholder">
         <button type="button" className="file-drawer-toggle" onClick={requestAgentsEntry}><MonitorUp size={18} /> 选择电脑</button>
       </div>}
     </>
-  ) : tab.kind === "session-dashboard" ? (
-    <CollaborationPane view="sessions" title="会话 Dashboard" onFrame={frame => { sessionDashboardFrame.current = frame; }} onLoad={postAppearanceToWebapp}/>
   ) : tab.kind === "remote-desktop" ? (
     <div style={{ height: "100%", background: "var(--ui-term-col-bg, #101014)" }} aria-busy={!remoteDesktopContentReady}>
-      <iframe ref={remoteDesktopFrameRef} className="webapp-frame" style={{ visibility: remoteDesktopContentReady ? "visible" : "hidden" }} src={consoleFrameUrl("/app/?view=remote-desktop")} title="远程桌面" onLoad={postAppearanceToWebapp} />
+      <iframe ref={remoteDesktopFrameRef} className="webapp-frame remote-desktop-frame" style={{ visibility: remoteDesktopContentReady ? "visible" : "hidden" }} src={consoleFrameUrl("/app/?view=remote-desktop")} title="远程桌面" onLoad={postAppearanceToWebapp} />
       {!remoteDesktopContentReady && <WorkspaceTabLoading tab="remote-desktop" overlay />}
     </div>
   ) : tab.kind === "calendar" ? (
     <WebappTabFrame frameRef={calendarFrameRef} tab="calendar" src={consoleFrameUrl("/app/?view=calendar")} title="智能体日历" onLoad={postAppearanceToWebapp} />
-  ) : tab.kind === "model-quotas" ? (
-    <WebappTabFrame frameRef={quotaFrameRef} tab="model-quotas" src={consoleFrameUrl("/app/?view=model-quotas")} title={tab.title} onLoad={postAppearanceToWebapp} />
   ) : tab.kind === "flowstudio" ? (
     <FlowStudioPane visible={tab.id === activeTerminalId} />
   ) : (
@@ -1145,33 +1078,17 @@ function AuthenticatedConsole({
   };
 
   if (WorkspaceApp) {
-    const utilityTabs = tabs.filter(tab => tab.kind !== "webapp" && tab.kind !== "session-dashboard");
+    const utilityTabs = tabs.filter(tab => tab.kind !== "webapp");
     const utilityActive = utilityTabs.some(tab => tab.id === activeTerminalId);
     // Keep the switcher mounted for computer/pairing dialogs, but let the
     // desktop header own every visible top-bar action. The wide workspace
     // must not show the browser-only avatar or a second toolbar.
     const headerAccessory = <div hidden>{computerSwitcher}</div>;
-    const browserTools = new Map([...toolbarTools, ...agentsOverflowActions].map(item => [item.id, item.content]));
-    const desktopTool = (id: WorkspaceHeaderAction["id"], toolId: string, label: string, group: WorkspaceHeaderAction["group"]): WorkspaceHeaderAction => ({
-      id, label, group, control: browserTools.get(toolId),
-    });
     const headerActions: WorkspaceHeaderAction[] = [
-      desktopTool("refresh", "refresh", "刷新页面", "workspace"),
-      desktopTool("running", "dashboard", "进行中的会话", "workspace"),
-      desktopTool("files", "files", "我的文件", "workspace"),
-      { id: "terminal", label: "新建终端页签", group: "workspace", control:
-        <button type="button" className="file-drawer-toggle" aria-label="新建终端页签" disabled={tabs.length >= 8}
-          onClick={addTerminal}><SquareTerminal size={17} aria-hidden="true" /></button> },
-      desktopTool("desktop-live", "remote", "远程桌面", "apps"),
-      computerManagement,
-      desktopTool("calendar", "calendar", "日历", "apps"),
-      { id: "model-quotas", label: "模型额度", group: "apps", control: modelQuotasControl },
-      desktopTool("install", "install", "安装应用", "apps"),
-      desktopTool("appearance", "theme", "皮肤", "settings"),
-      { id: "default-home", label: "默认首页", group: "settings", control: browserTools.get("default-home") },
-      { id: "shortcuts", label: "快捷链接", group: "settings", control: browserTools.get("shortcuts") },
-      { id: "codex-check", label: "检测 Codex", group: "settings", control: browserTools.get("codex-check") },
-      { id: "update", label: "检查更新", group: "settings", control: hasUpdateCheck && <UpdateCheckButton className="ui-icon-button" labelled /> },
+      { id: "install", label: "安装应用", group: "apps", control: embeddedSettings.install },
+      { id: "appearance", label: "皮肤", group: "settings", control: <ThemeChoices themeId={themeId} onThemeChange={setThemeId} /> },
+      { id: "codex-check", label: "检测 Codex", group: "settings", control: embeddedSettings["codex-check"] },
+      { id: "update", label: "检查更新", group: "settings", control: embeddedSettings.update },
     ];
     const previewSelection = selectedPage ? null : filePreview;
     const showFileDrawer = !selectedPage && drawerOpen && !desktopFullscreen;
@@ -1189,6 +1106,7 @@ function AuthenticatedConsole({
     const panes = <div className="collab-desktop-overlay workspace-browser-pane" hidden={!utilityActive && !selectedPage}>
       <div className={`app-main file-workspace-capable${showFileDrawer ? " file-workspace-open" : ""}${previewSelection ? " file-workspace-preview-open" : ""}`}>
         <div className="app-chat-surface workspace-browser-pane-content" ref={activityTrackRef}>
+          {utilityHeader}
           {utilityTabs.map(tab => <section className="workspace-browser-tab" data-console-tab={tab.id} key={tab.id}
             hidden={Boolean(selectedPage) || tab.id !== activeTerminalId}>
             <DeferredTabContent active={!tab.kind || tab.id === activeTerminalId}>{renderConsoleTab(tab)}</DeferredTabContent>
@@ -1200,57 +1118,50 @@ function AuthenticatedConsole({
     </div>;
     const shortcutId = "workspace-shortcut";
     const workspaceTabs = tabs.map(tab => {
-      const Icon = !tab.kind ? SquareTerminal : tab.kind === "session-dashboard" ? LayoutGrid :
+      const Icon = !tab.kind ? SquareTerminal :
         tab.kind === "remote-desktop" ? MonitorUp :
-          tab.kind === "calendar" ? CalendarDays : tab.kind === "model-quotas" ? PieChart : tab.kind === "flowstudio" ? LayoutGrid : MessagesSquare;
+          tab.kind === "calendar" ? CalendarDays : tab.kind === "flowstudio" ? LayoutGrid : MessagesSquare;
       return { id: tab.id, title: tab.title, icon: <Icon size={16} aria-hidden="true" />,
         closable: tab.kind !== "webapp", reorderable: true, onRename: tab.kind ? undefined : () => renameTerminal(tab) };
     });
     return <div className={`web-root wide-web-workspace${desktopFullscreen ? " is-remote-fullscreen" : ""}`} style={rootStyle}>
+      {workspaceDevicePicker}
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
-      {consoleDialogs}
       {homeInitialized && <WorkspaceApp browserWorkspace={{
         tabs: selectedPage ? [...workspaceTabs, { id: shortcutId, title: selectedPage.name, icon: <Globe size={16} aria-hidden="true" />,
           closable: true, reorderable: false, onRename: undefined }] : workspaceTabs,
         activeId: selectedPage ? shortcutId : activeTerminalId ?? WEBAPP_TAB.id, assistantId: WEBAPP_TAB.id,
-        dashboardActive: !selectedPage && activeTerminalId === SESSION_DASHBOARD_TAB.id,
+        accountName: auth.accountName,
+        accountAvatarUrl: auth.accountAvatarUrl,
+        accountId: auth.accountId,
+        accountOrigin: auth.accountConsoleOrigin ?? undefined,
+        workspaceDeviceName,
+        onLogout: auth.authMode === "cloud" || auth.accountConsoleOrigin ? auth.logout : undefined,
+        onOpenDevices: hasAccountWorkspace ? openDevicePicker : undefined,
         fullscreen: desktopFullscreen, headerActions, headerAccessory, panes, skin: themeId,
+        computersSettings: <ComputerSwitcher {...computerSwitcherProps} toolbarPanel="manage" embedded />,
         navigationLayout: navigationLayoutLoaded ? navigationLayout : undefined,
         files, treeOpen: showFileDrawer, previewOpen: Boolean(previewSelection && !desktopFullscreen),
         onSelect: id => { if (id !== shortcutId) { setSelectedPage(null); setActiveTerminalId(id); } },
         onClose: id => { if (id === shortcutId) setSelectedPage(null); else closeTerminal(id); },
-        onReorder: reorderTabs, onNavigate: navigateWorkspace,
+        onReorder: reorderTabs,
         onSessionDirectory: onWorkspaceSessionDirectory,
+        onOpenFileManager: () => setWorkspaceDrawer(true),
         onOpenArtifact: (path, line) => openWorkspaceArtifact({ path, line, requestId: ++artifactRequestId.current }),
-        onToggleFiles: toggleFileDrawer,
       }} />}
     </div>;
   }
 
+  const fileTabs = { active: drawerTab, onChange: setDrawerTab };
+  const closeFileTree = () => setDrawerOpen(false);
   return (
     <div className={`web-root${desktopFullscreen ? " is-remote-fullscreen" : ""}${settingsFullscreen ? " is-settings-fullscreen" : ""}`} style={rootStyle}>
       <style dangerouslySetInnerHTML={{ __html: CONSOLE_CSS }} />
-      {consoleDialogs}
+      {mobileSettings}
 
-      <div className="terminal-tabs">
-        {selectedPage && <div className="computer-page-heading"><button type="button" className="file-drawer-toggle" aria-label="返回电脑会话" title="返回电脑会话" onClick={() => setSelectedPage(null)}><ArrowLeft size={18} /></button><span>{selectedPage.name}</span><a className="file-drawer-toggle" href={selectedPage.url} target="_blank" rel="noopener noreferrer" aria-label="在新页面打开当前页面" title="打开原页面"><ExternalLink size={16} /></a></div>}
-        <div className="terminal-tab-group" hidden={Boolean(selectedPage)}>
-          <div className="terminal-tab-list" ref={tabBarRef}>
-            {tabs.map((tab) => (
-              <div key={tab.id} data-terminal-id={tab.id} draggable className={`terminal-tab ${tab.id === activeTerminalId ? "active" : ""}`} onDragStart={()=>{draggedTab.current=tab.id;}} onDragOver={(event)=>event.preventDefault()} onDrop={(event) => { event.preventDefault(); const source = draggedTab.current; draggedTab.current = null; if (source) reorderTabs(source, tab.id); }} onClick={() => {
-                setActiveTerminalId(tab.id);
-              }} onDoubleClick={() => { if (!tab.kind) renameTerminal(tab); }}>
-                <span>{phoneUi && tab.kind === "webapp" ? "Agents" : tab.title}</span>{tab.kind !== "webapp" && <button tabIndex={-1} onClick={(event) => { event.stopPropagation(); closeTerminal(tab.id); }}>×</button>}
-              </div>
-            ))}
-          </div>
-          <button type="button" className="terminal-add" aria-label="新建终端页签" title="新建终端页签"
-            disabled={tabs.length >= 8} onClick={addTerminal}><Plus size={16} aria-hidden="true" /></button>
-        </div>
-        <div className="terminal-connection">
-          {consoleToolbar}
-        </div>
-      </div>
+      {utilityHeader}
+      <div hidden>{computerSwitcher}</div>
+      {workspaceDevicePicker}
 
       {/* workspace: terminal first in DOM = fullscreen by default */}
       <main
@@ -1282,20 +1193,11 @@ function AuthenticatedConsole({
             Mounted only when opened so it never steals layout space. */}
         {drawerOpen && <div className="drawer-mask" onClick={() => setDrawerOpen(false)} />}
         <aside className={`tree-col ${drawerOpen ? "tree-col-open" : ""}`} style={S.treeCol}>
-          <div className="tree-head" style={S.treeHead}>
-            <button className={drawerTab==="files"?"drawer-tab-active":""} onClick={()=>setDrawerTab("files")}>文件</button>
-            <button className={drawerTab==="history"?"drawer-tab-active":""} onClick={()=>setDrawerTab("history")}>历史</button>
-            <span className="tree-cwd" style={S.treeCwd}>{cwdHint ?? ""}</span>
-            <button
-              style={{ ...S.iconBtn, marginLeft: "auto", flexShrink: 0 }}
-              onClick={() => setDrawerOpen(false)}
-              aria-label="close drawer"
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-          </div>
-          {drawerTab==="files" ? (!sessionDirectory || drawerOpen) && <FileTree
+          {drawerTab === "files" && (!sessionDirectory || drawerOpen) ? <FileTree
             key={fileTreeScope}
+            tabs={fileTabs}
+            onClose={closeFileTree}
+            visible={drawerOpen}
             ready={epoch > 0}
             followCwd={true}
             cwd={cwdHint}
@@ -1310,11 +1212,10 @@ function AuthenticatedConsole({
               setFileTreeRoot(root);
               setFileTreeFollow(following);
             }}
-          /> : historyPanel}
-          <div className="tree-foot" style={S.treeFoot}>
-            <span style={S.treeFootDot} />
-            <span>实时同步</span>
-          </div>
+          /> : <>
+            <FileTreeHeader tabs={fileTabs} onClose={closeFileTree} />
+            {drawerTab === "history" && historyPanel}
+          </>}
         </aside>
 
         {/* preview — third column when a file is tapped */}
@@ -1377,48 +1278,6 @@ const S: Record<string, React.CSSProperties> = {
     background: "var(--ui-tree-bg, #121218)",
     minHeight: 0,
     flexDirection: "column",
-  },
-  treeHead: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    padding: "10px 12px 4px",
-    fontSize: 11,
-    textTransform: "uppercase" as const,
-    letterSpacing: 1,
-    color: "#778",
-    flexShrink: 0,
-  },
-  treeCwd: {
-    fontSize: 10,
-    color: "#556",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    maxWidth: 150,
-    textTransform: "none" as const,
-    letterSpacing: 0,
-  },
-  treeFoot: {
-    display: "flex",
-    alignItems: "center",
-    gap: 7,
-    minHeight: 31,
-    padding: "6px 11px calc(env(safe-area-inset-bottom) + 6px)",
-    borderTop: "1px solid var(--ui-tabbar-border, #282832)",
-    boxShadow: "0 -5px 16px rgba(0,0,0,.22)",
-    background: "var(--ui-tab-bg, #15151c)",
-    color: "var(--ui-connection-text, #777789)",
-    fontSize: 10.5,
-    flexShrink: 0,
-  },
-  treeFootDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 99,
-    background: "var(--ui-success, #9ece6a)",
-    boxShadow: "0 0 0 2px color-mix(in srgb, var(--ui-success, #9ece6a) 12%, transparent)",
-    flexShrink: 0,
   },
   termCol: {
     minWidth: 0,

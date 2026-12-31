@@ -12,7 +12,7 @@ interface ComposerKeyEvent {
 /** IME candidate keys belong to the input method, including Safari's 229 fallback. */
 export function composerKeyAction(
   event: ComposerKeyEvent | KeyboardEvent,
-  state: { pickerOpen: boolean; pickerOptions?: number; predictionVisible?: boolean; running: boolean },
+  state: { pickerOpen: boolean; pickerOptions?: number; predictionVisible?: boolean; queueDraft?: boolean; running: boolean },
 ): "dismiss-picker" | "accept-option" | "next-option" | "previous-option" | "dismiss-prediction" | "accept-prediction" | "send-prediction" | "abort" | "send" | null {
   const native = "nativeEvent" in event ? event.nativeEvent : event;
   if (event.defaultPrevented || native.isComposing || native.keyCode === 229) return null;
@@ -23,6 +23,7 @@ export function composerKeyAction(
     return state.running ? "abort" : null;
   }
   if (!event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (event.key === "Enter" && state.queueDraft) return "send";
     if (state.pickerOptions) {
       if (event.key === "Tab" || event.key === "Enter") return "accept-option";
       if (event.key === "ArrowDown") return "next-option";
@@ -47,7 +48,7 @@ export function canAcceptPagePrediction(textarea: HTMLTextAreaElement, key: "Tab
     if (!tabTarget && !(inChat && focused.matches(".chat-messages"))) return false;
   }
   if (textarea.disabled || textarea.value || !textarea.getClientRects().length
-    || textarea.closest('[inert], [aria-hidden="true"], .task-pane:not(.is-active)')
+    || textarea.closest('[inert], [aria-hidden="true"]')
     || getComputedStyle(textarea).visibility !== "visible") return false;
   const overlays = doc.querySelectorAll('dialog[open], [aria-modal="true"], [role="dialog"], [role="menu"]');
   return !Array.from(overlays).some(element => element.getClientRects().length > 0);

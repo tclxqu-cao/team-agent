@@ -4,17 +4,17 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Build the macOS remote helper on Apple Silicon');
 const root = fileURLToPath(new URL('..', import.meta.url));
-const { version } = JSON.parse(await readFile(resolve(root, 'packages/runtime-darwin-arm64/package.json'), 'utf8'));
+const { version } = JSON.parse(await readFile(resolve(root, 'packages/distribution/runtime/darwin-arm64/package.json'), 'utf8'));
 if (!/^\d+\.\d+\.\d+(?:-preview\.\d+)?$/.test(version)) throw new Error('Invalid remote helper package version');
-const output = resolve(process.env.AGENT_REMOTE_HELPER_OUTPUT || resolve(root, 'packages/server/native/AgentRoam Remote Desktop.app'));
-const build = resolve(process.env.AGENT_REMOTE_HELPER_BUILD_DIR || resolve(root, 'packages/server/native/.build-remote'));
+const output = resolve(process.env.AGENT_REMOTE_HELPER_OUTPUT || resolve(root, 'packages/capabilities/remote-desktop/native/AgentRoam Remote Desktop.app'));
+const build = resolve(process.env.AGENT_REMOTE_HELPER_BUILD_DIR || resolve(root, 'packages/capabilities/remote-desktop/native/.build-remote'));
 await mkdir(build, { recursive: true });
 await mkdir(resolve(output, 'Contents/MacOS'), { recursive: true });
 const existing = await readFile(resolve(root, 'packages/desktop/native/desktop-input.swift'), 'utf8');
 const marker = '// Dispatch-driven stdin loop';
 if (!existing.includes(marker)) throw new Error('Desktop input source contract changed');
-await writeFile(resolve(build, 'main.swift'), existing.split(marker)[0] + '\n' + await readFile(resolve(root, 'packages/server/native/remote-helper/main.swift'), 'utf8'));
-const service = resolve(root, 'packages/server/native/remote-helper/service');
+await writeFile(resolve(build, 'main.swift'), existing.split(marker)[0] + '\n' + await readFile(resolve(root, 'packages/capabilities/remote-desktop/native/macos/main.swift'), 'utf8'));
+const service = resolve(root, 'packages/capabilities/remote-desktop/native/macos/service');
 // Some Command Line Tools installs keep a stale usr/include/swift/module.modulemap
 // next to the current bridging.modulemap; both define SwiftBridging, so every
 // swiftc run fails with "redefinition of module 'SwiftBridging'". swift-frontend

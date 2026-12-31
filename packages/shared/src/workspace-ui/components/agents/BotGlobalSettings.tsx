@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } fr
 import { ArrowLeft, Box, ChevronRight, Network, Sparkles } from "lucide-react";
 import type { ModelProfile } from "@agent/core/browser";
 import { profileIsConfigured, useSettingsStore } from "../../stores/settingsStore";
-import { useSettingsViewport } from "../settings/useSettingsViewport";
+import { useSettingsViewport } from "../settings/layout/useSettingsViewport";
 import BotSettingsFrame from "./BotSettingsFrame";
 
 type Capability = "enabledSkills" | "enabledMCPServers";
@@ -15,15 +15,15 @@ type SharedDefaults = Partial<Record<Capability, string[]>> & {
 };
 type Choice = { id: string; label: string };
 type SettingsPage = "defaults" | "mcp" | "models";
-const MCPServerList = lazy(() => import("../settings/MCPServerList"));
+const MCPServerList = lazy(() => import("../settings/integrations/MCPServerList"));
 const ModelSettings = lazy(() => import("../settings/SettingsPanel"));
 const capabilityRows = [
   { key: "enabledSkills", label: "技能", Icon: Sparkles },
   { key: "enabledMCPServers", label: "MCP 服务", Icon: Network },
 ] as const;
 
-const sections = [{ id: "model", label: "默认模型" },
-  ...capabilityRows.map(({ key, label }) => ({ id: key, label }))] as const;
+const sections = [{ id: "model", label: "默认模型", icon: Box },
+  ...capabilityRows.map(({ key, label, Icon }) => ({ id: key, label, icon: Icon }))] as const;
 
 export default function BotGlobalSettings({ mobileHome, onClose, onSaved }: {
   mobileHome?: boolean;
@@ -100,8 +100,9 @@ export default function BotGlobalSettings({ mobileHome, onClose, onSaved }: {
     }
   }
 
-  return <dialog ref={dialog} className="app-settings bot-settings" data-page="settings" data-mobile-home={mobileHome || undefined}
-    data-task-page-overlay="" aria-labelledby={titleId}
+  return <dialog ref={dialog} className={`app-settings bot-settings${!mobile && page === "defaults" ? " app-settings--workspace" : ""}`}
+    data-page="settings" data-mobile-home={mobileHome || undefined}
+    aria-labelledby={titleId}
     open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
     onCancel={event => { event.preventDefault(); if (page !== "defaults") setPage("defaults"); else if (!saving) dismissDialog(); }}
     onClick={event => {
@@ -124,6 +125,7 @@ export default function BotGlobalSettings({ mobileHome, onClose, onSaved }: {
       notice={error ? { message: error, error: true } : undefined}
       onRetry={() => { setError(""); setDraft(undefined); setReload(value => value + 1); }}>
       {draft && <>
+        {!mobile && <h2 className="bot-settings__section-title">{sections.find(section => section.id === active)?.label}</h2>}
         {draft.allowLegacyBrowserImport === false && <div className="personal-agent-account-actions">
           <button type="button" className="settings-button" disabled={saving} onClick={() => setPage("models")}>管理模型</button>
           <button type="button" className="settings-button" disabled={saving} onClick={() => setPage("mcp")}>管理 MCP</button>

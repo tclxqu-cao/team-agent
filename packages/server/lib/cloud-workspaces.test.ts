@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
-import { cloudWorkspaceIdentity, createCloudWorkspaces, isCloudWorkspaceProbe } from "./cloud-workspaces.mjs";
-import { requestWorkspaceDevices } from "./cloud-workspace-device-bridge.mjs";
+import { cloudWorkspaceIdentity, createCloudWorkspaces, isCloudWorkspaceProbe } from "@agent/cloud";
+import { requestWorkspaceDevices } from "@agent/cloud";
 
 const cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {

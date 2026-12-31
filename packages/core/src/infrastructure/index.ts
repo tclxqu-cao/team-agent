@@ -1,13 +1,12 @@
 // ── Infrastructure Layer ──
 // Concrete implementations of domain interfaces
-export { compoundTileEncodingCost, compoundPngBytes, encodeCompoundTiles, decodeCompoundTiles } from './live-view/compound-video-wire.js';
-export type { CompoundWireFormat, CompoundWireTile, BinaryCompoundTiles } from './live-view/compound-video-wire.js';
+export { compoundTileEncodingCost, compoundPngBytes, encodeCompoundTiles, decodeCompoundTiles } from '@agent/remote-desktop';
+export type { CompoundWireFormat, CompoundWireTile, BinaryCompoundTiles } from '@agent/remote-desktop';
 
 export { SQLiteDatabase, getDatabase } from './persistence/sqlite/SQLiteDatabase.js';
 export { SQLiteSettingsStore } from './persistence/settings/SQLiteSettingsStore.js';
 export { SQLiteSessionStore } from './persistence/session/SQLiteSessionStore.js';
 export { SQLiteParallelSessionStore } from './persistence/session/SQLiteParallelSessionStore.js';
-export { SQLiteMemoryStore } from './persistence/agent/SQLiteMemoryStore.js';
 export { SQLiteMCPServerStore } from './persistence/tool/SQLiteMCPServerStore.js';
 export { SQLiteSkillStore } from './persistence/tool/SQLiteSkillStore.js';
 export { SQLitePluginStore } from './persistence/tool/SQLitePluginStore.js';

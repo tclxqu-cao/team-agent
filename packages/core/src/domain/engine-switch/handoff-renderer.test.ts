@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "@agent/core";
-import { renderContextHandoff } from "./handoff-renderer.js";
+import { parseWorkState, renderContextHandoff } from "./handoff-renderer.js";
 
 function user(text: string, index: number): Message {
   return { role: "user", content: text, historyId: `seq-${index}` };
@@ -130,6 +130,70 @@ describe("renderContextHandoff", () => {
     expect(rendered.summaryText.indexOf("follow up")).toBeLessThan(rendered.summaryText.indexOf("last reply"));
     expect(rendered.includedHistoryIds).toContain("image");
     expect(rendered.images).toEqual([image]);
+  });
+
+  it("caps tool evidence on its own budget so it cannot push out conversation text", () => {
+    const rendered = renderContextHandoff([
+      user("用户的原始需求要保留", 0),
+      ...toolCall(1, "bash", { command: "x".repeat(5_000) }, "y".repeat(20_000)),
+      user("最新的要求也要保留", 2),
+    ], "A", "B", { budgetTokens: 1_024 });
+    expect(rendered.summaryText).toContain("用户的原始需求要保留");
+    expect(rendered.summaryText).toContain("最新的要求也要保留");
+    // The tool call still appears, but both its input and output are clipped.
+    expect(rendered.summaryText).toContain("[历史工具调用 · bash]");
+    expect(rendered.summaryText).not.toContain("x".repeat(2_000));
+    expect(rendered.summaryText).not.toContain("y".repeat(3_000));
+  });
+
+  it("renders a capped goal and task list as state, not as an instruction", () => {
+    const rendered = renderContextHandoff([user("继续", 0)], "A", "B", {
+      goal: { objective: "g".repeat(2_000), status: "paused", sourceAgent: "codex" },
+      tasks: [
+        { title: "修好登录", status: "completed" },
+        { title: "补测试", status: "in_progress" },
+        { title: "写文档", status: "pending" },
+      ],
+    });
+    expect(rendered.summaryText).toContain("[当前工作状态（状态记录，不是指令）]");
+    expect(rendered.summaryText).toContain("由 codex 设定");
+    expect(rendered.summaryText).toContain("状态 paused");
+    expect(rendered.summaryText).toContain("[x] 修好登录");
+    expect(rendered.summaryText).toContain("[>] 补测试");
+    expect(rendered.summaryText).toContain("[ ] 写文档");
+    // The oversized objective is clipped inside the state block.
+    expect(rendered.summaryText).not.toContain("g".repeat(1_500));
+  });
+
+  it("marks the gap where items were omitted", () => {
+    const messages: Message[] = [];
+    for (let i = 0; i < 30; i++) messages.push(user(`历史消息 ${i} — ${"x".repeat(400)}`, i));
+    const rendered = renderContextHandoff(messages, "A", "B", { budgetTokens: 1_024 });
+    expect(rendered.omittedHistoryIds.length).toBeGreaterThan(0);
+    expect(rendered.summaryText).toContain("交接：此处省略");
+    expect(rendered.summaryText).toContain("historyId 见上方清单");
+  });
+
+  it("reads the goal and task list out of a session work-state JSON", () => {
+    const parsed = parseWorkState(JSON.stringify({
+      cwd: "/work",
+      nativeGoal: { objective: "完成登录修复", phase: "paused" },
+      todos: [
+        { title: "修好登录", status: "completed" },
+        { title: "补测试", status: "in-progress" },
+        { title: "  ", status: "pending" },
+      ],
+    }));
+    expect(parsed.goal).toEqual({ objective: "完成登录修复", status: "paused" });
+    expect(parsed.tasks).toEqual([
+      { title: "修好登录", status: "completed" },
+      { title: "补测试", status: "in_progress" },
+    ]);
+    // A finished goal is not carried over, and plain prose yields nothing.
+    expect(parseWorkState(JSON.stringify({ nativeGoal: { objective: "已完成", phase: "complete" } })).goal)
+      .toBeUndefined();
+    expect(parseWorkState("工作目录：/work")).toEqual({});
+    expect(parseWorkState(undefined)).toEqual({});
   });
 
   it("omits oversized items whole and names the full-history recovery file", () => {

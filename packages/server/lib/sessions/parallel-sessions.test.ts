@@ -39,7 +39,7 @@ describe("shared parallel-session application service", () => {
     ports.createCustomer.mockResolvedValue({ id: "customer-session", title: "question", created: "now", updated: "now" });
     const group = await createParallelSessionGroup({ title: "question", cwd: ports.directory, agentTypes: ["customer-agent", "zcode"] });
     expect(ports.importProject).toHaveBeenCalledWith(ports.directory);
-    expect(ports.createCustomer).toHaveBeenCalledWith("question", "customer-project");
+    expect(ports.createCustomer).toHaveBeenCalledWith("question", "customer-project", ports.directory);
     expect(ports.create).toHaveBeenCalledWith({ agentType: "zcode", title: "question", cwd: ports.directory });
     expect(group.members[0]).toMatchObject({ projectId: "customer-project", messageQueueVersion: 1 });
   });

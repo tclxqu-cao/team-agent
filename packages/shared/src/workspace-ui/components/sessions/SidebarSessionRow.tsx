@@ -37,7 +37,8 @@ interface SidebarSessionRowProps {
   session: SidebarSessionRowModel;
   preview?: { text?: string; dateTime: string; time: string };
   /** 自定义预览头像块（用于 Bot / 群聊条目），默认使用 Agent 品牌图标 */
-  previewAvatar?: ReactNode;
+  previewAvatar?: ReactNode | ((status: ReactNode) => ReactNode);
+  showCompactAgent?: boolean;
   deleteLabel?: string;
   onSelect(): void;
   onToggleChildren?(): void;
@@ -49,6 +50,7 @@ export default function SidebarSessionRow({
   session,
   preview,
   previewAvatar,
+  showCompactAgent = true,
   deleteLabel = "删除会话",
   onSelect,
   onToggleChildren,
@@ -74,7 +76,7 @@ export default function SidebarSessionRow({
         title={[title, session.workspacePath].filter(Boolean).join("\n")}
       >
         {preview ? <>
-          {previewAvatar ?? <span className="session-preview-avatar" data-agent={session.agentType}>{agent}{status}</span>}
+          {typeof previewAvatar === "function" ? previewAvatar(status) : previewAvatar ?? <span className="session-preview-avatar" data-agent={session.agentType}>{agent}{status}</span>}
           <span className="session-preview-body">
             <span className="session-preview-heading">
               {pinMarker}
@@ -87,7 +89,7 @@ export default function SidebarSessionRow({
           {status}
           {pinMarker}
           <span className="sidebar-session-title">{title}</span>
-          {agent}
+          {showCompactAgent && agent}
         </>}
         {session.compatibility?.status === "checking" && (
           <span

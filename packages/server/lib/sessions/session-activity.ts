@@ -31,7 +31,7 @@ async function nativeActivity(): Promise<NativeActivity> {
   } finally { clearTimeout(timer); }
 }
 
-export async function sessionActivity(options: { includeInternal?: boolean } = {}): Promise<SessionActivitySnapshot> {
+export async function sessionActivity(options: { includeInternal?: boolean; botPreviews?: ReadonlyMap<string, string> } = {}): Promise<SessionActivitySnapshot> {
   const store = agentHost.getSessionStore();
   const [native, summaries, projects] = await Promise.all([
     nativeActivity(),
@@ -41,10 +41,11 @@ export async function sessionActivity(options: { includeInternal?: boolean } = {
   const hidden = options.includeInternal ? new Set<string>() : collaborationSessionIds();
   const paths = new Map(projects.map(project => [project.id, project.description]));
   const recent = Date.now() - 60_000;
-  const local: CatalogSession[] = summaries.filter(session => agentHost.isSessionRunning(session.id)
+  const local: CatalogSession[] = summaries.filter(session => options.botPreviews?.has(session.id) || agentHost.isSessionRunning(session.id)
     || Date.parse(session.created) >= recent || Date.parse(session.updated) >= recent).map(session => ({
     id: session.id, agentType: "customer-agent", title: session.title, cwd: paths.get(session.projectId) ?? "",
     projectId: session.projectId, updated: session.updated,
+    ...(options.botPreviews?.get(session.id) ? { lastUserMessage: options.botPreviews.get(session.id) } : {}),
     ...(session.parentSessionId ? { parentSessionId: session.parentSessionId } : {}),
     status: agentHost.isSessionRunning(session.id) ? "running" : session.status === "failed" ? "failed"
       : session.status === "completed" ? "completed" : "idle",

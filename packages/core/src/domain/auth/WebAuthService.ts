@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type {
+  AccountActivity,
   AuthSession,
   AuthStore,
   CloudDevice,
@@ -28,6 +29,8 @@ export type AuthErrorCode =
   | "INVITE_INVALID"
   | "FORBIDDEN"
   | "USERNAME_TAKEN"
+  | "PHONE_TAKEN"
+  | "PHONE_NOT_REGISTERED"
   | "DEVICE_CLAIMED";
 
 export class WebAuthError extends Error {
@@ -72,20 +75,95 @@ export class WebAuthService {
   }
 
   async login(username: string, password: string, client: AuthClientInfo): Promise<AuthResult> {
+    return this.createLoginSession(await this.authenticateCredentials(username, password, client.ip), client);
+  }
+
+  recordActivity(event: Omit<AccountActivity, "occurredAt">): void {
+    this.store.recordActivity({ ...event, occurredAt: this.now().toISOString() });
+  }
+
+  accountIdForLogin(username: string): string | null {
+    return this.store.findUserByNormalizedUsername(normalizeUsername(username))?.id ?? null;
+  }
+
+  async changePassword(auth: AuthenticatedSession, current: string, next: string, ip: string): Promise<void> {
+    if (typeof current !== "string" || !current || typeof next !== "string" || !next.trim()) {
+      throw new WebAuthError("INVALID_INPUT", "请输入当前密码和新密码", 400);
+    }
+    const owner = this.store.findUserById(auth.principal.userId);
+    if (!owner) throw new WebAuthError("UNAUTHENTICATED", "请重新登录", 401);
+    if (owner.usernameNormalized.startsWith("phone:")) {
+      throw new WebAuthError("INVALID_INPUT", "此账号使用手机验证码登录", 400);
+    }
+    validateCredentials(owner.usernameNormalized, next);
+    if (current === next) throw new WebAuthError("INVALID_INPUT", "新密码需与当前密码不同", 400);
+    const user = await this.authenticateCredentials(owner.usernameNormalized, current, ip);
+    const record = await hashPassword(next);
+    if (user.id !== owner.id || !this.store.changePassword(user, auth.principal.sessionId, record, ip, this.now().toISOString())) {
+      throw new WebAuthError("UNAUTHENTICATED", "登录或密码已变更，请重新登录", 401);
+    }
+  }
+
+  async loginDevice(username: string, password: string, ip: string, input: RegisterDeviceInput): Promise<DeviceRegistration> {
+    const user = await this.authenticateCredentials(username, password, ip);
+    return this.registerDevice(user.id, input);
+  }
+
+  async registerDeviceAccount(username: string, password: string, input: RegisterDeviceInput): Promise<DeviceRegistration> {
     const normalized = normalizeUsername(username);
+    validateCredentials(normalized, password);
+    const taken = new WebAuthError("USERNAME_TAKEN", "用户名已被使用，请登录或换一个用户名", 409);
+    const user = await this.createPublicUser(normalized, username.trim(), password, taken);
+    return this.registerDevice(user.id, input);
+  }
+
+  /** The account gateway consumes a code for this phone and installation before calling this method. */
+  async connectVerifiedPhoneDevice(phone: string, register: boolean, input: RegisterDeviceInput): Promise<DeviceRegistration> {
+    if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new WebAuthError("INVALID_INPUT", "手机号格式不正确", 400);
+    const username = `phone:${phone}`;
+    if (register) {
+      const taken = new WebAuthError("PHONE_TAKEN", "该手机号已注册，请使用验证码登录", 409);
+      const user = await this.createPublicUser(username, `手机尾号 ${phone.slice(-4)}`, randomToken(), taken);
+      return this.registerDevice(user.id, input);
+    }
+    const user = this.store.findUserByNormalizedUsername(username);
+    if (!user) throw new WebAuthError("PHONE_NOT_REGISTERED", "该手机号尚未注册", 404);
+    return this.registerDevice(user.id, input);
+  }
+
+  private async createPublicUser(usernameNormalized: string, usernameDisplay: string, password: string, taken: WebAuthError): Promise<User> {
+    if (this.needsSetup()) throw new WebAuthError("FORBIDDEN", "请先在服务器初始化管理员账号", 403);
+    if (this.store.findUserByNormalizedUsername(usernameNormalized)) throw taken;
+    const record = await hashPassword(password);
+    const now = this.now().toISOString();
+    try {
+      return this.store.createUser({
+        id: randomUUID(), usernameNormalized, usernameDisplay, isAdmin: false,
+        passwordHash: record.hash, passwordSalt: record.salt, passwordVersion: record.version,
+        createdAt: now, passwordChangedAt: now,
+      });
+    } catch (error) {
+      if (this.store.findUserByNormalizedUsername(usernameNormalized)) throw taken;
+      throw error;
+    }
+  }
+
+  private async authenticateCredentials(username: string, password: string, ip: string): Promise<User> {
+    const normalized = normalizeUsername(username);
+    if (normalized.startsWith("phone:")) throw new WebAuthError("INVALID_CREDENTIALS", "用户名或密码错误", 401);
     const now = this.now();
     const since = new Date(now.getTime() - FAILURE_WINDOW_MS).toISOString();
-    if (this.store.countRecentLoginFailures(normalized, client.ip, since) >= MAX_FAILURES) {
+    if (this.store.countRecentLoginFailures(normalized, ip, since) >= MAX_FAILURES) {
       throw new WebAuthError("RATE_LIMITED", "登录尝试过多，请稍后再试", 429);
     }
     const user = this.store.findUserByNormalizedUsername(normalized);
     const valid = user ? await verifyPassword(password, { hash: user.passwordHash, salt: user.passwordSalt, version: user.passwordVersion }) : false;
-    if (!user || !valid) {
-      this.store.recordLoginFailure(normalized, client.ip, now.toISOString());
+    if (!user || !valid || !this.store.findUserById(user.id)?.passwordHash.equals(user.passwordHash)) {
+      this.store.recordLoginFailure(normalized, ip, now.toISOString());
       throw new WebAuthError("INVALID_CREDENTIALS", "用户名或密码错误", 401);
     }
-    this.store.clearLoginFailures(normalized, client.ip);
-    return this.createLoginSession(user, client);
+    this.store.clearLoginFailures(normalized, ip);
+    return user;
   }
 
   createInvite(userId: string, expiresAt?: string): InviteIssue {
@@ -195,6 +273,10 @@ export class WebAuthService {
 
   listDevices(userId: string): CloudDevice[] {
     return this.store.listDevices(userId);
+  }
+
+  accountDisplayName(userId: string): string | undefined {
+    return this.store.findUserById(userId)?.usernameDisplay;
   }
 
   revokeDevice(userId: string, deviceId: string): boolean {

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { assertNativeTarget, sha256File } from "./native-binary.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const packageDir = resolve(root, process.argv[2] || "packages/cloudflared-darwin-arm64");
+const packageDir = resolve(root, process.argv[2] || "packages/distribution/cloudflared/darwin-arm64");
 const manifest = JSON.parse(await readFile(resolve(packageDir, "manifest.json"), "utf8"));
 if (manifest.assetFormat !== "tgz" && manifest.assetFormat !== "executable") {
   throw new Error(`unsupported cloudflared asset format: ${manifest.assetFormat}`);

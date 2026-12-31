@@ -8,3 +8,7 @@ export function setWorkspaceStorageScope(scope?: string): void {
 export function workspaceStorageKey(key: string): string {
   return accountScope ? `agentroam:account:${accountScope}:${key}` : key;
 }
+
+export function desktopWorkspaceStorageKey(key: string): string {
+  return accountScope?.startsWith("desktop:") ? workspaceStorageKey(key) : key;
+}

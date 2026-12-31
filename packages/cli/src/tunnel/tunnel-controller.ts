@@ -1,12 +1,12 @@
 import type { ChildProcess } from "node:child_process";
-import { setTimeout as delay } from "node:timers/promises";
 import type { PairingRoute, TunnelStatus } from "@agent/shared/contracts/tunnel-status";
 import { pairingNetworkRoutes } from "../network.js";
 import { waitForPublicReadiness } from "./public-readiness.js";
 import { resolveRelayProvider, selectRelay, type RelayOrchestratorOptions, type RelaySelection } from "./relay-orchestrator.js";
-import { readDefaultRelayUrl } from "./self-hosted-provider.js";
+import { hasCloudRelayAccount, readDefaultRelayUrl } from "./self-hosted-provider.js";
 
 type PairingRelay = "self-hosted" | "cloudflare";
+const reconnectDelaysMs = [1000, 2000, 5000, 10_000, 20_000, 30_000];
 
 /** Owns only the public route. Server, agents and terminals have a separate lifetime. */
 export class TunnelController {
@@ -15,6 +15,8 @@ export class TunnelController {
   private pairingRelays = new Map<PairingRelay, Promise<RelaySelection>>();
   private pending: { localOnly: boolean; result: Promise<TunnelStatus> } | null = null;
   private accountRefresh: Promise<TunnelStatus> | null = null;
+  private retryTimer?: NodeJS.Timeout;
+  private retryStep = 0;
   private stopped = false;
   private observers = new Set<(status: TunnelStatus) => void>();
   private state: TunnelStatus;
@@ -37,7 +39,7 @@ export class TunnelController {
     if (this.stopped) return [];
     const choices: PairingRoute[] = [];
     if (this.state.phase !== "unsupported") {
-      if (this.options.relay.cli.relayUrl || readDefaultRelayUrl()) choices.push({ id: "self-hosted", kind: "self-hosted" });
+      if (this.options.relay.cli.relayUrl || readDefaultRelayUrl() || hasCloudRelayAccount(this.options.relay.cli.dataDir)) choices.push({ id: "self-hosted", kind: "self-hosted" });
       choices.push({ id: "cloudflare", kind: "cloudflare" });
     }
     return choices.concat((this.options.networkRoutes ?? pairingNetworkRoutes)());
@@ -70,7 +72,7 @@ export class TunnelController {
   }
 
   private async publicPairingUrl(via: PairingRelay): Promise<string> {
-    if (via === "self-hosted" && !this.options.relay.cli.relayUrl && !readDefaultRelayUrl()) throw new Error("自建 HTTPS 入口地址未配置。");
+    if (via === "self-hosted" && !this.options.relay.cli.relayUrl && !readDefaultRelayUrl() && !hasCloudRelayAccount(this.options.relay.cli.dataDir)) throw new Error("自建 HTTPS 入口地址未配置。");
     if (resolveRelayProvider(this.options.relay.cli) === via) {
       const status = await this.connect();
       if (status.provider === via && status.phase === "ready" && status.accessUrl) return status.accessUrl;
@@ -99,12 +101,13 @@ export class TunnelController {
   connect(forcePublic = true): Promise<TunnelStatus> {
     return this.accountRefresh ?? this.connectCurrent(forcePublic);
   }
-  private connectCurrent(forcePublic: boolean): Promise<TunnelStatus> {
+  private connectCurrent(forcePublic: boolean, retry = false): Promise<TunnelStatus> {
     if (this.pending) {
       const { localOnly, result } = this.pending;
       return forcePublic && localOnly ? result.then(() => this.connect()) : result;
     }
     if (this.stopped || this.state.phase === "ready" || this.state.phase === "unsupported") return Promise.resolve(this.status());
+    if (!retry) this.resetRetry();
     this.set({ ...this.state, phase: "connecting", stage: "connecting", error: undefined });
     const localOnly = this.options.relay.cli.localOnly && !forcePublic;
     const result = this.attempt(localOnly).finally(() => { this.pending = null; });
@@ -113,6 +116,7 @@ export class TunnelController {
   }
   refreshAccount(): Promise<TunnelStatus> {
     if (this.accountRefresh) return this.accountRefresh;
+    this.resetRetry();
     this.accountRefresh = (async () => {
       await this.pending?.result;
       if (this.stopped || this.state.phase === "unsupported") return this.status();
@@ -126,11 +130,16 @@ export class TunnelController {
   }
   private async attempt(localOnly: boolean): Promise<TunnelStatus> {
     let lanUrl = this.options.relay.localUrl;
+    const accountBound = hasCloudRelayAccount(this.options.relay.cli.dataDir);
     try {
-      lanUrl = await this.options.lanUrl();
+      lanUrl = await this.currentLocalUrl();
       if (this.stopped) return this.status();
       this.set({ ...this.fallback(lanUrl), phase: "connecting", stage: "connecting" });
       await this.persist();
+      if (accountBound && !hasCloudRelayAccount(this.options.relay.cli.dataDir)) {
+        await this.commit(this.fallback(lanUrl));
+        return this.status();
+      }
       const result = await (this.options.select ?? selectRelay)({
         ...this.options.relay, lanUrl, signal: this.abort.signal,
         cli: { ...this.options.relay.cli, localOnly },
@@ -138,13 +147,20 @@ export class TunnelController {
       });
       if (this.stopped) { await result.tunnel?.close(); return this.status(); }
       this.selection = result;
-      const error = result.failures.length ? this.failureMessage() : undefined;
+      const retry = !localOnly && result.failures.some(f => f.provider === "self-hosted" && f.retryable !== false);
+      const error = result.failures.find(f => f.retryable === false)?.message
+        ?? (result.failures.length ? this.failureMessage(retry) : undefined);
       if (!result.tunnel) lanUrl = await this.currentLocalUrl();
       if (this.stopped) return this.status();
       await this.commit(result.tunnel
         ? { phase: "ready", mode: "public", provider: result.provider, accessUrl: `${result.publicUrl}/web` }
         : { ...this.fallback(lanUrl), phase: error ? "error" : "idle", error });
-      if (result.tunnel) void result.tunnel.exited.then(() => this.disconnected(result)).catch(error => this.report(error));
+      if (result.tunnel) {
+        this.resetRetry();
+        void result.tunnel.exited.then(() => this.disconnected(result, accountBound)).catch(error => this.report(error));
+      } else if (retry) {
+        this.scheduleRetry(accountBound);
+      }
     } catch (error) {
       if (!this.stopped) {
         this.report(error);
@@ -158,10 +174,11 @@ export class TunnelController {
     }
     return this.status();
   }
-  private failureMessage(): string {
+  private failureMessage(retry: boolean): string {
+    const hint = retry ? "将自动重连。" : "请检查电脑网络或代理后重试。";
     return this.state.stage === "checking"
-      ? "公网地址可达性检查未通过，请检查电脑网络或代理后重试。"
-      : "公网隧道连接失败或超时，请检查电脑网络后重试。";
+      ? "公网地址可达性检查未通过，" + hint
+      : "公网隧道连接失败或超时，" + hint;
   }
   private fallback(url: string): TunnelStatus {
     return { phase: "idle", mode: url === this.options.relay.localUrl ? "local" : "lan", provider: "lan", accessUrl: `${url}/web` };
@@ -169,18 +186,34 @@ export class TunnelController {
   private currentLocalUrl(): Promise<string> {
     return this.options.lanUrl().catch(() => this.options.relay.localUrl);
   }
-  private async disconnected(selection: RelaySelection): Promise<void> {
+  private resetRetry(): void {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.retryStep = 0;
+  }
+  private scheduleRetry(accountBound: boolean): void {
+    if (this.stopped || this.retryTimer) return;
+    const wait = reconnectDelaysMs[this.retryStep];
+    this.retryStep = Math.min(this.retryStep + 1, reconnectDelaysMs.length - 1);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      if (this.stopped || this.accountRefresh || this.state.phase !== "error") return;
+      const { cli } = this.options.relay;
+      // A background retry must never switch to an anonymous or third-party route after logout.
+      if (accountBound !== hasCloudRelayAccount(cli.dataDir) || resolveRelayProvider(cli) !== "self-hosted") return;
+      void this.connectCurrent(true, true).catch(error => this.report(error));
+    }, wait);
+    this.retryTimer.unref();
+  }
+  private async disconnected(selection: RelaySelection, accountBound: boolean): Promise<void> {
+    if (this.stopped || this.selection !== selection) return;
+    const url = await this.currentLocalUrl();
     if (this.stopped || this.selection !== selection) return;
     this.selection = null;
-    const url = await this.currentLocalUrl();
-    if (this.stopped) return;
-    await this.commit({ ...this.fallback(url), phase: "error", error: "公网连接已断开，请重试连接。" });
-    if (selection.provider !== "self-hosted") return;
-    for (const wait of [1000, 2000, 5000]) {
-      await delay(wait, undefined, { signal: this.abort.signal }).catch(() => {});
-      if (this.stopped || this.state.phase === "ready") return;
-      if ((await this.connect()).phase === "ready") return;
-    }
+    const retry = selection.provider === "self-hosted";
+    await this.commit({ ...this.fallback(url), phase: "error",
+      error: retry ? "公网连接已断开，将自动重连。" : "公网连接已断开，请重试连接。" });
+    if (retry) this.scheduleRetry(accountBound);
   }
   private set(status: TunnelStatus): void {
     this.state = status;
@@ -202,6 +235,7 @@ export class TunnelController {
   private report(error: unknown) { this.options.onError?.(error); }
   async close(): Promise<void> {
     this.stopped = true;
+    this.resetRetry();
     this.abort.abort();
     await this.accountRefresh?.catch(error => this.report(error));
     await this.pending?.result;

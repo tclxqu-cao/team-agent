@@ -10,7 +10,7 @@ const primary: CSSProperties = {
   color: "var(--ui-primary-text)",
 };
 
-export default function PwaInstallButton({ listenForGuide = true, bottomSheet = false }: { listenForGuide?: boolean; bottomSheet?: boolean }) {
+export default function PwaInstallButton({ listenForGuide = true, bottomSheet = false, embedded = false }: { listenForGuide?: boolean; bottomSheet?: boolean; embedded?: boolean }) {
   const [installed, setInstalled] = useState(false);
   const [guide, setGuide] = useState(false);
   const [portalNode, setPortalNode] = useState<HTMLElement | null>(null);
@@ -26,6 +26,13 @@ export default function PwaInstallButton({ listenForGuide = true, bottomSheet = 
     return () => { window.removeEventListener("agentroam:pwa-state", state); window.removeEventListener("agentroam:pwa-guide", showGuide); };
   }, [listenForGuide]);
   useEffect(() => { if (guide && !dialog.current?.open) dialog.current?.showModal(); }, [guide]);
+  if (embedded) return <div className="settings-install-guide">
+    {installed ? <p>当前已在主屏幕应用中打开。</p> : <>
+      {!bottomSheet && <p>桌面浏览器：点击地址栏的安装图标，或在浏览器菜单中选择安装。</p>}
+      <p>iPhone / iPad：在 Safari 点击分享按钮，再选择「添加到主屏幕」。</p>
+      <p>Android：打开浏览器菜单，选择「安装应用」或「添加到主屏幕」。</p>
+    </>}
+  </div>;
   return <>
     <button type="button" className="file-drawer-toggle pwa-install-button"
       title={installed ? "已添加到主屏幕" : "添加到主屏幕"} aria-label={installed ? "已添加到主屏幕" : "添加到主屏幕"}

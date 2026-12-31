@@ -19,7 +19,7 @@ import {
   settledPersonalAgentJob,
 } from "./personal-agent";
 import { needsPersonalAgentDevice } from "./personal-agent-access";
-import { personalAgentComputerEnabled, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
+import { personalAgentMainPreviews, personalAgentComputerEnabled, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
 
 const fixtures = vi.hoisted(() => {
   return {
@@ -394,6 +394,23 @@ describe("personal agent", () => {
     expect(last.items.map((item: { id: string }) => item.id)).toEqual([ids[1], ids[0]]);
     expect(last.nextCursor).toBeNull();
     expect((await get(`${query}&cursor=invalid`)).status).toBe(400);
+  });
+
+  it("previews only the last user input in each Bot main session", async () => {
+    const { bot } = await (await post({ action: "create-bot", profile })).json();
+    const { id } = await (await post({ action: "open", botId: bot.id })).json();
+    const other = await (await post({ action: "new-conversation", botId: bot.id, title: "other" })).json();
+    const store = new SQLiteSessionStore(fixtures.dir);
+    await store.replaceMessages(id, [
+      { role: "user", content: "first" },
+      { role: "user", content: "latest\n  question" },
+      { role: "assistant", content: "private response" },
+    ]);
+    await store.replaceMessages(other.id, [{ role: "user", content: "other request" }]);
+    expect(personalAgentMainPreviews().get(id)).toBe("latest question");
+    expect(personalAgentMainPreviews().has(other.id)).toBe(false);
+    expect((await post({ action: "delete-bot", botId: bot.id })).status).toBe(200);
+    expect(personalAgentMainPreviews().has(id)).toBe(false);
   });
 
   it("deletes the main transcript without deleting the Bot or exposing its private backing thread", async () => {

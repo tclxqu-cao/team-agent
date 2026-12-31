@@ -1,0 +1,52 @@
+{
+  "name": "@agent/remote-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./producer": {
+      "types": "./dist/producer.d.ts",
+      "default": "./dist/producer.js"
+    },
+    "./application/*.mjs": "./application/*.mjs",
+    "./interfaces/*.mjs": "./interfaces/*.mjs",
+    "./infrastructure/helpers/*.mjs": "./infrastructure/helpers/*.mjs",
+    "./infrastructure/media/*.mjs": "./infrastructure/media/*.mjs",
+    "./ui/BrowserLivePanel": "./ui/BrowserLivePanel.tsx",
+    "./ui/LiveViewSelect": "./ui/LiveViewSelect.tsx",
+    "./ui/browser-live-header-context": "./ui/browser-live-header-context.ts",
+    "./ui/desktop-live-setup": "./ui/desktop-live-setup.ts",
+    "./ui/remote-desktop-client": "./ui/remote-desktop-client.ts",
+    "./ui/desktop/DesktopLiveControlBanner": "./ui/desktop/DesktopLiveControlBanner.tsx",
+    "./ui/desktop/DesktopLiveSettings": "./ui/desktop/DesktopLiveSettings.tsx",
+    "./ui/input/clipboard": "./ui/input/clipboard.ts",
+    "./authorization-store": "./infrastructure/storage/authorization-store.mjs",
+    "./remote-component": "./infrastructure/helpers/remote-component.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build ./index.ts ./producer.ts --outdir ./dist --target node --format esm && bunx tsc --emitDeclarationOnly"
+  },
+  "dependencies": {
+    "fzstd": "0.1.1",
+    "ws": "^8.21.3",
+    "werift": "^0.24.4",
+    "zstd-codec": "0.1.5",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "lucide-react": "^0.468.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@agent/shared": "*"
+  }
+}

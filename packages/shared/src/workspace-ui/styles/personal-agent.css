@@ -260,7 +260,8 @@
 .personal-agent-workspace > .desktop-file-workspace.has-preview { flex-basis: var(--file-preview-column-width); }
 
 .personal-agent-workspace--desktop .personal-agent-workspace-sidebar { background: var(--bg-sidebar, var(--bg-deep)); }
-.personal-agent-workspace--desktop :is(.personal-agent-workspace-header, .chat-top-bar, .personal-agent-inspector-header) {
+.personal-agent-workspace--desktop :is(.personal-agent-workspace-header, .personal-agent-inspector-header),
+.personal-agent-workspace--desktop:not(.personal-agent-workspace--inline) .chat-top-bar {
   min-height: var(--workspace-title-row-height, 60px);
 }
 .personal-agent-workspace--desktop .personal-agent-workspace-header { padding: 4px 16px; }
@@ -326,7 +327,7 @@
   border-top: 1px solid var(--border-subtle);
 }
 .personal-agent-defaults > span { flex: 1; }
-.personal-agent-workspace-chat .chat-top-bar--desktop { padding-block: 3px; }
+.personal-agent-workspace:not(.personal-agent-workspace--inline) .personal-agent-workspace-chat .chat-top-bar--desktop { padding-block: 3px; }
 .personal-agent-chat-title { display: grid; gap: 2px; flex: 1; min-width: 0; line-height: 1.25; color: var(--text-primary); }
 .personal-agent-chat-title > strong,
 .personal-agent-chat-title > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -489,7 +490,7 @@ summary.personal-agent-compaction::-webkit-details-marker { display: none; }
 }
 
 @media (max-width: 899px) {
-  body[data-web-shell="1"] .personal-agent-workspace .chat-top-bar { padding-left: max(8px, env(safe-area-inset-left)) !important; }
+  body[data-web-shell="1"] .personal-agent-workspace:not(.personal-agent-workspace--inline) .chat-top-bar { padding-left: max(8px, env(safe-area-inset-left)) !important; }
   .personal-agent-workspace .personal-agent-workspace-menu { display: inline-flex; margin-inline-end: 4px; min-width: 40px; min-height: 40px; }
   .personal-agent-workspace-sidebar { position: absolute; inset: 0 auto 0 0; z-index: 21; display: none; width: min(82vw, 320px); }
   .personal-agent-workspace-sidebar.is-open { display: flex; }

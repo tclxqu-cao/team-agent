@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { compareComponentVersions, MacRemoteHelperApp, prepareMacRemoteComponent } from '@agent/server/remote-component';
+import { compareComponentVersions, MacRemoteHelperApp, prepareMacRemoteComponent } from '@agent/remote-desktop/remote-component';
 import { bundledRuntimePackages } from './bundled-runtime.mjs';
 
 const execute = promisify(execFile);

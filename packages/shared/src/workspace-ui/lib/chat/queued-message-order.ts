@@ -33,6 +33,8 @@ export interface DurableQueuedMessageLike extends UserMessageLike {
   images?: string[];
   fileAttachmentNames?: string[];
   queueItemId?: string;
+  /** Last native turn when queued. Null means the transcript was empty. */
+  queuedAfterTurnId?: string | null;
   isSteering?: boolean;
   isSteered?: boolean;
   isGoal?: boolean;
@@ -133,26 +135,38 @@ function findActiveNativeInput(
   history: DurableQueuedMessageLike[],
   activeItem: DurableQueueItemLike,
   activeMessageId: string,
-  isGoal = false,
+  { isGoal = false, source }: { isGoal?: boolean; source?: DurableQueuedMessageLike } = {},
 ): number {
+  if (!isGoal) {
+    // History replaces the local ID. The original send ID still identifies
+    // this input after the answer arrives, including identical consecutive sends.
+    const linked = history.findIndex(message => message.role === "user"
+      && message.sourceMessageId === activeMessageId && message.presentation?.executionTrace);
+    if (linked >= 0) return linked;
+    if (source?.isQueued && source.queuedAfterTurnId === undefined) return -1;
+  }
+  const queuedAfterTurnId = source?.queuedAfterTurnId;
   const latestNativeUserIndex = history.findLastIndex((message) => (
     message.role === "user" && message.presentation?.executionTrace
   ));
   const turnId = history[latestNativeUserIndex]?.presentation?.executionTrace?.turnId;
-  if (!turnId) return -1;
+  if (!turnId || turnId === queuedAfterTurnId) return -1;
   // Accepted steers belong to this turn even before their native segments arrive.
-  // A later ordinary input or a completed turn still rules out an older match.
+  // A later ordinary input still rules out an older match.
   if (history.slice(latestNativeUserIndex + 1).some((message) => (
     message.role === "user" && !message.isSteered
     && message.id !== activeMessageId && message.queueItemId !== activeItem.id
   ))) return -1;
-  if (history.some((message) => (
+  // History can include the answer before promotion reaches the renderer.
+  // Without a queue boundary an equal completed input may be an older send.
+  if (queuedAfterTurnId === undefined && history.some((message) => (
     message.role === "assistant" && message.presentation?.forkPoint?.turnId === turnId
   ))) return -1;
   return history.findIndex((message) => (
     message.role === "user"
     && message.presentation?.executionTrace?.turnId === turnId
     && (message.presentation.executionTrace.segmentIndex ?? 0) === 0
+    && (!message.sourceMessageId || message.sourceMessageId === activeMessageId)
     && Boolean(message.presentation.isGoal) === isGoal
     && message.content === activeItem.objective
     && (message.agentName === undefined || message.agentName === activeItem.messagePayload?.agentName)
@@ -165,7 +179,7 @@ function findPromotedGoalInput(
   const source = history.findIndex(row => row.role === "user" && (row.id === local.id || row.sourceMessageId === local.id));
   if (source >= 0) return source;
   const anchor = local.goalHistoryAnchor;
-  if (anchor === undefined) return findActiveNativeInput(history, goal, local.id, true);
+  if (anchor === undefined) return findActiveNativeInput(history, goal, local.id, { isGoal: true });
   const boundary = anchor === null ? -1 : history.findIndex(row => row.id === anchor || row.sourceMessageId === anchor);
   if (anchor !== null && boundary < 0) return -1;
   // Only a new initial input can acknowledge the local goal. Earlier equal
@@ -232,7 +246,8 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
   if (activeItem) {
     const current = currentByQueueId.get(activeItem.id);
     const activeMessageId = activeItem.sourceMessageId || current?.id || activeItem.id;
-    const nativeInputIndex = current ? -1 : findActiveNativeInput(history, activeItem, activeMessageId);
+    const source = current ?? history.find((message) => message.id === activeMessageId);
+    const nativeInputIndex = findActiveNativeInput(history, activeItem, activeMessageId, { source });
     const latestUserIndex = history.findLastIndex((message) => message.role === "user" && !message.isSteered);
     const historyIndex = nativeInputIndex >= 0 ? nativeInputIndex : history.findLastIndex((message, index) => (
       message.id === activeMessageId
@@ -241,12 +256,12 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
         !current
         && index === latestUserIndex
         && message.role === "user"
+        && (!message.sourceMessageId || message.sourceMessageId === activeMessageId)
         && !message.presentation?.executionTrace
         && message.content === activeItem.objective
       )
     ));
     const previous = historyIndex >= 0 ? history[historyIndex] : current;
-    const source = current ?? history.find((message) => message.id === activeMessageId);
     const hasSubsequentRuntimeActivity = historyIndex >= 0
       && history.slice(historyIndex + 1).some((message) => message.role === "assistant");
     const fileAttachmentNames = previous?.fileAttachmentNames ?? source?.fileAttachmentNames
@@ -254,6 +269,7 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
     const activeMessage = {
       ...(previous ?? {}),
       id: previous?.id || activeMessageId,
+      sourceMessageId: activeMessageId,
       role: "user",
       content: activeItem.objective,
       timestamp: previous?.timestamp ?? activeItem.createdAt,
@@ -283,8 +299,19 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
     }
   }
 
+  // A delayed waiting snapshot must not resurrect an already confirmed input.
+  const recordedSources = new Set<string>();
+  let latestTurnId: string | null = null;
+  if (state.queued.length) {
+    for (const row of history) {
+      if (row.role !== "user" || !row.presentation?.executionTrace) continue;
+      latestTurnId = row.presentation.executionTrace.turnId;
+      if (row.sourceMessageId) recordedSources.add(row.sourceMessageId);
+    }
+  }
   const queued = state.queued
     .filter((item) => item.kind === "message"
+      && !recordedSources.has(item.sourceMessageId || item.id)
       && !steeredMessageIds.has(item.sourceMessageId || item.id))
     .map((queuedItem) => {
       const item = visibleQueueMessage(queuedItem);
@@ -301,6 +328,7 @@ export function reconcileDurableQueuedMessages<T extends DurableQueuedMessageLik
         ...(fileAttachmentNames?.length ? { fileAttachmentNames } : {}),
         isQueued: true,
         queueItemId: item.id,
+        queuedAfterTurnId: current?.queuedAfterTurnId === undefined ? latestTurnId : current.queuedAfterTurnId,
       } as T;
     });
   const confirmedIds = new Set([state.active, ...state.queued, ...state.history]

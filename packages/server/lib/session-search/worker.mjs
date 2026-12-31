@@ -99,7 +99,7 @@ async function discoverFiles() {
     const found = new Set();
     const jobs = [];
     try {
-      for await (const path of transcriptPaths(root, agent === "codex" ? 3 : 1)) {
+      for await (const path of transcriptPaths(root, agent === "codex" ? 3 : 1, agent)) {
         const sessionId = fileSearchSessionId(agent, path);
         if (!sessionId) continue;
         found.add(sessionId);
@@ -226,7 +226,7 @@ for (const [agent, root] of Object.entries(roots.files)) {
     ignoreInitial: true,
   });
   const refresh = path => {
-    if (!path.endsWith(".jsonl") || !fileSearchSessionId(agent, path)) return;
+    if (!fileSearchSessionId(agent, path)) return;
     // Prioritize a notification about a new user message over startup backfill.
     if (!changedFiles.has(path)) changedFiles.set(path, { agent, path, readyAt: Date.now() + 60 });
     schedule(400);

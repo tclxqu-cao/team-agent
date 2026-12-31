@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -25,6 +25,7 @@ interface ManagedServiceConfig {
   dataDir: string;
   nodePath: string;
   cliPath: string;
+  runAsNode?: boolean;
 }
 
 interface StoredCloudAccount {
@@ -57,6 +58,11 @@ interface DesktopCloudAccountOptions {
   configPath?: string;
   request?: typeof fetch;
   runCli?: (config: ManagedServiceConfig, args: string[], timeoutMs: number) => Promise<void>;
+  devService?: {
+    nodePath: string;
+    cliPath: string;
+    resolveDataDir: (selectedDataDir: string) => Promise<string | undefined>;
+  };
 }
 
 export function normalizeCloudServer(value: string): string {
@@ -83,6 +89,7 @@ export class DesktopCloudAccount {
   private readonly configPath: string;
   private readonly request: typeof fetch;
   private readonly runCli: DesktopCloudAccountOptions["runCli"];
+  private readonly devService: DesktopCloudAccountOptions["devService"];
 
   constructor(
     private readonly resolveServiceDataDir: () => Promise<string>,
@@ -91,6 +98,7 @@ export class DesktopCloudAccount {
     this.configPath = options.configPath ?? join(homedir(), ".agentroam", "service", "config.json");
     this.runCli = options.runCli ?? runManagedCli;
     this.request = options.request ?? fetch;
+    this.devService = options.devService;
   }
 
   async status(): Promise<CloudAccountStatus> {
@@ -98,19 +106,6 @@ export class DesktopCloudAccount {
     await this.runCli!(config, ["account", "status", "--data-dir", config.dataDir], 20_000)
       .catch(error => { throw new Error(safeCliError(error, "读取云端账号状态失败")); });
     return this.readStatus(config, true);
-  }
-
-  async login(serverUrl: string): Promise<CloudAccountStatus> {
-    const normalized = normalizeCloudServer(serverUrl);
-    const config = await this.readManagedService();
-    await this.runCli!(
-      config,
-      ["account", "login", "--data-dir", config.dataDir, "--server", normalized],
-      6 * 60_000,
-    ).catch(error => { throw new Error(safeCliError(error, "服务器登录未完成，请重试")); });
-    const status = await this.readStatus(config);
-    if (!status.loggedIn) throw new Error("登录命令已结束，但本机设备凭证未就绪，请重试");
-    return status;
   }
 
   async logout(): Promise<CloudAccountStatus> {
@@ -122,6 +117,14 @@ export class DesktopCloudAccount {
 
   private async readManagedService(): Promise<ManagedServiceConfig> {
     const selectedDataDir = await this.resolveServiceDataDir();
+    if (this.devService) {
+      const dataDir = await this.devService.resolveDataDir(selectedDataDir);
+      if (dataDir && isAbsolute(dataDir)) {
+        const { nodePath, cliPath } = this.devService;
+        await access(cliPath).catch(() => { throw new Error("开发版 AgentRoam CLI 尚未构建"); });
+        return { dataDir, nodePath, cliPath, runAsNode: true };
+      }
+    }
     let value: Partial<ManagedServiceConfig>;
     try {
       value = JSON.parse(await readFile(this.configPath, "utf8")) as Partial<ManagedServiceConfig>;
@@ -202,13 +205,14 @@ async function runManagedCli(config: ManagedServiceConfig, args: string[], timeo
     timeout: timeoutMs,
     windowsHide: true,
     maxBuffer: MAX_CLI_OUTPUT,
-    env: sanitizedEnvironment(),
+    env: sanitizedEnvironment(config.runAsNode),
   });
 }
 
-function sanitizedEnvironment(): NodeJS.ProcessEnv {
+function sanitizedEnvironment(runAsNode = false): NodeJS.ProcessEnv {
   const environment = { ...process.env };
   delete environment.ELECTRON_RUN_AS_NODE;
+  if (runAsNode) environment.ELECTRON_RUN_AS_NODE = "1";
   delete environment.AGENTROAM_CLOUD_TOKEN;
   delete environment.AGENTROAM_DEVICE_TOKEN;
   return environment;

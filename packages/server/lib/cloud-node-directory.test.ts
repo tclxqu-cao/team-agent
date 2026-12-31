@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getDatabase } from "@agent/core";
 import { describe, expect, it } from "vitest";
-import { cloudRelayOrigin, createCloudNodeDirectory } from "./cloud-node-directory.mjs";
+import { cloudRelayOrigin, createCloudNodeDirectory } from "@agent/cloud";
 
 const first = { userId: "alice", id: "mac-mini" };
 const second = { userId: "alice", id: "macbook" };
@@ -36,6 +36,30 @@ describe("cloud device directory", () => {
     expect(directory.read(second.userId, second.id)).toBeNull();
     expect(directory.read("bob", first.id)).toBeNull();
   }));
+
+  it("migrates existing routes and only shares fresh LAN metadata with the owning account", () => {
+    const location = mkdtempSync(join(tmpdir(), "agentroam-cloud-directory-migration-"));
+    const database = getDatabase(location);
+    try {
+      database.db.exec(`CREATE TABLE cloud_node_directory (
+        device_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, origin TEXT, catalog TEXT, updated_at INTEGER NOT NULL
+      )`);
+      database.db.prepare("INSERT INTO cloud_node_directory VALUES (?, ?, ?, ?, ?)").run(first.id, first.userId, "https://device.example.test", "{}", 0);
+      let now = 0;
+      const directory = createCloudNodeDirectory(location, () => now);
+      expect(directory.read(first.userId, first.id)).toMatchObject({ origin: "https://device.example.test", catalog: {} });
+      expect(directory.readLanRoute(first.userId, first.id)).toBeNull();
+      const route = { addresses: ["192.168.1.8"], port: 3001, certificate: "fixture" };
+      directory.update(first, null, null, route);
+      expect(directory.readLanRoute(first.userId, first.id)).toEqual(route);
+      expect(directory.readLanRoute("bob", first.id)).toBeNull();
+      now += 45_000;
+      expect(directory.readLanRoute(first.userId, first.id)).toBeNull();
+    } finally {
+      database.close();
+      rmSync(location, { recursive: true, force: true });
+    }
+  });
 
   it("consumes a dispatch grant only once, on its owner and target device", () => fixture((directory, advance) => {
     const command = { action: "dispatch", projectId: "project", sessionId: "runtime:codex:thread", requestId: "intent-1" };

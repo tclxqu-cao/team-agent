@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createCloudNodeHeartbeat } from "./cloud-node-heartbeat.mjs";
+import { createCloudNodeHeartbeat } from "@agent/cloud";
 
 const directories: string[] = [];
 
@@ -60,5 +60,32 @@ describe("cloud node heartbeat", () => {
     await expect(heartbeat.sync()).resolves.toEqual({ state: "unauthorized" });
     rmSync(join(root, "cloud", "device-token"));
     await expect(heartbeat.sync()).resolves.toEqual({ state: "signed-out" });
+  });
+
+  it("advertises a live route only when it matches the enrolled account relay", async () => {
+    const root = fixture();
+    const deviceId = "62890b43-10ad-4fe5-bdec-cfe210de51a5";
+    const name = `d-${deviceId.replaceAll("-", "")}`;
+    writeFileSync(join(root, "cloud", "account.json"), JSON.stringify({
+      version: 1, serverUrl: "https://dots.example.com", accountId: "account-1", nodeId: deviceId,
+    }));
+    let publicUrl = `https://${name}.relay.example.com/web`;
+    const origins: unknown[] = [];
+    const response = { accountId: "account-1", device: { id: deviceId }, relayOrigin: "https://relay.example.com" };
+    const request = vi.fn(async (url: URL, init?: RequestInit) => {
+      if (url.pathname.endsWith("/heartbeat")) origins.push(JSON.parse(String(init?.body)).origin);
+      return Response.json(response);
+    });
+    const heartbeat = createCloudNodeHeartbeat({
+      dataDir: root, request, loadPublicUrl: async () => publicUrl, log: { info: vi.fn() },
+    });
+    await heartbeat.sync();
+    await heartbeat.sync();
+    expect(request).toHaveBeenCalledTimes(3);
+    publicUrl = `https://${name}.unrelated.example.com/web`;
+    await heartbeat.sync();
+    publicUrl = "";
+    await heartbeat.sync();
+    expect(origins).toEqual([`https://${name}.relay.example.com`, `https://${name}.relay.example.com`, null, null]);
   });
 });

@@ -4,7 +4,7 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { MacRemoteHelperApp } from "../../server/lib/remote-control/macos-helper-app.mjs";
+import { MacRemoteHelperApp } from "@agent/remote-desktop/remote-component";
 import { prepareBundledMacRemoteComponent } from "./bundled-remote-component.mjs";
 
 const roots: string[] = [];

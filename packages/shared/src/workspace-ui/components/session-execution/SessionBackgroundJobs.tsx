@@ -1,3 +1,4 @@
+import { useConversationApi } from "../../lib/connection/ConversationApiContext";
 import { isPageActive } from "../../lib/connection/page-activity";
 import { useEffect, useId, useRef, useState } from "react";
 import { RefreshCw, Square, Terminal, X } from "lucide-react";
@@ -10,6 +11,7 @@ const statusLabels: Record<RuntimeBackgroundJob["status"], string> = {
 };
 
 function JobOutput({ sessionId, jobId, snapshot }: { sessionId: string; jobId: string; snapshot: boolean }) {
+  const conversationApi = useConversationApi();
   const [value, setValue] = useState<RuntimeBackgroundJobOutput | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -19,7 +21,7 @@ function JobOutput({ sessionId, jobId, snapshot }: { sessionId: string; jobId: s
       if (disposed || inFlight || (!snapshot && !isPageActive())) return;
       inFlight = true;
       try {
-        const api = window.agentApi;
+        const api = conversationApi;
         if (!api?.getSessionBackgroundJobOutput) throw new Error("当前服务未提供任务输出接口，请更新服务");
         const next = await api.getSessionBackgroundJobOutput(sessionId, jobId);
         if (!disposed) { setValue(next); setError(null); }

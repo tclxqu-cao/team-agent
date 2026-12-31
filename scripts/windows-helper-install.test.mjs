@@ -4,7 +4,7 @@ import { afterEach, test } from 'node:test';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { WindowsRemoteHelperApp, WINDOWS_HELPER_EXECUTABLE as exe, WINDOWS_HELPER_METADATA as metadata, windowsHelperInstallDirectory } from '../packages/server/lib/remote-control/windows-helper-app.mjs';
+import { WindowsRemoteHelperApp, WINDOWS_HELPER_EXECUTABLE as exe, WINDOWS_HELPER_METADATA as metadata, windowsHelperInstallDirectory } from '../packages/capabilities/remote-desktop/infrastructure/helpers/windows-helper-app.mjs';
 
 const roots = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(path => rm(path, { recursive: true, force: true }))); });

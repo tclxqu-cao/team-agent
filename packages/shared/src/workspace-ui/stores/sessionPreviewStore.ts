@@ -9,6 +9,15 @@ export const useSessionPreviews = create<ReadonlyMap<string, Preview>>(() => new
 
 export function showSentPreview(sessionId: string, input: string, messageId?: string) {
   if (isPersonalAgentSessionId(sessionId)) return;
+  showInputPreview(sessionId, input, messageId);
+}
+
+export function showBotMainPreview(mainSessionId: string, sessionId: string, input: string, messageId?: string) {
+  if (sessionId !== mainSessionId || !isPersonalAgentSessionId(sessionId)) return;
+  showInputPreview(sessionId, input, messageId);
+}
+
+function showInputPreview(sessionId: string, input: string, messageId?: string) {
   const text = sessionPreviewText(input);
   if (!text) return;
   const next = new Map(useSessionPreviews.getState());
@@ -21,7 +30,7 @@ export function showSentPreview(sessionId: string, input: string, messageId?: st
 export function reviseSentPreview(sessionId: string, messageId: string, replacement?: string) {
   const current = useSessionPreviews.getState();
   if (current.get(sessionId)?.messageId !== messageId) return;
-  if (replacement) return showSentPreview(sessionId, replacement, messageId);
+  if (replacement) return showInputPreview(sessionId, replacement, messageId);
   const next = new Map(current);
   next.delete(sessionId);
   useSessionPreviews.setState(next, true);

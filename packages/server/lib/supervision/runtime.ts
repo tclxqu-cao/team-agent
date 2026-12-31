@@ -193,7 +193,8 @@ export class ServerSupervisionRuntime implements SupervisionRuntime {
     return queueReceipt(state, actionId, snapshot);
   }
   async handoff(state: SupervisionState, source: MonitoredSession, target: MonitoredSession, text: string, actionId: string, signal: AbortSignal): Promise<InterventionReceipt> {
-    const owner = state.group.members.find(member => member.id === state.group.ownerId)!;
+    const owner = state.group.members.find(member => member.id === state.group.ownerId);
+    if (!owner) throw new Error("自动交接需设置群主，请人工确认交接");
     const observations = await Promise.all([this.observe(source), this.observe(target)]);
     const output = await this.reason(state, owner, "handoff-owner", `你是群主 ${owner.name}，职责：${owner.role}。监工发现原有交接链断档。请核对现有任务关系，整理已有上下文、成果路径、验收条件与下一步，确保接收方可据此衔接。只输出 JSON，不调用工具或自行发送；禁止扩大任务范围。没有明确交接依据时拒绝并说明原因。\n来源与目标：${JSON.stringify(observations)}\n监工证据：${text}\n输出 {"approved":true,"message":"完整交接上下文及已有成果引用"} 或 {"approved":false,"message":"缺少依据或需要的业务决策"}`, signal);
     const result = z.object({ approved: z.boolean(), message: z.string().min(1).max(20000) }).parse(jsonObject(output));
@@ -213,7 +214,7 @@ export class ServerSupervisionRuntime implements SupervisionRuntime {
       sessionId: incident.sessionId,
       kind: incident.status === "waiting" ? "approval" : "completion",
       title: `${group.name} · ${incident.status === "waiting" ? "需要你决策" : incident.kind === "handoff" ? "交接已衔接" : incident.kind === "delivery" ? "交付已确认" : "会话已恢复"}`,
-      body: incident.message.slice(0, 160), url: `/app/?view=session-dashboard&groupId=${encodeURIComponent(group.id)}`,
+      body: incident.message.slice(0, 160), url: `/app/?view=collaboration&groupId=${encodeURIComponent(group.id)}`,
     });
     const supervisor = group.members.find(member => member.id === group.monitoring?.supervisorId);
     this.record({ groupId: group.id, sender: supervisor?.name ?? "监工", senderAgentType: supervisor?.agentType, incidentId: incident.id }, { direction: "sent", title: "发送监工提醒", recipient: "你", content: incident.message, sessionId: incident.sessionId, sessionTitle: incident.sessionTitle, status: incident.status });

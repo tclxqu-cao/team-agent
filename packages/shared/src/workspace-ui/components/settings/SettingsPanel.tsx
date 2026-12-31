@@ -2,14 +2,15 @@ import { SettingsListSearch, SyncButton, useSettingsFilter, useModelDraft } from
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRightLeft, Bell, BellRing, Box, Check, CheckCheck, GitBranch, ListChecks, MessageCircleQuestion, Monitor, Plus, Trash2, Volume2 } from "lucide-react";
-import { hasAutoCreateWorktreeChanges, hasTaskNotificationChanges, useSettingsStore } from "../../stores/settingsStore";
+import { useSettingsScope } from "./layout/SettingsScope";
 import type { MagpieConnectionInput, MagpieModel, ModelProfile } from "../../../contracts/agent-api.d.ts";
 import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
 
 import MacDesktopUnlockSettings from "./MacDesktopUnlockSettings";
-import DesktopLiveSettings from "../live-view/DesktopLiveSettings";
+import DesktopLiveSettings from "../live-view/desktop/DesktopLiveSettings";
+import SearchShortcutSettings from "./SearchShortcutSettings";
 import VoiceWakeSettings from "./VoiceWakeSettings";
-import SettingsSplitPane from "./SettingsSplitPane";
+import SettingsSplitPane from "./layout/SettingsSplitPane";
 
 const PROVIDERS = [
   { value: "magpie", label: "Magpie" },
@@ -42,20 +43,22 @@ function isStoredKey(apiKey: string) {
 
 export function ModelSettings() { return <SettingsPanel modelsOnly />; }
 
-export default function SettingsPanel({ modelsOnly = false, actions, links }: {
+export default function SettingsPanel({ modelsOnly = false, actions, links, remoteDevice }: {
   modelsOnly?: boolean;
   actions?: HTMLDivElement | null;
   links?: ReactNode;
+  remoteDevice?: boolean;
 }) {
+  const { api, store: useScopedSettings, cloud } = useSettingsScope();
   const matches = useSettingsFilter();
   const initialModel = useModelDraft();
   const {
     revision,
     profiles, activeProfileId,
-    taskNotifications, autoCreateWorktree,
+    taskNotifications, autoCreateWorktree, hasGeneralChanges,
     setField, loadFromSystem, saveToSystem,
     switchActiveProfile,
-  } = useSettingsStore();
+  } = useScopedSettings();
 
   const panelRef = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,7 +72,7 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
   const [isNew, setIsNew] = useState(!!initialModel);
   const [draft, setDraft] = useState<Omit<ModelProfile, "id">>({ ...emptyProfile(), ...initialModel });
 
-  useEffect(() => { loadFromSystem(); }, []);
+  useEffect(() => { void loadFromSystem(); }, [loadFromSystem]);
 
   const startNew = () => {
     setNotice(null);
@@ -136,9 +139,9 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
       const savedProfile = { ...draft, id: editing?.id ?? crypto.randomUUID() };
       const next = isNew ? [...profiles, savedProfile]
         : profiles.map(profile => profile.id === savedProfile.id ? savedProfile : profile);
-      await window.agentApi.saveSettings({ profiles: next, revision });
+      await api.saveSettings({ profiles: next, revision });
       await loadFromSystem();
-      startEdit(useSettingsStore.getState().profiles.find(profile => profile.id === savedProfile.id) ?? savedProfile);
+      startEdit(useScopedSettings.getState().profiles.find(profile => profile.id === savedProfile.id) ?? savedProfile);
       setActionNotice({ message: "模型配置保存成功", type: "success" });
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "模型配置保存失败");
@@ -152,7 +155,7 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
     const remaining = profiles.filter(profile => !ids.includes(profile.id));
     const active = ids.includes(activeProfileId) ? remaining[0]?.id ?? "" : activeProfileId;
     try {
-      await window.agentApi.saveSettings({
+      await api.saveSettings({
         revision, profiles: remaining, activeProfileId: active,
         ...(remaining.length === 0 ? { modelId: "" } : {}),
       });
@@ -164,7 +167,7 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
 
   const onMagpieSaved = async () => {
     await loadFromSystem();
-    const nextProfiles = useSettingsStore.getState().profiles;
+    const nextProfiles = useScopedSettings.getState().profiles;
     const savedProfile = nextProfiles.find(profile => profile.magpieConnectionId &&
       (profile.magpieConnectionId === editing?.magpieConnectionId || !profiles.some(before => before.id === profile.id)));
     if (savedProfile) startEdit(savedProfile);
@@ -196,7 +199,7 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
   const saveGeneral = <button type="button"
     className={links ? "app-settings__header-action app-settings__header-action--save" : "settings-button settings-button--primary"}
     aria-label={savingReminders ? "保存中" : "保存设置"}
-    data-changed={hasTaskNotificationChanges(taskNotifications) || hasAutoCreateWorktreeChanges(autoCreateWorktree)}
+    data-changed={hasGeneralChanges()}
     disabled={savingReminders} onClick={handleSaveGeneral}>
     {links ? <Check size={22} aria-hidden="true" /> : savingReminders ? "保存中…" : "保存设置"}
   </button>;
@@ -294,17 +297,18 @@ export default function SettingsPanel({ modelsOnly = false, actions, links }: {
           </div>
         </section>
         <section className="settings-group">
-          <h3><Monitor size={18} aria-hidden="true" />工作区</h3>
+          <h3><Monitor size={18} aria-hidden="true" />会话</h3>
           <label className="settings-row">
             <GitBranch size={18} aria-hidden="true" /><span>新会话自动创建 Worktree</span>
             <input type="checkbox" role="switch" className="settings-switch" checked={autoCreateWorktree} disabled={savingReminders}
               onChange={event => setField("autoCreateWorktree", event.target.checked)} />
           </label>
         </section>
-        <DesktopLiveSettings />
-        <VoiceWakeSettings />
+        <SearchShortcutSettings />
+        {!cloud && <DesktopLiveSettings />}
+        {!cloud && !remoteDevice && <VoiceWakeSettings />}
         {links}
-        <MacDesktopUnlockSettings />
+        {!cloud && <MacDesktopUnlockSettings />}
         {actions ? createPortal(saveGeneral, actions) : saveGeneral}
       </>)}
       <AppActionNotice notice={actionNotice} onDismiss={setActionNotice}
@@ -338,6 +342,7 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
   onCancel: () => void;
   onSaving: (saving: boolean) => void;
 }) {
+  const { api } = useSettingsScope();
   const saved = savedProfiles[0];
   const connectionId = saved?.magpieConnectionId;
   const legacyProfileId = saved?.provider === "openai" ? saved.id : undefined;
@@ -365,20 +370,20 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
     setPending("list");
     setError("");
     try {
-      setModels((await window.agentApi.listMagpieModels(connection)).models);
+      setModels((await api.listMagpieModels(connection)).models);
     } catch (error) {
       setError(error instanceof Error ? error.message : "拉取模型失败");
     } finally {
       setPending(null);
     }
-  }, []);
+  }, [api]);
 
   const save = async () => {
     setPending("save");
     onSaving(true);
     setError("");
     try {
-      await window.agentApi.saveMagpieModels({ ...input, modelIds: [...selected], revision });
+      await api.saveMagpieModels({ ...input, modelIds: [...selected], revision });
       await onSaved();
     } catch (error) {
       setError(error instanceof Error ? error.message : "保存模型失败");
@@ -465,7 +470,7 @@ function MagpieForm({ savedProfiles = [], initialConnection, revision, onSaved, 
           )}
         </>
       )}
-      {error && <div role="alert" style={{ color: "var(--danger)", fontSize: 13 }}>{error}</div>}
+      {error && <div role="alert" style={{ color: "var(--danger)", fontSize: "var(--settings-text-size, 13px)" }}>{error}</div>}
     </div>
   );
 }

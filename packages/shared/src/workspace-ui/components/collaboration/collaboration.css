@@ -1,5 +1,4 @@
-.collab-page,
-.collab-create {
+.collab-page {
   color: var(--text-primary);
   font-family: var(--font-body, inherit);
   font-size: 14px;
@@ -13,7 +12,6 @@
   background: var(--chat-history-bg, var(--bg-surface, #ffffff));
 }
 .collab-page button,
-.collab-create button,
 .collab-launch,
 .collab-group-list button {
   display: inline-flex;
@@ -29,17 +27,14 @@
   font: inherit;
 }
 .collab-page button:hover,
-.collab-create button:hover,
 .collab-launch:hover {
   background: var(--control-hover);
 }
-.collab-page button:focus-visible,
-.collab-create :is(button, summary):focus-visible {
+.collab-page button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.collab-page button:disabled,
-.collab-create button:disabled {
+.collab-page button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -70,8 +65,7 @@
   font-size: 12px;
 }
 .collab-page h1,
-.collab-page h2,
-.collab-create h2 {
+.collab-page h2 {
   margin: 4px 0 0;
   font-weight: 650;
 }
@@ -622,8 +616,7 @@
   color: var(--text-secondary);
   font-size: 10px;
 }
-.collab-page .collab-primary,
-.collab-create .collab-primary {
+.collab-page .collab-primary {
   background: var(--accent);
   color: var(--text-inverse, #ffffff);
   border-color: transparent;
@@ -692,397 +685,6 @@
   backdrop-filter: blur(4px);
   padding: 20px;
   box-sizing: border-box;
-}
-.collab-create {
-  --settings-panel: color-mix(in srgb, var(--bg-deepest, #f5f6fa) 67%, var(--bg-surface, #ffffff));
-  --settings-nav: var(--bg-deep, #eef0f6);
-  --settings-card-tone: color-mix(in srgb, var(--bg-deep, #eef0f6) 70%, var(--bg-surface, #ffffff));
-  --settings-card: var(--settings-card-tone);
-  --settings-control: color-mix(in srgb, var(--settings-card-tone) 72%, var(--bg-surface, #ffffff));
-  --settings-selected: color-mix(in srgb, var(--accent, #4f6ef7) 12%, var(--settings-card));
-  --settings-ink: color-mix(in srgb, var(--accent, #4f6ef7) 84%, var(--text-primary, #111827));
-  --settings-pad: 30px;
-  background:
-    radial-gradient(ellipse 72% 26% at 56% 0, color-mix(in srgb, var(--accent) 11%, transparent), transparent),
-    linear-gradient(to bottom, color-mix(in srgb, var(--accent) 7%, transparent), transparent 25%),
-    var(--settings-panel);
-  border: 1px solid var(--border-default);
-  border-radius: 18px;
-  width: min(818px, 100%);
-  height: min(820px, calc(100dvh - 40px));
-  max-height: calc(100dvh - 40px);
-  display: grid;
-  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
-  min-height: 0;
-  box-sizing: border-box;
-  overflow: hidden;
-  box-shadow: 0 20px 60px rgb(0 0 0 / 16%), 0 4px 16px rgb(0 0 0 / 7%);
-}
-:root[data-skin="glass"] .collab-create {
-  --settings-panel: var(--glass-surface);
-  --settings-card: color-mix(in srgb, var(--settings-card-tone) 63%, transparent);
-}
-.collab-create-header {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 20px var(--settings-pad) 9px;
-}
-.collab-create-avatar {
-  flex: none;
-  width: 60px;
-  height: 60px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  color: var(--text-inverse, #ffffff);
-  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 70%, var(--bg-elevated)), var(--accent) 75%);
-  box-shadow: 0 6px 18px var(--accent-glow);
-}
-.collab-create-headline {
-  flex: 1;
-  min-width: 0;
-}
-.collab-create-headline .collab-eyebrow {
-  color: var(--settings-ink);
-}
-.collab-create h2 {
-  margin: 0;
-  font: 670 23px/1.35 var(--font-display, var(--font-body, inherit));
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.collab-create > header .collab-create-close {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-secondary);
-}
-.collab-create-nav {
-  display: flex;
-  gap: 4px;
-  margin: 0 var(--settings-pad);
-  border-bottom: 1px solid var(--border-default);
-  overflow-x: auto;
-}
-.collab-create-nav button {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 9px 15px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font: 500 14px/1.35 var(--font-body, inherit);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.collab-create-nav button:hover {
-  background: transparent;
-  color: var(--text-primary);
-}
-.collab-create-nav button.is-active {
-  color: var(--settings-ink);
-  font-weight: 650;
-  box-shadow: inset 0 -3px var(--accent);
-}
-.collab-create-count {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 99px;
-  background: var(--settings-selected);
-  color: var(--settings-ink);
-}
-.collab-create-scroll {
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-  min-height: 0;
-  overscroll-behavior: contain;
-  padding: 16px var(--settings-pad) 18px;
-}
-.collab-tab-panel {
-  flex: 0 0 auto;
-}
-.collab-tab-panel--sessions {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.collab-tab-panel[hidden] {
-  display: none;
-}
-.collab-create label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-  min-width: 0;
-}
-.collab-create input,
-.collab-create textarea,
-.collab-create select {
-  box-sizing: border-box;
-  min-width: 0;
-  width: 100%;
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  padding: 10px 11px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.4;
-}
-.collab-create :is(input, select) {
-  height: 36px;
-  min-height: 36px;
-  padding-block: 0;
-  margin: 0;
-}
-.collab-create :is(input, select, textarea, .collab-directory-picker):focus,
-.collab-create :is(input, select, textarea, .collab-directory-picker):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-color: transparent;
-  box-shadow: none;
-}
-.collab-create .collab-directory-picker {
-  width: 100%;
-  min-width: 0;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 11px;
-  border-radius: 8px;
-  background: var(--bg-surface);
-  border-color: var(--border-default);
-  justify-content: flex-start;
-  font-size: 14px;
-  font-weight: 400;
-}
-.collab-directory-picker > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-  font-size: inherit;
-}
-.collab-directory-picker > svg {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-}
-.collab-select {
-  position: relative;
-  display: block;
-  width: 100%;
-  min-width: 0;
-  height: 36px;
-}
-.collab-create .collab-select select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 36px;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.collab-select > svg {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  transform: translateY(-50%);
-  color: var(--text-secondary);
-  pointer-events: none;
-}
-.collab-group-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 13px;
-}
-.collab-section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 2px 0 9px;
-}
-.collab-section-title strong {
-  font-size: 15px;
-  font-weight: 650;
-}
-.collab-create-add {
-  min-height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border-default);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 550;
-}
-.collab-create-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.collab-create-roster {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-.collab-create-roster button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 44px;
-  padding: 7px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  background: var(--settings-card);
-  text-align: left;
-  font-size: 13px;
-}
-.collab-create-roster button:hover {
-  background: var(--settings-control);
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border-default));
-}
-.collab-create-roster .collab-member-icon {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  background: var(--settings-selected);
-  color: var(--settings-ink);
-}
-.collab-create-roster strong {
-  font-weight: 650;
-}
-.collab-create-roster small {
-  color: var(--text-secondary);
-}
-.collab-create-roster > li:first-child .collab-member-icon {
-  background: var(--settings-selected);
-  color: var(--settings-ink);
-}
-.collab-member-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: 99px;
-  background: var(--settings-selected);
-  color: var(--settings-ink);
-  font-size: 11px;
-  font-weight: 600;
-}
-.collab-member-editor {
-  position: relative;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  background: var(--settings-card);
-  padding: 11px 14px 9px;
-  margin: 0 0 10px;
-}
-.collab-member-editor.is-owner {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-default));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--settings-card)), var(--settings-card));
-}
-.collab-member-editor legend {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 0;
-  font-size: 14px;
-  font-weight: 650;
-  color: var(--text-primary);
-}
-.collab-member-editor.is-owner legend {
-  color: var(--settings-ink);
-}
-.collab-create .collab-remove {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  padding: 3px;
-  background: transparent;
-  border: 0;
-  color: var(--text-secondary);
-}
-.collab-editor-fields {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 6px;
-}
-.collab-role-options > summary {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
-  font-size: 12px;
-  cursor: pointer;
-  list-style: none;
-}
-.collab-role-options > summary::-webkit-details-marker {
-  display: none;
-}
-.collab-role-options > summary > svg {
-  margin-left: auto;
-  flex-shrink: 0;
-}
-.collab-role-options[open] > summary > svg {
-  transform: rotate(180deg);
-}
-.collab-role-options > textarea {
-  display: block;
-  margin-top: 6px;
-  resize: vertical;
-}
-.collab-create > footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 15px;
-  padding: 12px var(--settings-pad);
-  border-top: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-.collab-create-footer-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.collab-create .collab-create-cancel {
-  min-height: 36px;
-  padding: 0 17px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font: 550 14px var(--font-body, inherit);
-}
-.collab-create > footer .collab-primary {
-  min-height: 36px;
-  padding: 0 18px;
-  border-radius: 8px;
-  font: 600 14px var(--font-body, inherit);
-  box-shadow: 0 4px 14px var(--accent-glow);
 }
 .collab-desktop-overlay {
   position: fixed;
@@ -1176,112 +778,6 @@
   .collab-empty h2 {
     font-size: 21px;
   }
-  .collab-create {
-    --settings-pad: 14px;
-    height: calc(100dvh - 16px);
-    max-height: calc(100dvh - 16px);
-    border-radius: 14px;
-  }
-  .collab-create-header {
-    padding: 10px var(--settings-pad) 8px;
-    gap: 12px;
-  }
-  .collab-create-avatar {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-  }
-  .collab-create-avatar > svg {
-    width: 22px;
-    height: 22px;
-  }
-  .collab-create > header .collab-eyebrow {
-    display: none;
-  }
-  .collab-create h2 {
-    font-size: 18px;
-    margin: 0;
-  }
-  .collab-create > header .collab-create-close {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 8px;
-  }
-  .collab-create-nav {
-    margin: 0 var(--settings-pad);
-  }
-  .collab-create-nav button {
-    padding: 9px 10px;
-    font-size: 13px;
-  }
-  .collab-create-scroll {
-    padding: 12px var(--settings-pad);
-  }
-  .collab-create > footer {
-    padding: 10px var(--settings-pad) max(10px, env(safe-area-inset-bottom));
-  }
-  .collab-create-footer-actions {
-    width: 100%;
-  }
-  .collab-create-footer-actions > button {
-    flex: 1;
-    width: 0;
-    min-height: 44px;
-  }
-  .collab-create label {
-    gap: 4px;
-    font-size: 12px;
-    line-height: 1.35;
-  }
-  .collab-create :is(input, select, textarea) {
-    font-size: 16px;
-    line-height: 1.4;
-    padding: 9px 10px;
-  }
-  .collab-create :is(input, select) {
-    padding-block: 0;
-  }
-  .collab-create textarea {
-    min-height: 64px;
-  }
-  .collab-editor-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
-    margin-bottom: 5px;
-  }
-  .collab-editor-fields > .collab-model-field {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-  }
-  .collab-model-field > .collab-select {
-    flex: 1;
-    width: 0;
-  }
-  .collab-group-fields {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 9px;
-  }
-  .collab-group-fields > label {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-  }
-  .collab-group-fields > label > span {
-    flex: 0 0 48px;
-  }
-  .collab-group-fields :is(input, .collab-directory-picker) {
-    flex: 1;
-    width: 0;
-  }
-  .collab-member-editor {
-    padding: 8px 10px 6px;
-    margin: 0 0 10px;
-  }
-  .collab-role-options > summary {
-    min-height: 44px;
-  }
   .collab-modal-backdrop {
     padding: 8px;
   }
@@ -1371,29 +867,16 @@
   margin-left: auto;
   color: var(--text-secondary);
 }
-.collab-create .collab-monitor-picker {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
 .collab-monitor-picker { margin-top:20px; padding-top:18px; border-top:1px solid var(--border-subtle); }
 .collab-monitor-heading strong { font-size:14px; }
-.collab-create .collab-monitor-heading { flex:none; margin-bottom:10px; }
 .collab-monitor-heading small { margin-left:7px; font-weight:400; color:var(--text-secondary); }
 .collab-monitor-picker p { font-size:12px; line-height:1.6; }
 .collab-monitor-selected { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0; }
 .collab-monitor-selected > span { display:inline-flex; align-items:center; gap:5px; max-width:100%; border:1px solid var(--border-subtle); background:var(--bg-elevated); padding:3px 6px; border-radius:7px; font-size:12px; }
 .collab-monitor-selected > span > span { max-width:280px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
 .collab-monitor-selected button { border:0; background:transparent; color:inherit; display:flex; padding:5px; cursor:pointer; }
-.collab-create .collab-monitor-search { display:flex; flex:none; flex-direction:row; align-items:center; gap:8px; border:1px solid var(--border-default); background:var(--bg-surface); padding:0 10px; border-radius:8px; }
 .collab-monitor-search input { width:100%; border:0!important; background:transparent!important; outline:none; }
-.collab-create .collab-monitor-results { flex:1; min-height:0; overflow:auto; margin-top:10px; overscroll-behavior:contain; border:1px solid var(--border-default); border-radius:12px; }
 .collab-monitor-entry { display:flex; align-items:center; border-bottom:1px solid var(--border-subtle); }
-.collab-create .collab-monitor-row { display:flex; flex:1; min-width:0; flex-direction:row; align-items:center; gap:9px; padding:9px 7px; cursor:pointer; }
 .collab-monitor-children { margin-inline-start:14px; border-inline-start:1px solid var(--border-subtle); }
 .collab-monitor-row input[type=checkbox] { width:16px; height:16px; min-height:16px; padding:0; flex-shrink:0; accent-color:var(--accent); }
 .collab-monitor-row-text { flex:1; min-width:0; }
@@ -1403,9 +886,6 @@
 .collab-monitor-row em { font-style:normal; color:var(--text-secondary); font-size:10px; flex-shrink:0; }
 .collab-monitor-row .is-running { color:var(--success,#328568); }
 .collab-monitor-more { width:100%; padding:9px; color:var(--accent); background:transparent; border:0; cursor:pointer; }
-.collab-create .collab-supervisor-select { display:flex; flex-direction:row; align-items:center; flex-wrap:wrap; gap:8px; margin:14px 0 2px; font-size:13px; }
-.collab-supervisor-select small { flex-basis:100%; }
-.collab-role-options > p { font-size:11px; margin:7px 0; line-height:1.6; }
 .collab-supervision-summary { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin-bottom:10px; font-size:10px; color:var(--text-secondary); white-space:normal; }
 .collab-supervision-summary > div { display:flex; align-items:center; gap:5px; min-width:0; }
 .collab-supervision-summary svg { flex-shrink:0; }

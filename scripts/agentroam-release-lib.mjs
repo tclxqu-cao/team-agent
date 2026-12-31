@@ -13,10 +13,10 @@ export const AGENTROAM_GITHUB_OWNER = "tclxqu-cao";
 export const AGENTROAM_GITHUB_REPO = "team-agent";
 
 export const RELEASE_PACKAGE_DIRECTORIES = [
-  "packages/runtime-darwin-arm64",
-  "packages/runtime-win32-x64",
-  "packages/cloudflared-darwin-arm64",
-  "packages/cloudflared-win32-x64",
+  "packages/distribution/runtime/darwin-arm64",
+  "packages/distribution/runtime/win32-x64",
+  "packages/distribution/cloudflared/darwin-arm64",
+  "packages/distribution/cloudflared/win32-x64",
   "packages/cli",
 ];
 

@@ -218,27 +218,29 @@ export default function AIHubView({ onExit, conversationId }: AIHubViewProps) {
       setSelectedIds((current) => current.length > 0 ? current : config.sites.slice(0, 1).map((site) => site.id));
     });
     const unsubscribe = api.onHubEvent((event: HubEvent) => {
+      const { siteId } = event;
+      if (!siteId) return;
       if (event.type === "load-failed") {
-        setFailed((previous) => ({ ...previous, [event.siteId]: event.errorCode ?? -1 }));
-        setLoading((previous) => ({ ...previous, [event.siteId]: false }));
+        setFailed((previous) => ({ ...previous, [siteId]: event.errorCode ?? -1 }));
+        setLoading((previous) => ({ ...previous, [siteId]: false }));
       } else if (event.type === "loaded") {
         setFailed((previous) => {
-          if (!(event.siteId in previous)) return previous;
+          if (!(siteId in previous)) return previous;
           const next = { ...previous };
-          delete next[event.siteId];
+          delete next[siteId];
           return next;
         });
-        setLoading((previous) => ({ ...previous, [event.siteId]: false }));
+        setLoading((previous) => ({ ...previous, [siteId]: false }));
       } else if (event.type === "loading") {
-        setLoading((previous) => ({ ...previous, [event.siteId]: true }));
+        setLoading((previous) => ({ ...previous, [siteId]: true }));
         setGoogleBlocked((previous) => {
-          if (!(event.siteId in previous)) return previous;
+          if (!(siteId in previous)) return previous;
           const next = { ...previous };
-          delete next[event.siteId];
+          delete next[siteId];
           return next;
         });
       } else if (event.type === "google-auth-external") {
-        setGoogleBlocked((previous) => ({ ...previous, [event.siteId]: true }));
+        setGoogleBlocked((previous) => ({ ...previous, [siteId]: true }));
 
       }
     });

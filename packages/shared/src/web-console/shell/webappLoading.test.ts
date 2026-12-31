@@ -18,17 +18,23 @@ describe("webapp shell loading state", () => {
     expect(pageSource).toContain("onWorkspaceReady()");
     expect(pageSource).not.toContain('className={`webapp-boot');
     expect(authGateSource).toContain("正在唤醒工作区");
-    expect(authGateSource).toContain("children(auth, markWorkspaceReady)");
+    expect(authGateSource).toContain("children(auth, markWorkspaceReady, workspaceReady)");
     expect(webappMainSource).toContain("announceWebappReady()");
   });
 
   it("covers the assistant and utility iframe tabs before their React content mounts", () => {
-    for (const ref of ["webappFrameRef", "calendarFrameRef", "quotaFrameRef"]) {
+    for (const ref of ["webappFrameRef", "calendarFrameRef"]) {
       expect(pageSource).toMatch(new RegExp(`<WebappTabFrame[^>]*frameRef=\\{${ref}\\}`));
     }
     expect(iframeSource).toContain("readWebappReadyMessage(event, location.origin, source)");
     expect(iframeSource).not.toMatch(/onLoad=\{\(\) => \{\s*setStatus\("ready"\)/);
     expect(webappEntry).toContain('class="boot-dots"');
+  });
+
+  it("hands off phone Agents startup only after the frame settles", () => {
+    expect(pageSource).toContain("onSettled={onWorkspaceReady} pending={!homeInitialized}");
+    expect(pageSource).toContain("showLoading={workspaceReady || (viewportReady && !phoneUi)}");
+    expect(iframeSource).toContain('status === "error" || (!pending && (blocked || status === "ready"))');
   });
 
   it("does not block the shared renderer on a remote font stylesheet", () => {

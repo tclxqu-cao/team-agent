@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
-import { BrowserRemoteVideoPolicy } from "./remote-video-browser-policy.js";
+import { BrowserRemoteVideoPolicy } from "@agent/remote-desktop";
 import type { RemoteVideoDecision, RemoteVideoH264Profile, RemoteVideoObservation, RemoteVideoQuality, RemoteVideoReceiverTelemetry } from "@agent/core";
 
 export type WebrtcSignal = Record<string, unknown>;

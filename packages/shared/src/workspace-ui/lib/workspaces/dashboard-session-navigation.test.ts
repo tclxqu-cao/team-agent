@@ -141,6 +141,20 @@ it("can open an accessible internal session without an ordinary workspace entry"
   expect(result.snapshot.workspaces[0]).toMatchObject({ workspaceId: "project", roots: [target.cwd], canCreateSession: false });
 });
 
+it("opens a Customer Agent session without a project or working directory from a direct link", async () => {
+  const record = { id: "cloud-session", title: "服务器会话", agentType: "customer-agent" as const, projectId: "" };
+  const api = {
+    getSession: vi.fn(async () => ({ ...record, messages: [] })),
+    listAgentWorkspaces: vi.fn(async () => ({ data: [], nextCursor: null, watermark: null })),
+  } as unknown as AgentApi;
+  const target = record as Parameters<typeof resolveDashboardSession>[1];
+  const result = await resolveDashboardSession(api, target, new AbortController().signal);
+
+  expect(result.session).toMatchObject({ id: record.id, cwd: "", projectId: "session-cloud-session" });
+  expect(result.snapshot.workspaces[0]).toMatchObject({ workspaceId: result.session.projectId, roots: [], canCreateSession: false });
+  expect(result.initialHistory.sessionId).toBe(record.id);
+});
+
 it("terminates repeated workspace cursors instead of waiting indefinitely", async () => {
   const { api, listAgentWorkspaces } = fixture();
   listAgentWorkspaces.mockResolvedValue({ data: [], nextCursor: "repeat", watermark: null });

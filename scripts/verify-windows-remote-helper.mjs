@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { WindowsRemoteHelper } from '../packages/server/lib/remote-control/windows-helper.mjs';
+import { WindowsRemoteHelper } from '../packages/capabilities/remote-desktop/infrastructure/helpers/windows-helper.mjs';
 
 if (process.platform !== 'win32') throw new Error('Run this verification on Windows x64');
 const index = process.argv.indexOf('--helper');
-const executable = resolve(index < 0 ? 'packages/server/native/.build-remote/windows/agentroam-remote-desktop.exe' : process.argv[index + 1]);
+const executable = resolve(index < 0 ? 'packages/capabilities/remote-desktop/native/.build-remote/windows/agentroam-remote-desktop.exe' : process.argv[index + 1]);
 execFileSync(executable, ['--self-test'], { stdio: 'inherit', timeout: 30_000 });
 if (!process.argv.includes('--interactive')) {
   console.log('Synthetic encoder verified. Desktop capture/input not tested; use --interactive from a logged-in Windows terminal.');

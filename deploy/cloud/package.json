@@ -1,0 +1,11 @@
+{
+  "name": "agentroam-cloud-server",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.22.0" },
+  "scripts": {
+    "build": "bun run --cwd ../../packages/capabilities/memory/domain build && bun run --cwd ../../packages/core build && bun run --cwd ../../packages/capabilities/computer-use build && bun run --cwd ../../packages/capabilities/channels/protocol build && bun run --cwd ../../packages/capabilities/collaboration build && bun run --cwd ../../packages/cloud build:service && node stage-service.mjs",
+    "start": "node start.mjs",
+    "test": "node --test standalone.test.mjs"
+  }
+}

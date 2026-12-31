@@ -36,8 +36,8 @@ describe("shared workspace navigation across phone, tablet and desktop", () => {
 
   it("reserves window chrome space only in the native desktop shell", () => {
     const app = readFileSync(new URL("../../App.tsx", import.meta.url), "utf8");
-    expect(app).toContain('paddingTop: hasDesktopWorkspaceTabs ? 0 : !webShell ? 56 : browserWorkspace ? 8 : 12');
-    expect(app).toContain('{!webShell && !hasDesktopWorkspaceTabs && <div className="sidebar-window-drag-region"');
+    expect(app).toContain('paddingTop: !webShell ? 48 : 8');
+    expect(app).toContain('{!webShell && <div className="sidebar-window-drag-region"');
   });
 
   it("keeps drawer sizing and desktop window chrome out of shared navigation", () => {

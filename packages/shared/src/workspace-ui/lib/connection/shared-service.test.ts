@@ -3,6 +3,26 @@ import type { AgentApi } from "../../../contracts/agent-api";
 import { createSharedAgentApi, ServiceEventSource, type SharedServiceApi } from "./shared-service";
 afterEach(() => vi.useRealTimers());
 describe("desktop SSE transport", () => {
+  it("refreshes only the selected discussion on a channel change over IPC", async () => {
+    let frame!: (data: { id: string; type: string; data?: string }) => void;
+    const stream = vi.fn(async (_id: string, _path: string, _last: string) => {});
+    const stop = vi.fn(async () => {});
+    const api = createSharedAgentApi({
+      stream, stop, onFrame: (listener: typeof frame) => { frame = listener; return () => {}; },
+    } as unknown as SharedServiceApi, {} as AgentApi);
+    const refresh = vi.fn();
+    const unsubscribe = api.observeCollaboration!("discussion:1", refresh);
+    await Promise.resolve();
+    const [id, path] = stream.mock.calls[0];
+    expect(path).toBe("/api/collaboration?discussionId=discussion%3A1");
+    frame({ id: "another", type: "data", data: "data: changed\n\n" });
+    frame({ id, type: "data", data: ": connected\n\ndata: changed\n\n" });
+    unsubscribe();
+    frame({ id, type: "data", data: "data: changed\n\n" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledWith(id);
+  });
+
   it("resumes a long Codex run over IPC at the core snapshot and receives subsequent events once", async () => {
     vi.useFakeTimers();
     let frame: (value: { id: string; type: string; data?: string }) => void = () => {};

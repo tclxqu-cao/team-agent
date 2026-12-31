@@ -34,10 +34,15 @@ import { setupCodexDesktop } from "./codex/codex-desktop-setup.js";
 import { runDesktopCommand } from "./service/desktop-authorization.js";
 import { runMeshCommand } from "./mesh/mesh-command.js";
 import { attachMeshControl, createMeshRuntime } from "./mesh/mesh-runtime.js";
-import { runAccountCommand } from "./account/cloud-account.js";
+import { normalizeCloudServer, readCloudAccount, readDefaultCloudAccountUrl, runAccountCommand } from "./account/cloud-account.js";
 import { withCliProgress } from "../bin/cli-progress.mjs";
 
 const VERSION = AGENTROAM_VERSION;
+
+async function resolveAccountServer(explicit?: string) {
+  const configured = explicit || process.env.AGENTROAM_CLOUD_ACCOUNT_URL?.trim() || await readDefaultCloudAccountUrl();
+  return configured ? normalizeCloudServer(configured) : undefined;
+}
 
 export async function main(argv: string[]): Promise<void> {
   if (argv[0] === "mcp" && argv[1] === "todo") {
@@ -77,8 +82,9 @@ export async function main(argv: string[]): Promise<void> {
   agentroam desktop status          重新检查远程桌面权限和共享状态
   agentroam desktop disable         关闭远程桌面共享，保留系统权限
   agentroam unlock-service install|uninstall|status  管理 Windows 远程解锁服务（安装时弹出 UAC）
-  agentroam account login --server <服务器>  浏览器登录并自动登记这台电脑
-  agentroam account register --server <服务器>  使用邀请码注册并自动登记这台电脑
+  agentroam account login [--server <服务器>]  浏览器登录并自动登记这台电脑
+  agentroam service install [--server <服务器>]  配置账号服务器时安装后打开浏览器登录
+  agentroam account register [--server <服务器>]  使用邀请码注册并自动登记这台电脑
   agentroam account status                  查看当前服务器账号和设备
   agentroam account logout                  撤销本机设备并清除登录
   agentroam codex-desktop [--dry-run]  通过共享后端启动官方 Codex 桌面端（macOS）
@@ -145,22 +151,40 @@ async function executeCommand(options: ReturnType<typeof parseArgs>, argv: strin
   }
   if (options.command === "account") {
     if (!argv.includes("--data-dir")) options.dataDir = await installedDataDir(options.dataDir);
+    const signIn = options.accountAction === "login" || options.accountAction === "register";
+    const serverUrl = signIn ? await resolveAccountServer(options.cloudServerUrl) : undefined;
+    if (signIn && !serverUrl) throw new Error(`account ${options.accountAction} 需要 --server https://你的服务器`);
     await runAccountCommand({
       action: options.accountAction!,
       dataDir: options.dataDir,
-      serverUrl: options.cloudServerUrl,
+      serverUrl,
     });
-    if (options.accountAction === "login" || options.accountAction === "register") {
+    if (signIn) {
       await localServiceRequest(options.dataDir, "/api/desktop/tunnel/connect?refresh=account", { method: "POST" }).catch(() => {});
     }
     return;
   }
   if (options.command === "service") {
+    let accountServer: string | undefined;
+    if (options.serviceAction === "install" && (options.cloudServerUrl || (!options.localOnly && process.stdin.isTTY && process.stdout.isTTY))) {
+      const configured = await resolveAccountServer(options.cloudServerUrl);
+      if (configured && (options.cloudServerUrl || !await readCloudAccount(options.dataDir))) {
+        accountServer = configured;
+      }
+    }
     await runServiceCommand(options, {
       nodePath: process.execPath,
       cliPath: fileURLToPath(new URL("../bin/agentroam.mjs", import.meta.url)),
       version: VERSION,
     });
+    if (accountServer) {
+      try {
+        await runAccountCommand({ action: "login", dataDir: options.dataDir, serverUrl: accountServer });
+      } catch {
+        throw new Error("后台服务已安装，浏览器登录未完成。可以运行 agentroam account login 重试。");
+      }
+      await localServiceRequest(options.dataDir, "/api/desktop/tunnel/connect?refresh=account", { method: "POST" }).catch(() => {});
+    }
     return;
   }
   const target = detectPlatform();

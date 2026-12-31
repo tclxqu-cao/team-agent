@@ -11,7 +11,7 @@ describe("remote console auth gate", () => {
     expect(source).toContain("正在唤醒工作区");
     expect(source).toContain('error || "数字人核心正在就绪"');
     expect(source).toContain("<span>AGENT CORE</span>");
-    expect(source).toContain("children(auth, markWorkspaceReady)");
+    expect(source).toContain("children(auth, markWorkspaceReady, workspaceReady)");
     expect(source).toContain('className={`neural-boot${ready ? " is-ready" : ""}');
     expect(source).not.toContain("远程连接中");
     expect(source).not.toContain("正在同步会话与工具");

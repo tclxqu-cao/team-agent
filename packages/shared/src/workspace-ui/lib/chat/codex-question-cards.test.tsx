@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { codexTurnsToMessages } from "../../../../../native-runtime/src/agent-runtime/codex/codex-runtime-adapter";
-import { codexAsyncQuestionId, codexQuestionReply } from "../../../../../native-runtime/src/agent-runtime/codex/codex-questions";
+import { codexTurnsToMessages } from "../../../../../agents/native-runtime/src/agent-runtime/codex/codex-runtime-adapter";
+import { codexAsyncQuestionId, codexQuestionReply } from "../../../../../agents/native-runtime/src/agent-runtime/codex/execution/codex-questions";
 import AskUserCard from "../../components/chat/AskUserCard";
 import { restoreSessionHistoryPage } from "../session-history/session-history";
 import { presentQuestionAnswers } from "./ask-user-answer-display";

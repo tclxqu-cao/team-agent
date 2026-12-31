@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { paginateSessionHistory } from "@agent/core";
-import { decodeZCodeHistory } from "../../../../../native-runtime/src/agent-runtime/zcode/zcode-client";
+import { decodeZCodeHistory } from "../../../../../agents/native-runtime/src/agent-runtime/zcode/zcode-client";
 import AskUserCard from "../../components/chat/AskUserCard";
 import { restoreSessionHistoryPage } from "../session-history/session-history";
 import { hasPendingSessionQuestion } from "../workspaces/sidebar-session-status";

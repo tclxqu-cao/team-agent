@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   RELEASE_PACKAGE_DIRECTORIES,
+  RELEASE_PACKAGE_NAMES,
   compareAgentRoamVersions,
   createGitClient,
   createGithubClient,
@@ -448,7 +449,7 @@ test("mixed versions survive collection and artifact manifest round-trip", async
 });
 
 test("only launcher is uploaded; reused exact versions are verified without tag changes", async () => {
-  const versions = Object.fromEntries(RELEASE_PACKAGE_DIRECTORIES.slice(0, -1).map((directory) => [directory.replace("packages/", "agentroam-"), "0.2.0-preview.10"]));
+  const versions = Object.fromEntries(RELEASE_PACKAGE_NAMES.slice(0, -1).map((name) => [name, "0.2.0-preview.10"]));
   const { releaseSet, contents } = await releaseFixture(versions);
   const client = fakeNpm(contents);
   const queried = [];

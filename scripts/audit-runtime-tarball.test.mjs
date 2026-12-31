@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -14,6 +14,9 @@ test("staged gateway exposes the published pairing entry and offline browser mod
   const server = fileURLToPath(new URL("../packages/server", import.meta.url));
   const shared = fileURLToPath(new URL("../packages/shared", import.meta.url));
   await stageRuntimeGateway({ server, shared, target });
+  await access(resolve(target, "lib/memory/completion-bridge.mjs"));
+  await access(resolve(target, "lib/memory/extraction-profiles.mjs"));
+  await access(resolve(target, "lib/memory/local-generation.mjs"));
   await mkdir(resolve(target, "node_modules"));
   const require = createRequire(new URL("../packages/server/package.json", import.meta.url));
   const sqlite = dirname(require.resolve("better-sqlite3/package.json"));

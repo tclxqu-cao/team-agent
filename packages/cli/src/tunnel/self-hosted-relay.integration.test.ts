@@ -1,14 +1,14 @@
 import { constants, createHash, createPublicKey, generateKeyPairSync, publicEncrypt, randomBytes, randomUUID } from "node:crypto";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, request, type IncomingHttpHeaders, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer, createWebSocketStream } from "ws";
 import { createRelay } from "../../../../deploy/https-relay/relay.mjs";
 import { createDevicePairingGateway } from "../../../server/lib/pairing/device-pairing-gateway.mjs";
-import { SelfHostedTunnelProvider } from "./self-hosted-provider.js";
+import { RelayAccountError, SelfHostedTunnelProvider, watchRelayControl } from "./self-hosted-provider.js";
 
 const root = "https://connect.example.test";
 const { privateKey } = generateKeyPairSync("rsa", {
@@ -93,6 +93,52 @@ function phoneRequest(relayPort: number, origin: URL, path: string, options: {
 }
 
 describe("self-hosted HTTPS pairing", () => {
+  it("probes a quiet control socket and closes a half-open one after sleep", () => {
+    vi.useFakeTimers();
+    try {
+      const socket = Object.assign(new EventEmitter(), {
+        readyState: WebSocket.OPEN, ping: vi.fn(), terminate: vi.fn(() => { socket.emit("close"); }),
+      });
+      watchRelayControl(socket as unknown as WebSocket);
+      socket.emit("ping");
+      vi.advanceTimersByTime(20_000);
+      expect(socket.ping).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(20_000);
+      expect(socket.ping).toHaveBeenCalledOnce();
+      socket.emit("pong");
+      vi.advanceTimersByTime(40_000);
+      expect(socket.terminate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(20_000);
+      expect(socket.terminate).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(socket.listenerCount("pong")).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fall back to an anonymous address while the account service is unavailable", async () => {
+    let status = 503;
+    const server = createServer((_req, res) => { res.writeHead(status).end(); });
+    const port = await listen(server);
+    cleanup.push(() => new Promise<void>(resolve => server.close(() => resolve())));
+    const dataDir = await temporaryDirectory();
+    const path = join(dataDir, "cloud");
+    const id = randomUUID();
+    await mkdir(path);
+    await writeFile(join(path, "account.json"), JSON.stringify({
+      version: 1, accountId: "owner", deviceId: id, nodeId: id, serverUrl: `http://127.0.0.1:${port}`,
+    }));
+    await writeFile(join(path, "device-token"), randomBytes(32).toString("base64url"), { mode: 0o600 });
+    const dial = vi.fn((): WebSocket => { throw new Error("unexpected anonymous connection"); });
+    const provider = new SelfHostedTunnelProvider(root, dataDir, dial, true);
+    const start = () => provider.start({ localUrl: "http://127.0.0.1:3000", signal: AbortSignal.timeout(5000) });
+    await expect(start()).rejects.toThrow("暂不可用");
+    status = 401;
+    await expect(start()).rejects.toBeInstanceOf(RelayAccountError);
+    expect(dial).not.toHaveBeenCalled();
+  });
+
   it("binds account relay routes to verified devices and closes revoked connections", async () => {
     const credentials = new Map(Array.from({ length: 2 }, () => [randomBytes(32).toString("base64url"), randomUUID()]));
     const relay = createRelay({

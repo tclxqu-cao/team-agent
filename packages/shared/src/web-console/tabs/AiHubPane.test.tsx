@@ -192,8 +192,9 @@ describe("AiHubPane", () => {
     )).toBe("https://flow.example.com/auth/entry?token=t&view=dh");
   });
 
-  it("keeps the remote desktop entry available", () => {
-    expect(page).toContain('aria-label="打开远程桌面"');
+  it("opens the selected computer in the remote desktop tab", () => {
+    expect(page).toContain('onOpenRemoteDesktop:');
+    expect(page).toContain('query.get("view") === "remote-desktop"');
     expect(page).toContain('openRemoteDesktopTab()');
     expect(page).toContain('setTabs(withRemoteDesktopTab)');
   });

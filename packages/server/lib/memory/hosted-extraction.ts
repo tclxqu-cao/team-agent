@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { configuredExtractionQueue, configuredMemoryService, selectedMemoryDecision, type ExtractionQueue } from "@agent/memory-providers";
-import { SQLiteMemoryStore, SQLiteSessionStore, type MemoryScopeRef, type ToolCall } from "@agent/core";
+import { configuredExtractionQueue, createMemoryService, selectedMemoryDecision, type ExtractionQueue } from "@agent/memory-providers";
+import { SQLiteSessionStore, type MemoryScopeRef, type ToolCall } from "@agent/core";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
 import { serverLogger } from "../host/global-logger";
 import { getServerBaseDir } from "../host/server-data-dir";
@@ -35,7 +35,7 @@ export function hostedMemoryExtraction(baseDir = getServerBaseDir()): Extraction
       const choice = selectedMemoryDecision(prompt, options, fields, message.content.slice(prefix.length));
       return choice ? [choice] : [];
     });
-  }, () => serverLogger().warn("Hosted memory extraction will retry"), () => configuredMemoryService(new SQLiteMemoryStore(baseDir)));
+  }, () => serverLogger().warn("Hosted memory extraction will retry"), () => createMemoryService(baseDir));
   if (queue) { queues.set(baseDir, queue); queue.start(); }
   return queue;
 }

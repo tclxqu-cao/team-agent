@@ -7,7 +7,7 @@ import { stageDesktopMemoryComponents } from "./memory-upstreams/stage-desktop-c
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const target = process.argv[process.argv.indexOf("--target") + 1];
-const runtimeDirectory = { "darwin-arm64": "runtime-darwin-arm64", "windows-amd64": "runtime-win32-x64" }[target];
+const runtimeDirectory = { "darwin-arm64": "distribution/runtime/darwin-arm64", "windows-amd64": "distribution/runtime/win32-x64" }[target];
 if (!runtimeDirectory) throw new Error("Pass --target darwin-arm64|windows-amd64");
 const outputIndex = process.argv.indexOf("--output");
 const destination = outputIndex < 0 ? resolve(root, "packages/desktop/assets/runtime") : resolve(process.argv[outputIndex + 1] || "");

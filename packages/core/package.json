@@ -9,16 +9,16 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "dev": "bun build ./src/index.ts ./src/browser.ts --outdir ./dist --target node --format esm --sourcemap=external --external better-sqlite3 --external bindings --watch",
-    "build": "bun build ./src/index.ts ./src/browser.ts --outdir ./dist --target node --format esm --sourcemap=external --external better-sqlite3 --external bindings && bunx tsc --emitDeclarationOnly",
+    "dev": "bun build ./src/index.ts ./src/browser.ts --outdir ./dist --target node --format esm --sourcemap=external --external better-sqlite3 --external bindings --external @agent/remote-desktop --watch",
+    "build": "bun build ./src/index.ts ./src/browser.ts --outdir ./dist --target node --format esm --sourcemap=external --external better-sqlite3 --external bindings --external @agent/remote-desktop && bunx tsc --emitDeclarationOnly",
     "test": "bunx vitest run"
   },
   "dependencies": {
     "better-sqlite3": "13.0.3",
-    "fzstd": "0.1.1",
     "ws": "^8.18.0",
     "zod": "^3.23.0",
-    "@agent/memory": "*"
+    "@agent/memory": "*",
+    "@agent/remote-desktop": "*"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0"

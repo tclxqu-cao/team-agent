@@ -1,7 +1,8 @@
+import { useSettingsScope } from "./layout/SettingsScope";
 import { useEffect, useState } from "react";
 import { Box, Network, Sparkles } from "lucide-react";
 import type { ModelProfile } from "@agent/core/browser";
-import { profileIsConfigured, useSettingsStore } from "../../stores/settingsStore";
+import { profileIsConfigured } from "../../stores/settingsStore";
 
 type Capability = "enabledSkills" | "enabledMCPServers";
 type SharedDefaults = Partial<Record<Capability, string[]>> & {
@@ -18,16 +19,17 @@ const capabilityRows = [
 
 /** 设置弹窗里的 Bot 全局默认配置页签：复用 BotGlobalSettings 的数据与保存契约。 */
 export default function BotSettingsPanel() {
+  const { api, store: useScopedSettings } = useSettingsScope();
   const [draft, setDraft] = useState<SharedDefaults>();
   const [choices, setChoices] = useState<Record<Capability, Choice[]>>({ enabledSkills: [], enabledMCPServers: [] });
   const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
-  const loadFromSystem = useSettingsStore(state => state.loadFromSystem);
+  const loadFromSystem = useScopedSettings(state => state.loadFromSystem);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([window.agentApi.getSettings(), window.agentApi.listSkills(), window.agentApi.mcpList()])
+    void Promise.all([api.getSettings(), api.listSkills(), api.mcpList()])
       .then(([settings, skills, servers]) => {
         if (!active) return;
         setDraft(settings);
@@ -48,7 +50,7 @@ export default function BotSettingsPanel() {
     setSaving(true);
     try {
       const { activeProfileId, enabledSkills, enabledMCPServers, revision } = draft;
-      await window.agentApi.saveSettings({
+      await api.saveSettings({
         activeProfileId, enabledSkills: enabledSkills ?? null, enabledMCPServers: enabledMCPServers ?? null, revision,
       });
       await loadFromSystem();
@@ -60,7 +62,7 @@ export default function BotSettingsPanel() {
     }
   }
 
-  return <div className="settings-page">
+  return <div className="settings-page settings-page--stacked">
     {notice && <p className="settings-notice" role={notice.error ? "alert" : "status"}>{notice.message}</p>}
     {!draft && !notice && <p role="status">正在打开设置…</p>}
     {draft && <>

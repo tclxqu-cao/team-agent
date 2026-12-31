@@ -53,6 +53,17 @@ describe("engine switch SQLite persistence", () => {
     expect(repository.records.list("t")).toEqual([]);
   });
 
+  it("marks a pending handoff failed so it is no longer delivered", () => {
+    const { db, repository } = setup();
+    repository.handoffs.insert(handoff);
+    repository.handoffs.markFailed("h", "later");
+    expect(repository.handoffs.pendingForSession("b")).toBeNull();
+    // A failed handoff stays failed: a later consume must not revive it.
+    repository.handoffs.markConsumed("h", "even-later");
+    const row = db.db.prepare("SELECT status, consumed_at FROM context_handoffs WHERE id = ?").get("h") as { status: string; consumed_at: string };
+    expect(row).toEqual({ status: "failed", consumed_at: "later" });
+  });
+
   it("imports old server ledgers once and never overwrites newer broker state", () => {
     const legacy = setup().repository, current = setup().repository;
     legacy.threads.ensure(thread); legacy.records.append(record); legacy.handoffs.insert(handoff);

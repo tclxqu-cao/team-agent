@@ -8,7 +8,7 @@ import { DesktopSessionPreviewContext } from "../workspaces/DesktopSessionPrevie
 import { webWorkspaceHostWindow } from "../../../browser/workspace-window";
 import "./session-desktop-projection.css";
 
-const BrowserLivePanel = lazy(() => import("./BrowserLivePanel"));
+const BrowserLivePanel = lazy(() => import("@agent/remote-desktop/ui/BrowserLivePanel"));
 
 export function sessionDesktopStatus(activity: DesktopActivity | null, sessionId: string | null, observedToolRunId?: string) {
   if (!activity || !sessionId) return { runId: null, isOperating: false, status: "共享桌面" };

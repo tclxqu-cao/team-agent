@@ -6,6 +6,17 @@ import type {
   InviteCode,
   User,
 } from './entities.js';
+import type { PasswordRecord } from './password.js';
+
+export interface AccountActivity {
+  userId: string | null;
+  category: "login" | "configuration";
+  operation: string;
+  source: string;
+  ip: string;
+  status: number;
+  occurredAt: string;
+}
 
 export interface AuthStore {
   countUsers(): number;
@@ -14,6 +25,8 @@ export interface AuthStore {
   createFirstUser(input: CreateUserInput): User;
   findUserById(id: string): User | null;
   findUserByNormalizedUsername(username: string): User | null;
+  recordActivity(event: AccountActivity): void;
+  changePassword(user: User, sessionId: string, password: PasswordRecord, ip: string, now: string): boolean;
   createSession(input: CreateAuthSessionInput): AuthSession;
   findSessionByTokenHash(tokenHash: Buffer, now: string): AuthSession | null;
   rotateCsrf(sessionId: string, csrfHash: Buffer, lastSeenAt: string, expiresAt: string): void;

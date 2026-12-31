@@ -3,8 +3,8 @@ import { X } from "lucide-react";
 import type { RuntimeHealth, UnifiedSessionSummary } from "../contracts/agent-api";
 import ChatView from "./components/chat/ChatView";
 import SessionCompletionTracker from "./components/session-execution/SessionCompletionTracker";
-import TaskPaneConversation from "./components/desktop-task-split/TaskPaneConversation";
-import type { TaskPaneDraft } from "./components/desktop-task-split/session-state";
+import WorkspaceConversation from "./components/workspaces/WorkspaceConversation";
+import type { WorkspaceDraft } from "./components/workspaces/workspace-draft";
 import { readNewSessionWindow } from "./lib/sessions/new-session-window";
 import { createAgentStore } from "./stores/agentStore";
 import { useSettingsStore } from "./stores/settingsStore";
@@ -14,7 +14,7 @@ import "./styles/new-session-window.css";
 /** A separate renderer owns its draft and session without restoring the main workspace. */
 export default function NewSessionWindow() {
   const [store] = useState(() => createAgentStore());
-  const [draft, setDraft] = useState<TaskPaneDraft>(() => {
+  const [draft, setDraft] = useState<WorkspaceDraft>(() => {
     const options = readNewSessionWindow(window.location.search);
     return { agentType: options?.agentType ?? "customer-agent", projectId: null, cwd: options?.workspacePath ?? "" };
   });
@@ -44,13 +44,13 @@ export default function NewSessionWindow() {
   return <main className="new-session-window" aria-label="会话小窗">
     <SessionCompletionTracker viewedSessionId={session?.id ?? null} />
     {error && <div className="new-session-window-error" role="alert">{error}</div>}
-    <TaskPaneConversation draft={session ? undefined : draft} onDraftChange={setDraft}>
-      <ChatView agentStore={store} desktopTaskPane
+    <WorkspaceConversation draft={session ? undefined : draft} onDraftChange={setDraft}>
+      <ChatView agentStore={store} isolatedConversation
         activeAgentType={session?.agentType ?? draft.agentType}
         selectedProjectId={session?.projectId ?? draft.projectId}
         selectedSessionId={session?.id ?? null}
         sessionSummary={session ?? undefined} sessionTitle={session?.title ?? "新建会话"}
-        paneControls={<button type="button" className="ui-icon-button new-session-window-close"
+        headerControls={<button type="button" className="ui-icon-button new-session-window-close"
           aria-label="关闭会话小窗" title="关闭会话小窗" onClick={() => window.close()}>
           <X size={17} aria-hidden="true" />
         </button>}
@@ -60,6 +60,6 @@ export default function NewSessionWindow() {
         onSelectSession={(id, receipt) => { void selectSession(id, receipt); }}
         onParallelSessionSelected={receipt => { setSession(receipt); }}
       />
-    </TaskPaneConversation>
+    </WorkspaceConversation>
   </main>;
 }

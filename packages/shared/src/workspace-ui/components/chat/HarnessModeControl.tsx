@@ -1,3 +1,4 @@
+import { useConversationApi } from "../../lib/connection/ConversationApiContext";
 import { useMotionPresence } from "../../../motion/presence";
 import { useEffect, useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
@@ -11,6 +12,7 @@ export default function HarnessModeControl({ sessionId, mode, prepareSession, on
   prepareSession?: () => Promise<UnifiedSessionSummary>;
   onSessionPrepared?: (session: UnifiedSessionSummary) => void | Promise<void>;
 }) {
+  const conversationApi = useConversationApi();
   const [open, setOpen] = useState(false);
   const popup = useMotionPresence(open);
   const [current, setCurrent] = useState(mode?.currentValue);
@@ -55,11 +57,11 @@ export default function HarnessModeControl({ sessionId, mode, prepareSession, on
     } finally { inFlight.current = false; setPending(false); }
   };
   const select = async (value: string) => {
-    if (!effectiveSessionId || !effectiveMode?.canChange || !window.agentApi?.setSessionNativeMode || inFlight.current) return;
+    if (!effectiveSessionId || !effectiveMode?.canChange || !conversationApi?.setSessionNativeMode || inFlight.current) return;
     const target = effectiveSessionId;
     inFlight.current = true; setPending(true); setError(null);
     try {
-      const updated = await window.agentApi.setSessionNativeMode(target, value);
+      const updated = await conversationApi.setSessionNativeMode(target, value);
       if (activeSession.current === target) { setCurrent(updated.nativeMode?.currentValue); setOpen(false); }
     } catch (cause) {
       if (activeSession.current === target) setError(cause instanceof Error ? cause.message : "模式切换失败");
@@ -71,7 +73,7 @@ export default function HarnessModeControl({ sessionId, mode, prepareSession, on
       <SlidersHorizontal size={17} aria-hidden="true" />
     </button>
     {popup.mounted && <div {...popup.props} data-side="up" className="web-native-permission-menu" role="menu" aria-label="DeepSeek Harness 模式">
-      {(effectiveMode?.options ?? []).map(option => <button key={option.value} type="button" role="menuitemradio" aria-checked={current === option.value} className={current === option.value ? "is-active" : ""} disabled={pending || !effectiveMode?.canChange || !window.agentApi?.setSessionNativeMode} title={option.description} onClick={() => void select(option.value)}>
+      {(effectiveMode?.options ?? []).map(option => <button key={option.value} type="button" role="menuitemradio" aria-checked={current === option.value} className={current === option.value ? "is-active" : ""} disabled={pending || !effectiveMode?.canChange || !conversationApi?.setSessionNativeMode} title={option.description} onClick={() => void select(option.value)}>
         <span className="web-native-permission-check" aria-hidden="true">{current === option.value ? "✓" : ""}</span><span>{option.label}</span>
       </button>)}
       {effectiveSessionId && effectiveMode?.canChange === false && <p className="harness-mode-note">请在新会话的第一条消息前选择模式</p>}

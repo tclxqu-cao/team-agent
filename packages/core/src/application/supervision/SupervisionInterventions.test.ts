@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { groupFixture } from "../../domain/collaboration/__tests__/fixtures.js";
+import { groupFixture } from "../../shared-kernel/__tests__/group.js";
 import type { InterventionReceipt, MonitoredSession, SessionObservation, SupervisionMessage, SupervisionState } from "../../domain/supervision/types.js";
 import type { SupervisionRepository, SupervisionRuntime } from "./ports.js";
 import { SupervisionService } from "./SupervisionService.js";

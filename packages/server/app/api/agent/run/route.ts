@@ -60,6 +60,7 @@ export async function POST(request: Request) {
         delete body.metadata.personalAgentBotId;
         delete body.metadata.delegatedByPersonalAgentSession;
         delete body.metadata.delegatedPersonalAgentName;
+        delete body.metadata.cloudSourceDeviceId;
       }
     }
 

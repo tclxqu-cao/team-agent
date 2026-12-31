@@ -50,7 +50,7 @@ export function useCloudDevices(enabled: boolean, csrfToken: string) {
         setDirectoryFailed(true);
       }
     } finally {
-      busy.current = false;
+      if (attempt === generation.current) busy.current = false;
       if (mounted.current && attempt === generation.current) {
         setLoaded(true);
         setRefreshing(false);
@@ -76,6 +76,7 @@ export function useCloudDevices(enabled: boolean, csrfToken: string) {
     return () => {
       mounted.current = false;
       generation.current++;
+      busy.current = false;
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
       window.clearInterval(timer);
@@ -86,6 +87,7 @@ export function useCloudDevices(enabled: boolean, csrfToken: string) {
     if (!enabled || revoking.current) return;
     revoking.current = true;
     generation.current++;
+    busy.current = false;
     setRefreshing(false);
     setRevokingId(deviceId);
     setError("");

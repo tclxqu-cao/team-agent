@@ -1,4 +1,6 @@
 export const CONSOLE_CSS = `
+  .console-utility-header { display:flex; align-items:center; gap:8px; min-height:44px; padding:0 10px; flex:none; background:var(--ui-tabbar-bg); border-bottom:1px solid var(--ui-tabbar-border); }
+  .console-utility-header > strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
   .web-appearance-controls { display: flex; align-items: center; gap: 4px; }
   .web-root.is-remote-fullscreen > .terminal-tabs { display: none; }
   .web-root.is-mobile-bot-home > .terminal-tabs { display: none; }
@@ -76,6 +78,7 @@ export const CONSOLE_CSS = `
   .terminal-track { display:flex; width:100%; height:100%; will-change:transform; }
   .terminal-slide { position:relative; flex:0 0 100%; width:100%; height:100%; min-width:0; overflow:hidden; }
   .webapp-frame { display:block; width:100%; height:100%; border:0; background:var(--ui-term-col-bg, #101014); }
+  .remote-desktop-frame { touch-action: none; }
   .console-tab-frame { position:relative; height:100%; min-height:0; }
   .console-tab-load-error { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:12px; padding:16px; text-align:center; box-sizing:border-box; background:var(--ui-term-col-bg, #101014); color:var(--ui-text-muted, #9399aa); font-size:13px; }
   .console-tab-load-error { flex-direction:column; }
@@ -108,49 +111,6 @@ export const CONSOLE_CSS = `
     -webkit-overflow-scrolling: touch;
     padding: 6px;
   }
-  .tree-location {
-    position: sticky;
-    top: -6px;
-    z-index: 3;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin: -1px -1px 0;
-    padding: 7px 7px 5px;
-    background: color-mix(in srgb, var(--ui-tree-bg, #121218) 98%, transparent);
-  }
-  .tree-location input {
-    flex: 1;
-    min-width: 0;
-    height: 28px;
-    border: 1px solid var(--ui-panel-input-border, #30303b);
-    border-radius: 6px;
-    outline: none;
-    padding: 0 8px;
-    background: var(--ui-panel-input-bg, #0f0f15);
-    color: var(--ui-panel-input-text, #d8d8df);
-    font-family: "SF Mono", Menlo, monospace;
-    font-size: 10.5px;
-  }
-  .tree-location input:focus { border-color: var(--ui-tab-accent, #536b9e); }
-  .tree-location button {
-    width: 28px;
-    height: 28px;
-    flex-shrink: 0;
-    border: 1px solid var(--ui-panel-input-border, #30303a);
-    border-radius: 6px;
-    background: var(--ui-tab-bg, #202029);
-    color: var(--ui-tab-text, #aaaab8);
-    font-size: 12px;
-  }
-  .tree-location button:disabled { opacity: .45; }
-  .tree-location button[data-active="1"] {
-    border-color: var(--ui-success, #4f6f58);
-    color: var(--ui-success, #9ece6a);
-    background: color-mix(in srgb, var(--ui-success, #9ece6a) 12%, var(--ui-tree-bg, #18221b));
-  }
-  .tree-head button { height:26px; padding:0 10px; border:0; border-radius:6px 6px 0 0; background:transparent; color:var(--ui-drawer-tab-text, #74798a); font-size:11px; }
-  .tree-head button.drawer-tab-active { color:var(--ui-drawer-tab-active, #e4e7ef); box-shadow:inset 0 -2px var(--ui-tab-accent, #7aa2f7); }
   .history-panel { flex:1; min-height:0; overflow:auto; padding:7px; }
   .pinned-commands { position:sticky; top:0; z-index:3; margin:-1px -1px 7px; border:1px solid var(--ui-tabbar-border, #252832); border-radius:6px; background:var(--ui-tree-bg, #121218); box-shadow:0 7px 12px color-mix(in srgb, var(--ui-root-bg, #0b0b10) 58%, transparent); overflow:hidden; }
   .pinned-command-head { display:flex; align-items:center; min-height:30px; padding:0 6px 0 10px; border-bottom:1px solid var(--ui-tabbar-border, #252832); color:var(--ui-history-meta, #74798a); font-size:10px; }
@@ -193,61 +153,9 @@ export const CONSOLE_CSS = `
   @media (pointer:coarse) { .pinned-command-actions { opacity:.78; } }
   .keybar-scroll { scrollbar-width:none; }
   .keybar-scroll::-webkit-scrollbar { display:none; }
-  .tree-filter {
-    position: sticky;
-    top: 34px;
-    z-index: 2;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: -1px -1px 7px;
-    padding: 7px 8px;
-    border-bottom: 1px solid var(--ui-tabbar-border, #25252e);
-    background: color-mix(in srgb, var(--ui-tree-bg, #121218) 97%, transparent);
-    color: var(--ui-history-meta, #666678);
-    backdrop-filter: blur(8px);
-  }
-  .tree-filter input {
-    flex: 1;
-    min-width: 0;
-    height: 27px;
-    border: 1px solid var(--ui-panel-input-border, #30303a);
-    border-radius: 6px;
-    outline: none;
-    padding: 0 8px;
-    background: var(--ui-panel-input-bg, #0f0f15);
-    color: var(--ui-panel-input-text, #d8d8df);
-    font-size: 11px;
-  }
-  .tree-filter input:focus { border-color: var(--ui-tab-accent, #536b9e); }
   @media (max-width:768px), (pointer:coarse) {
-    .pinned-command-editor input, .history-search input, .tree-filter input { font-size:16px; }
-    .tree-location {
-      display: grid;
-      grid-template-columns: 28px minmax(0, 1fr) repeat(2, 28px);
-      grid-template-rows: 30px;
-    }
-    .tree-location input {
-      /* iOS checks the 16px font size on focus. Scale the field to display 12px text. */
-      --path-scale: .75;
-      box-sizing: border-box;
-      width: calc(100% / var(--path-scale));
-      height: calc(30px / var(--path-scale));
-      font-size: 16px;
-      transform: scale(var(--path-scale));
-      transform-origin: left center;
-    }
+    .pinned-command-editor input, .history-search input { font-size:16px; }
     .terminal-screen .xterm-helper-textarea { font-size:16px !important; }
-  }
-  .tree-filter button {
-    width: 25px;
-    height: 25px;
-    padding: 0;
-    border: 0;
-    border-radius: 5px;
-    background: var(--ui-tab-bg, #24242d);
-    color: var(--ui-connection-text, #9999a6);
-    font-size: 10px;
   }
   .tree-row {
     display: flex;

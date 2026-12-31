@@ -22,6 +22,16 @@ describe("composer keyboard", () => {
     expect(composerKeyAction({ key: "Enter", shiftKey: true, nativeEvent: {} }, running)).toBeNull();
   });
 
+  it("submits the queued draft on Enter while preserving picker Tab, newlines and IME", () => {
+    const queue = { ...running, pickerOpen: true, pickerOptions: 2, queueDraft: true };
+    const enter = { key: "Enter", nativeEvent: {} };
+    expect(composerKeyAction(enter, queue)).toBe("send");
+    expect(composerKeyAction({ ...enter, key: "Tab" }, queue)).toBe("accept-option");
+    expect(composerKeyAction({ ...enter, shiftKey: true }, queue)).toBeNull();
+    expect(composerKeyAction({ ...enter, nativeEvent: { isComposing: true } }, queue)).toBeNull();
+    expect(composerKeyAction({ ...enter, nativeEvent: { keyCode: 229 } }, queue)).toBeNull();
+  });
+
   it("accepts native page Tab events with the same IME and navigation guards", () => {
     const state = { running: false, pickerOpen: false, predictionVisible: true };
     const tab = (overrides: Partial<KeyboardEvent> = {}) =>

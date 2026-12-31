@@ -1,9 +1,11 @@
+import { useConversationApi } from "../connection/ConversationApiContext";
 import { isPageActive } from "../connection/page-activity";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NativeGoalMutation, NativeSessionGoal } from "../../../contracts/agent-api";
 
 /** Selected-session projection; native Host owns persistence, scheduling and activation. */
 export function useNativeSessionGoal(sessionId: string | null, enabled: boolean) {
+  const conversationApi = useConversationApi();
   const [goal, setGoal] = useState<NativeSessionGoal | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -12,9 +14,9 @@ export function useNativeSessionGoal(sessionId: string | null, enabled: boolean)
   const revisionRef = useRef(0);
   const mutationRef = useRef(false);
   const refresh = useCallback(async (id: string, clearError = true) => {
-    if (!window.agentApi?.getSessionNativeGoal) throw new Error("当前服务未提供原生目标接口，请更新服务");
+    if (!conversationApi?.getSessionNativeGoal) throw new Error("当前服务未提供原生目标接口，请更新服务");
     const revision = ++revisionRef.current;
-    const value = await window.agentApi.getSessionNativeGoal(id);
+    const value = await conversationApi.getSessionNativeGoal(id);
     if (selectedRef.current === id && revisionRef.current === revision) {
       setGoal(value);
       if (clearError) setError(null);
@@ -42,14 +44,14 @@ export function useNativeSessionGoal(sessionId: string | null, enabled: boolean)
     return () => { disposed = true; ++revisionRef.current; window.clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
   }, [sessionId, enabled, refresh]);
   const mutate = useCallback(async (id: string, mutation: NativeGoalMutation) => {
-    if (!window.agentApi?.mutateSessionNativeGoal) throw new Error("当前服务未提供原生目标接口，请更新服务");
+    if (!conversationApi?.mutateSessionNativeGoal) throw new Error("当前服务未提供原生目标接口，请更新服务");
     if (mutationRef.current) throw new Error("目标正在更新，请稍候");
     mutationRef.current = true;
     const revision = ++revisionRef.current;
     setPending(true);
     setError(null);
     try {
-      const value = await window.agentApi.mutateSessionNativeGoal(id, mutation);
+      const value = await conversationApi.mutateSessionNativeGoal(id, mutation);
       if (selectedRef.current === id && revisionRef.current === revision) setGoal(value);
       return value;
     } catch (failure) {

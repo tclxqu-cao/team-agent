@@ -5,7 +5,7 @@ import type { AgentType } from "@agent/core";
 export type { AgentType } from "@agent/core";
 import type { RuntimeBackgroundJob, RuntimeBackgroundJobOutput, RuntimeBackgroundJobStopResult } from "@agent/native-runtime";
 export type { RuntimeBackgroundJob, RuntimeBackgroundJobOutput, RuntimeBackgroundJobStopResult } from "@agent/native-runtime";
-import type { CollaborationCommand } from "@agent/core/domain/collaboration/types";
+import type { CollaborationCommand } from "@agent/collaboration/browser";
 export type { NativeGoalMutation, NativeGoalRef, NativeSessionGoal } from "@agent/native-runtime";
 import type { NativeGoalMutation, NativeSessionGoal } from "@agent/native-runtime";
 import type { BrowserLiveSessionView } from "@agent/core";
@@ -321,6 +321,7 @@ export interface AgentApi {
   run(input: string, sessionId: string, agentIds?: string[], agentName?: string, images?: string[], nativeOptions?: NativeRunOptions): Promise<unknown[]>;
   listAgentModels(agentType: AgentType): Promise<{ agentType: AgentType; models: RuntimeModelInfo[]; supported?: boolean }>;
   syncSessionViews?(request: import("@agent/core").SessionViewSyncRequest): Promise<import("@agent/core").SessionViewPage>;
+  observeCollaboration?(discussionId: string, onChange: () => void): () => void;
   collaboration(command: CollaborationCommand, options?: { signal?: AbortSignal }): Promise<unknown>;
   listPersonalAgents(options?: { signal?: AbortSignal }): Promise<import("./personal-agent").PersonalAgentDirectory>;
   openPersonalAgent(botId?: string, sessionId?: string): Promise<import("@agent/core/domain/supervision/types").MonitoredSession>;
@@ -517,10 +518,6 @@ export interface AgentApi {
   hubReload(siteId: string, conversationId?: string): Promise<void>;
   hubBroadcast(text: string, siteIds: string[], images?: string[]): Promise<HubBroadcastResult[]>;
   onHubEvent(callback: (event: HubEvent) => void): () => void;
-  taskPageOpen(paneId: string, url: string): Promise<{ ok: boolean }>;
-  taskPageSetBounds(paneId: string, rect: EmbeddedPageRect | null): Promise<{ ok: boolean }>;
-  taskPageReload(paneId: string): Promise<{ ok: boolean }>;
-  taskPageClose(paneId: string): Promise<{ ok: boolean }>;
   // AI Hub 浏览器 Profile 导入 + 托管 Google 重登录
   hubListProfileSources(): Promise<BrowserProfileSourceView[]>;
   hubImportProfile(sourceId: BrowserProfileSourceId): Promise<BrowserProfileImportResult>;
@@ -595,13 +592,6 @@ export interface HubConfig {
 
 export interface HubPaneRect {
   siteId: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface EmbeddedPageRect {
   x: number;
   y: number;
   width: number;

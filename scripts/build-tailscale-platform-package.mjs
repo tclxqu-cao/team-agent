@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 打包期构建：从 tailscale 源码（pinned tag）编出 tailscale + tailscaled，
-// 打成 packages/tailscale-<target>/vendor/tailscale-<target>.tgz，并回写 manifest.json 的 size/sha256。
+// 打成 packages/distribution/tailscale/<target>/vendor/tailscale-<target>.tgz，并回写 manifest.json 的 size/sha256。
 //
 // 为什么自己构建：官方只为 Linux 发布裸 tgz，macOS/Windows 只发布 App/PKG/安装器，
 // 没有可再分发的裸二进制归档。Tailscale 许可证为 BSD-3-Clause，允许再分发（保留 LICENSE）。
@@ -31,7 +31,7 @@ const packageDirectory = {
 }[target];
 if (!packageDirectory) throw new Error("--target must be darwin-arm64 or windows-amd64");
 if (!/^1\.\d+\.\d+$/.test(version)) throw new Error("--version must be a stable Tailscale version");
-const template = join(repoRoot, "packages", packageDirectory);
+const template = join(repoRoot, "packages/distribution/tailscale", packageDirectory.slice("tailscale-".length));
 const output = resolve(read("--output-dir") ?? template);
 
 const goEnv = target === "darwin-arm64"

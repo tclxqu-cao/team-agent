@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { groupFixture } from "../../../../../core/src/domain/collaboration/__tests__/fixtures";
+import { groupFixture } from "../../../../../core/src/shared-kernel/__tests__/group";
 import CollaborationDashboard from "./CollaborationDashboard";
 
 const fixture = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));

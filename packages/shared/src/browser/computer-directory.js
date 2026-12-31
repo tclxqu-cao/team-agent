@@ -132,6 +132,6 @@ export function computerNavigation(origin, computers, view) {
   const normalized = computerOrigin(origin);
   if (!normalized) throw new Error("电脑地址无效。");
   const url = new URL(normalized + "/pair");
-  if (view === "agents") url.searchParams.set("view", view);
+  if (view === "agents" || view === "remote-desktop") url.searchParams.set("view", view);
   return attachDirectory(url, computers);
 }

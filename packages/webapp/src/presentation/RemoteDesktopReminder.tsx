@@ -1,4 +1,4 @@
-import type { RemoteDesktopStatus } from "@agent/shared/workspace-ui/components/live-view/browser-live-header-context";
+import type { RemoteDesktopStatus } from "@agent/remote-desktop/ui/browser-live-header-context";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 

@@ -168,6 +168,16 @@ export class DevicePairingStore {
     return this.db.prepare("SELECT id, name, created, seen, expires FROM devices WHERE revoked IS NULL AND expires>? ORDER BY created").all(this.now());
   }
 
+  hasQrPairedDevice() {
+    return !!this.db.prepare(`
+      SELECT 1 FROM security_audit AS audit
+      JOIN devices AS device ON device.id = audit.actor
+      WHERE audit.action = 'pair.qr.claimed' AND audit.outcome = 'success'
+        AND device.revoked IS NULL AND device.expires > ?
+      LIMIT 1
+    `).get(this.now());
+  }
+
   revoke(id, actor = "local") {
     return this.db.transaction(() => {
       const count = this.db.prepare("UPDATE devices SET revoked=? WHERE id=? AND revoked IS NULL").run(this.now(), id).changes;

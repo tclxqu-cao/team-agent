@@ -52,6 +52,7 @@ describe("turn artifact actions", () => {
     }));
     expect(html).not.toContain("查看本轮文件改动");
     if (edited) {
+      expect(html).toContain('aria-label="打开来源文件 cached.ts"');
       expect(html).toContain('aria-label="查看改动 cached.ts"');
       expect(html).toContain("+3");
       expect(html).toContain("−1");
@@ -141,7 +142,7 @@ describe("turn artifact actions", () => {
     expect(inline).not.toContain('class="artifact-file-actions"');
   });
 
-  it("shows both actions on a changed-file row before its details are expanded", () => {
+  it("offers file preview and diff disclosure separately on a changed-file row", () => {
     vi.stubGlobal("window", { agentApi: { artifactFileAction: vi.fn() } });
     const html = renderToStaticMarkup(createElement(SessionTurnResults, {
       turn: {
@@ -154,8 +155,8 @@ describe("turn artifact actions", () => {
       onLoadResult: vi.fn(),
       onOpenArtifact: vi.fn(),
     }));
-    expect(html).toContain('aria-label="查看改动 collection.html"');
-    expect(html).toContain('aria-expanded="false"');
+    expect(html).toMatch(/class="chat-message-artifact-link"[^>]*aria-label="打开来源文件 collection\.html"/);
+    expect(html).toMatch(/aria-expanded="false"[^>]*aria-label="查看改动 collection\.html"/);
     expect(html).toContain('aria-label="在文件管理器中显示"');
     expect(html).toContain('aria-label="打开方式…"');
   });
@@ -171,8 +172,8 @@ describe("turn artifact actions", () => {
       }] },
       onLoadResult: vi.fn(), onOpenArtifact: vi.fn(),
     }));
-    expect(html).toContain('aria-label="预览 NotifyService.java，第 92 行"');
-    expect(html).toContain(">L92</button>");
+    expect(html).toMatch(/class="chat-message-artifact-link"[^>]*title="\/work\/NotifyService\.java:92"[^>]*aria-label="预览 NotifyService\.java，第 92 行"/);
+    expect(html).toContain(">L92</small>");
     const inline = renderToStaticMarkup(renderAssistantText(`[回调](${path}:92)`, vi.fn()));
     expect(inline).toContain('aria-label="预览 回调，第 92 行"');
     expect(inline).toContain(">L92</small>");

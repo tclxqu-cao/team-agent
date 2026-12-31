@@ -17,7 +17,7 @@ import {
   type CalendarAgentOption, type CalendarDay, type CalendarTypeFilter,
 } from "../../lib/calendar/calendar-view";
 import { useUIStore } from "../../stores/uiStore";
-import LiveViewSelect from "../live-view/LiveViewSelect";
+import LiveViewSelect from "@agent/remote-desktop/ui/LiveViewSelect";
 import SessionLoading from "../sessions/SessionLoading";
 import TodoScheduleEditor from "./TodoScheduleEditor";
 

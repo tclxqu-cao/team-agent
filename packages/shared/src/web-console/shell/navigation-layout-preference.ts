@@ -2,11 +2,17 @@ import { DEFAULT_NAVIGATION_LAYOUT, isNavigationLayout, type NavigationLayout } 
 
 // The console iframe and desktop renderer persist the same UI preference record.
 export const UI_PREFERENCES_KEY = "agent-ui-prefs";
+export const UI_PREFERENCES_VERSION = 7;
+
+export function storedNavigationLayout(value: unknown, version: number): NavigationLayout | undefined {
+  if (!isNavigationLayout(value)) return undefined;
+  return version < UI_PREFERENCES_VERSION && value === "agent-rail" ? DEFAULT_NAVIGATION_LAYOUT : value;
+}
 
 export function readNavigationLayoutPreference(storage?: Pick<Storage, "getItem">): NavigationLayout {
   try {
     const stored = JSON.parse(storage?.getItem(UI_PREFERENCES_KEY) ?? "null");
-    return isNavigationLayout(stored?.state?.navigationLayout) ? stored.state.navigationLayout : DEFAULT_NAVIGATION_LAYOUT;
+    return storedNavigationLayout(stored?.state?.navigationLayout, stored?.version ?? 0) ?? DEFAULT_NAVIGATION_LAYOUT;
   } catch { return DEFAULT_NAVIGATION_LAYOUT; }
 }
 

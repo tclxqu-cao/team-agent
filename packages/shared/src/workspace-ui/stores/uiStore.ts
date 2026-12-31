@@ -1,3 +1,4 @@
+import { DEFAULT_SEARCH_SHORTCUT, type SearchArea } from "../lib/workspaces/search-shortcuts";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { DEFAULT_CALENDAR_TODO_ORDER, isCalendarTodoOrder, type CalendarTodoOrder } from "../lib/calendar/calendar-view";
@@ -8,9 +9,12 @@ import {
   type SidebarSectionKind,
 } from "../lib/sessions/unified-sidebar-groups";
 import { isBrowserRuntime } from "../web/webLayout";
-import { DEFAULT_NAVIGATION_LAYOUT, isNavigationLayout, type NavigationLayout } from "@agent/core/browser";
+import { DEFAULT_NAVIGATION_LAYOUT, type NavigationLayout } from "@agent/core/browser";
 
-export type SkinId = "pearl" | "scifi" | "noir" | "mist" | "pine" | "graphite" | "glass";
+import { storedNavigationLayout, UI_PREFERENCES_VERSION } from "../../web-console/shell/navigation-layout-preference";
+import { desktopWorkspaceStorageKey } from "../lib/messages/workspace-storage-key";
+
+export type SkinId = "pearl" | "plain" | "fog" | "scifi" | "noir" | "mist" | "pine" | "graphite" | "glass";
 export const DEFAULT_WAKE_WORD = "小智";
 
 export interface SkinMeta {
@@ -22,6 +26,8 @@ export interface SkinMeta {
 export const SKINS: SkinMeta[] = [
   { id: "glass", label: "毛玻璃", preview: ["#c3dbee", "#357b88"] },
   { id: "pearl", label: "珍珠白", preview: ["#f5f6fa", "#4f6ef7"] },
+  { id: "plain", label: "素白", preview: ["#f6f4f6", "#37353b"] },
+  { id: "fog", label: "雾白", preview: ["#fafafa", "#1a1c1f"] },
   { id: "scifi", label: "科幻霓虹", preview: ["#050a14", "#22d3ee"] },
   { id: "noir", label: "暗夜黑", preview: ["#0f1115", "#a78bfa"] },
   { id: "mist", label: "雾白靛蓝", preview: ["#f7f8fb", "#4258c4"] },
@@ -32,6 +38,8 @@ export const SKINS: SkinMeta[] = [
 export interface UIState {
   skin: SkinId;
   navigationLayout: NavigationLayout;
+  searchShortcuts: Record<SearchArea, string>;
+  setSearchShortcut: (area: SearchArea, shortcut: string) => void;
   /** 隐藏窗口后持续监听语音唤醒 */
   wakeEnabled: boolean;
   /** 唤醒词（命中即唤起窗口） */
@@ -65,8 +73,6 @@ export interface UIState {
   moveSidebarSection: (source: SidebarSectionKind, target: SidebarSectionKind) => void;
 }
 
-const UI_PREFERENCES_VERSION = 6;
-
 export function normalizePinnedSessionIds(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((id): id is string => typeof id === "string" && id.length > 0))];
@@ -74,14 +80,17 @@ export function normalizePinnedSessionIds(value: unknown): string[] {
 
 export function migrateUIPreferences(persisted: unknown, version: number): Partial<UIState> {
   const preferences = (persisted ?? {}) as Partial<UIState>;
+  const navigationLayout = storedNavigationLayout(preferences.navigationLayout, version);
   return {
     ...(preferences.skin !== undefined ? { skin: preferences.skin } : {}),
-    ...(isNavigationLayout(preferences.navigationLayout) ? { navigationLayout: preferences.navigationLayout } : {}),
+    ...(navigationLayout ? { navigationLayout } : {}),
     ...(preferences.wakeEnabled !== undefined ? { wakeEnabled: preferences.wakeEnabled } : {}),
     ...(preferences.wakeWord !== undefined ? { wakeWord: preferences.wakeWord } : {}),
     ...(preferences.runningFirst !== undefined ? { runningFirst: preferences.runningFirst } : {}),
-    ...(typeof preferences.groupSessionsByDate === "boolean" ? { groupSessionsByDate: preferences.groupSessionsByDate } : {}),
-    ...(typeof preferences.showSessionPreviews === "boolean" ? { showSessionPreviews: preferences.showSessionPreviews } : {}),
+    ...(version < UI_PREFERENCES_VERSION ? { groupSessionsByDate: true, showSessionPreviews: true } : {
+      ...(typeof preferences.groupSessionsByDate === "boolean" ? { groupSessionsByDate: preferences.groupSessionsByDate } : {}),
+      ...(typeof preferences.showSessionPreviews === "boolean" ? { showSessionPreviews: preferences.showSessionPreviews } : {}),
+    }),
     ...(typeof preferences.dashboardSessionsMerged === "boolean" ? { dashboardSessionsMerged: preferences.dashboardSessionsMerged } : {}),
     ...(isCalendarTodoOrder(preferences.calendarTodoOrder) ? { calendarTodoOrder: preferences.calendarTodoOrder } : {}),
     ...(typeof preferences.calendarUnfinishedFirst === "boolean" ? { calendarUnfinishedFirst: preferences.calendarUnfinishedFirst } : {}),
@@ -103,11 +112,15 @@ export const useUIStore = create<UIState>()(
     (set) => ({
       skin: "pearl",
       navigationLayout: DEFAULT_NAVIGATION_LAYOUT,
+      searchShortcuts: { sessions: DEFAULT_SEARCH_SHORTCUT, messages: DEFAULT_SEARCH_SHORTCUT },
+      setSearchShortcut: (area, shortcut) => set(state => ({
+        searchShortcuts: { ...state.searchShortcuts, [area]: shortcut },
+      })),
       wakeEnabled: getDefaultWakeEnabled(),
       wakeWord: DEFAULT_WAKE_WORD,
       runningFirst: false,
-      groupSessionsByDate: false,
-      showSessionPreviews: false,
+      groupSessionsByDate: true,
+      showSessionPreviews: true,
       dashboardSessionsMerged: false,
       calendarTodoOrder: DEFAULT_CALENDAR_TODO_ORDER,
       calendarUnfinishedFirst: true,
@@ -144,7 +157,7 @@ export const useUIStore = create<UIState>()(
       })),
     }),
     {
-      name: "agent-ui-prefs",
+      name: desktopWorkspaceStorageKey("agent-ui-prefs"),
       version: UI_PREFERENCES_VERSION,
       migrate: migrateUIPreferences,
     },

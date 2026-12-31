@@ -1,6 +1,6 @@
 export const RUNTIME_TARGETS = {
   "darwin-arm64": {
-    packageDir: "runtime-darwin-arm64",
+    packageDir: "distribution/runtime/darwin-arm64",
     npmPlatform: "darwin",
     npmArch: "arm64",
     nodePtyDir: "darwin-arm64",
@@ -12,7 +12,7 @@ export const RUNTIME_TARGETS = {
     ],
   },
   "windows-amd64": {
-    packageDir: "runtime-win32-x64",
+    packageDir: "distribution/runtime/win32-x64",
     npmPlatform: "win32",
     npmArch: "x64",
     nodePtyDir: "win32-x64",

@@ -1,10 +1,7 @@
+import { NativeStreamState, type NativeStreamCursor } from "./native-stream-state";
 import type { CreateParallelSessionsInput, MemoryScopeRef, ParallelSessionGroup, SessionForkPoint, SessionMessageRunOptions } from "@agent/core";
-import {
-  type CollaborationCommand,
-  type CatalogSession,
-  type MonitoredSession,
-  isAgentType,
-} from "@agent/core/browser";
+import { type CatalogSession, type MonitoredSession, isAgentType } from "@agent/core/browser";
+import type { CollaborationCommand } from "@agent/collaboration/browser";
 import { normalizeOutgoingComposerImages } from "../../browser/browser-image-normalization";
 import { publishedTempImagePath } from "../../browser/artifact-links";
 import type {
@@ -39,16 +36,6 @@ import type { WebProjectBridge } from "../web-shell-project-bridge";
 
 type EventListener = (event: unknown) => void;
 type Unsubscribe = () => void;
-
-interface NativeStreamCursor {
-  runId?: string;
-  sequence: number;
-}
-
-interface NativeFinalAnswerSnapshot {
-  runId: string;
-  sequence: number;
-}
 
 interface BufferedStreamText {
   event: Record<string, unknown>;
@@ -122,17 +109,15 @@ export class AgentHttpGateway {
   private readonly updates: ReturnType<typeof createHttpUpdateApi>;
   private readonly streams = new Map<string, EventSource>();
   private readonly gitHeads = new Map<string, { result: Promise<WorkspaceGitHead>; expiresAt: number }>();
-  private readonly nativeStreamCursors = new Map<string, NativeStreamCursor>();
+  private readonly nativeStreams = new NativeStreamState();
   // Core snapshots identify the previous run without advancing its SSE cursor.
   private readonly nativeSnapshotRunIds = new Map<string, string | null>();
-  private readonly nativeFinalAnswerSnapshots = new Map<string, NativeFinalAnswerSnapshot>();
   private readonly pendingRuns = new Map<string, () => void>();
   private readonly listeners = new Set<EventListener>();
   private readonly thinkFilters = new Map<string, StreamingThinkFilter>();
   private readonly bufferedStreamText = new Map<string, BufferedStreamText>();
   private readonly ordinaryRunRecoveries = new Map<string, OrdinaryRunRecovery>();
   private readonly nativeRunRecoveries = new Map<string, NativeRunRecovery>();
-  private readonly nativeRunIdentities = new Map<string, { current: string; retired: Set<string> }>();
 
 
 
@@ -225,6 +210,12 @@ export class AgentHttpGateway {
     }
   }
 
+  observeCollaboration(discussionId: string, onChange: () => void): Unsubscribe {
+    const source = this.createEventSource(`/api/collaboration?discussionId=${encodeURIComponent(discussionId)}`);
+    source.onmessage = event => { if (event.data === "changed") onChange(); };
+    return () => source.close();
+  }
+
   async collaboration(command: CollaborationCommand, options?: { signal?: AbortSignal }): Promise<unknown> {
     return this.http.post("/api/collaboration", command, options);
   }
@@ -309,7 +300,7 @@ export class AgentHttpGateway {
     const isNativeSession = sessionId.startsWith("runtime:");
     const hadStream = this.streams.has(sessionId);
     const hadPendingRun = this.pendingRuns.has(sessionId);
-    const nativeCursorBeforeRun = this.nativeStreamCursors.get(sessionId);
+    const nativeCursorBeforeRun = this.nativeStreams.cursor(sessionId);
     const previousSnapshotId = this.nativeSnapshotRunIds.get(sessionId);
     const admission = isNativeSession && !hadPendingRun
       ? this.beginNativeRunRecovery(sessionId, undefined, true)
@@ -410,7 +401,7 @@ export class AgentHttpGateway {
       if (isNativeSession && preserveActiveRun) {
         const recovery = this.nativeRunRecoveries.get(sessionId);
         if (recovery) recovery.awaitingAdmission = false;
-        this.startNativeRunRecovery(sessionId, this.nativeStreamCursors.get(sessionId)?.runId);
+        this.startNativeRunRecovery(sessionId, this.nativeStreams.cursor(sessionId)?.runId);
       }
       this.dispatch(sessionId, {
         type: unconfirmed ? "run_unconfirmed" : "error",
@@ -443,9 +434,9 @@ export class AgentHttpGateway {
     previousSnapshotId: string | null | undefined,
   ): Promise<NativeStreamCursor | null> {
     const isNew = (id: string) => id !== previousCursor?.runId && id !== previousSnapshotId
-      && !this.nativeRunIdentities.get(sessionId)?.retired.has(id);
+      && !this.nativeStreams.retired(sessionId, id);
     const observed = () => {
-      const cursor = this.nativeStreamCursors.get(sessionId);
+      const cursor = this.nativeStreams.cursor(sessionId);
       return cursor?.runId && isNew(cursor.runId) ? cursor : null;
     };
     for (const delay of ADMISSION_CHECK_DELAYS_MS) {
@@ -507,7 +498,7 @@ export class AgentHttpGateway {
   async abort(sessionId?: string, trigger?: "button" | "keyboard", expectedRunId?: string): Promise<void> {
     // Polling can observe a broker run before this client has any stream cursor.
     const targetRunId = sessionId?.startsWith("runtime:")
-      ? expectedRunId || (this.nativeRunRecoveries.get(sessionId)?.runId ?? this.nativeStreamCursors.get(sessionId)?.runId)
+      ? expectedRunId || (this.nativeRunRecoveries.get(sessionId)?.runId ?? this.nativeStreams.cursor(sessionId)?.runId)
       : undefined;
     const targets = sessionId ? [sessionId] : [...new Set([
       ...this.pendingRuns.keys(), ...this.streams.keys(), ...this.nativeRunRecoveries.keys(),
@@ -520,7 +511,7 @@ export class AgentHttpGateway {
     // A failed stop must leave its stream alive. A successful stop only settles
     // the targeted turn; its delayed ACK must not close a newer native run.
     for (const id of targets) {
-      const currentRunId = this.nativeRunRecoveries.get(id)?.runId ?? this.nativeStreamCursors.get(id)?.runId;
+      const currentRunId = this.nativeRunRecoveries.get(id)?.runId ?? this.nativeStreams.cursor(id)?.runId;
       if (targetRunId && currentRunId !== targetRunId) continue;
       this.settle(id);
       this.closeStream(id);
@@ -635,22 +626,22 @@ export class AgentHttpGateway {
         const snapshotRunId = typeof session.snapshotRunId === "string"
           ? session.snapshotRunId
           : undefined;
-        if (snapshotRunId && this.nativeRunIdentities.get(id)?.retired.has(snapshotRunId)) return session;
+        if (snapshotRunId && this.nativeStreams.retired(id, snapshotRunId)) return session;
         if (snapshotRunId || session.snapshotRunId === null) this.nativeSnapshotRunIds.set(id, snapshotRunId ?? null);
         const history = session.history as { delivery?: unknown; revision?: string } | undefined;
         const progressive = history?.delivery === "core" || history?.delivery === "trace";
-        const snapshotMatchesTurn = this.snapshotRunMatchesHistoryTurn(session);
+        const snapshotMatchesTurn = this.nativeStreams.matchesHistoryTurn(session);
         if (
           history?.delivery === "core"
           && !options.lifecycleOnly
           && snapshotRunId
           && snapshotMatchesTurn
-          && this.coreSnapshotContainsTailFinalAnswer(session.messages)
+          && this.nativeStreams.containsTailFinalAnswer(session.messages)
         ) {
-          this.rememberNativeFinalAnswerSnapshot(id, session.snapshotRevision, snapshotRunId);
+          this.nativeStreams.rememberFinalAnswer(id, session.snapshotRevision, snapshotRunId);
         }
         if (!progressive) {
-          this.rememberNativeStreamCursor(id, session.snapshotRevision, snapshotRunId);
+          this.nativeStreams.rememberCursor(id, session.snapshotRevision, snapshotRunId);
         }
         // Native editors can start another turn after this retained broker run
         // finishes. A terminal run cannot supply that turn's live event stream.
@@ -665,10 +656,10 @@ export class AgentHttpGateway {
             && !options.lifecycleOnly && !this.streams.has(id) && !this.pendingRuns.has(id)
             && Number.isSafeInteger(session.snapshotRevision)
             && session.snapshotRevision > CODEX_COLD_REPLAY_LIMIT
-            && this.nativeStreamCursors.get(id)?.runId !== snapshotRunId) {
-            this.rememberNativeStreamCursor(id, session.snapshotRevision, snapshotRunId);
+            && this.nativeStreams.cursor(id)?.runId !== snapshotRunId) {
+            this.nativeStreams.rememberCursor(id, session.snapshotRevision, snapshotRunId);
           }
-          const rememberedCursor = this.nativeStreamCursors.get(id);
+          const rememberedCursor = this.nativeStreams.cursor(id);
           const cursor = progressive && snapshotRunId && rememberedCursor?.runId !== snapshotRunId
             ? { sequence: 0, runId: snapshotRunId }
             : rememberedCursor
@@ -798,7 +789,7 @@ export class AgentHttpGateway {
 
   async getSessionGoals(id: string): Promise<SessionGoalState> {
     const state = await this.http.get<SessionGoalState>(`/api/sessions/${encodeURIComponent(id)}/goals`);
-    if (state.active) void this.openStream(id, this.nativeStreamCursors.get(id)).catch(() => undefined);
+    if (state.active) void this.openStream(id, this.nativeStreams.cursor(id)).catch(() => undefined);
     return state;
   }
 
@@ -816,7 +807,7 @@ export class AgentHttpGateway {
   }
 
   async enqueueSessionGoal(id: string, objective: string, sourceMessageId?: string): Promise<SessionGoalState> {
-    await this.openStream(id, this.nativeStreamCursors.get(id));
+    await this.openStream(id, this.nativeStreams.cursor(id));
     const result = await this.http.post<{
       state: SessionGoalState;
       started?: { runId?: string; snapshotRevision?: number };
@@ -854,7 +845,7 @@ export class AgentHttpGateway {
       `/api/sessions/${encodeURIComponent(id)}/thread-goal`,
       { objective, tokenBudget: tokenBudget ?? null },
     );
-    void this.openStream(id, this.nativeStreamCursors.get(id)).catch(() => undefined);
+    void this.openStream(id, this.nativeStreams.cursor(id)).catch(() => undefined);
     return result.goal;
   }
 
@@ -878,7 +869,7 @@ export class AgentHttpGateway {
     message: { sourceMessageId: string; content: string; images?: string[]; agentIds?: string[]; agentName?: string; runOptions?: SessionMessageRunOptions },
   ): Promise<SessionGoalState> {
     const isNativeSession = id.startsWith("runtime:");
-    if (isNativeSession) await this.openStream(id, this.nativeStreamCursors.get(id));
+    if (isNativeSession) await this.openStream(id, this.nativeStreams.cursor(id));
     const images = message.images?.length ? await normalizeOutgoingComposerImages(message.images) : message.images;
     const result = await this.http.post<{
       state: SessionGoalState;
@@ -1301,16 +1292,7 @@ export class AgentHttpGateway {
   private startNativeRunRecovery(sessionId: string, runId?: string): void {
     let recovery = this.nativeRunRecoveries.get(sessionId);
     if (recovery?.awaitingAdmission) return;
-    if (runId) {
-      const identity = this.nativeRunIdentities.get(sessionId);
-      if (identity?.retired.has(runId)) return;
-      if (identity && identity.current !== runId) {
-        identity.retired.add(identity.current);
-        identity.current = runId;
-      } else if (!identity) {
-        this.nativeRunIdentities.set(sessionId, { current: runId, retired: new Set() });
-      }
-    }
+    if (!this.nativeStreams.track(sessionId, runId)) return;
     if (!recovery || (runId && recovery.runId !== runId)) {
       recovery = this.beginNativeRunRecovery(sessionId, runId);
     }
@@ -1362,7 +1344,7 @@ export class AgentHttpGateway {
       // A server-queued successor can start and finish between two polls.
       // This response still belongs to the captured lifecycle, so its latest
       // retained run is authoritative even if we never observed it running.
-      if (this.nativeRunIdentities.get(sessionId)?.retired.has(session.snapshotRunId)) return;
+      if (this.nativeStreams.retired(sessionId, session.snapshotRunId)) return;
       this.startNativeRunRecovery(sessionId, session.snapshotRunId);
       const successor = this.nativeRunRecoveries.get(sessionId);
       if (!successor || successor.runId !== session.snapshotRunId) return;
@@ -1563,20 +1545,20 @@ export class AgentHttpGateway {
         const runId = typeof event._nativeRunId === "string" ? event._nativeRunId : undefined;
         const recovery = this.nativeRunRecoveries.get(sessionId);
         const terminal = event.type === "done" || event.type === "error" || event.type === "turn_aborted";
-        if (runId && this.nativeRunIdentities.get(sessionId)?.retired.has(runId)) return;
+        if (runId && this.nativeStreams.retired(sessionId, runId)) return;
         // A locally admitted run owns its promise. Another run may start from
         // the server queue, but only a fresh running detail may transfer that
         // ownership; a delayed old text/tool event is not authoritative.
         if (runId && recovery?.runId && recovery.runId !== runId && this.pendingRuns.has(sessionId)) return;
         if (terminal && runId && recovery?.runId && recovery.runId !== runId) return;
-        if (!this.acceptNativeStreamEvent(sessionId, event._nativeSequence, runId)) return;
+        if (!this.nativeStreams.acceptEvent(sessionId, event._nativeSequence, runId)) return;
         // An already-open stream can finish the previous run while a new
         // POST is still admitting. Confirm its run identity before settling
         // the promise created for that POST; polling will recover an early
         // terminal belonging to the newly admitted run as well.
         if (terminal && recovery?.awaitingAdmission) return;
         this.startNativeRunRecovery(sessionId, runId);
-        if (this.isNativeFinalAnswerCoveredBySnapshot(sessionId, event, event._nativeSequence, runId)) return;
+        if (this.nativeStreams.coversFinalAnswer(sessionId, event, event._nativeSequence, runId)) return;
       }
       // Deduplicate transport delivery before mutating the stateful filter.
       // Otherwise a replayed partial tag can corrupt the next visible chunk.
@@ -1628,88 +1610,6 @@ export class AgentHttpGateway {
       void this.recoverSettledOrdinaryRun(sessionId);
     };
     return opening;
-  }
-
-  private rememberNativeStreamCursor(sessionId: string, sequence: number, runId?: string): void {
-    const previous = this.nativeStreamCursors.get(sessionId);
-    const sameRun = previous && (
-      previous.runId === runId
-      || !runId
-    );
-    if (sameRun && sequence < previous.sequence) return;
-    const resolvedRunId = runId ?? previous?.runId;
-    this.nativeStreamCursors.set(sessionId, {
-      sequence,
-      ...(resolvedRunId ? { runId: resolvedRunId } : {}),
-    });
-  }
-
-  private acceptNativeStreamEvent(sessionId: string, sequence: number, runId?: string): boolean {
-    const previous = this.nativeStreamCursors.get(sessionId);
-    const sameRun = previous && (
-      previous.runId === runId
-      || !runId
-    );
-    if (sameRun && sequence <= previous.sequence) return false;
-    this.rememberNativeStreamCursor(sessionId, sequence, runId);
-    return true;
-  }
-
-  private snapshotRunMatchesHistoryTurn(session: Record<string, unknown>): boolean {
-    if (typeof session.snapshotTurnId !== "string" || !session.snapshotTurnId || !Array.isArray(session.messages)) return true;
-    const latestUser = (session.messages as Array<{
-      role?: unknown;
-      presentation?: { executionTrace?: { turnId?: unknown } };
-    }>).slice().reverse().find((message) => message?.role === "user");
-    const turnId = latestUser?.presentation?.executionTrace?.turnId;
-    // A retained broker run can be terminal while Codex Desktop is already
-    // running another turn. Its replay cursor belongs only to its native turn.
-    return typeof turnId !== "string" || turnId === session.snapshotTurnId;
-  }
-
-  private coreSnapshotContainsTailFinalAnswer(messages: unknown): boolean {
-    if (!Array.isArray(messages)) return false;
-    let lastUserIndex = -1;
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
-      if (
-        typeof message === "object"
-        && message !== null
-        && (message as { role?: unknown }).role === "user"
-      ) {
-        lastUserIndex = index;
-        break;
-      }
-    }
-    return messages.slice(lastUserIndex + 1).some((message) => {
-      if (typeof message !== "object" || message === null) return false;
-      const candidate = message as {
-        role?: unknown;
-        presentation?: { agentMessagePhase?: unknown };
-      };
-      return candidate.role === "assistant"
-        && candidate.presentation?.agentMessagePhase === "final_answer";
-    });
-  }
-
-  private rememberNativeFinalAnswerSnapshot(sessionId: string, sequence: number, runId: string): void {
-    const previous = this.nativeFinalAnswerSnapshots.get(sessionId);
-    if (previous?.runId === runId && previous.sequence >= sequence) return;
-    this.nativeFinalAnswerSnapshots.set(sessionId, { runId, sequence });
-  }
-
-  private isNativeFinalAnswerCoveredBySnapshot(
-    sessionId: string,
-    event: Record<string, unknown>,
-    sequence: number,
-    runId?: string,
-  ): boolean {
-    const snapshot = this.nativeFinalAnswerSnapshots.get(sessionId);
-    if (!snapshot || !runId) return false;
-    return event.type === "text_chunk"
-      && event.messagePhase === "final_answer"
-      && snapshot.runId === runId
-      && sequence <= snapshot.sequence;
   }
 
   private closeStream(sessionId: string): void {

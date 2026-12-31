@@ -1,5 +1,5 @@
 import {
-  Bot, ChevronDown, ChevronRight, CodeXml, Database, FilePenLine, FileText, Folder, Info, Layers,
+  Bot, ChevronDown, ChevronRight, CodeXml, Database, FilePenLine, FileText, Fingerprint, Folder, Info, Layers,
   Monitor, Pencil, ShieldCheck, ShieldQuestion, SlidersHorizontal, Terminal, UserRound, type LucideIcon,
 } from "lucide-react";
 import { AGENT_TYPES, isAgentType, NATIVE_AGENT_TYPES } from "@agent/core/browser";
@@ -12,10 +12,10 @@ import AgentBrandIcon from "./AgentBrandIcon";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 
 export const botSections = [
-  { id: "basic", label: "基本信息" },
-  { id: "execution", label: "能力与权限" },
-  { id: "memory", label: "身份与记忆" },
-  { id: "access", label: "高级设置" },
+  { id: "basic", label: "基本信息", icon: FileText },
+  { id: "execution", label: "能力与权限", icon: ShieldCheck },
+  { id: "memory", label: "身份与记忆", icon: Fingerprint },
+  { id: "access", label: "高级设置", icon: SlidersHorizontal },
 ] as const;
 export type BotSection = typeof botSections[number]["id"];
 const modes = [
@@ -29,8 +29,8 @@ type ProfileProps = {
   busy: boolean;
 };
 
-export function EnginePicker({ draft, busy, setDraft }: ProfileProps) {
-  return <select className="bot-settings__engine" aria-label="对话引擎" disabled={busy}
+function EnginePicker({ draft, busy, setDraft }: ProfileProps) {
+  return <select disabled={busy}
     value={draft.conversationEngine ?? DEFAULT_BOT_CONVERSATION_ENGINE}
     onChange={event => {
       const value = event.currentTarget.value;
@@ -92,9 +92,9 @@ export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, i
       <input required disabled={busy} maxLength={80} placeholder="输入 Bot 名称" value={draft.name}
         onChange={event => setDraft({ ...draft, name: event.target.value })} />
     </label>
-    {mobile && <label className="settings-field"><span>对话引擎</span>
+    <label className="settings-field"><span>对话引擎</span>
       <EnginePicker draft={draft} busy={busy} setDraft={setDraft} />
-    </label>}
+    </label>
   </div>;
 
   const computer = ca && <ToggleRow icon={Monitor} label="操作电脑" detail={mobile ? undefined : "控制桌面应用"} disabled={busy}

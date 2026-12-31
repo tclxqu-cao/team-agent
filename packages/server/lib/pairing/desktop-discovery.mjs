@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { persistentServiceId } from "./service-identity.mjs";
 
 /** One descriptor per server process; never overwrite another running server. */
-export function createDesktopDiscovery({ dataDir, directory = process.env.AGENTROAM_DISCOVERY_DIR || join(homedir(), ".agentroam", "services") }) {
+export function createDesktopDiscovery({ dataDir, devAccountDataDir, directory = process.env.AGENTROAM_DISCOVERY_DIR || join(homedir(), ".agentroam", "services") }) {
   const instanceId = randomUUID();
   const serviceId = persistentServiceId(dataDir);
   const token = randomBytes(32).toString("hex");
@@ -54,7 +54,7 @@ export function createDesktopDiscovery({ dataDir, directory = process.env.AGENTR
         return true;
       }
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-      res.end(JSON.stringify({ protocol: 1, serviceId, instanceId, dataDir: descriptor.dataDir }));
+      res.end(JSON.stringify({ protocol: 1, serviceId, instanceId, dataDir: descriptor.dataDir, devAccountDataDir }));
       return true;
     },
     async close() {

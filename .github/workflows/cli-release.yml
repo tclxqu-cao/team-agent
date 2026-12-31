@@ -4,9 +4,11 @@ on:
   pull_request:
     paths:
       - "packages/cli/**"
-      - "packages/ca-agent/**"
-      - "packages/runtime-*/**"
-      - "packages/cloudflared-*/**"
+      - "packages/agents/**"
+      - "packages/capabilities/**"
+      - "packages/cloud/**"
+      - "packages/distribution/runtime/*/**"
+      - "packages/distribution/cloudflared/*/**"
       - "packages/server/**"
       - "packages/core/**"
       - "scripts/*.mjs"

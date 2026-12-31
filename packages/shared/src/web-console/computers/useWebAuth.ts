@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type AuthStatus = "loading" | "needsSetup" | "needsLogin" | "authenticated";
-export interface WebUser { id: string; username: string }
+export interface WebUser { id: string; username: string; avatarUrl?: string }
 export type WebAuthMode = "local" | "cloud";
 
 export function unauthorizedLocation(isCloud: boolean, pathname: string, search: string): string {
@@ -35,7 +35,7 @@ function readAccountConsoleOrigin(value: unknown): string | null {
 }
 
 /** The outer gateway owns local pairing or cloud account authentication. */
-export function useWebAuth() {
+export function useWebAuth(enabled = true) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<WebUser | null>(null);
   const [authMode, setAuthMode] = useState<WebAuthMode>("local");
@@ -43,7 +43,25 @@ export function useWebAuth() {
   authModeRef.current = authMode;
   const [csrfToken, setCsrfToken] = useState("same-origin");
   const [accountConsoleOrigin, setAccountConsoleOrigin] = useState<string | null>(null);
+  const [accountId, setAccountId] = useState<string | undefined>();
+  const [accountName, setAccountName] = useState<string | undefined>();
+  const [accountAvatarUrl, setAccountAvatarUrl] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
+  const applyBootstrap = useCallback((body: {
+    user: WebUser; authMode?: unknown; accountConsoleOrigin?: unknown; accountId?: unknown;
+    accountDisplayName?: string; accountAvatarUrl?: string; csrfToken?: unknown;
+  }) => {
+    const cloud = body.authMode === "cloud";
+    const origin = readAccountConsoleOrigin(body.accountConsoleOrigin);
+    setUser(body.user);
+    setAuthMode(cloud ? "cloud" : "local");
+    setAccountConsoleOrigin(origin);
+    setAccountId(typeof body.accountId === "string" ? body.accountId : undefined);
+    setAccountName(cloud ? body.user?.username : origin ? body.accountDisplayName || "已登录" : undefined);
+    setAccountAvatarUrl(cloud ? body.user?.avatarUrl : origin ? body.accountAvatarUrl : undefined);
+    if (typeof body.csrfToken === "string" && body.csrfToken) setCsrfToken(body.csrfToken);
+    setStatus("authenticated");
+  }, []);
   const handleUnauthorized = useCallback(async () => {
     const cloud = authModeRef.current === "cloud" || await requestCloudGateway();
     if (cloud) window.location.assign(unauthorizedLocation(cloud, window.location.pathname, window.location.search));
@@ -60,19 +78,14 @@ export function useWebAuth() {
       });
       if (response.status === 401 || response.status === 423) { await handleUnauthorized(); return; }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body = await response.json();
-      setUser(body.user);
-      setAuthMode(body.authMode === "cloud" ? "cloud" : "local");
-      setAccountConsoleOrigin(readAccountConsoleOrigin(body.accountConsoleOrigin));
-      if (typeof body.csrfToken === "string" && body.csrfToken) setCsrfToken(body.csrfToken);
-      setStatus("authenticated");
+      applyBootstrap(await response.json());
     } catch {
       setError("无法连接远程控制台");
       setStatus("needsLogin");
     }
-  }, [handleUnauthorized]);
+  }, [applyBootstrap, handleUnauthorized]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { if (enabled) void refresh(); }, [refresh, enabled]);
 
   const getWsNonce = useCallback(async (): Promise<string> => {
     const response = await fetch("/api/web-console/bootstrap", {
@@ -85,13 +98,9 @@ export function useWebAuth() {
     }
     if (!response.ok) throw new Error("bootstrap failed");
     const body = await response.json();
-    setUser(body.user);
-    setAuthMode(body.authMode === "cloud" ? "cloud" : "local");
-    setAccountConsoleOrigin(readAccountConsoleOrigin(body.accountConsoleOrigin));
-    if (typeof body.csrfToken === "string" && body.csrfToken) setCsrfToken(body.csrfToken);
-    setStatus("authenticated");
+    applyBootstrap(body);
     return body.wsNonce;
-  }, [handleUnauthorized]);
+  }, [applyBootstrap, handleUnauthorized]);
 
   const pairRequired = useCallback(async () => { window.location.reload(); return false; }, []);
   const logout = useCallback(async () => {
@@ -100,14 +109,19 @@ export function useWebAuth() {
       credentials: "same-origin",
       headers: authMode === "cloud" ? { "x-csrf-token": csrfToken } : undefined,
     });
-    if (response.ok || (response.status === 401 || response.status === 423)) window.location.reload();
-    else setError("退出失败，请重试");
+    if (!response.ok && response.status !== 401 && response.status !== 423) throw new Error("退出失败，请重试");
+    const target = new URL("/web", window.location.origin);
+    const top = window.top ?? window;
+    top.location.replace(target.href);
   }, [authMode, csrfToken]);
   return {
     status,
     user,
     authMode,
     accountConsoleOrigin,
+    accountId,
+    accountName,
+    accountAvatarUrl,
     error,
     csrfToken,
     setup: pairRequired,

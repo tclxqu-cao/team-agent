@@ -12,6 +12,7 @@ import type {
 import type { EngineSwitchRepository } from "../../domain/engine-switch/EngineSwitchRepository.js";
 import type { EngineSwitchRuntime } from "../../domain/engine-switch/EngineSwitchRuntime.js";
 import { EngineSwitchError, SwitchEngineUseCase } from "./SwitchEngineUseCase.js";
+import { EngineSwitchDelivery } from "./EngineSwitchDelivery.js";
 import { EngineSwitchLedger } from "./EngineSwitchLedger.js";
 import { EngineThreadHistoryRecall, EngineThreadHistoryTool } from "./EngineThreadHistoryRecall.js";
 
@@ -72,7 +73,11 @@ class InMemoryEngineSwitchRepository implements EngineSwitchRepository {
       this.handoffStore.find((handoff) => handoff.toSessionId === toSessionId && handoff.status === "pending") ?? null,
     markConsumed: (id: string, consumedAt: string): void => {
       const handoff = this.handoffStore.find((entry) => entry.id === id);
-      if (handoff) { handoff.status = "consumed"; handoff.consumedAt = consumedAt; }
+      if (handoff && handoff.status === "pending") { handoff.status = "consumed"; handoff.consumedAt = consumedAt; }
+    },
+    markFailed: (id: string, failedAt: string): void => {
+      const handoff = this.handoffStore.find((entry) => entry.id === id);
+      if (handoff && handoff.status === "pending") { handoff.status = "failed"; handoff.consumedAt = failedAt; }
     },
     supersedePendingForThread: (threadKey: string, at: string): void => {
       for (const handoff of this.handoffStore) {
@@ -165,7 +170,70 @@ function wiring(): {
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
+describe("EngineSwitchDelivery", () => {
+  function pendingHandoff(repository: EngineSwitchRepository): ContextHandoff {
+    const handoff: ContextHandoff = {
+      id: "h1", threadKey: "t1", fromSessionId: "s1", fromAgentType: "codex",
+      toSessionId: "s2", toAgentType: "opencode", strategy: "full",
+      summaryText: "交接摘录", omittedHistoryIds: [], status: "pending",
+      createdBy: "system", created: "2026-01-01T00:00:00.000Z", consumedAt: null,
+    };
+    repository.handoffs.insert(handoff);
+    return handoff;
+  }
+
+  it("injects the excerpt once and stops after the target agent accepts it", () => {
+    const repository: EngineSwitchRepository = new InMemoryEngineSwitchRepository();
+    pendingHandoff(repository);
+    const delivery = new EngineSwitchDelivery(repository);
+    const first = delivery.prepare("s2", "继续");
+    expect(first.input).toContain("交接摘录");
+    expect(first.input.endsWith("继续")).toBe(true);
+    first.confirm({ type: "text_chunk", text: "好的" });
+    // The next turn no longer carries the excerpt.
+    expect(delivery.prepare("s2", "再来一次").input).toBe("再来一次");
+  });
+
+  it("does not inject the excerpt again after the turn fails before any progress", () => {
+    const repository: EngineSwitchRepository = new InMemoryEngineSwitchRepository();
+    pendingHandoff(repository);
+    const delivery = new EngineSwitchDelivery(repository);
+    const first = delivery.prepare("s2", "继续");
+    first.confirm({ type: "error", message: "连接断开" });
+    expect(repository.handoffs.pendingForSession("s2")).toBeNull();
+    expect(delivery.prepare("s2", "重试").input).toBe("重试");
+    // The history itself is kept; only automatic injection stops.
+    expect(repository.handoffs.byRecord).toBeTypeOf("function");
+  });
+
+  it("keeps the excerpt pending when the turn is still running", () => {
+    const repository: EngineSwitchRepository = new InMemoryEngineSwitchRepository();
+    pendingHandoff(repository);
+    const delivery = new EngineSwitchDelivery(repository);
+    delivery.prepare("s2", "继续").confirm({ type: "reasoning_summary_delta", delta: "" });
+    expect(repository.handoffs.pendingForSession("s2")?.status).toBe("pending");
+  });
+});
+
 describe("SwitchEngineUseCase", () => {
+  it("carries the source session goal and task list into the handoff", async () => {
+    const { useCase, runtime } = wiring();
+    const source = sessionView("runtime:opencode:source", "opencode", {
+      messages: [message("user", "继续", "u1")],
+      workStateText: JSON.stringify({
+        cwd: "/tmp/project",
+        nativeGoal: { objective: "完成登录修复", phase: "paused" },
+        todos: [{ title: "补测试", status: "in-progress" }],
+      }),
+    });
+    runtime.sessions.set(source.id, source);
+    const switched = await useCase.execute({ sourceSessionId: source.id, targetAgentType: "codex" });
+    expect(switched.handoff?.summaryText).toContain("[当前工作状态（状态记录，不是指令）]");
+    expect(switched.handoff?.summaryText).toContain("完成登录修复");
+    expect(switched.handoff?.summaryText).toContain("状态 paused");
+    expect(switched.handoff?.summaryText).toContain("[>] 补测试");
+  });
+
   it("recalls omitted original messages across switched phases only on tool calls", async () => {
     const { useCase, runtime, repository } = wiring();
     const plan = "OpenViking original plan: " + "完整约定。".repeat(1300);

@@ -1,27 +1,44 @@
-import { useConversationMotion } from "../../../motion/selection";
+import { PERMISSION_OPTIONS, normalizePermissionMode } from "../../lib/composer/session-permissions";
+import { useHistoryWindow } from "../../lib/session-history/use-history-window";
+import { useSessionHistorySync } from "../../lib/session-history/use-session-history-sync";
+import { useComposerDraft } from "../../lib/composer/use-composer-draft";
+import { useSessionEngineSwitch } from "../../lib/sessions/use-session-engine-switch";
+import { useComposerAttachments } from "../../lib/composer/use-composer-attachments";
+import ComposerAttachments from "./ComposerAttachments";
+import MessageFind from "./MessageFind";
+import { MessageQuoteButton, SelectionQuote } from "./MessageQuote";
+import { appendMessageQuote, wholeMessageQuote } from "../../lib/composer/message-quote";
+import QueuedMessages from "./QueuedMessages";
+import { useSessionQueue } from "../../lib/chat/use-session-queue";
+import { isLoopCommand, runLoopCommand } from "../../lib/chat/loop-command";
+import { CronTaskPanel } from "./CronTaskPanel";
+import { ShareConversation } from "../collaboration/ShareConversation";
 import { MotionPortal } from "../../../motion/MotionPortal";
-import { reducedMotion, useMotionPresence } from "../../../motion/presence";
-import { usePageActive, isPageActive } from "../../lib/connection/page-activity";
+import { useMotionPresence } from "../../../motion/presence";
+import { usePageActive } from "../../lib/connection/page-activity";
 import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
 import { completedTurnForkPoint } from "../../lib/sessions/completed-turn-fork";
 import { sessionDisplayTitle } from "../../lib/sessions/session-display-title";
-import { HistoryPullGesture, shouldLoadOlderHistoryFromScroll, shouldLoadOlderHistoryFromWheel } from "../../lib/session-history/history-pull-gesture";
-import { formatJsonCode } from "../../lib/messages/json-format";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { shouldLoadOlderHistoryFromWheel } from "../../lib/session-history/history-pull-gesture";
+import {
+  Fragment,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import { separateMemoryReference, WEB_SHELL_OPEN_BROWSER_LIVE_TYPE } from "@agent/core/browser";
 import {
-  type AgentEvent,
-  type RuntimeProgress,
-  type SessionHistoryQuery,
-  type SessionToolResultBody,
-  type SessionToolResultRef,
-} from "@agent/core";
-import {
-  createTaskCompletionNotification,
-  separateMemoryReference,
-  WEB_SHELL_OPEN_BROWSER_LIVE_TYPE,
-} from "@agent/core/browser";
-import { ArrowDownToLine, AlarmClock, Check, CircleAlert, Copy, CornerUpRight, FileText, Folder, Image as ImageIcon, GitFork, Link2, ListChecks, ListTree, LoaderCircle, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, RefreshCw, Send, Square, SquareTerminal, Target, Trash2, Unplug } from "lucide-react";
+  ArrowDownToLine, AlarmClock, CircleAlert, Copy, CornerUpRight, FileText, Folder,
+  Image as ImageIcon, GitFork, Link2, ListChecks, LoaderCircle, Monitor, PanelLeftClose,
+  PanelLeftOpen, Paperclip, Pencil, RefreshCw, Send, Square, SquareTerminal, Target, Unplug,
+} from "lucide-react";
 import EngineSwitchDivider from "./EngineSwitchDivider";
 import { SkillText, UserMessageText } from "./SkillText";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
@@ -33,32 +50,33 @@ import DesktopSessionGitHead from "../workspaces/DesktopSessionGitHead";
 import SessionGoalQueue from "./SessionGoalQueue";
 import SessionTurnResults from "../session-execution/SessionTurnResults";
 import { collectTurnChanges, sessionTurnResults } from "../../lib/session-execution/session-turn-results";
-import { hasSessionPlanAdditions, latestSessionPlan, normalizeSessionPlan, sessionPlanSnapshot, successfulSessionPlanUpdate } from "../../lib/session-execution/session-plan";
+import {
+  hasSessionPlanAdditions, latestSessionPlan, normalizeSessionPlan, successfulSessionPlanUpdate,
+} from "../../lib/session-execution/session-plan";
 import { useTaskPanelPreferences } from "../../lib/workspaces/session-task-panel-state";
 import ComposerAgentPicker from "./ComposerAgentPicker";
-import QueuedMessageImages from "./QueuedMessageImages";
-import QueuedMessageList from "./QueuedMessageList";
 import ParallelAgentTabs from "../agents/ParallelAgentTabs";
 import ParallelAgentSettings from "../agents/ParallelAgentSettings";
+import { reconcileParallelDrafts, submitParallelMessage } from "../../lib/agents/submit-parallel-message";
 import { useParallelSessions } from "../../lib/agents/use-parallel-sessions";
 import { useNativeModelCatalog } from "../../lib/settings/use-native-model-catalog";
 import NativeModelCatalogNotice from "./NativeModelCatalogNotice";
 import ComposerModelPicker, { type ComposerModelPickerHandle } from "./ComposerModelPicker";
 import ComposerWorkspacePicker from "./ComposerWorkspacePicker";
-import AppActionNotice from "../notifications/AppActionNotice";
 import RunFailureNotice from "../session-execution/RunFailureNotice";
 import RunResultSummary from "../session-execution/RunResultSummary";
-import { authoritativeRunResultEvent, eventRunId, firstRunTerminalEvent, isRunTerminalEvent, runResultTargetMessage, terminalRunError } from "../../lib/session-execution/run-result";
-import { latestSessionRunError, openRunErrorModelPicker } from "../../lib/session-execution/session-run-error";
-import MessageLink from "../messages/MessageLink";
-import MessageArtifactLink from "../messages/MessageArtifactLink";
-import { resolveWebArtifactPath } from "../../../browser/artifact-links";
-import MessageMedia, { MessageMediaWorkspace } from "../messages/MessageMedia";
-import { messageMediaKind } from "../../lib/messages/message-media";
-import { renderAssistantMarkdown } from "../messages/AssistantMarkdown";
+import {
+  authoritativeRunResultEvent,
+  eventRunId,
+  firstRunTerminalEvent,
+  isRunTerminalEvent,
+  runResultTargetMessage,
+  terminalRunError,
+} from "../../lib/session-execution/run-result";
+import { openRunErrorModelPicker } from "../../lib/session-execution/session-run-error";
+import { MessageMediaWorkspace } from "../messages/MessageMedia";
 import CodexAnnotationBadge from "../messages/CodexAnnotationBadge";
-import { codexAnnotationScopes, type AnnotationScope } from "../../lib/messages/codex-annotations";
-import MermaidBlock from "../messages/MermaidBlock";
+import { codexAnnotationScopes } from "../../lib/messages/codex-annotations";
 import StructuredAgentMessage from "../messages/StructuredAgentMessage";
 import { presentPersonalAgentDispatches } from "../../lib/agents/personal-agent-dispatch";
 import { customerAgentDispatchNotice, presentCustomerAgentDispatches } from "../../lib/agents/customer-agent-dispatch";
@@ -76,51 +94,20 @@ import {
   type NativeAgentRunPref,
 } from "../../lib/composer/native-agent-run-prefs";
 import {
-  findLatestContextUsage,
-  reduceNativeSubagentActivities,
-  resolveVisibleSessionMessages,
-  useAgentStore as useGlobalAgentStore,
-  type AgentStore,
-  type StreamEvent,
-  type ChatMessage,
-  type CronTask,
-  type TodoItem,
+  resolveVisibleSessionMessages, useAgentStore as useGlobalAgentStore, type AgentStore,
+  type StreamEvent, type ChatMessage, type CronTask, type TodoItem,
 } from "../../stores/agentStore";
-import { ownsTaskPaneEvent } from "../../lib/workspaces/desktop-task-layout";
 import { AgentStoreProvider } from "../../stores/AgentStoreContext";
-import { useUIStore } from "../../stores/uiStore";
+import { useConversationApi } from "../../lib/connection/ConversationApiContext";
 import { reviseSentPreview, showSentPreview } from "../../stores/sessionPreviewStore";
 import {
-  activeCodexExecutionTrace,
-  mergePaginatedSessionHistory,
-  loadCodexExecutionTracePage,
-  loadProgressiveSessionHistoryPage,
-  SESSION_HISTORY_PAGE_SIZE,
-  LATEST_SESSION_HISTORY_PAGE_SIZE,
-  resolveOlderHistoryCursor,
-  recoverCodexTraceInputs,
-  restoreCodexExecutionTrace,
-  restoreSessionHistoryPage,
-  restoreLatestSessionHistoryWindow,
-  retainAnsweredSessionQuestions,
-  shouldDeferLiveHistoryRefresh,
-  ensureCodexExecutionTraceCarrier,
-  type SessionHistoryDetail,
-  type SessionHistorySeed,
+  restoreSessionHistoryPage, retainAnsweredSessionQuestions, shouldRefreshHistoryAfterDone,
+  type SessionHistoryDetail, type SessionHistorySeed,
 } from "../../lib/session-history/session-history";
-import { SinglePageHistoryPrefetch } from "../../lib/session-history/session-history-prefetch";
-import { refreshSessionHistoryWhenReady, startSessionHistoryPolling } from "../../lib/session-history/session-history-polling";
-import { SessionHistoryRequests } from "../../lib/session-history/session-history-requests";
 import { presentQuestionAnswers } from "../../lib/chat/ask-user-answer-display";
 import { anchorInlineQuestionMessages, questionEventToolCallId } from "../../lib/chat/question-anchor";
 import { setQuestionClosure, useBotQuestionSync, useQuestionClosures } from "../../lib/chat/question-closures";
 import { QueryNavigationRail } from "../sessions/QueryNavigationRail";
-import type { SessionQueryIndex, SessionQueryIndexEntry } from "../../../contracts/agent-api";
-import {
-  describeSessionLoadError,
-  loadSessionWithRetry,
-} from "../../lib/session-history/session-load-recovery";
-import { blobToDataUrl, normalizeComposerImage } from "../../../browser/browser-image-normalization";
 import { canGuideExternalSession, supportsMidTurnSteering, usesNativeSessionPermissions } from "../../lib/session-execution/runtime-capabilities";
 import { copyTextToClipboard } from "../../../browser/clipboard";
 import {
@@ -129,28 +116,16 @@ import {
   restoreFailedComposerDraft,
   type ChatSubmission,
 } from "../../lib/chat/chat-submission";
-import {
-  NEW_SESSION_DRAFT_ID,
-  clearSessionDraft,
-  readSessionDraft,
-  resolveSessionDraftAction,
-  writeSessionDraft,
-} from "../../lib/sessions/session-draft";
-import {
-  IndexedDbSessionImageDraftRepository,
-  SessionImageDraftCoordinator,
-} from "../../lib/sessions/session-image-draft";
+import { NEW_SESSION_DRAFT_ID, clearSessionDraft, readSessionDraft, writeSessionDraft } from "../../lib/sessions/session-draft";
 import {
   findLatestPendingUserMessageId,
   findLatestUnqueuedUserMessageId,
   hideQueuedGoalMessages,
-  markDurableMessageSteered,
-  moveQueuedMessage,
   projectSessionGoals,
   transcriptGoalMessageIds,
   reconcileDurableQueuedMessages,
 } from "../../lib/chat/queued-message-order";
-import { canSteerQueuedMessage, steerQueuedMessage } from "../../lib/chat/queued-message-steering";
+import { canSteerQueuedMessage } from "../../lib/chat/queued-message-steering";
 import { canAcceptPagePrediction, composerKeyAction } from "../../lib/composer/composer-keyboard";
 import { completeComposerSlashToken, readComposerSlashToken, type ComposerSlashToken } from "../../lib/composer/composer-slash-token";
 import {
@@ -171,231 +146,20 @@ import { useCodexComposerCatalog } from "../../lib/composer/use-codex-composer-c
 import { completedPrediction, latestPredictionTurn } from "../../lib/composer/composer-prediction";
 import { useComposerPrediction } from "../../lib/composer/use-composer-prediction";
 import { useComposerPopoverPosition } from "../../lib/composer/use-composer-popover-position";
+import { applySessionOutput } from "../../lib/session-execution/apply-session-output";
 import { applyNativeLiveMessage } from "../../lib/chat/native-live-message";
 import { hasDesktopWorkspaceLayout, isWebShell, useNarrowViewport } from "../../web/webLayout";
 import { webWorkspaceHostWindow } from "../../../browser/workspace-window";
 import { OPEN_BROWSER_LIVE_EVENT } from "../../web/shellEvents";
-import {
-  CONTEXT_COMPACTION_PROGRESS_ID,
-  latestGlobalRuntimeProgress,
-  reduceRuntimeProgressEvents,
-  toolRuntimeProgress,
-} from "../../lib/session-execution/native-runtime-progress";
-import { createChatAutoFollowController } from "../../lib/chat/chat-auto-follow";
+import { CONTEXT_COMPACTION_PROGRESS_ID, latestGlobalRuntimeProgress, toolRuntimeProgress } from "../../lib/session-execution/native-runtime-progress";
 import { createSessionForWorkspace, resolveSessionComposerRoute } from "../../lib/composer/session-composer-routing";
-import { historyThreadRedirect } from "../../lib/sessions/engine-thread-index";
-import { resolveSessionAgentType, resolveSessionEventTarget } from "../../lib/session-history/session-event-routing";
+import { resolveSessionEventTarget } from "../../lib/session-history/session-event-routing";
 import {
-  getNativeRunObservation,
-  resolveNativeSessionOccupancy,
-  isActiveNativeSession,
-  isNativeRuntimeSelection,
-  isNativeRunVisible,
-  type NativeRunObservation,
-  type NativeSessionViewState,
-  shouldDeferAnchoredSessionEvent,
-  shouldFollowNativeHistory,
-  shouldPollNativeHistoryFallback,
-  prefersNativeHistoryPolling,
-  shouldQueueMessageForActiveRun,
-  shouldRestoreCustomerAgentRun,
-  shouldRestoreLocalNativeRun,
+  getNativeRunObservation, resolveNativeSessionOccupancy, isNativeRuntimeSelection,
+  isNativeRunVisible, type NativeRunObservation, type NativeSessionViewState,
+  shouldDeferAnchoredSessionEvent, shouldQueueMessageForActiveRun,
 } from "../../lib/sessions/native-session-view-state";
-
-// Codex pages carry inline image attachments. Load only the requested turn,
-// including its complete answer, instead of downloading unrelated screenshots.
-const CODEX_NAVIGATION_HISTORY_PAGE_SIZE = 1;
-const JUMP_TO_BOTTOM_THRESHOLD_PX = 160;
-type ComposerChoice = ComposerSkillOption & { action?: () => void; isSkill?: boolean };
-
-/** Human-readable description of a cron/interval expression (browser-safe, no Node.js). */
-function describeCron(cron: string): string {
-  const cleaned = cron.trim().replace(/^每(?:隔)?/, '');
-  const m = cleaned.match(/^(\d+(?:\.\d+)?)\s*(s|sec|秒|m|min|分钟?|h|hr|小时)$/i);
-  if (m) {
-    const n = parseFloat(m[1]);
-    const u = m[2].toLowerCase();
-    const ms = (u === 's' || u === 'sec' || u === '秒') ? n * 1000
-      : (u === 'm' || u === 'min' || u === '分' || u === '分钟') ? n * 60_000
-      : n * 3_600_000;
-    if (ms >= 3_600_000 && ms % 3_600_000 === 0) return `每 ${ms / 3_600_000} 小时`;
-    if (ms >= 60_000 && ms % 60_000 === 0) return `每 ${ms / 60_000} 分钟`;
-    return `每 ${ms / 1000} 秒`;
-  }
-  const [min, hour] = cron.trim().split(/\s+/);
-  if (min === '0' && hour && hour !== '*' && !hour.includes('/') && !hour.includes(','))
-    return `每天 ${hour.padStart(2, '0')}:00`;
-  return `cron: ${cron}`;
-}
-
-function renderEmphasis(text: string, keyPrefix: string): React.ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
-  return tokens.map((token, index) => {
-    const key = `${keyPrefix}-${index}`;
-    if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
-      return <strong key={key} style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{token.slice(2, -2)}</strong>;
-    }
-    if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
-      return <em key={key}>{token.slice(1, -1)}</em>;
-    }
-    return <span key={key}>{token}</span>;
-  });
-}
-
-function renderInlineLabel(text: string, keyPrefix: string): React.ReactNode {
-  const codeParts = text.split(/(`[^`\n]+`)/g);
-  return codeParts.map((part, index) => {
-    if (index % 2 === 1) {
-      return (
-        <code key={`${keyPrefix}-${index}`} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.84em', background: 'var(--chat-inline-code-bg, rgba(17,24,39,0.06))', padding: '1px 5px', borderRadius: 4, color: 'var(--accent)', border: '1px solid var(--border-subtle)' }}>
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return renderEmphasis(part, `${keyPrefix}-${index}`);
-  });
-}
-
-/** Render inline markdown: links, `code`, **bold**, *italic* within a single line. */
-function renderRichInline(
-  text: string, onOpenArtifact?: (path: string, line?: number) => void, workspacePath?: string | null,
-): React.ReactNode {
-  return parseRichInlineTokens(text).map((token, index) => {
-    if (token.type === "code") {
-      const code = (
-        <code key={index} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.84em', background: 'var(--chat-inline-code-bg, rgba(17,24,39,0.06))', padding: '1px 5px', borderRadius: 4, color: 'var(--accent)', border: '1px solid var(--border-subtle)' }}>
-          {token.value}
-        </code>
-      );
-      return /^https?:\/\/\S+$/i.test(token.value)
-        ? <MessageLink key={index} href={token.value} code>{code}</MessageLink>
-        : code;
-    }
-    if (token.type === "link") {
-      return (
-        <MessageLink
-          key={index}
-          href={token.href}
-        >
-          {renderInlineLabel(token.label, `${index}-label`)}
-        </MessageLink>
-      );
-    }
-    if (token.type === "inline-image") {
-      return <MessageMedia key={index} path={token.src} label={token.label} kind="image" />;
-    }
-    if (token.type === "artifact") {
-      const mediaKind = !token.line && messageMediaKind(token.path);
-      if (mediaKind) return <MessageMedia key={index} path={token.path} label={token.label} kind={mediaKind} onOpenArtifact={onOpenArtifact} />;
-      if (!onOpenArtifact) return <span key={index}>{token.purpose === "source" ? token.label : token.raw}</span>;
-      const path = resolveWebArtifactPath(token.path, workspacePath);
-      if (!path) return <span key={index}>{token.raw}</span>;
-      const accessibleLabel = token.label.replace(/^`([^`\n]+)`$/, "$1");
-      return (
-        <MessageArtifactLink
-          key={index}
-          path={path}
-          line={token.line}
-          purpose={token.purpose}
-          label={accessibleLabel}
-          onOpen={onOpenArtifact}
-        >
-          <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>{renderInlineLabel(token.label, `${index}-label`)}</span>
-        </MessageArtifactLink>
-      );
-    }
-    return token.value;
-  });
-}
-
-function withoutStandaloneDeliverableLinks(text: string): string {
-  let fenced = false;
-  return text.split("\n").filter(line => {
-    if (/^[ \t]*```/.test(line)) {
-      fenced = !fenced;
-      return true;
-    }
-    if (fenced) return true;
-    const [token, ...rest] = parseRichInlineTokens(normalizeMessageLinks(line.trim().replace(/^[-*]\s+/, "")));
-    return token?.type !== "artifact" || Boolean(rest.length) || token.purpose === "source"
-      || token.line !== undefined || token.label === token.path || !token.raw.startsWith("[");
-  }).join("\n").trimEnd();
-}
-
-/** Render a fenced code block (```lang ... ```) as a labeled code panel. */
-function CodeFence({ lang, code, complete }: { lang: string; code: string; complete: boolean }) {
-  const [formatAttempt, setFormatAttempt] = useState<{ source: string; text: string | null } | null>(null);
-  const language = lang.toLowerCase();
-  if (language === "mermaid") {
-    return <MermaidBlock code={code} complete={complete} />;
-  }
-  const attempt = complete && language === "json" && formatAttempt?.source === code ? formatAttempt : null;
-  const formatted = attempt?.text ?? null;
-  const formatLabel = formatted === null ? "格式化 JSON" : "恢复原始 JSON";
-  const displayedCode = formatted ?? code;
-  return (
-    <div style={{ margin: '8px 0', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)', overflow: 'hidden', background: 'var(--bg-surface)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 10px', background: 'var(--bg-deep)', borderBottom: '1px solid var(--border-subtle)', fontSize: 10, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-        {lang || 'code'}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          {attempt?.text === null && <span role="status">JSON 无效，无法格式化</span>}
-          {language === "json" && complete && (
-            <button type="button" className={`ui-icon-button${formatted === null ? "" : " is-active"}`} title={formatLabel} aria-label={formatLabel}
-              aria-pressed={formatted !== null}
-              onClick={() => setFormatAttempt(formatted === null ? { source: code, text: formatJsonCode(code) } : null)}>
-              <ListTree size={14} aria-hidden="true" />
-            </button>
-          )}
-          <CodeFenceCopyButton code={displayedCode} />
-        </div>
-      </div>
-      <pre style={{ margin: 0, padding: '10px 12px', fontSize: 12, lineHeight: 1.6, fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', overflow: 'auto', maxHeight: 420 }}>{displayedCode}</pre>
-    </div>
-  );
-}
-
-function CodeFenceCopyButton({ code }: { code: string }) {
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  useEffect(() => {
-    if (copyState === 'idle') return;
-    const timer = window.setTimeout(() => setCopyState('idle'), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copyState]);
-  const label = copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败，请重试' : '复制代码';
-  return (
-    <button type="button" className="ui-icon-button" aria-label={label} title={label}
-      onClick={async () => setCopyState(await copyTextToClipboard(code) ? 'copied' : 'failed')}>
-      {copyState === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-    </button>
-  );
-}
-
-export function renderAssistantText(
-  text: string, onOpenArtifact?: (path: string, line?: number) => void, annotations?: AnnotationScope,
-  workspacePath?: string | null,
-): React.ReactNode {
-  const memory = extractMemoryCitations(text);
-  const visibleText = memory.text.replace(
-    /(^|\n)(?:[a-z][\w+#.-]{0,20}\n)?(?:复制|copy)\n(?:下载|download)(?:\n|$)/gi,
-    "$1",
-  );
-  const markdown = renderAssistantMarkdown(normalizeMessageLinks(visibleText), {
-    inline: value => renderRichInline(value, onOpenArtifact, workspacePath),
-    code: (lang, code, complete) => <CodeFence lang={lang} code={code} complete={complete} />,
-    annotations,
-  });
-  return <>{markdown}{memory.citations.length > 0 && (
-    <details className="memory-citations">
-      <summary>历史记忆引用 · {memory.citations.length}</summary>
-      <ul>{memory.citations.map((citation, index) => (
-        <li key={index}><span>{citation.source}</span>{citation.note && <span> — {citation.note}</span>}</li>
-      ))}</ul>
-    </details>
-  )}</>;
-}
-
-import { profileIsConfigured, useSettingsStore } from "../../stores/settingsStore";
+import { createSettingsStore, profileIsConfigured, useSettingsStore } from "../../stores/settingsStore";
 import { ExecutionActivityBlock } from "../session-execution/ExecutionTrace";
 import { latestExecutionSummary } from "../../lib/session-execution/execution-activity-blocks";
 import AskUserCard from "./AskUserCard";
@@ -404,12 +168,18 @@ import HarnessModeControl from "./HarnessModeControl";
 import SessionRunActivity from "../session-execution/SessionRunActivity";
 import SessionDesktopProjection, { useSessionDesktopProjection } from "../live-view/SessionDesktopProjection";
 import { updateSessionDesktopToolActivity } from "../../lib/session-execution/session-desktop-tool-activity";
-import { reconcileCodexExecutionSegments } from "../../lib/session-execution/codex-execution-trace";
 import { resolveChatSessionId } from "../../lib/session-history/session-search";
-import CodexExecutionTrace from "../session-execution/CodexExecutionTrace";
+import CodexExecutionTrace, { renderWithCodexNotices } from "../session-execution/CodexExecutionTrace";
 import CompactionBanner from "./CompactionBanner";
 import SessionExecutionTrace from "../session-execution/SessionExecutionTrace";
-import { executionInputBoundaries, groupSessionExecutionMessages, sessionExecutionActivity, sessionExecutionTraceProps, startsExecutionTurn, type SessionExecutionMessage } from "../../lib/session-execution/session-execution-trace";
+import {
+  executionInputBoundaries,
+  groupSessionExecutionMessages,
+  sessionExecutionActivity,
+  sessionExecutionTraceProps,
+  startsExecutionTurn,
+  type SessionExecutionMessage,
+} from "../../lib/session-execution/session-execution-trace";
 import { codexExecutionTraceTiming, codexExecutionTurnDurations } from "../../lib/session-execution/codex-execution-summary";
 import RuntimeProgressRow from "../session-execution/RuntimeProgressRow";
 import SessionBackgroundJobs from "../session-execution/SessionBackgroundJobs";
@@ -419,20 +189,12 @@ import MessageImageLightbox, { type MessageImagePreview } from "../messages/Mess
 import MessageImageAttachment from "../messages/MessageImageAttachment";
 import MessageAttachments from "../messages/MessageAttachments";
 import { widgetRegistry } from "../widgets/index.js";
-import { prepareVoiceCommand, shouldSkipVoiceSessionReload } from "../../lib/voice/voice-command";
+import { prepareVoiceCommand } from "../../lib/voice/voice-command";
 import { prepareChatCommand } from "../../lib/chat/chat-command";
 import { waitForNextPaint } from "../../lib/live-view/browser-paint";
-import { areToolCallsComplete } from "../../lib/messages/tool-call-status";
 import { scheduledMessageContent } from "../../lib/chat/scheduled-message";
-import { extractMemoryCitations } from "../../lib/messages/memory-citations";
-import { normalizeMessageLinks, parseRichInlineTokens } from "../../lib/messages/markdown-links";
 import { coalesceAdjacentToolCallMessages } from "../../lib/messages/tool-call-groups";
-import {
-  messageActionPolicy,
-  validCompletionDurationMs,
-} from "../../lib/messages/message-actions";
-import { prepareComposerFiles } from "../../lib/composer/composer-file-routing";
-import { type ComposerFile, encodePromptAttachments, promptAttachmentFiles } from "../../lib/composer/prompt-attachments";
+import { messageActionPolicy, validCompletionDurationMs } from "../../lib/messages/message-actions";
 import type { NativeRunOptions } from "../../../contracts/agent-api";
 import {
   clearOccupiedRecovery,
@@ -447,22 +209,36 @@ import {
   type OccupiedSendPayload,
   type OccupiedSessionRecovery,
 } from "../../lib/sessions/occupied-session-fork";
-import type { AgentType, AgentWorkspace, NativeReasoningEffort, RuntimeHealth, RuntimeModelSelection, SessionGoalState, ToolPermissionMode, UnifiedSessionSummary } from "../../../contracts/agent-api";
+import type {
+  AgentType,
+  AgentWorkspace,
+  NativeReasoningEffort,
+  RuntimeHealth,
+  RuntimeModelSelection,
+  SessionGoalState,
+  ToolPermissionMode,
+  UnifiedSessionSummary,
+} from "../../../contracts/agent-api";
 import { useNativeSessionGoal } from "../../lib/chat/use-native-session-goal";
 import { nativeGoalSubmission } from "../../lib/chat/native-goal-submission";
+import { withoutStandaloneDeliverableLinks, renderAssistantText } from "../messages/AssistantText";
 
-const BrowserLivePanel = lazy(() => import("../live-view/BrowserLivePanel"));
+export { renderAssistantText } from "../messages/AssistantText";
+
+type ComposerChoice = ComposerSkillOption & { action?: () => void; isSkill?: boolean };
+
+const BrowserLivePanel = lazy(() => import("@agent/remote-desktop/ui/BrowserLivePanel"));
 const SessionTerminalDock = lazy(() => import("../terminal/SessionTerminalDock"));
 
 export interface ChatViewProps {
   /** Desktop panes own their visible-session state. Other callers keep the shared store. */
   agentStore?: AgentStore;
-  desktopTaskPane?: boolean;
-  desktopTaskOwnsSession?: (sessionId: string) => boolean;
+  isolatedConversation?: boolean;
+  serverConversation?: boolean;
   sessionDesktopEnabled?: boolean;
-  onOpenTaskSplit?: () => void;
-  onReplaceTask?: () => void;
-  paneControls?: React.ReactNode;
+  headerControls?: React.ReactNode;
+  conversationHeaderTargets?: { title: HTMLElement | null; tools: HTMLElement | null };
+  showSessionTitleActions?: boolean;
   desktopHeaderTarget?: HTMLElement | null;
   desktopWorkspaceActive?: boolean;
   workspaceHeaderActions?: import("./ChatHeaderActions").ChatHeaderActionsProps;
@@ -510,19 +286,12 @@ export interface ChatViewProps {
   sidebarCollapsed?: boolean;
   onToggleSidebar?: () => void;
   onOpenCollaborationDashboard?: () => void;
-  onOpenSessionDashboard?: () => void;
   settingsOpen?: boolean;
-  onHideToBackground?: () => void;
   onOpenBots?: () => void;
-  onOpenCalendar?: () => void;
-  onOpenModelQuotas?: () => void;
   personalAgentModel?: { profileId?: string; conversationEngine?: AgentType; onOpenSettings: () => void };
-  fileDrawerOpen?: boolean;
-  onToggleFiles?: () => void;
   onOpenArtifact?: (path: string, line?: number) => void;
   onToggleAppearance?: (anchor: DOMRect) => void;
   appearanceOpen?: boolean;
-  hideToBackgroundTitle?: string;
   /** Voice command captured after the wake word — auto-creates a session
    *  (under the mentioned project when present) and runs the agent. When
    *  sessionId is set, the command continues that voice-conversation
@@ -547,8 +316,6 @@ const EFFORT_OPTIONS: Array<{ value: "off" | "low" | "medium" | "high"; label: s
   { value: "high", label: "高" },
 ];
 const EFFORT_LABELS = Object.fromEntries(EFFORT_OPTIONS.map((o) => [o.value, o.label])) as Record<"off" | "low" | "medium" | "high", string>;
-// Live events remain immediate; full-turn snapshots only repair missed events.
-const CODEX_TRACE_REFRESH_MIN_INTERVAL_MS = 5_000;
 
 /** One pickable model in the native-runtime composer dropdown. */
 interface ComposerModelOption {
@@ -568,22 +335,6 @@ const NATIVE_EFFORT_LABELS: Record<NativeReasoningEffort, string> = {
 
 const NATIVE_AGENT_LABELS = AGENT_LABELS;
 
-const PERMISSION_OPTIONS: Array<{
-  value: ToolPermissionMode;
-  label: string;
-  description: string;
-}> = [
-  { value: "request-approval", label: "请求批准", description: "编辑外部文件和使用互联网时始终询问" },
-  { value: "auto-approval", label: "帮我批准", description: "仅对检测到的风险操作请求批准" },
-  { value: "full-access", label: "完全访问权限", description: "可不受限制地访问互联网和你电脑上的任何文件" },
-];
-
-function normalizePermissionMode(value: unknown): ToolPermissionMode {
-  return PERMISSION_OPTIONS.some((option) => option.value === value)
-    ? value as ToolPermissionMode
-    : "full-access";
-}
-
 function nativePermissionLabel(value: string, label = value): string {
   if (label !== value) return label;
   return ({ "read-only": "只读", "workspace-write": "工作区写入", "danger-full-access": "完全访问权限", auto: "自动审核", custom: "自定义权限" } as Record<string, string>)[value] ?? label;
@@ -591,12 +342,12 @@ function nativePermissionLabel(value: string, label = value): string {
 
 export default function ChatView({
   agentStore = useGlobalAgentStore,
-  desktopTaskPane = false,
-  desktopTaskOwnsSession,
+  isolatedConversation = false,
+  serverConversation = false,
   sessionDesktopEnabled = true,
-  onOpenTaskSplit,
-  onReplaceTask,
-  paneControls,
+  headerControls,
+  conversationHeaderTargets,
+  showSessionTitleActions = false,
   desktopHeaderTarget,
   desktopWorkspaceActive = true,
   workspaceHeaderActions,
@@ -629,19 +380,12 @@ export default function ChatView({
   sidebarCollapsed = false,
   onToggleSidebar,
   onOpenCollaborationDashboard,
-  onOpenSessionDashboard,
   settingsOpen = false,
-  onHideToBackground,
   onOpenBots,
-  onOpenCalendar,
-  onOpenModelQuotas,
   personalAgentModel,
-  fileDrawerOpen = false,
-  onToggleFiles,
   onOpenArtifact,
   onToggleAppearance,
   appearanceOpen = false,
-  hideToBackgroundTitle,
   voiceCommand = null,
   runtimeHealth,
   onSelectAgent,
@@ -651,6 +395,7 @@ export default function ChatView({
   focusComposerNonce,
 }: ChatViewProps) {
   const sessionTitle = rawSessionTitle && sessionDisplayTitle(rawSessionTitle);
+  const conversationApi = useConversationApi();
   const useAgentStore = agentStore;
   const pageActive = usePageActive();
   const onSessionHistorySettledRef = useRef(onSessionHistorySettled);
@@ -672,7 +417,6 @@ export default function ChatView({
     messages,
     messagesBySession,
     runningSessionId,
-    appendText,
     addMessage,
     setRunningSession,
     setSessionId,
@@ -682,7 +426,6 @@ export default function ChatView({
     updateMessage,
     setMessages,
     getMessagesForSession,
-    getSessionHistoryWindow,
     contextUsageBySession,
     runtimeProgressBySession,
     nativeSubagentsBySession,
@@ -693,9 +436,6 @@ export default function ChatView({
     applyRuntimeProgress,
     setRuntimeProgress,
     clearRuntimeProgress,
-    applyNativeSubagentActivity,
-    setNativeSubagentActivities,
-    applyReasoningSummary,
     applyCodexExecutionEvent,
     sessionId,
     setTodos,
@@ -703,7 +443,6 @@ export default function ChatView({
     setCronTasks,
   } = useAgentStore();
   const [goalState, setGoalState] = useState<SessionGoalState>({ active: null, queued: [], history: [] });
-  const [codexTraceRefreshSignal, setCodexTraceRefreshSignal] = useState(0);
   const [sessionPlans, setSessionPlans] = useState<Record<string, TodoItem[]>>({});
   const sessionPlansRef = useRef<Record<string, TodoItem[]>>({});
   const [planRevealSignals, setPlanRevealSignals] = useState<Record<string, string>>({});
@@ -765,7 +504,9 @@ export default function ChatView({
     () => ungroupedMessages.findLast((message) => message.executionTrace && !message.executionTrace.turnId.startsWith("engine-frozen:"))?.id,
     [ungroupedMessages],
   );
-  const { isConfigured: sharedConfigured, profiles, activeProfileId: sharedProfileId, switchActiveProfile: switchSharedProfile, loadFromSystem, contextWindow, reasoningEffort, taskNotifications, autoCreateWorktree, setField, saveToSystem } = useSettingsStore();
+  const useConversationSettings = useMemo(() => serverConversation
+    ? createSettingsStore(() => conversationApi) : useSettingsStore, [serverConversation, conversationApi]);
+  const { isConfigured: sharedConfigured, profiles, activeProfileId: sharedProfileId, switchActiveProfile: switchSharedProfile, loadFromSystem, contextWindow, reasoningEffort, taskNotifications, autoCreateWorktree, setField, saveToSystem } = useConversationSettings();
   const isWorkspaceWelcome = selectedProjectId !== null && selectedSessionId === null;
   const viewSessionId = resolveChatSessionId(selectedSessionId, sessionId, activeAgentType, isWorkspaceWelcome);
   useBotQuestionSync(personalAgentModel && pageActive && sessionDesktopEnabled && !sessionNavigationPending ? viewSessionId : null,
@@ -784,7 +525,7 @@ export default function ChatView({
   const nativeBotEngine = personalAgentModel?.conversationEngine && personalAgentModel.conversationEngine !== "customer-agent"
     ? personalAgentModel.conversationEngine : undefined;
   const hasBotModelPicker = Boolean(mobileBot && personalAgentModel && !nativeBotEngine);
-  const preferredProfileId = (desktopTaskPane || hasBotModelPicker) && viewSessionId ? modelProfileBySession[viewSessionId] : undefined;
+  const preferredProfileId = (isolatedConversation || hasBotModelPicker) && viewSessionId ? modelProfileBySession[viewSessionId] : undefined;
   const botProfileOverride = hasBotModelPicker
     ? profiles.find(profile => profile.id === preferredProfileId && profileIsConfigured(profile))?.id : undefined;
   const activeProfileId = personalAgentModel
@@ -794,11 +535,11 @@ export default function ChatView({
   const webShell = isWebShell();
   const isConfigured = Boolean(nativeBotEngine) || ((botProfileOverride || personalAgentModel?.profileId)
     ? Boolean(selectedProfile && profileIsConfigured(selectedProfile))
-    : desktopTaskPane && selectedProfile ? profileIsConfigured(selectedProfile) : sharedConfigured);
+    : isolatedConversation && selectedProfile ? profileIsConfigured(selectedProfile) : sharedConfigured);
   const personalModelLabel = nativeBotEngine ? AGENT_LABELS[nativeBotEngine] : selectedProfile?.name || selectedProfile?.modelId
     || (personalAgentModel?.profileId ? "模型配置已移除" : sharedConfigured ? "跟随全局模型" : "未配置模型");
   const switchActiveProfile = async (profileId: string) => {
-    if (desktopTaskPane && viewSessionId) setSessionModelProfile(viewSessionId, profileId);
+    if (isolatedConversation && viewSessionId) setSessionModelProfile(viewSessionId, profileId);
     else await switchSharedProfile(profileId);
   };
   const viewSessionIdRef = useRef(viewSessionId);
@@ -806,11 +547,11 @@ export default function ChatView({
   /** No session is open yet: the first message creates one with the composer's agent + workspace. */
   const isNewSessionComposer = !selectedSessionId && !viewSessionId;
   const composerDraftId = viewSessionId ?? (
-    isNewSessionComposer && !webShell && !desktopTaskPane ? NEW_SESSION_DRAFT_ID : null
+    isNewSessionComposer && !webShell && !isolatedConversation ? NEW_SESSION_DRAFT_ID : null
   );
   const [newSessionAgents, setNewSessionAgents] = useState<AgentType[]>([activeAgentType]);
   const [newSessionViewingAgent, setNewSessionViewingAgent] = useState<AgentType>(activeAgentType);
-  const [createWorktree, setCreateWorktree] = useState(autoCreateWorktree);
+  const [createWorktree, setCreateWorktree] = useState(!serverConversation && autoCreateWorktree);
   useEffect(() => {
     if (!isNewSessionComposer) return;
     setNewSessionAgents([activeAgentType]);
@@ -883,78 +624,13 @@ export default function ChatView({
     && !activeEngineRecovery && !mobileBot && !desktopBot
     && Boolean(sessionSummary);
 
-  // ── In-session engine switch (single-agent sessions only) ───────────────
-  // Multi-agent composers never expose this: the picker only receives
-  // onSwitchEngine for a single existing conversation.
-  const [switchingEngine, setSwitchingEngine] = useState(false);
-  const switchingEngineRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const [mcpWarning, setMcpWarning] = useState<{ sessionId: string; label: string } | null>(null);
+  const { switchingEngine, switchEngine, sessionReloadGeneration, setSessionReloadGeneration } = useSessionEngineSwitch({
+    sessionSummary, viewSessionId, viewSessionIdRef, onSelectSession, setError,
+  });
   const selectSessionRef = useRef(onSelectSession);
   selectSessionRef.current = onSelectSession;
-  const switchEngine = useCallback(async (targetAgentType: AgentType, missingSourceId?: string) => {
-    const sessionId = missingSourceId ?? sessionSummary?.id ?? viewSessionId;
-    if (!sessionId || switchingEngineRef.current) return;
-    switchingEngineRef.current = true;
-    setSwitchingEngine(true);
-    try {
-      const path = `/api/sessions/${encodeURIComponent(sessionId)}/switch-engine`;
-      const payload = JSON.stringify({ targetAgentType, ...(missingSourceId ? { recoverMissing: true } : {}) });
-      let status: number;
-      let rawBody: string;
-      const shared = typeof window !== "undefined" ? window.sharedServiceApi : undefined;
-      if (shared?.request) {
-        const response = await shared.request(path, "POST", payload);
-        status = response.status;
-        rawBody = response.body;
-      } else {
-        const response = await fetch(path, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: payload,
-          credentials: "same-origin",
-        });
-        status = response.status;
-        rawBody = await response.text();
-      }
-      let body: {
-        threadKey?: string;
-        targetSession?: UnifiedSessionSummary;
-        handoff?: { strategy?: "delta" | "full" } | null;
-        error?: string;
-      } = {};
-      try { body = JSON.parse(rawBody) as typeof body; } catch { /* keep empty */ }
-      if (status !== 202 || !body.targetSession?.id) {
-        throw new Error(body.error || `切换失败（HTTP ${status}）`);
-      }
-      if (missingSourceId && viewSessionIdRef.current !== viewSessionId) return;
-      const target = body.targetSession;
-      const summary: UnifiedSessionSummary = {
-        ...target,
-        id: target.id,
-        agentType: target.agentType ?? targetAgentType,
-        nativeSessionId: target.nativeSessionId ?? target.id,
-        title: target.title || (AGENT_LABELS[targetAgentType] ?? targetAgentType),
-        cwd: target.cwd || sessionSummary?.cwd || "",
-        ...((target.projectId ?? sessionSummary?.projectId) ? { projectId: target.projectId ?? sessionSummary?.projectId } : {}),
-        created: target.created ?? new Date().toISOString(),
-        updated: target.updated ?? new Date().toISOString(),
-        status: target.status,
-        occupancy: target.occupancy,
-        sourceLabel: AGENT_LABELS[targetAgentType] ?? targetAgentType,
-        canResume: target.canResume,
-        canDelete: target.canDelete,
-        readOnly: target.readOnly,
-      } as UnifiedSessionSummary;
-      onSelectSession?.(summary.id, summary, body.threadKey ? { threadKey: body.threadKey, sourceId: sessionId } : undefined);
-      if (missingSourceId && summary.id === viewSessionId) setSessionReloadGeneration(version => version + 1);
-    } catch (switchError) {
-      if (!missingSourceId || viewSessionIdRef.current === viewSessionId) {
-        setError(switchError instanceof Error ? switchError.message : "切换引擎失败");
-      }
-    } finally {
-      switchingEngineRef.current = false;
-      setSwitchingEngine(false);
-    }
-  }, [sessionSummary?.id, sessionSummary?.cwd, sessionSummary?.projectId, viewSessionId, switchingEngine, onSelectSession]);
 
   const isNativeRuntime = composerRoute.ready
     && isNativeRuntimeSelection(sessionSummary, composerRoute.agentType);
@@ -1080,7 +756,7 @@ export default function ChatView({
   const isOccupiedRecovery = isOccupiedRecoveryVisible(occupiedRecovery, viewSessionId);
   const showOccupiedRecoveryBanner = isOccupiedRecovery
     && occupiedRecovery?.forkSessionId !== viewSessionId;
-  const runtimeReady = isConfigured || isNativeRuntime;
+  const runtimeReady = serverConversation || isConfigured || isNativeRuntime;
   const canCompose = composerRoute.ready
     && runtimeReady
     && !isReadOnly
@@ -1125,7 +801,9 @@ export default function ChatView({
   const canSteerQueuedGoals = canInsertQueuedGoal && canSteerQueuedMessages && shouldQueueMessage
     && sessionSummary?.agentType !== "zcode";
   const desktopToolRunId = isRunning && viewSessionId ? desktopToolRuns.get(viewSessionId) : undefined;
-  const sessionDesktop = useSessionDesktopProjection(desktopTaskPane || !pageActive || !sessionDesktopEnabled ? null : viewSessionId,
+  const canShowSessionDesktop = pageActive && sessionDesktopEnabled
+    && (!isolatedConversation || (conversationHeaderTargets && desktopWorkspaceActive));
+  const sessionDesktop = useSessionDesktopProjection(canShowSessionDesktop ? viewSessionId : null,
     observedRunId && observedRunId !== desktopToolRunId ? undefined : desktopToolRunId);
   const [openMemoryReference, setOpenMemoryReference] = useState<{ sessionId: typeof viewSessionId; id: string; text: string } | null>(null);
   const memoryReference = openMemoryReference?.sessionId === viewSessionId ? openMemoryReference : null;
@@ -1163,18 +841,17 @@ export default function ChatView({
 
   // Load cron tasks on mount
   useEffect(() => {
-    if (!window.agentApi) return;
-    void window.agentApi.cronList().then((list) => setCronTasks(list));
+    if (!conversationApi) return;
+    void conversationApi.cronList().then((list) => setCronTasks(list));
   }, []);
 
-  const [input, setInput] = useState("");
+  const {
+    input, pendingImages, composerDraftRef, setInput, setPendingImages, imageDraftCoordinator,
+    preserveNativeImageDraftSessionRef, draftOwnerRef, createdSessionDraftRef,
+    preserveNativeDraftRef,
+  } = useComposerDraft(composerDraftId, occupiedRecoveriesRef);
   const [creatingSession, setCreatingSession] = useState(false);
   const creatingSessionRef = useRef(false);
-  const [editingQueuedId, setEditingQueuedId] = useState<string | null>(null);
-  const [queuedEditDraft, setQueuedEditDraft] = useState("");
-  const [copiedQueuedId, setCopiedQueuedId] = useState<string | null>(null);
-  const [steeringQueuedMessageIds, setSteeringQueuedMessageIds] = useState<Set<string>>(() => new Set());
-  const steeringQueuedMessageIdsRef = useRef<Set<string>>(new Set());
   const [effortMenuOpen, setEffortMenuOpen] = useState(false);
   const [permissionMenuOpen, setPermissionMenuOpen] = useState(false);
   const permissionPopup = useMotionPresence(permissionMenuOpen);
@@ -1194,6 +871,7 @@ export default function ChatView({
   const canSubmitComposer = isParallelComposer
     ? composerRoute.ready && !parallel.submitting
     : canCompose;
+  const canEditComposer = canSubmitComposer || (isNewSessionComposer && isolatedConversation);
   const composerScopeRef = useRef("");
   composerScopeRef.current = JSON.stringify([composerAgentType, selectedProjectId, viewSessionId]);
   const nativePermissionPendingRef = useRef(false);
@@ -1252,77 +930,34 @@ export default function ChatView({
     setPermissionMode(normalizePermissionMode(sessionSummary?.permissionMode));
     setNativePermissions(sessionSummary?.nativePermissions);
   }, [isNativeRuntime, selectedSessionId, sessionSummary?.permissionMode, sessionSummary?.nativePermissions]);
-  const [error, setError] = useState<string | null>(null);
   const [restoredRunError, setRestoredRunError] = useState<{ sessionId: string; message: string } | null>(null);
   const [cancellationTimeoutSessionId, setCancellationTimeoutSessionId] = useState<string | null>(null);
   const [sessionLoadError, setSessionLoadError] = useState<string | null>(null);
   const historicalRunError = restoredRunError?.sessionId === viewSessionId ? restoredRunError.message : null;
   const displayedError = sessionLoadError || error || historicalRunError;
-  const [sessionReloadGeneration, setSessionReloadGeneration] = useState(0);
-  const [attachedFiles, setAttachedFiles] = useState<ComposerFile[]>([]);
-  const sendingAttachmentsRef = useRef<AbortController | null>(null);
-  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
-  /** Base64 data URLs of images to send with the next message */
-  const [pendingImages, setPendingImages] = useState<string[]>([]);
-  const [pendingImageReads, setPendingImageReads] = useState(0);
   const [previewedMessageImage, setPreviewedMessageImage] = useState<MessageImagePreview | null>(null);
-  const messagesScrollRef = useRef<HTMLDivElement>(null);
-  const historyScrollTimerRef = useRef<number | null>(null);
-  const historyScrollPositionRef = useRef<{ container: HTMLDivElement; top: number } | null>(null);
-  const loadOlderHistoryRef = useRef<() => void>(() => undefined);
-  const historyPullGestureRef = useRef(new HistoryPullGesture());
-  const loadNewerHistoryRef = useRef<() => void>(() => undefined);
-  const historyCursorRef = useRef<string | null>(null);
-  const historyPrefetchRef = useRef<SinglePageHistoryPrefetch<SessionHistoryDetail | null> | null>(null);
-  const sessionNavigationPendingRef = useRef(sessionNavigationPending);
-  sessionNavigationPendingRef.current = sessionNavigationPending;
-  if (!historyPrefetchRef.current) {
-    historyPrefetchRef.current = new SinglePageHistoryPrefetch<SessionHistoryDetail | null>();
-  }
-  const historySessionIdRef = useRef<string | null>(null);
-  const historyWindowModeRef = useRef<"latest" | "anchored">("latest");
-  const anchoredNewerCursorRef = useRef<string | null>(null);
-  const isLoadingNewerHistoryRef = useRef(false);
-  const queryIndexRef = useRef<SessionQueryIndex | null>(null);
-  const queryIndexGenerationRef = useRef(0);
-  const anchorRequestGenerationRef = useRef(0);
-  const pendingQueryScrollRef = useRef<string | null>(null);
-  const pendingLatestScrollRef = useRef(false);
-  const isReturningLatestHistoryRef = useRef(false);
-  const historyRefreshSessionRef = useRef<string | null>(null);
-  const historyRefreshInFlightRef = useRef(false);
-  const historyRefreshPendingRef = useRef(false);
-  const historyFollowStateRef = useRef<{ sessionId: string | null; suspended: boolean } | null>(null);
-  const codexTraceRefreshTimerRef = useRef<number | null>(null);
-  const codexTraceRefreshSessionRef = useRef<string | null>(null);
-  const codexTraceLastRefreshAtRef = useRef(0);
-  const toolResultScopeRef = useRef<string | null>(null);
-  const toolResultLoadsRef = useRef<Map<string, Promise<Awaited<ReturnType<NonNullable<typeof window.agentApi>["getSessionToolResult"]>>>>>(new Map());
   const seenNativeEventKeysRef = useRef<Set<string>>(new Set());
   const runTerminalBySessionRef = useRef(new Map<string, StreamEvent>());
-  const draftOwnerRef = useRef<string | null>(null);
-  const createdSessionDraftRef = useRef<string | null>(null);
-  const composerDraftRef = useRef({ text: input, images: pendingImages });
-  composerDraftRef.current = { text: input, images: pendingImages };
-  const preserveNativeDraftRef = useRef(false);
-  const preserveNativeImageDraftSessionRef = useRef<string | null>(null);
-  const imageDraftRestoringSessionRef = useRef<string | null>(null);
-  const imageDraftCoordinatorRef = useRef<SessionImageDraftCoordinator | null>(null);
-  if (!imageDraftCoordinatorRef.current) {
-    imageDraftCoordinatorRef.current = new SessionImageDraftCoordinator(
-      new IndexedDbSessionImageDraftRepository(),
-    );
-  }
-  const imageDraftCoordinator = imageDraftCoordinatorRef.current;
-  const isLoadingOlderHistoryRef = useRef(false);
-  const prependScrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
-  const nextAutoScrollRef = useRef<"instant" | "skip" | null>(null);
-  const historyRequestsRef = useRef(new SessionHistoryRequests());
-  const autoFollowRef = useRef(createChatAutoFollowController(JUMP_TO_BOTTOM_THRESHOLD_PX));
-  const [isLoadingOlderHistory, setIsLoadingOlderHistory] = useState(false);
-  const [olderHistoryError, setOlderHistoryError] = useState<string | null>(null);
-  const [queryIndex, setQueryIndex] = useState<SessionQueryIndex | null>(null);
-  const [historyWindowMode, setHistoryWindowMode] = useState<"latest" | "anchored">("latest");
+  const selectedSessionIdRef = useRef<string | null>(selectedSessionId ?? null);
+  const historySession = {
+    conversationApi, agentStore, selectedSessionId, selectedSessionIdRef, sessionSummary,
+    viewSessionId, isWorkspaceWelcome,
+  };
+  const {
+    historyWindowModeRef, historyWindowMode, isInitialHistoryLoading, sessionLoadGenerationRef,
+    setHasLatestHistoryUpdates, historyRequestsRef, historyAgentType, nextAutoScrollRef,
+    messagesScrollRef, returnToLatestHistory, autoFollowRef, fetchToolResult, handleHistoryScroll,
+    loadOlderHistoryRef, historyPullGestureRef, isLoadingOlderHistory, olderHistoryError,
+    loadOlderHistory, loadNewerHistory, showInitialHistoryLoading, loadToolResult, loadCodexExecutionTrace,
+    followRestoredTrace, queryIndex, activateQuery, activeQueryMessageId, loadingQueryMessageId,
+    hasLatestHistoryUpdates, isLoadingNewerHistory, isReturningLatestHistory, showJumpToBottom,
+    scrollToLatestMessages,
+    sync: historySync,
+  } = useHistoryWindow({
+    ...historySession,
+    input, sessionNavigationPending, visibleMessages, rememberSessionPlan, composerDraftRef,
+    setError,
+  });
   const executionActivity = useMemo(
     () => sessionExecutionActivity(renderedMessages, isRunning && historyWindowMode === "latest"),
     [historyWindowMode, isRunning, renderedMessages],
@@ -1331,18 +966,6 @@ export default function ChatView({
   const botCompactions = useMemo(() => botExecution
     ? renderedMessages.slice(lastBotUserIndex + 1).filter(message => message.isCompactionSummary)
     : [], [botExecution, renderedMessages, lastBotUserIndex]);
-  const [activeQueryMessageId, setActiveQueryMessageId] = useState<string | null>(null);
-  const [loadingQueryMessageId, setLoadingQueryMessageId] = useState<string | null>(null);
-  const [hasLatestHistoryUpdates, setHasLatestHistoryUpdates] = useState(false);
-  const [isLoadingNewerHistory, setIsLoadingNewerHistory] = useState(false);
-  const [isReturningLatestHistory, setIsReturningLatestHistory] = useState(false);
-  const [showJumpToBottom, setShowJumpToBottom] = useState(false);
-  const [isInitialHistoryLoading, setIsInitialHistoryLoading] = useState(false);
-  const initialHistoryLoadingSessionRef = useRef<string | null>(null);
-  const [showInitialHistoryLoading, setShowInitialHistoryLoading] = useState(false);
-  useConversationMotion(messagesScrollRef, viewSessionId ?? "new-session",
-    !sessionNavigationPending && !isInitialHistoryLoading &&
-    (isWorkspaceWelcome || visibleMessages.length > 0 || !viewSessionId));
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const skillMirrorRef = useRef<HTMLDivElement>(null);
@@ -1367,10 +990,11 @@ export default function ChatView({
   }, [hasStyledSkills, syncSkillMirror]);
   const lastComposerFocusNonceRef = useRef(0);
   useEffect(() => {
-    if (!focusComposerNonce || focusComposerNonce === lastComposerFocusNonceRef.current) return;
+    const input = inputRef.current;
+    if (!focusComposerNonce || focusComposerNonce === lastComposerFocusNonceRef.current || !desktopWorkspaceActive || !input || input.disabled) return;
     lastComposerFocusNonceRef.current = focusComposerNonce;
-    inputRef.current?.focus();
-  }, [focusComposerNonce]);
+    input.focus();
+  }, [canEditComposer, desktopWorkspaceActive, focusComposerNonce]);
   const pickerAnchorRef = useRef<HTMLDivElement>(null);
   const slashMenuRef = useRef<HTMLDivElement>(null);
   const mentionMenuRef = useRef<HTMLDivElement>(null);
@@ -1378,10 +1002,22 @@ export default function ChatView({
   const [skills, setSkills] = useState<ComposerSkillOption[]>();
   /** List of agents selected via @mention — sent in order */
   const [pendingAgents, setPendingAgents] = useState<Array<{id: string; name: string}>>([]);
-  const uploadTarget = JSON.stringify([composerScope, goalMode, parallel.recipients, newSessionAgents]);
-  useLayoutEffect(() => () => {
-    sendingAttachmentsRef.current?.abort();
-  }, [uploadTarget, attachedFiles, pendingImages, pendingAgents]);
+  const attachments = useComposerAttachments({
+    conversationApi, composerScopeRef, composerDraftRef, input, pendingImages, pendingAgents, setPendingImages,
+    canSubmitComposer, canPaste: desktopWorkspaceActive && pageActive && !sessionNavigationPending,
+    canSwitchVisionProfile: webShell && !isNativeRuntime && !personalAgentModel,
+    selectedProfile, profiles, switchActiveProfile, setError, personalAgentModel: Boolean(personalAgentModel),
+    goalMode, runtimeHealth,
+    targets: parallel.group
+      ? parallel.group.members.filter(member => parallel.recipients.includes(member.id)).map(member => member.agentType)
+      : isParallelComposer ? newSessionAgents : [composerAgentType],
+    uploadTarget: JSON.stringify([composerScope, goalMode, parallel.recipients, newSessionAgents]),
+  });
+  const {
+    attachedFiles, pendingImageReads, sendingAttachmentsRef, restorePromptAttachments,
+    setAttachedFiles, handleChatPaste, handleComposerDragOver, handleComposerDrop,
+    handleFileAttach, uploadPercent,
+  } = attachments;
   const [atQuery, setAtQuery] = useState<string | null>(null);
   const [slashToken, setSlashToken] = useState<ComposerSlashToken | null>(null);
   const [composerMenuIndex, setComposerMenuIndex] = useState(0);
@@ -1397,9 +1033,9 @@ export default function ChatView({
   ), [visibleMessages]);
   const loadLocalSkills = slashCommand || (hasSkillMessages && !skills);
   useEffect(() => {
-    if (!loadLocalSkills || !window.agentApi?.listSkills) return;
+    if (!loadLocalSkills || !conversationApi?.listSkills) return;
     let cancelled = false;
-    void window.agentApi.listSkills().then(list => {
+    void conversationApi.listSkills().then(list => {
       if (!cancelled) setSkills((list as Array<ComposerSkillOption & { enabled?: boolean }>)
         .filter(skill => skill.name && skill.enabled !== false));
     }).catch((error: unknown) => console.error("[listSkills]", error));
@@ -1420,303 +1056,6 @@ export default function ChatView({
     setSlashToken(null);
     setComposerMenuIndex(0);
   }, [composerAgentType, selectedProjectId, viewSessionId]);
-  const historyAgentType = useCallback((targetSid: string): AgentType | undefined => resolveSessionAgentType(
-    targetSid, selectedSessionIdRef.current, sessionSummary?.agentType,
-  ), [sessionSummary?.agentType]);
-  const syncToolResultScope = useCallback((targetSid: string, revision?: string) => {
-    if (!revision) return;
-    const scope = `${targetSid}:${revision}`;
-    if (toolResultScopeRef.current === scope) return;
-    toolResultScopeRef.current = scope;
-    toolResultLoadsRef.current.clear();
-  }, []);
-  const fetchToolResult = useCallback(async (ref: SessionToolResultRef): Promise<SessionToolResultBody> => {
-    const agentApi = window.agentApi;
-    const targetSid = selectedSessionIdRef.current;
-    if (!agentApi || !targetSid) throw new Error("当前会话不可用");
-    syncToolResultScope(targetSid, ref.revision);
-    const key = `${ref.turnId}:${ref.itemId}`;
-    let pending = toolResultLoadsRef.current.get(key);
-    if (!pending) {
-      pending = agentApi.getSessionToolResult(targetSid, ref);
-      toolResultLoadsRef.current.set(key, pending);
-      void pending.catch(() => {
-        if (toolResultLoadsRef.current.get(key) === pending) toolResultLoadsRef.current.delete(key);
-      });
-    }
-    const body = await pending;
-    if (
-      selectedSessionIdRef.current !== targetSid
-      || toolResultScopeRef.current !== `${targetSid}:${ref.revision}`
-    ) return body;
-    return body;
-  }, [syncToolResultScope]);
-
-  const loadToolResult = useCallback(async (ref: SessionToolResultRef) => {
-    const targetSid = selectedSessionIdRef.current;
-    if (!targetSid) throw new Error("当前会话不可用");
-    const body = await fetchToolResult(ref);
-    if (selectedSessionIdRef.current !== targetSid) return;
-    updateToolResult(ref.itemId, body.content, body.isError, targetSid);
-  }, [fetchToolResult, updateToolResult]);
-
-  const prefetchOlderHistory = useCallback((targetSid: string, cursor: string | null) => {
-    const agentApi = window.agentApi;
-    if (!cursor || !agentApi || sessionNavigationPendingRef.current || !composerDraftRef.current.text.trim()) return;
-    const start = () => {
-      if (selectedSessionIdRef.current !== targetSid || sessionNavigationPendingRef.current || !composerDraftRef.current.text.trim()) return;
-      void historyPrefetchRef.current!
-        .prefetch(targetSid, cursor, signal => agentApi.getSession(targetSid, {
-          before: cursor,
-          limit: historyAgentType(targetSid) === "codex" ? CODEX_NAVIGATION_HISTORY_PAGE_SIZE : SESSION_HISTORY_PAGE_SIZE,
-          ...(historyAgentType(targetSid) === "codex" ? { view: "core" as const } : {}),
-        }, { signal }) as Promise<SessionHistoryDetail | null>)
-        .catch((prefetchError) => {
-          if (prefetchError instanceof Error && prefetchError.name === "AbortError") return;
-          console.warn("[chat] failed to prefetch older history", { sessionId: targetSid, error: prefetchError });
-        });
-    };
-    const pendingTraces = [...codexTraceLoadsRef.current.values()];
-    if (pendingTraces.length) void Promise.allSettled(pendingTraces).then(start);
-    else start();
-  }, [historyAgentType]);
-
-  const hasPrefetchInput = input.trim().length > 0;
-  useEffect(() => {
-    if (sessionNavigationPending || !hasPrefetchInput) historyPrefetchRef.current?.invalidate();
-    else if (selectedSessionId && historySessionIdRef.current === selectedSessionId) {
-      prefetchOlderHistory(selectedSessionId, historyCursorRef.current);
-    }
-  }, [hasPrefetchInput, prefetchOlderHistory, selectedSessionId, sessionNavigationPending]);
-
-  const loadCodexExecutionTrace = useCallback(async (
-    trace: NonNullable<import("../../stores/agentStore").ChatMessage["executionTrace"]>,
-  ) => {
-    const agentApi = window.agentApi;
-    const targetSid = selectedSessionIdRef.current;
-    if (!agentApi || !targetSid) throw new Error("当前会话不可用");
-    // Multiple visible segments can share one native turn. Read that turn once.
-    const key = JSON.stringify([targetSid, trace.turnId, trace.revision]);
-    const existing = codexTraceLoadsRef.current.get(key);
-    if (existing) return existing;
-    const pending = (async () => {
-      const loaded = await loadCodexExecutionTracePage(
-        agentApi,
-        targetSid,
-        trace,
-        LATEST_SESSION_HISTORY_PAGE_SIZE,
-      );
-      const detail = loaded.detail;
-      if (selectedSessionIdRef.current !== targetSid) {
-        throw new DOMException("Session selection changed", "AbortError");
-      }
-      if (!detail) return null;
-      if (detail.history?.revision !== loaded.revision) {
-        throw new Error("会话内容已更新，请重新展开执行过程");
-      }
-      syncToolResultScope(targetSid, loaded.revision);
-      const restoredTrace = restoreCodexExecutionTrace(detail);
-      const tracePlan = sessionPlanSnapshot(restoredTrace);
-      if (tracePlan) rememberSessionPlan(targetSid, tracePlan);
-      const current = getMessagesForSession(targetSid);
-      // The requested turn can have left the visible window during the read.
-      if (!current.some(message => message.executionTrace?.turnId === trace.turnId)) return restoredTrace;
-      const recovered = loaded.core && historyWindowModeRef.current === "latest"
-        ? recoverCodexTraceInputs(current, trace.turnId, loaded.core)
-        : current;
-      const messages = loaded.recovered ? recovered.map(message => message.executionTrace
-        ? { ...message, executionTrace: { ...message.executionTrace, revision: loaded.revision } }
-        : message) : recovered;
-      const reconciled = reconcileCodexExecutionSegments(messages, restoredTrace);
-      if (reconciled.some((message, index) => message !== current[index]) || reconciled.length !== current.length) setMessages(reconciled, targetSid);
-      void prefetchOlderHistory(targetSid, historyCursorRef.current);
-      return restoredTrace;
-    })();
-    codexTraceLoadsRef.current.set(key, pending);
-    void pending.finally(() => {
-      if (codexTraceLoadsRef.current.get(key) === pending) codexTraceLoadsRef.current.delete(key);
-    }).catch(() => undefined);
-    return pending;
-  }, [getMessagesForSession, prefetchOlderHistory, rememberSessionPlan, setMessages, syncToolResultScope]);
-
-  const hydrateActiveCodexRun = useCallback((targetSid: string, detail: SessionHistoryDetail | null | undefined) => {
-    const trace = activeCodexExecutionTrace(detail);
-    if (!trace) return;
-    const current = getMessagesForSession(targetSid);
-    const seeded = ensureCodexExecutionTraceCarrier(current, trace.turnId, trace.revision);
-    if (seeded === current) return;
-    setMessages(seeded, targetSid);
-    if (seeded.length === current.length) return;
-    void loadCodexExecutionTrace(trace).catch(error => {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      console.warn("[chat] failed to restore active Codex trace", { sessionId: targetSid, error });
-    });
-  }, [getMessagesForSession, loadCodexExecutionTrace, setMessages]);
-
-  useEffect(() => {
-    toolResultScopeRef.current = null;
-    toolResultLoadsRef.current.clear();
-  }, [selectedSessionId]);
-
-  const setHistoryMode = useCallback((mode: "latest" | "anchored") => {
-    historyWindowModeRef.current = mode;
-    setHistoryWindowMode(mode);
-  }, []);
-
-  useEffect(() => {
-    const previousOwner = draftOwnerRef.current;
-    const action = resolveSessionDraftAction(previousOwner, composerDraftId, input);
-    draftOwnerRef.current = action.ownerSessionId;
-    if (action.type === "inactive") {
-      if (previousOwner) {
-        imageDraftRestoringSessionRef.current = null;
-        void imageDraftCoordinator.restore(null);
-        setPendingImages([]);
-      }
-      return;
-    }
-    if (action.type === "restore") {
-      if (createdSessionDraftRef.current === action.ownerSessionId) {
-        createdSessionDraftRef.current = null;
-        // The composer stayed editable while creation was pending. Its current
-        // draft belongs to the new session, rather than an empty stored draft.
-        writeSessionDraft(action.ownerSessionId, input);
-        if (previousOwner === NEW_SESSION_DRAFT_ID) {
-          clearSessionDraft(previousOwner);
-          void imageDraftCoordinator.clear(previousOwner);
-        }
-        imageDraftRestoringSessionRef.current = null;
-        void imageDraftCoordinator.adopt(action.ownerSessionId, composerDraftRef.current.images);
-        return;
-      }
-      createdSessionDraftRef.current = null;
-      const nativeDraftOwner = action.ownerSessionId.startsWith("runtime:");
-      const recovery = nativeDraftOwner
-        ? findOccupiedRecovery(occupiedRecoveriesRef.current, action.ownerSessionId)
-        : undefined;
-      setInput(recovery?.payload.content ?? readSessionDraft(action.ownerSessionId));
-      setPendingImages([]);
-      imageDraftRestoringSessionRef.current = action.ownerSessionId;
-      void imageDraftCoordinator.restore(action.ownerSessionId).then((restored) => {
-        if (!restored || draftOwnerRef.current !== restored.sessionId) return;
-        if (imageDraftRestoringSessionRef.current === restored.sessionId) {
-          imageDraftRestoringSessionRef.current = null;
-        }
-        const images = recovery?.payload.images ?? restored.images;
-        setPendingImages(images);
-        if (recovery) void imageDraftCoordinator.save(restored.sessionId, images);
-      });
-      return;
-    }
-    if (preserveNativeDraftRef.current && input === "") {
-      preserveNativeDraftRef.current = false;
-      return;
-    }
-    writeSessionDraft(action.ownerSessionId, action.value);
-  }, [composerDraftId, imageDraftCoordinator, input]);
-
-  useEffect(() => {
-    if (!composerDraftId || draftOwnerRef.current !== composerDraftId) return;
-    if (imageDraftRestoringSessionRef.current === composerDraftId) return;
-    if (
-      preserveNativeImageDraftSessionRef.current === composerDraftId
-      && pendingImages.length === 0
-    ) {
-      preserveNativeImageDraftSessionRef.current = null;
-      return;
-    }
-    void imageDraftCoordinator.saveSelected(composerDraftId, pendingImages);
-  }, [composerDraftId, imageDraftCoordinator, pendingImages]);
-
-  const handleHistoryScroll = () => {
-    const container = messagesScrollRef.current;
-    if (!container) return;
-    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
-    const previous = historyScrollPositionRef.current;
-    const previousTop = previous?.container === container ? previous.top : null;
-    historyScrollPositionRef.current = { container, top: container.scrollTop };
-    if (shouldLoadOlderHistoryFromScroll(previousTop, container.scrollTop)) loadOlderHistoryRef.current();
-    if (
-      historyWindowModeRef.current === "anchored"
-      && distanceFromBottom <= 240
-    ) {
-      loadNewerHistoryRef.current();
-    }
-    setShowJumpToBottom(autoFollowRef.current.onScroll(distanceFromBottom));
-    container.classList.add("is-scrolling");
-    if (historyScrollTimerRef.current !== null) {
-      window.clearTimeout(historyScrollTimerRef.current);
-    }
-    historyScrollTimerRef.current = window.setTimeout(() => {
-      container.classList.remove("is-scrolling");
-      historyScrollTimerRef.current = null;
-    }, 700);
-  };
-
-  useEffect(() => () => {
-    if (historyScrollTimerRef.current !== null) {
-      window.clearTimeout(historyScrollTimerRef.current);
-    }
-  }, []);
-
-  const followRestoredTrace = useCallback(() => {
-    if (historyWindowModeRef.current !== "latest" || nextAutoScrollRef.current === "skip"
-      || !autoFollowRef.current.isFollowing()) return;
-    const container = messagesScrollRef.current;
-    if (container) container.scrollTop = container.scrollHeight;
-  }, []);
-
-  const scrollToLatestMessages = useCallback(() => {
-    const container = messagesScrollRef.current;
-    if (!container) return;
-    autoFollowRef.current.requestReturn();
-    const reduceMotion = typeof window.matchMedia === "function"
-      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    container.scrollTo({ top: container.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
-  }, []);
-
-  useEffect(() => {
-    autoFollowRef.current.reset();
-    setShowJumpToBottom(false);
-  }, [selectedSessionId]);
-
-  useLayoutEffect(() => {
-    const anchor = prependScrollAnchorRef.current;
-    const container = messagesScrollRef.current;
-    if (!anchor || !container) return;
-    container.scrollTop = anchor.scrollTop + (container.scrollHeight - anchor.scrollHeight);
-    prependScrollAnchorRef.current = null;
-  }, [visibleMessages]);
-
-  useLayoutEffect(() => {
-    const messageId = pendingQueryScrollRef.current;
-    const container = messagesScrollRef.current;
-    if (!messageId || !container) return;
-    const target = Array.from(container.querySelectorAll<HTMLElement>("[data-message-id]"))
-      .find((element) => element.dataset.messageId === messageId);
-    if (!target) return;
-    scrollMessageToCenter(container, target);
-    pendingQueryScrollRef.current = null;
-    setActiveQueryMessageId(messageId);
-  }, [visibleMessages]);
-
-  useLayoutEffect(() => {
-    const container = messagesScrollRef.current;
-    if (!pendingLatestScrollRef.current || !container || historyWindowMode !== "latest") return;
-    pendingLatestScrollRef.current = false;
-    container.scrollTop = container.scrollHeight;
-  }, [historyWindowMode, visibleMessages]);
-
-  // Auto-follow mode scrolls to the bottom right after this effect, so the
-  // arrow only needs recomputing when auto-scroll is suppressed ("skip").
-  useLayoutEffect(() => {
-    if (nextAutoScrollRef.current !== "skip") return;
-    const container = messagesScrollRef.current;
-    if (!container) return;
-    setShowJumpToBottom(
-      container.scrollHeight - container.scrollTop - container.clientHeight > JUMP_TO_BOTTOM_THRESHOLD_PX,
-    );
-  }, [visibleMessages]);
 
   // Track which session the current agent run belongs to
   const runningSessionRef = useRef<string | null>(null);
@@ -1734,12 +1073,8 @@ export default function ChatView({
   const occupiedRecoveryActionRef = useRef<string | null>(null);
   // Always-current refs for selectedSessionId and sessionId — used inside event
   // handlers that are captured in closures and may outlive React renders.
-  const selectedSessionIdRef = useRef<string | null>(selectedSessionId ?? null);
   const runCompleteContextRef = useRef({ onRunComplete, selectedProjectId });
   const sessionIdRef = useRef<string | null>(null);
-  const sessionLoadGenerationRef = useRef(0);
-  const consumedNavigationHistoryRef = useRef<SessionHistorySeed | undefined>();
-  const codexTraceLoadsRef = useRef(new Map<string, Promise<ChatMessage[] | null>>());
   // Child trace effects can start loading as soon as the new session commits.
   useLayoutEffect(() => { selectedSessionIdRef.current = selectedSessionId ?? null; }, [selectedSessionId]);
   useEffect(() => {
@@ -1752,12 +1087,12 @@ export default function ChatView({
   }, []);
   const loadGoalState = useCallback(async (targetSessionId?: string | null) => {
     const id = targetSessionId || selectedSessionIdRef.current || sessionIdRef.current;
-    if (!id || !window.agentApi?.getSessionGoals) {
+    if (!id || !conversationApi?.getSessionGoals) {
       setGoalState({ active: null, queued: [], history: [] });
       return;
     }
     try {
-      const state = await window.agentApi.getSessionGoals(id);
+      const state = await conversationApi.getSessionGoals(id);
       applySessionQueueState(state, id);
       if (state.active) {
         runningSessionRef.current = id;
@@ -1768,7 +1103,7 @@ export default function ChatView({
       const error = goalError as { status?: number; code?: string; message?: string } | null;
       if (error?.status === 404 || error?.code === "SESSION_NOT_FOUND" || /CA session not found$/i.test(error?.message ?? "")) {
         // Queue metadata can be missing independently of the session itself.
-        const detail = await window.agentApi.getSession(id, { view: "core", limit: 1 }).catch(() => undefined);
+        const detail = await conversationApi.getSession(id, { view: "core", limit: 1 }).catch(() => undefined);
         if (selectedSessionIdRef.current !== id) return;
         if (detail === null) { onSessionNotFoundRef.current?.(id); return; }
         setError("会话队列暂不可用");
@@ -1800,28 +1135,9 @@ export default function ChatView({
     setPreviewedMessageImage(null);
   }, [selectedSessionId]);
 
-  /** Parse an interval string like "5m", "30s", "2h", "1min" into milliseconds. Returns null if unrecognized. */
-  const parseInterval = (raw: string): number | null => {
-    const m = raw.match(/^(\d+(?:\.\d+)?)(s|sec|秒|m|min|分钟|h|hr|hour|小时)$/i);
-    if (!m) return null;
-    const n = parseFloat(m[1]);
-    const unit = m[2].toLowerCase();
-    if (unit === "s" || unit === "sec" || unit === "秒") return Math.round(n * 1000);
-    if (unit === "m" || unit === "min" || unit === "分钟") return Math.round(n * 60_000);
-    if (unit === "h" || unit === "hr" || unit === "hour" || unit === "小时") return Math.round(n * 3_600_000);
-    return null;
-  };
-
-  /** Format milliseconds into a human-readable string */
-  const formatInterval = (ms: number): string => {
-    if (ms >= 3_600_000 && ms % 3_600_000 === 0) return `${ms / 3_600_000}h`;
-    if (ms >= 60_000 && ms % 60_000 === 0) return `${ms / 60_000}min`;
-    return `${ms / 1000}s`;
-  };
-
   useEffect(() => {
-    if (!window.agentApi) return;
-    void window.agentApi.listAgentDefs().then((list) => setAgents(list as Array<{id: string; name: string; description: string; isActive?: boolean}>));
+    if (!conversationApi) return;
+    void conversationApi.listAgentDefs().then((list) => setAgents(list as Array<{id: string; name: string; description: string; isActive?: boolean}>));
   }, []);
 
   const filteredAgents = atQuery === null ? [] : agents.filter(a =>
@@ -1853,7 +1169,7 @@ export default function ChatView({
         else setEffortMenuOpen(true);
       } });
     }
-    if (viewSessionId && !isSavingPermission && (!usesNativePermissions || (nativePermissions?.options.length && window.agentApi?.setSessionNativePermissionPreset))) {
+    if (viewSessionId && !isSavingPermission && (!usesNativePermissions || (nativePermissions?.options.length && conversationApi?.setSessionNativePermissionPreset))) {
       commands.push({ name: "permissions", description: "选择会话权限", action: () => setPermissionMenuOpen(true) });
     }
     commands.push({ name: "attach", description: "添加附件或图片", action: () => fileInputRef.current?.click() });
@@ -1905,8 +1221,22 @@ export default function ChatView({
       if (!element || composerScopeRef.current !== composerScope || element.value !== projection.value) return;
       if (focus) element.focus({ preventScroll: true });
       element.setSelectionRange(composerDisplayOffset(projection, start), composerDisplayOffset(projection, end));
+      if (element.selectionStart === element.value.length) element.scrollTop = element.scrollHeight;
       syncSkillMirror();
     });
+  };
+
+  const canQuote = canEditComposer && !isReadOnly && desktopWorkspaceActive && !sessionNavigationPending && uploadPercent === null;
+  const quoteText = (text: string) => {
+    const textarea = inputRef.current;
+    if (!canQuote || !textarea || textarea.disabled || sendingAttachmentsRef.current || !text.trim()) return false;
+    const next = appendMessageQuote(input, text);
+    setAtQuery(null);
+    setSlashToken(null);
+    setInput(next);
+    textarea.focus({ preventScroll: true });
+    placeComposerCaret(projectComposerSkills(next, skillProjection.tokens), next.length);
+    return true;
   };
 
   const selectSkill = (skill: ComposerChoice) => {
@@ -1965,8 +1295,8 @@ export default function ChatView({
       ? /(?:^|\s)@([^\s@]*)$/
       : /@([\w\u4e00-\u9fff]*)$/) : null;
     setAtQuery(atMatch?.[1] ?? null);
-    if (atMatch && atQuery === null && window.agentApi) {
-      void window.agentApi.listAgentDefs().then((list) =>
+    if (atMatch && atQuery === null && conversationApi) {
+      void conversationApi.listAgentDefs().then((list) =>
         setAgents(list as Array<{ id: string; name: string; description: string; isActive?: boolean }>),
       ).catch(() => undefined);
     }
@@ -2064,6 +1394,8 @@ export default function ChatView({
       pickerOpen: atQuery !== null || filteredSkills.length > 0,
       pickerOptions: pickerOptionCount,
       predictionVisible: Boolean(prediction.text),
+      queueDraft: shouldQueueMessage && !isParallelComposer && !goalMode && canSubmitComposer
+        && Boolean(input.trim() || pendingImages.length || attachedFiles.length),
       running: canStopRun,
     });
     if (!action) return;
@@ -2087,894 +1419,33 @@ export default function ChatView({
     } else if (action === "abort") {
       handleAbort("keyboard");
     } else if (action === "send") {
-      void handleSend();
+      if (!shouldQueueMessage || !event.repeat) void handleSend();
     }
-  };
-
-  const handleFiles = async (files: readonly File[]) => {
-    if (files.length === 0) return;
-
-    const targetScope = composerScopeRef.current;
-    const imageCount = files.filter((file) => file.type.toLowerCase().startsWith("image/")).length;
-    if (imageCount > 0) setPendingImageReads((count) => count + 1);
-    try {
-      const prepared = await prepareComposerFiles(files, async (file) => (
-        blobToDataUrl(await normalizeComposerImage(file))
-      ));
-      if (composerScopeRef.current !== targetScope) return;
-      if (prepared.attachments.length > 0) {
-        setAttachedFiles((previous) => [...previous, ...prepared.attachments]);
-      }
-      if (prepared.images.length > 0) {
-        setPendingImages((previous) => [...previous, ...prepared.images]);
-        if (webShell && !isNativeRuntime && !personalAgentModel) autoSwitchVisionProfile();
-      }
-      const failed = [...prepared.unsupportedImages, ...prepared.failedImages];
-      if (failed.length > 0) {
-        setError(`无法添加图片：${failed.map((file) => file.name).join("、")}。仅支持 JPG、PNG、GIF 和 WebP。`);
-      }
-    } finally {
-      if (imageCount > 0) setPendingImageReads((count) => Math.max(0, count - 1));
-    }
-  };
-
-  const handleFileAttach = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = "";
-    await handleFiles(files);
-  };
-
-  const hasFileDragPayload = (event: React.DragEvent<HTMLDivElement>) => {
-    const types = Array.from(event.dataTransfer.types);
-    return types.includes("Files") || types.includes("text/uri-list") || types.includes("public.file-url");
-  };
-
-  const handleComposerDragOver = (event: React.DragEvent<HTMLDivElement>) => {
-    if (!hasFileDragPayload(event)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = canSubmitComposer ? "copy" : "none";
-  };
-
-  const handleComposerDrop = (event: React.DragEvent<HTMLDivElement>) => {
-    if (!hasFileDragPayload(event) && event.dataTransfer.files.length === 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!canSubmitComposer) return;
-    void handleFiles(Array.from(event.dataTransfer.files));
-  };
-
-  function restorePromptAttachments(attachments: NativeRunOptions["attachments"]) {
-    if (attachments?.length) setAttachedFiles(files => [...promptAttachmentFiles(attachments), ...files]);
-  }
-
-  const removeAttachedFile = (index: number) => {
-    setAttachedFiles((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // ── Vision / image helpers ─────────────────────────────────────────────
-  const VISION_MODEL_RE = /claude-3|gpt-4-vision|gpt-4o|gpt-4-turbo|gemini|deepseek-vl/i;
-  const isVisionModel = (modelId: string) => VISION_MODEL_RE.test(modelId);
-
-  /** Preserve the web composer's existing model selection behavior. */
-  const autoSwitchVisionProfile = () => {
-    if (selectedProfile && isVisionModel(selectedProfile.modelId)) return;
-    const visionProfile = profiles.find((p) => isVisionModel(p.modelId));
-    if (visionProfile) switchActiveProfile(visionProfile.id);
-  };
-
-  const removePendingImage = (index: number) => {
-    setPendingImages((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleChatPaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || !desktopWorkspaceActive || !pageActive || sessionNavigationPending || !canSubmitComposer) return;
-    const file = Array.from(event.clipboardData.items)
-      .find(item => item.type.startsWith("image/"))?.getAsFile();
-    if (!file) return;
-    event.preventDefault();
-    void handleFiles([file]);
   };
 
   useEffect(() => {
     if (!desktopWorkspaceActive) setPreviewedMessageImage(null);
   }, [desktopWorkspaceActive]);
 
-  useEffect(() => {
-    const mode = nextAutoScrollRef.current;
-    nextAutoScrollRef.current = null;
-    if (!autoFollowRef.current.shouldFollow(mode)) return;
-    // Streaming updates must not leave an in-flight smooth animation that can
-    // fight a reader who starts scrolling upward.
-    // Scroll only the transcript. scrollIntoView can move clipped workspace
-    // ancestors and, in embedded browsers, the surrounding page as well.
-    const container = messagesScrollRef.current;
-    container?.scrollTo({ top: container.scrollHeight, behavior: "auto" });
-  }, [visibleMessages]);
-
   // Global event listener — receives both user-initiated and cron-fired events.
   // handleEvent filters by _sid so only events for the current session are shown.
   useEffect(() => {
-    if (!window.agentApi) return;
-    const unsub = window.agentApi.onEvent((event) => handleEventRef.current(event as StreamEvent));
+    if (!conversationApi) return;
+    const unsub = conversationApi.onEvent((event) => handleEventRef.current(event as StreamEvent));
     return unsub;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  useEffect(() => {
-    const loadGeneration = ++sessionLoadGenerationRef.current;
-    const loadController = new AbortController();
-    const targetSid = selectedSessionId;
-    const isCurrentLoad = () => (
-      sessionLoadGenerationRef.current === loadGeneration
-      && selectedSessionIdRef.current === targetSid
-    );
-
-    const loadSelectedSession = async () => {
-      const agentApi = window.agentApi;
-      if (!agentApi) return;
-      // Capture at call time — used to detect stale responses from fast session switching.
-      if (shouldSkipVoiceSessionReload(runningSessionRef.current, sessionIdRef.current, targetSid, !isWorkspaceWelcome && viewSessionId !== null)) {
-        if (targetSid && isCurrentLoad()) setSettledSessionHistory({ sessionId: targetSid, seed: initialSessionHistory });
-        return;
-      }
-      if (!targetSid) {
-        if (!isCurrentLoad()) return;
-        historyPrefetchRef.current?.invalidate();
-        setError(null);
-        setRestoredRunError(null);
-        setSessionLoadError(null);
-        setDirectCompatibilitySessionId(null);
-        setCompatibilityFailure(null);
-        historyCursorRef.current = null;
-        anchoredNewerCursorRef.current = null;
-        queryIndexGenerationRef.current += 1;
-        queryIndexRef.current = null;
-        setQueryIndex(null);
-        setHistoryMode("latest");
-        setActiveQueryMessageId(null);
-        setLoadingQueryMessageId(null);
-        isReturningLatestHistoryRef.current = false;
-        setIsReturningLatestHistory(false);
-        setHasLatestHistoryUpdates(false);
-        setOlderHistoryError(null);
-        setIsInitialHistoryLoading(false);
-        setShowInitialHistoryLoading(false);
-        historySessionIdRef.current = null;
-        sessionIdRef.current = null;
-        setSessionId("");
-        setPermissionMode("full-access");
-        return;
-      }
-      // Don't reload from DB while agent is streaming FOR THIS SESSION — messages are in-memory.
-      // But only skip if the store already has this session loaded; if the user navigated away
-      // and back, sessionId won't match and we must reload.
-
-      setError(null);
-      setRestoredRunError(null);
-      setSessionLoadError(null);
-      setDirectCompatibilitySessionId(null);
-      setCompatibilityFailure(null);
-      setOlderHistoryError(null);
-      historyPrefetchRef.current?.invalidate();
-      anchorRequestGenerationRef.current += 1;
-      historyCursorRef.current = null;
-      anchoredNewerCursorRef.current = null;
-      setHistoryMode("latest");
-      setHasLatestHistoryUpdates(false);
-      setActiveQueryMessageId(null);
-      setLoadingQueryMessageId(null);
-      isReturningLatestHistoryRef.current = false;
-      setIsReturningLatestHistory(false);
-      if (queryIndexRef.current?.sessionId !== targetSid) {
-        queryIndexGenerationRef.current += 1;
-        queryIndexRef.current = null;
-        setQueryIndex(null);
-      }
-      setIsInitialHistoryLoading(true);
-      setShowInitialHistoryLoading(true);
-      historySessionIdRef.current = targetSid;
-      sessionIdRef.current = targetSid;
-      setSessionId(targetSid);
-      const cachedMessages = getMessagesForSession(targetSid);
-      setMessages(cachedMessages, targetSid);
-      initialHistoryLoadingSessionRef.current = targetSid;
-      try {
-        await loadSessionWithRetry(async () => {
-          if (!isCurrentLoad()) throw new DOMException("Session selection changed", "AbortError");
-          const isCurrentSnapshot = historyRequestsRef.current.capture(targetSid);
-          const seed = initialSessionHistory?.sessionId === targetSid
-            && consumedNavigationHistoryRef.current !== initialSessionHistory
-            ? initialSessionHistory : undefined;
-          await loadProgressiveSessionHistoryPage(
-            { getSession: (id, query) => agentApi.getSession(id, query, { signal: loadController.signal }) },
-            targetSid,
-            historyAgentType(targetSid),
-            {
-              limit: LATEST_SESSION_HISTORY_PAGE_SIZE,
-            },
-            (detail, phase) => {
-              if (!isCurrentLoad() || !isCurrentSnapshot()) return;
-              if (detail === null && onSessionNotFoundRef.current) {
-                onSessionNotFoundRef.current(targetSid);
-                return;
-              }
-              const redirect = historyThreadRedirect(detail, targetSid);
-              if (redirect) { selectSessionRef.current?.(redirect.id, redirect); return; }
-              const recovery = detail?.engineSwitchRecovery;
-              setEngineRecovery(recovery ? { viewedSessionId: targetSid, recovery } : null);
-              if (!recovery) observeNativeRun(targetSid, detail);
-              const permissionDetail = detail as (SessionHistoryDetail & {
-                permissionMode?: unknown;
-                nativePermissions?: UnifiedSessionSummary["nativePermissions"];
-                metadata?: Record<string, unknown>;
-              }) | null;
-              const restoredContextUsage = findLatestContextUsage(detail?.events ?? []);
-              const restoredRuntimeProgress = reduceRuntimeProgressEvents((detail?.events ?? []) as AgentEvent[]);
-              const restoredNativeSubagents = reduceNativeSubagentActivities((detail?.events ?? []) as AgentEvent[]);
-              const restored = restoreSessionHistoryPage(detail);
-              restoreSessionPlan(targetSid, detail);
-              syncToolResultScope(targetSid, detail?.history?.revision);
-              if (sessionSummary?.compatibility) setDirectCompatibilitySessionId(targetSid);
-              setPermissionMode(normalizePermissionMode(
-                permissionDetail?.permissionMode ?? permissionDetail?.metadata?.permissionMode,
-              ));
-              setNativePermissions(permissionDetail?.nativePermissions);
-              anchoredNewerCursorRef.current = null;
-              const liveMessages = getMessagesForSession(targetSid);
-              const restoredWindow = restoreLatestSessionHistoryWindow(
-                liveMessages,
-                restored,
-                phase,
-                detail?.history,
-                getSessionHistoryWindow(targetSid),
-              );
-              const nextMessages = detail?.goalState
-                ? reconcileDurableQueuedMessages(restoredWindow.messages, detail.goalState)
-                : restoredWindow.messages;
-              historyCursorRef.current = restoredWindow.window.olderCursor;
-              nextAutoScrollRef.current = "instant";
-              setMessages(nextMessages, targetSid, restoredWindow.window);
-              hydrateActiveCodexRun(targetSid, detail);
-              // The latest running trace owns foreground hydration. Its
-              // completion triggers the existing older-page prefetch.
-              // Completed conversations can prefetch immediately.
-              if (!(detail?.agentType === "codex" && detail.history?.delivery === "core" && isActiveNativeSession(detail))) {
-                prefetchOlderHistory(targetSid, restoredWindow.window.olderCursor);
-              }
-              setRuntimeProgress(restoredRuntimeProgress, targetSid);
-              setNativeSubagentActivities(restoredNativeSubagents, targetSid);
-              // Broker snapshots track native runs independently of this pane's own submissions.
-              if ((detail?.snapshotRunStatus === undefined && shouldRestoreLocalNativeRun(detail)) || shouldRestoreCustomerAgentRun(detail)) {
-                runningSessionRef.current = targetSid;
-                setRunningSession(targetSid);
-              } else if (runningSessionRef.current === targetSid && !managedRunSessionsRef.current.has(targetSid)) {
-                runningSessionRef.current = null;
-                setRunningSession(null);
-              }
-              const restoredError = latestSessionRunError(detail);
-              setRestoredRunError(restoredError ? { sessionId: targetSid, message: restoredError } : null);
-              if (restoredContextUsage) setContextUsage(restoredContextUsage, targetSid);
-
-              const lastMsg = nextMessages[nextMessages.length - 1];
-              if (lastMsg?.role === "assistant" && lastMsg.toolCalls?.length) {
-                updateAgentActivity(areToolCallsComplete(lastMsg.toolCalls) ? "thinking" : "tools");
-              } else {
-                updateAgentActivity(detail?.agentType !== "customer-agent" && detail?.status === "running"
-                  ? "thinking"
-                  : "idle");
-              }
-              setIsInitialHistoryLoading(false);
-              setShowInitialHistoryLoading(false);
-            },
-            () => isCurrentLoad() && isCurrentSnapshot(),
-            seed ? async () => {
-              consumedNavigationHistoryRef.current = seed;
-              return seed.detail;
-            } : undefined,
-            getSessionHistoryWindow(targetSid)?.kind === "anchored" ? [] : getMessagesForSession(targetSid),
-          );
-          return true;
-        });
-      } catch (error) {
-        if (!isCurrentLoad()) return;
-        console.error("[chat] failed to restore session", { sessionId: targetSid, error });
-        const reason = describeSessionLoadError(error);
-        setSessionLoadError(reason);
-        if (sessionSummary?.compatibility) setCompatibilityFailure(reason);
-      } finally {
-        if (isCurrentLoad()) {
-          initialHistoryLoadingSessionRef.current = null;
-          setIsInitialHistoryLoading(false);
-          setShowInitialHistoryLoading(false);
-          setSettledSessionHistory({ sessionId: targetSid, seed: initialSessionHistory });
-        }
-      }
-    };
-
-    void loadSelectedSession();
-    return () => {
-      if (sessionLoadGenerationRef.current === loadGeneration) {
-        sessionLoadGenerationRef.current += 1;
-        initialHistoryLoadingSessionRef.current = null;
-      }
-      loadController.abort();
-      historyPrefetchRef.current?.invalidate();
-    };
-  }, [activeAgentType, getMessagesForSession, getSessionHistoryWindow, historyAgentType, hydrateActiveCodexRun, initialSessionHistory, isWorkspaceWelcome, observeNativeRun, prefetchOlderHistory, selectedSessionId, sessionReloadGeneration, setContextUsage, setHistoryMode, setMessages, setSessionId, syncToolResultScope, updateAgentActivity]);
-
-  const loadSessionQueryIndex = useCallback(async (targetSid: string) => {
-    const agentApi = window.agentApi;
-    if (!agentApi?.getSessionQueryIndex) return null;
-    const generation = ++queryIndexGenerationRef.current;
-    try {
-      const loaded = await agentApi.getSessionQueryIndex(targetSid);
-      if (
-        queryIndexGenerationRef.current !== generation
-        || selectedSessionIdRef.current !== targetSid
-        || loaded.sessionId !== targetSid
-      ) return null;
-      queryIndexRef.current = loaded;
-      setQueryIndex(loaded);
-      return loaded;
-    } catch (indexError) {
-      if (queryIndexGenerationRef.current === generation) {
-        console.warn("[chat] failed to load query index", { sessionId: targetSid, error: indexError });
-      }
-      return null;
-    }
-  }, []);
-
-  const scheduleCodexTraceRefresh = useCallback((targetSid: string) => {
-    if (!isPageActive()) return;
-    if (codexTraceRefreshSessionRef.current !== targetSid) {
-      if (codexTraceRefreshTimerRef.current !== null) {
-        window.clearTimeout(codexTraceRefreshTimerRef.current);
-      }
-      codexTraceRefreshSessionRef.current = targetSid;
-      codexTraceRefreshTimerRef.current = null;
-      codexTraceLastRefreshAtRef.current = 0;
-    }
-    if (codexTraceRefreshTimerRef.current !== null) return;
-    const delay = Math.max(
-      0,
-      CODEX_TRACE_REFRESH_MIN_INTERVAL_MS - (Date.now() - codexTraceLastRefreshAtRef.current),
-    );
-    codexTraceRefreshTimerRef.current = window.setTimeout(() => {
-      codexTraceRefreshTimerRef.current = null;
-      codexTraceLastRefreshAtRef.current = Date.now();
-      if (isPageActive() && selectedSessionIdRef.current === targetSid) {
-        setCodexTraceRefreshSignal((signal) => signal + 1);
-      }
-    }, delay);
-  }, []);
-
-  useEffect(() => {
-    const targetSid = selectedSessionId;
-    if (!targetSid || isInitialHistoryLoading || !window.agentApi?.getSessionQueryIndex) return;
-    let cancelled = false;
-    const run = () => {
-      const load = () => {
-        if (!cancelled && selectedSessionIdRef.current === targetSid) void loadSessionQueryIndex(targetSid);
-      };
-      const pendingTraces = [...codexTraceLoadsRef.current.values()];
-      if (pendingTraces.length) void Promise.allSettled(pendingTraces).then(load);
-      else load();
-    };
-    const host = window as typeof window & {
-      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
-      cancelIdleCallback?: (handle: number) => void;
-    };
-    const handle = host.requestIdleCallback
-      ? host.requestIdleCallback(run, { timeout: 1_000 })
-      : window.setTimeout(run, 0);
-    return () => {
-      cancelled = true;
-      if (host.cancelIdleCallback && host.requestIdleCallback) host.cancelIdleCallback(handle);
-      else window.clearTimeout(handle);
-    };
-  }, [isInitialHistoryLoading, loadSessionQueryIndex, selectedSessionId, sessionReloadGeneration]);
-
-  const hydrateActiveCodexRunFromSnapshot = useCallback(async (targetSid: string) => {
-    const agentApi = window.agentApi;
-    if (!agentApi || selectedSessionIdRef.current !== targetSid) return;
-    try {
-      const detail = await agentApi.getSession(targetSid, { view: "core", limit: 1 }) as SessionHistoryDetail | null;
-      if (selectedSessionIdRef.current !== targetSid || detail?.history?.delivery !== "core") return;
-      if (!detail.engineSwitchRecovery) observeNativeRun(targetSid, detail);
-      hydrateActiveCodexRun(targetSid, detail);
-      scheduleCodexTraceRefresh(targetSid);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      console.warn("[chat] failed to inspect active Codex snapshot", { sessionId: targetSid, error });
-    }
-  }, [hydrateActiveCodexRun, observeNativeRun, scheduleCodexTraceRefresh]);
-
-  const refreshLatestHistory = useCallback(async (targetSid: string) => {
-    if (!window.agentApi || !isPageActive()) return;
-    const deferLiveHistory = () => shouldDeferLiveHistoryRefresh(
-      historyAgentType(targetSid), targetSid, useAgentStore.getState().runningSessionId,
-      managedRunSessionsRef.current.has(targetSid),
-    );
-    if (deferLiveHistory() && historyAgentType(targetSid) !== "codex") return;
-    if (!deferLiveHistory() && historyWindowModeRef.current === "anchored") {
-      setHasLatestHistoryUpdates(true);
-      return;
-    }
-    if (historyRefreshSessionRef.current !== targetSid) {
-      historyRefreshSessionRef.current = targetSid;
-      historyRefreshInFlightRef.current = false;
-      historyRefreshPendingRef.current = false;
-    }
-    if (historyRefreshInFlightRef.current) {
-      historyRefreshPendingRef.current = true;
-      return;
-    }
-
-    const loadGeneration = sessionLoadGenerationRef.current;
-    const windowGeneration = anchorRequestGenerationRef.current;
-    historyRefreshInFlightRef.current = true;
-    try {
-      do {
-        historyRefreshPendingRef.current = false;
-        // Locally managed Codex turns still inspect native history, but share
-        // the same single-flight refresh as ordinary history requests.
-        if (deferLiveHistory()) {
-          if (historyAgentType(targetSid) === "codex") await hydrateActiveCodexRunFromSnapshot(targetSid);
-          continue;
-        }
-        if (historyWindowModeRef.current === "anchored") {
-          setHasLatestHistoryUpdates(true);
-          break;
-        }
-        const isCurrentSnapshot = historyRequestsRef.current.capture(targetSid);
-        // The queue may finish before the stream reconnects. A latest-turn
-        // page alone would skip the reply just before the queued input.
-        const catchUpQueue = historyAgentType(targetSid) === "customer-agent"
-          && getMessagesForSession(targetSid).some(message => message.isQueued);
-        await loadProgressiveSessionHistoryPage(
-          window.agentApi,
-          targetSid,
-          historyAgentType(targetSid),
-          {
-            limit: catchUpQueue ? SESSION_HISTORY_PAGE_SIZE : LATEST_SESSION_HISTORY_PAGE_SIZE,
-          },
-          (detail, phase) => {
-            if (!isCurrentSnapshot()) return;
-            if (deferLiveHistory()) {
-              if (historyAgentType(targetSid) === "codex" && detail?.history?.delivery === "core") {
-                if (!detail.engineSwitchRecovery) observeNativeRun(targetSid, detail);
-                hydrateActiveCodexRun(targetSid, detail);
-                scheduleCodexTraceRefresh(targetSid);
-              }
-              return;
-            }
-            const recovery = detail?.engineSwitchRecovery;
-            setEngineRecovery(recovery ? { viewedSessionId: targetSid, recovery } : null);
-            if (!recovery) observeNativeRun(targetSid, detail);
-            const refreshed = restoreSessionHistoryPage(detail);
-            restoreSessionPlan(targetSid, detail);
-            const current = getMessagesForSession(targetSid);
-            const restoredWindow = restoreLatestSessionHistoryWindow(
-              current,
-              refreshed,
-              phase,
-              detail?.history,
-              getSessionHistoryWindow(targetSid),
-            );
-            const merged = detail?.goalState
-              ? reconcileDurableQueuedMessages(restoredWindow.messages, detail.goalState)
-              : restoredWindow.messages;
-            const container = messagesScrollRef.current;
-            const isNearBottom = !container
-              || container.scrollHeight - container.scrollTop - container.clientHeight < 80;
-            nextAutoScrollRef.current = isNearBottom ? null : "skip";
-            setMessages(merged, targetSid, restoredWindow.window);
-            hydrateActiveCodexRun(targetSid, detail);
-            if (detail?.history?.delivery === "core" && historyAgentType(targetSid) === "codex") {
-              scheduleCodexTraceRefresh(targetSid);
-            }
-            syncToolResultScope(targetSid, detail?.history?.revision);
-            setNativePermissions(detail?.nativePermissions);
-            if (detail?.goalState) setGoalState(projectSessionGoals(detail.goalState) as SessionGoalState);
-
-            if (historyCursorRef.current !== restoredWindow.window.olderCursor) {
-              historyPrefetchRef.current?.invalidate();
-              historyCursorRef.current = restoredWindow.window.olderCursor;
-              prefetchOlderHistory(targetSid, restoredWindow.window.olderCursor);
-            }
-            if (
-              detail?.history?.revision
-              && detail.history.revision !== queryIndexRef.current?.revision
-            ) {
-              void loadSessionQueryIndex(targetSid);
-            }
-            const restoredContextUsage = findLatestContextUsage(detail?.events ?? []);
-            setRuntimeProgress(reduceRuntimeProgressEvents((detail?.events ?? []) as AgentEvent[]), targetSid);
-            setNativeSubagentActivities(
-              reduceNativeSubagentActivities((detail?.events ?? []) as AgentEvent[]),
-              targetSid,
-            );
-            if (restoredContextUsage) setContextUsage(restoredContextUsage, targetSid);
-
-            if (runningSessionRef.current !== targetSid) {
-              const restoredError = latestSessionRunError(detail);
-              setRestoredRunError(restoredError ? { sessionId: targetSid, message: restoredError } : null);
-            }
-
-            const lastMessage = merged[merged.length - 1];
-            if (lastMessage?.role === "assistant" && lastMessage.toolCalls?.length) {
-              updateAgentActivity(areToolCallsComplete(lastMessage.toolCalls) ? "thinking" : "tools");
-            } else {
-              updateAgentActivity(isActiveNativeSession(detail) ? "thinking" : "idle");
-            }
-          },
-          () => (
-            selectedSessionIdRef.current === targetSid
-            && historySessionIdRef.current === targetSid
-            && sessionLoadGenerationRef.current === loadGeneration
-            && anchorRequestGenerationRef.current === windowGeneration
-            && historyWindowModeRef.current === "latest"
-            && isCurrentSnapshot()
-          ),
-          undefined,
-          getMessagesForSession(targetSid),
-        );
-      } while (historyRefreshPendingRef.current && historyRefreshSessionRef.current === targetSid
-        && selectedSessionIdRef.current === targetSid && sessionLoadGenerationRef.current === loadGeneration);
-    } catch (refreshError) {
-      console.error("[chat] failed to refresh native session history", {
-        sessionId: targetSid,
-        error: refreshError,
-      });
-    } finally {
-      if (historyRefreshSessionRef.current === targetSid) {
-        historyRefreshInFlightRef.current = false;
-      }
-    }
-  }, [getMessagesForSession, getSessionHistoryWindow, historyAgentType, hydrateActiveCodexRun, hydrateActiveCodexRunFromSnapshot, loadSessionQueryIndex, observeNativeRun, prefetchOlderHistory, scheduleCodexTraceRefresh, setContextUsage, setMessages, syncToolResultScope, updateAgentActivity]);
-
-  useEffect(() => {
-    const targetSid = selectedSessionId;
-    const resumed = historyFollowStateRef.current?.sessionId === targetSid
-      && historyFollowStateRef.current.suspended;
-    historyFollowStateRef.current = { sessionId: targetSid, suspended: !pageActive };
-    const shouldFollow = sessionSummary?.agentType === "deepseek-harness"
-      || shouldFollowNativeHistory(sessionSummary, targetSid, runningSessionId)
-      || (sessionSummary?.agentType === "customer-agent" && targetSid !== runningSessionId);
-    const observerAvailable = window.agentApi?.sessionHistoryObservationMode !== "polling"
-      && typeof window.agentApi?.observeSession === "function";
-    const shouldPollFallback = shouldPollNativeHistoryFallback(sessionSummary, observerAvailable);
-    if (!pageActive || !targetSid || !shouldFollow || !window.agentApi) return;
-
-    let stopObserver: (() => void) | null = null;
-    let stopPolling: (() => void) | null = null;
-    let stopResumeRefresh: (() => void) | null = null;
-    let disposed = false;
-
-    const refresh = () => {
-      if (!disposed && isPageActive()) {
-        void refreshLatestHistory(targetSid);
-      }
-    };
-    const stopTransport = () => {
-      stopObserver?.();
-      stopObserver = null;
-      stopPolling?.();
-      stopPolling = null;
-    };
-    const startPolling = () => {
-      if (disposed || stopPolling !== null || !isPageActive()) return;
-      stopPolling = startSessionHistoryPolling(refresh,
-        () => initialHistoryLoadingSessionRef.current !== targetSid);
-    };
-    const startTransport = () => {
-      if (disposed || !isPageActive()) return;
-      if (pollDeepSeekOccupancy || prefersNativeHistoryPolling(sessionSummary) || !observerAvailable) {
-        if (shouldPollFallback) startPolling();
-        return;
-      }
-      try {
-        stopObserver = window.agentApi.observeSession!(targetSid, refresh, () => {
-          stopObserver = null;
-          startPolling();
-        });
-      } catch {
-        startPolling();
-      }
-    };
-    startTransport();
-    if (resumed) {
-      stopResumeRefresh = refreshSessionHistoryWhenReady(refresh,
-        () => initialHistoryLoadingSessionRef.current !== targetSid);
-    }
-    return () => {
-      disposed = true;
-      stopResumeRefresh?.();
-      stopTransport();
-      if (historyRefreshSessionRef.current === targetSid) {
-        historyRefreshSessionRef.current = null;
-        historyRefreshPendingRef.current = false;
-      }
-      if (codexTraceRefreshSessionRef.current === targetSid) {
-        if (codexTraceRefreshTimerRef.current !== null) {
-          window.clearTimeout(codexTraceRefreshTimerRef.current);
-        }
-        codexTraceRefreshSessionRef.current = null;
-        codexTraceRefreshTimerRef.current = null;
-        codexTraceLastRefreshAtRef.current = 0;
-      }
-    };
-  }, [
-    pageActive,
-    pollDeepSeekOccupancy,
-    refreshLatestHistory,
-    selectedSessionId,
-    runningSessionId,
-    sessionSummary?.agentType,
-    sessionSummary?.occupancy,
-    sessionSummary?.status,
-  ]);
-
-  const loadOlderHistory = useCallback(async () => {
-    const targetSid = historySessionIdRef.current;
-    const cursor = historyCursorRef.current;
-    const agentApi = window.agentApi;
-    if (!agentApi || !targetSid || !cursor || isInitialHistoryLoading || isLoadingOlderHistoryRef.current) return;
-
-    const loadGeneration = sessionLoadGenerationRef.current;
-    const windowGeneration = anchorRequestGenerationRef.current;
-    const isCurrentPage = () => (
-      historySessionIdRef.current === targetSid
-      && selectedSessionIdRef.current === targetSid
-      && sessionLoadGenerationRef.current === loadGeneration
-      && anchorRequestGenerationRef.current === windowGeneration
-      && historyCursorRef.current === cursor
-    );
-
-    isLoadingOlderHistoryRef.current = true;
-    setOlderHistoryError(null);
-    const slowLoadingTimer = window.setTimeout(() => {
-      if (isCurrentPage() && isLoadingOlderHistoryRef.current) {
-        setIsLoadingOlderHistory(true);
-      }
-    }, 500);
-    try {
-      await loadProgressiveSessionHistoryPage(
-        agentApi,
-        targetSid,
-        historyAgentType(targetSid),
-        { before: cursor, limit: historyAgentType(targetSid) === "codex" ? CODEX_NAVIGATION_HISTORY_PAGE_SIZE : SESSION_HISTORY_PAGE_SIZE },
-        (detail, phase) => {
-          const olderMessages = restoreSessionHistoryPage(detail);
-          const currentMessages = getMessagesForSession(targetSid);
-          const currentIds = new Set(currentMessages.map((message) => message.id));
-          const addedCount = olderMessages.filter((message) => !currentIds.has(message.id)).length;
-          const merged = mergePaginatedSessionHistory(currentMessages, olderMessages, "older");
-          const container = messagesScrollRef.current;
-          if (phase !== "trace" && container && addedCount > 0) {
-            prependScrollAnchorRef.current = {
-              scrollHeight: container.scrollHeight,
-              scrollTop: container.scrollTop,
-            };
-            nextAutoScrollRef.current = "skip";
-          }
-          const nextCursor = resolveOlderHistoryCursor(cursor, detail, addedCount);
-          historyCursorRef.current = nextCursor;
-          syncToolResultScope(targetSid, detail?.history?.revision);
-          setMessages(merged, targetSid, { kind: historyWindowModeRef.current, olderCursor: nextCursor });
-          if (phase !== "trace") prefetchOlderHistory(targetSid, nextCursor);
-        },
-        isCurrentPage,
-        () => historyPrefetchRef.current!.consume(
-          targetSid,
-          cursor,
-          signal => agentApi.getSession(targetSid, {
-            before: cursor,
-            limit: historyAgentType(targetSid) === "codex" ? CODEX_NAVIGATION_HISTORY_PAGE_SIZE : SESSION_HISTORY_PAGE_SIZE,
-            ...(historyAgentType(targetSid) === "codex" ? { view: "core" as const } : {}),
-          }, { signal }) as Promise<SessionHistoryDetail | null>,
-        ),
-      );
-    } catch (loadError) {
-      if (!isCurrentPage()) return;
-      console.error("[chat] failed to load older history", { sessionId: targetSid, error: loadError });
-      setOlderHistoryError(loadError instanceof Error ? loadError.message : "历史消息加载失败");
-    } finally {
-      window.clearTimeout(slowLoadingTimer);
-      isLoadingOlderHistoryRef.current = false;
-      if (historySessionIdRef.current === targetSid) setIsLoadingOlderHistory(false);
-    }
-  }, [getMessagesForSession, historyAgentType, isInitialHistoryLoading, prefetchOlderHistory, setMessages, syncToolResultScope]);
-
-  useEffect(() => {
-    loadOlderHistoryRef.current = () => { void loadOlderHistory(); };
-  }, [loadOlderHistory]);
-
-  const loadNewerHistory = useCallback(async () => {
-    const targetSid = historySessionIdRef.current;
-    const cursor = anchoredNewerCursorRef.current;
-    if (
-      !window.agentApi
-      || !targetSid
-      || !cursor
-      || historyWindowModeRef.current !== "anchored"
-      || isLoadingNewerHistoryRef.current
-    ) return;
-
-    const loadGeneration = sessionLoadGenerationRef.current;
-    const windowGeneration = anchorRequestGenerationRef.current;
-    const isCurrentPage = () => (
-      selectedSessionIdRef.current === targetSid
-      && historySessionIdRef.current === targetSid
-      && historyWindowModeRef.current === "anchored"
-      && sessionLoadGenerationRef.current === loadGeneration
-      && anchorRequestGenerationRef.current === windowGeneration
-      && anchoredNewerCursorRef.current === cursor
-    );
-    isLoadingNewerHistoryRef.current = true;
-    setIsLoadingNewerHistory(true);
-    try {
-      await loadProgressiveSessionHistoryPage(
-        window.agentApi,
-        targetSid,
-        historyAgentType(targetSid),
-        { after: cursor, limit: historyAgentType(targetSid) === "codex" ? CODEX_NAVIGATION_HISTORY_PAGE_SIZE : SESSION_HISTORY_PAGE_SIZE },
-        (detail) => {
-          const current = getMessagesForSession(targetSid);
-          const merged = mergePaginatedSessionHistory(current, restoreSessionHistoryPage(detail), "newer");
-          anchoredNewerCursorRef.current = detail?.history?.newerCursor ?? null;
-          syncToolResultScope(targetSid, detail?.history?.revision);
-          if (merged !== current) {
-            nextAutoScrollRef.current = "skip";
-            setMessages(merged, targetSid, { kind: "anchored", olderCursor: historyCursorRef.current });
-          }
-        },
-        isCurrentPage,
-      );
-    } catch (loadError) {
-      if (!isCurrentPage()) return;
-      console.error("[chat] failed to load newer anchored history", {
-        sessionId: targetSid,
-        error: loadError,
-      });
-    } finally {
-      isLoadingNewerHistoryRef.current = false;
-      setIsLoadingNewerHistory(false);
-    }
-  }, [getMessagesForSession, historyAgentType, setMessages, syncToolResultScope]);
-
-  useEffect(() => {
-    loadNewerHistoryRef.current = () => { void loadNewerHistory(); };
-  }, [loadNewerHistory]);
-
-  const returnToLatestHistory = useCallback(async () => {
-    const targetSid = selectedSessionIdRef.current;
-    if (!window.agentApi || !targetSid || isReturningLatestHistoryRef.current) return false;
-    const requestGeneration = ++anchorRequestGenerationRef.current;
-    isReturningLatestHistoryRef.current = true;
-    setIsReturningLatestHistory(true);
-    setLoadingQueryMessageId(null);
-    try {
-      let applied = false;
-      await loadProgressiveSessionHistoryPage(
-        window.agentApi,
-        targetSid,
-        historyAgentType(targetSid),
-        {
-          limit: LATEST_SESSION_HISTORY_PAGE_SIZE,
-        },
-        (detail, phase) => {
-          applied = true;
-          const restored = restoreSessionHistoryPage(detail);
-          const cursor = detail?.history?.nextCursor ?? null;
-          if (phase !== "trace") historyPrefetchRef.current?.invalidate();
-          historyCursorRef.current = cursor;
-          anchoredNewerCursorRef.current = null;
-          syncToolResultScope(targetSid, detail?.history?.revision);
-          setHistoryMode("latest");
-          setHasLatestHistoryUpdates(false);
-          setActiveQueryMessageId(queryIndexRef.current?.entries.at(-1)?.messageId ?? null);
-          pendingLatestScrollRef.current = true;
-          nextAutoScrollRef.current = "skip";
-          setMessages(restored, targetSid, { kind: "latest", olderCursor: cursor });
-          if (phase !== "trace") prefetchOlderHistory(targetSid, cursor);
-          if (detail?.history?.revision !== queryIndexRef.current?.revision) {
-            void loadSessionQueryIndex(targetSid);
-          }
-        },
-        () => (
-          anchorRequestGenerationRef.current === requestGeneration
-          && selectedSessionIdRef.current === targetSid
-        ),
-      );
-      return applied;
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "返回最新消息失败");
-      return false;
-    } finally {
-      isReturningLatestHistoryRef.current = false;
-      setIsReturningLatestHistory(false);
-    }
-  }, [historyAgentType, loadSessionQueryIndex, prefetchOlderHistory, setHistoryMode, setMessages, syncToolResultScope]);
-
-  const activateQuery = useCallback(async (
-    entry: SessionQueryIndexEntry,
-    retryOnStale = true,
-  ): Promise<void> => {
-    const targetSid = selectedSessionIdRef.current;
-    const container = messagesScrollRef.current;
-    if (!window.agentApi || !targetSid || !container) return;
-    const requestGeneration = ++anchorRequestGenerationRef.current;
-    setActiveQueryMessageId(entry.messageId);
-    const rendered = Array.from(container.querySelectorAll<HTMLElement>("[data-message-id]"))
-      .find((element) => element.dataset.messageId === entry.messageId);
-    if (rendered) {
-      setLoadingQueryMessageId(null);
-      scrollMessageToCenter(container, rendered, "smooth");
-      return;
-    }
-
-    setLoadingQueryMessageId(entry.messageId);
-    historyPrefetchRef.current?.invalidate();
-    try {
-      await loadProgressiveSessionHistoryPage(
-        window.agentApi,
-        targetSid,
-        historyAgentType(targetSid),
-        { anchor: entry.pageToken, limit: historyAgentType(targetSid) === "codex" ? CODEX_NAVIGATION_HISTORY_PAGE_SIZE : SESSION_HISTORY_PAGE_SIZE },
-        (detail, phase) => {
-          if (queryIndexRef.current?.revision !== detail?.history?.revision) return;
-          const restored = restoreSessionHistoryPage(detail);
-          const olderCursor = detail?.history?.olderCursor ?? detail?.history?.nextCursor ?? null;
-          historyCursorRef.current = olderCursor;
-          anchoredNewerCursorRef.current = detail?.history?.newerCursor ?? null;
-          syncToolResultScope(targetSid, detail?.history?.revision);
-          setHistoryMode("anchored");
-          setHasLatestHistoryUpdates(false);
-          pendingQueryScrollRef.current = entry.messageId;
-          nextAutoScrollRef.current = "skip";
-          setMessages(restored, targetSid, { kind: "anchored", olderCursor });
-          if (phase !== "trace") {
-            window.requestAnimationFrame(() => {
-              if (
-                anchorRequestGenerationRef.current !== requestGeneration
-                || selectedSessionIdRef.current !== targetSid
-              ) return;
-              const currentContainer = messagesScrollRef.current;
-              const target = Array.from(currentContainer?.querySelectorAll<HTMLElement>("[data-message-id]") ?? [])
-                .find((element) => element.dataset.messageId === entry.messageId);
-              if (!currentContainer || !target) return;
-              scrollMessageToCenter(currentContainer, target);
-              pendingQueryScrollRef.current = null;
-              setActiveQueryMessageId(entry.messageId);
-            });
-            prefetchOlderHistory(targetSid, olderCursor);
-          }
-        },
-        () => (
-          anchorRequestGenerationRef.current === requestGeneration
-          && selectedSessionIdRef.current === targetSid
-        ),
-      );
-    } catch (anchorError) {
-      const stale = (anchorError as { code?: string }).code === "STALE_SESSION_ANCHOR";
-      if (stale && retryOnStale) {
-        const refreshed = await loadSessionQueryIndex(targetSid);
-        const replacement = refreshed?.entries.find((candidate) => candidate.ordinal === entry.ordinal);
-        if (replacement) await activateQuery(replacement, false);
-        return;
-      }
-      console.error("[chat] failed to open indexed query", { sessionId: targetSid, error: anchorError });
-      setError(anchorError instanceof Error ? anchorError.message : "无法打开这条消息");
-    } finally {
-      if (anchorRequestGenerationRef.current === requestGeneration) {
-        setLoadingQueryMessageId(null);
-      }
-    }
-  }, [historyAgentType, loadSessionQueryIndex, prefetchOlderHistory, setHistoryMode, setMessages, syncToolResultScope]);
-
+  const { refreshLatestHistory, codexTraceRefreshSignal } = useSessionHistorySync({
+    ...historySession, historySync,
+    runningSessionRef, sessionIdRef, setSettledSessionHistory, initialSessionHistory, setError,
+    setRestoredRunError, setSessionLoadError, setDirectCompatibilitySessionId,
+    setCompatibilityFailure, setPermissionMode, onSessionNotFoundRef, selectSessionRef,
+    setEngineRecovery, observeNativeRun, restoreSessionPlan, setNativePermissions,
+    managedRunSessionsRef, updateAgentActivity, activeAgentType, sessionReloadGeneration,
+    serverConversation, setGoalState, runningSessionId, pageActive, pollDeepSeekOccupancy,
+  });
   const scheduleQueuedMessageAfterTerminal = (targetSessionId: string) => {
-    if (desktopTaskPane && desktopTaskOwnsSession && !desktopTaskOwnsSession(targetSessionId)) return;
     if (
       managedRunSessionsRef.current.has(targetSessionId)
       || queuedRunDrainTimersRef.current.has(targetSessionId)
@@ -2985,7 +1456,7 @@ export default function ChatView({
       void (async () => {
         if (managedRunSessionsRef.current.has(targetSessionId)) return;
         try {
-          const state = await window.agentApi?.getSessionGoals(targetSessionId);
+          const state = await conversationApi?.getSessionGoals(targetSessionId);
           if (managedRunSessionsRef.current.has(targetSessionId)) return;
           const viewedSid = selectedSessionIdRef.current || sessionIdRef.current;
           if (state && targetSessionId === viewedSid) applySessionQueueState(state, targetSessionId);
@@ -3066,8 +1537,7 @@ export default function ChatView({
     const eventSid = resolveSessionEventTarget(event._sid) ?? undefined;
     // A backing session and its Bot may have different _sid values for the same request.
     if (event.type === "approval_resolved" && event.questionId) setQuestionClosure(event.questionId, "resolved");
-    if (desktopTaskPane && eventSid && desktopTaskOwnsSession && !desktopTaskOwnsSession(eventSid)) return;
-    if (desktopTaskPane && !ownsTaskPaneEvent(eventSid, viewedSid, managedRunSessionsRef.current)) return;
+    if (isolatedConversation && eventSid && eventSid !== viewedSid && !managedRunSessionsRef.current.has(eventSid)) return;
     if (!eventSid && event.type !== "cron_update") return;
     if (eventSid && event.type === "run_admitted") {
       const pending = pendingNativeSendPayloadRef.current.get(eventSid);
@@ -3082,7 +1552,7 @@ export default function ChatView({
       }
     }
     const isViewed = !eventSid || eventSid === viewedSid;
-    if (!desktopTaskPane && eventSid && event._nativeRunId && (event.type === "tool_call" || isRunTerminalEvent(event))) {
+    if (!isolatedConversation && eventSid && event._nativeRunId && (event.type === "tool_call" || isRunTerminalEvent(event))) {
       setDesktopToolRuns(current => updateSessionDesktopToolActivity(current, eventSid, event));
     }
     const isAnchoredView = isViewed && historyWindowModeRef.current === "anchored";
@@ -3156,11 +1626,16 @@ export default function ChatView({
         void context.onRunComplete?.(context.selectedProjectId ?? null, eventSid);
       }
     }
+    if (event.type === "runtime_progress" && event.progressId === "mcp:startup-warning") {
+      if (isViewed && eventSid && event.label) setMcpWarning({ sessionId: eventSid, label: event.label });
+      return;
+    }
     switch (event.type) {
       case "run_admitted":
         if (eventSid) runTerminalBySessionRef.current.delete(eventSid);
         if (isViewed) {
           prediction.dismiss();
+          setMcpWarning(null);
           setRestoredRunError(null);
           updateAgentActivity("thinking");
           if (eventSid && !managedRunSessionsRef.current.has(eventSid)) void refreshLatestHistory(eventSid);
@@ -3200,127 +1675,14 @@ export default function ChatView({
         }
         break;
       case "text_chunk":
-        if (event.text) {
-          const native = eventSid && historyAgentType(eventSid) !== "codex" && (event.nativeMessageId || historyAgentType(eventSid) === "copilot")
-            ? applyNativeLiveMessage(getMessagesForSession(eventSid), { type: "text_chunk", text: event.text, turnId: event.turnId, itemId: event.itemId, nativeMessageId: event.nativeMessageId, nativeParentMessageId: event.nativeParentMessageId, nativeTextOffset: event.nativeTextOffset })
-            : null;
-          if (native) setMessages(native, eventSid);
-          else if (
-            eventSid
-            && event.turnId
-            && (event.messagePhase === "commentary" || (event.messagePhase === "final_answer" && event.itemId))
-            && historyAgentType(eventSid) === "codex"
-          ) {
-            applyCodexExecutionEvent(event.turnId, {
-              type: "text_chunk",
-              text: event.text,
-              turnId: event.turnId,
-              itemId: event.itemId,
-              messagePhase: event.messagePhase,
-            }, eventSid);
-          } else {
-            if (eventSid && event.turnId && event.itemId && historyAgentType(eventSid) === "codex") {
-              const id = `codex-trace:${event.turnId}:agent:${event.itemId}`;
-              const current = getMessagesForSession(eventSid);
-              const existing = current.find(message => message.id === id);
-              const inTrace = !event.messagePhase && current.some(message => message.executionTrace?.liveMessages?.some(item => item.id === id));
-              if (inTrace) {
-                applyCodexExecutionEvent(event.turnId, { type: "text_chunk", text: event.text, turnId: event.turnId, itemId: event.itemId, messagePhase: "commentary" }, eventSid);
-              } else if (existing) {
-                // A replay can arrive after history has restored the complete item.
-                if (existing.presentation?.nativeMessageId !== id) {
-                  updateMessage(id, message => ({ ...message, content: message.content + event.text }), eventSid);
-                }
-              } else {
-                addMessage({
-                  id, role: "assistant", content: event.text, timestamp: Date.now(),
-                  ...(event.messagePhase ? { presentation: { agentMessagePhase: event.messagePhase } } : {}),
-                }, eventSid);
-              }
-            } else {
-              appendText(event.text, eventSid);
-            }
-          }
-          if (isViewed) {
-            updateAgentActivity("thinking");
-          }
-        }
-        break;
       case "reasoning_summary_delta":
-        if (
-          typeof event.itemId === "string"
-          && Number.isSafeInteger(event.sectionIndex)
-          && typeof event.delta === "string"
-        ) {
-          const reasoningEvent = {
-            type: "reasoning_summary_delta",
-            itemId: event.itemId,
-            sectionIndex: event.sectionIndex!,
-            delta: event.delta,
-            ...(event.turnId ? { turnId: event.turnId } : {}),
-            nativeMessageId: event.nativeMessageId, nativeParentMessageId: event.nativeParentMessageId, nativeTextOffset: event.nativeTextOffset,
-          } as const;
-          const native = eventSid && (event.nativeMessageId || historyAgentType(eventSid) === "copilot")
-            ? applyNativeLiveMessage(getMessagesForSession(eventSid), reasoningEvent)
-            : null;
-          if (native) setMessages(native, eventSid);
-          else if (eventSid && event.turnId && historyAgentType(eventSid) === "codex") {
-            applyCodexExecutionEvent(event.turnId, reasoningEvent, eventSid);
-          } else {
-            applyReasoningSummary(reasoningEvent, eventSid);
-          }
-          if (isViewed) updateAgentActivity("thinking");
-        }
-        break;
       case "runtime_progress":
-        if (
-          typeof event.progressId === "string"
-          && typeof event.label === "string"
-          && ["thinking", "tool", "retry", "status"].includes(event.phase ?? "")
-        ) {
-          const progress: RuntimeProgress = {
-            progressId: event.progressId,
-            ...(event.kind === "background-job" ? { kind: event.kind } : {}),
-            phase: event.phase!,
-            label: event.label,
-            ...(event.detail === undefined ? {} : { detail: event.detail }),
-            ...(event.toolCallId === undefined ? {} : { toolCallId: event.toolCallId }),
-            ...(event.elapsedSeconds === undefined ? {} : { elapsedSeconds: event.elapsedSeconds }),
-            ...(event.current === undefined ? {} : { current: event.current }),
-            ...(event.total === undefined ? {} : { total: event.total }),
-            ...(event.output === undefined ? {} : { output: event.output }),
-            ...(["running", "stopping", "completed", "killed", "failed"].includes(event.status ?? "")
-              ? { status: event.status as RuntimeProgress["status"] } : {}),
-            ...(event.startedAt === undefined ? {} : { startedAt: event.startedAt }),
-          };
-          applyRuntimeProgress(progress, eventSid);
-          if (eventSid && progress.progressId === CONTEXT_COMPACTION_PROGRESS_ID
-            && progress.status === "completed" && event.itemId && historyAgentType(eventSid) === "codex") {
-            const id = `${progress.progressId}:${event.itemId}`;
-            if (event.turnId) {
-              applyCodexExecutionEvent(event.turnId, {
-                type: "compaction_completed", itemId: event.itemId, label: progress.label,
-              }, eventSid);
-            } else if (!getMessagesForSession(eventSid).some(message => message.id === id)) {
-              addMessage({
-                id,
-                role: "assistant",
-                name: "__compaction_checkpoint__",
-                content: progress.label,
-                isCompactionSummary: true,
-                timestamp: Date.now(),
-              }, eventSid);
-            }
-          }
-          if (isViewed) updateAgentActivity(progress.phase === "tool" ? "tools" : "thinking");
-        }
+      case "native_subagent_update": {
+        const activity = applySessionOutput(event, eventSid,
+          eventSid ? historyAgentType(eventSid) : undefined, agentStore.getState());
+        if (isViewed && activity) updateAgentActivity(activity);
         break;
-      case "native_subagent_update":
-        if (event.activity?.parentToolCallId) {
-          applyNativeSubagentActivity(event.activity, eventSid);
-          if (isViewed && event.activity.status === "running") updateAgentActivity("tools");
-        }
-        break;
+      }
       case "tool_call":
         if (isViewed) {
           updateAgentActivity("tools");
@@ -3564,7 +1926,9 @@ export default function ChatView({
           } else {
             scheduleQueuedMessageAfterTerminal(eventSid);
           }
-          if (["deepseek-harness", "codex"].includes(historyAgentType(eventSid) ?? "")) {
+          // The CA history watcher pauses during a local run. It starts with
+          // the current revision on reconnect and may miss the saved answer.
+          if (shouldRefreshHistoryAfterDone(historyAgentType(eventSid), serverConversation)) {
             void refreshLatestHistory(eventSid);
           }
         }
@@ -3694,9 +2058,9 @@ export default function ChatView({
                 hasDurableMessageQueue
                 && eventSid
                 && rejectedMessage
-                && window.agentApi?.enqueueSessionMessage
+                && conversationApi?.enqueueSessionMessage
               ) {
-                void window.agentApi.enqueueSessionMessage(eventSid, {
+                void conversationApi.enqueueSessionMessage(eventSid, {
                   sourceMessageId: rejectedMessage.id,
                   content: rejectedMessage.content,
                   images: rejectedMessage.images,
@@ -3791,10 +2155,10 @@ export default function ChatView({
     setPermissionMenuOpen(false);
     // The first message creates a new session. Persist this local choice in
     // createComposerSession once the session ID exists.
-    if (!viewSessionId || !window.agentApi?.setSessionPermissionMode) return;
+    if (!viewSessionId || !conversationApi?.setSessionPermissionMode) return;
     setIsSavingPermission(true);
     try {
-      await window.agentApi.setSessionPermissionMode(viewSessionId, mode);
+      await conversationApi.setSessionPermissionMode(viewSessionId, mode);
     } catch (error) {
       setPermissionMode(previous);
       setError(error instanceof Error ? error.message : "权限模式更新失败");
@@ -3804,13 +2168,13 @@ export default function ChatView({
   };
 
   const handleNativePermissionChange = async (preset: string) => {
-    if (!viewSessionId || !window.agentApi?.setSessionNativePermissionPreset || nativePermissionPendingRef.current) return;
+    if (!viewSessionId || !conversationApi?.setSessionNativePermissionPreset || nativePermissionPendingRef.current) return;
     nativePermissionPendingRef.current = true;
     const targetSessionId = viewSessionId;
     setPermissionMenuOpen(false);
     setIsSavingPermission(true);
     try {
-      const updated = await window.agentApi.setSessionNativePermissionPreset(targetSessionId, preset);
+      const updated = await conversationApi.setSessionNativePermissionPreset(targetSessionId, preset);
       if (viewSessionIdRef.current === targetSessionId) setNativePermissions(updated.nativePermissions);
     } catch (error) {
       if (viewSessionIdRef.current === targetSessionId) setError(error instanceof Error ? error.message : "原生权限更新失败");
@@ -3824,14 +2188,14 @@ export default function ChatView({
     if (
       !viewSessionId
       || sessionSummary?.agentType !== "codex"
-      || !window.agentApi?.releaseCodexSession
+      || !conversationApi?.releaseCodexSession
       || codexReleaseState !== "idle"
     ) return;
     if (isRunning && !window.confirm("停止当前执行并退出此会话？Codex Desktop 最长约 30 分钟后可用。")) return;
 
     setCodexReleaseState("releasing");
     try {
-      await window.agentApi.releaseCodexSession(viewSessionId);
+      await conversationApi.releaseCodexSession(viewSessionId);
       abortRef.current = true;
       sessionLoadGenerationRef.current += 1;
       runningSessionRef.current = null;
@@ -3850,7 +2214,7 @@ export default function ChatView({
 
   const handleForkCompletedTurn = useCallback(async (message: import("../../stores/agentStore").ChatMessage) => {
     const sourceSessionId = sessionIdRef.current;
-    if (!sourceSessionId || !window.agentApi?.forkSession || completedForkInFlightRef.current || isForkingSession) return;
+    if (!sourceSessionId || !conversationApi?.forkSession || completedForkInFlightRef.current || isForkingSession) return;
     let point = completedTurnForkPoint(message, sourceSessionId);
     completedForkInFlightRef.current = true;
     setForkingMessageId(message.id);
@@ -3859,7 +2223,7 @@ export default function ChatView({
     const loadGeneration = sessionLoadGenerationRef.current;
     try {
       if (!point) {
-        const detail = await window.agentApi.getSession(sourceSessionId, { limit: 100, view: "core" });
+        const detail = await conversationApi.getSession(sourceSessionId, { limit: 100, view: "core" }) as SessionHistoryDetail | null;
         const candidates = restoreSessionHistoryPage(detail).filter((candidate) => (
           candidate.role === "assistant" && !candidate.toolCalls?.length
           && candidate.content === message.content
@@ -3871,14 +2235,14 @@ export default function ChatView({
         }
       }
       if (onBotForked) {
-        const forked = await window.agentApi.forkSession(sourceSessionId, point);
+        const forked = await conversationApi.forkSession(sourceSessionId, point);
         if (sessionIdRef.current === sourceSessionId && sessionLoadGenerationRef.current === loadGeneration) await onBotForked(forked);
         return;
       }
       const forkPoint = point;
       await forkOccupiedCodexSession({
         sourceSessionId,
-        forkSession: (id) => window.agentApi!.forkSession(id, forkPoint),
+        forkSession: (id) => conversationApi!.forkSession(id, forkPoint),
         activateSession: (id) => {
           if (sessionIdRef.current !== sourceSessionId || sessionLoadGenerationRef.current !== loadGeneration) return;
           activated = true;
@@ -3937,15 +2301,15 @@ export default function ChatView({
       setIsForkingSession(true);
       const retry = markOccupiedRecoveryForked(recovery, recovery.forkSessionId);
       commitOccupiedRecovery(retry);
-      addRecoveryMessage(retry, retry.forkSessionId);
-      void startRun(retry.payload, retry.forkSessionId, retry.payload.agentIds).finally(() => {
+      addRecoveryMessage(retry, recovery.forkSessionId);
+      void startRun(retry.payload, recovery.forkSessionId, retry.payload.agentIds).finally(() => {
         occupiedRecoveryActionRef.current = null;
         setIsForkingSession(false);
       });
       return;
     }
 
-    if (!window.agentApi?.forkSession) {
+    if (!conversationApi?.forkSession) {
       occupiedRecoveryActionRef.current = null;
       return;
     }
@@ -3953,7 +2317,7 @@ export default function ChatView({
     try {
       const forked = await forkOccupiedCodexSession({
         sourceSessionId: recovery.sourceSessionId,
-        forkSession: (id) => window.agentApi!.forkSession(id),
+        forkSession: (id) => conversationApi!.forkSession(id),
         activateSession: (id) => {
           sessionIdRef.current = id;
           setSessionId(id);
@@ -3980,7 +2344,7 @@ export default function ChatView({
 
   const handleAbort = (trigger: "button" | "keyboard" = "button") => {
     const targetSessionId = viewSessionId;
-    const api = window.agentApi;
+    const api = conversationApi;
     if (!targetSessionId || !api) return;
     abortRef.current = true;
     sessionLoadGenerationRef.current += 1;
@@ -4005,218 +2369,11 @@ export default function ChatView({
    * The message is injected via the steer IPC so AgentLoop picks it up
    * on its next iteration.
    */
-  const handleSteer = async (msgId: string) => {
-    const targetSessionId = selectedSessionId || sessionId;
-    if (!targetSessionId || !window.agentApi) return;
-    if (steeringQueuedMessageIdsRef.current.has(msgId)) return;
-    const msg = getMessagesForSession(targetSessionId).find(m => m.id === msgId);
-    if (!msg || !canSteerQueuedMessage(msg, hasDurableMessageQueue)) return;
-    steeringQueuedMessageIdsRef.current.add(msgId);
-    setSteeringQueuedMessageIds(new Set(steeringQueuedMessageIdsRef.current));
-    updateMessage(msgId, (message) => ({ ...message, isSteering: true }), targetSessionId);
-    try {
-      const state = await steerQueuedMessage(msg, targetSessionId, hasDurableMessageQueue, window.agentApi);
-      setMessages(
-        markDurableMessageSteered(getMessagesForSession(targetSessionId), msgId, Date.now()),
-        targetSessionId,
-      );
-      if (state) applySessionQueueState(state, targetSessionId);
-      if (editingQueuedId === msgId) {
-        setEditingQueuedId(null);
-        setQueuedEditDraft("");
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "引导失败");
-    } finally {
-      updateMessage(msgId, (message) => message.isSteering
-        ? { ...message, isSteering: undefined }
-        : message, targetSessionId);
-      steeringQueuedMessageIdsRef.current.delete(msgId);
-      setSteeringQueuedMessageIds(new Set(steeringQueuedMessageIdsRef.current));
-    }
-  };
-
-  const beginQueuedMessageEdit = (msgId: string) => {
-    const message = useAgentStore.getState().messages.find((item) => item.id === msgId && item.isQueued);
-    if (!message) return;
-    setEditingQueuedId(msgId);
-    setQueuedEditDraft(message.content);
-  };
-
-  const cancelQueuedMessageEdit = () => {
-    setEditingQueuedId(null);
-    setQueuedEditDraft("");
-  };
-
-  const saveQueuedMessageEdit = async (msgId: string) => {
-    const content = queuedEditDraft.trim();
-    const message = useAgentStore.getState().messages.find((item) => item.id === msgId && item.isQueued);
-    if (!message || !content) return;
-    try {
-      if (message.queueItemId && viewSessionId) {
-        applySessionQueueState(
-          await window.agentApi.updateSessionMessage(viewSessionId, message.queueItemId, content),
-          viewSessionId,
-        );
-      } else {
-        updateMessage(msgId, (item) => item.isQueued ? { ...item, content } : item, viewSessionId || undefined);
-      }
-      if (viewSessionId) reviseSentPreview(viewSessionId, msgId, content);
-      cancelQueuedMessageEdit();
-    } catch (queueError) {
-      setError(queueError instanceof Error ? queueError.message : "排队消息保存失败");
-    }
-  };
-
-  const copyQueuedMessage = async (msgId: string) => {
-    const message = useAgentStore.getState().messages.find((item) => item.id === msgId && item.isQueued);
-    if (!message) return;
-    if (!await copyTextToClipboard(message.content)) {
-      setError("复制排队消息失败");
-      return;
-    }
-    setCopiedQueuedId(msgId);
-    window.setTimeout(() => setCopiedQueuedId((current) => current === msgId ? null : current), 1_200);
-  };
-
-  const deleteQueuedMessage = async (msgId: string) => {
-    const currentMessages = useAgentStore.getState().messages;
-    const message = currentMessages.find((item) => item.id === msgId && item.isQueued);
-    if (!message) return;
-    try {
-      if (message.queueItemId && viewSessionId) {
-        applySessionQueueState(
-          await window.agentApi.cancelSessionMessage(viewSessionId, message.queueItemId),
-          viewSessionId,
-        );
-      } else {
-        setMessages(currentMessages.filter((item) => item.id !== msgId), viewSessionId || undefined);
-      }
-      if (viewSessionId) reviseSentPreview(viewSessionId, msgId);
-      if (editingQueuedId === msgId) cancelQueuedMessageEdit();
-    } catch (queueError) {
-      setError(queueError instanceof Error ? queueError.message : "排队消息删除失败");
-    }
-  };
-
-  const reorderQueuedMessage = async (sourceId: string, targetId: string) => {
-    const current = viewSessionId ? getMessagesForSession(viewSessionId) : useAgentStore.getState().messages;
-    const reordered = moveQueuedMessage(current, sourceId, targetId);
-    if (reordered === current) return;
-    const queued = reordered.filter(message => message.isQueued && !message.isGoal);
-    if (!viewSessionId || !queued.some(message => message.queueItemId)) {
-      setMessages(reordered, viewSessionId || undefined);
-      return;
-    }
-    // Only apply the acknowledged order. Restoring a pre-drag snapshot on
-    // failure would also discard output streamed while this request was in flight.
-    try {
-      const orderedIds = queued.flatMap(message => message.queueItemId ? [message.queueItemId] : []);
-      applySessionQueueState(await window.agentApi.reorderSessionMessages(viewSessionId, orderedIds), viewSessionId);
-    } catch (queueError) {
-      if (viewSessionIdRef.current === viewSessionId) {
-        setError(queueError instanceof Error ? queueError.message : "排队消息排序保存失败");
-      }
-    }
-  };
-
-  const reorderQueuedGoal = async (sourceGoalId: string, targetGoalId: string) => {
-    if (!viewSessionId || sourceGoalId === targetGoalId) return;
-    const orderedIds = goalState.queued.map((goal) => goal.id);
-    const from = orderedIds.indexOf(sourceGoalId);
-    const to = orderedIds.indexOf(targetGoalId);
-    if (from < 0 || to < 0) return;
-    const nextIds = [...orderedIds];
-    nextIds.splice(to, 0, nextIds.splice(from, 1)[0]);
-    const previous = goalState;
-    setGoalState({
-      ...goalState,
-      queued: nextIds.map((id, position) => ({
-        ...goalState.queued.find((goal) => goal.id === id)!,
-        position,
-      })),
-    });
-    try {
-      applySessionQueueState(await window.agentApi.reorderSessionGoals(viewSessionId, nextIds), viewSessionId);
-    } catch (goalError) {
-      if (viewSessionIdRef.current === viewSessionId) {
-        setGoalState(previous);
-        setError(goalError instanceof Error ? goalError.message : "目标排序保存失败");
-      }
-    }
-  };
-
-  const editGoal = async (goalId: string, objective: string) => {
-    if (!viewSessionId) return;
-    setError(null);
-    try {
-      const state = await window.agentApi.updateSessionGoal(viewSessionId, goalId, objective);
-      applySessionQueueState(state, viewSessionId);
-      const queued = state.queued.find(goal => goal.id === goalId);
-      if (queued?.sourceMessageId) {
-        const current = useAgentStore.getState().getMessagesForSession(viewSessionId);
-        setMessages(current.map(message => message.id === queued.sourceMessageId
-          ? { ...message, content: queued.objective } : message), viewSessionId);
-      }
-    } catch (goalError) {
-      if (viewSessionIdRef.current === viewSessionId) setError(goalError instanceof Error ? goalError.message : "目标编辑失败");
-      throw goalError;
-    }
-  };
-
-  const steerGoal = async (goalId: string) => {
-    if (!viewSessionId) return;
-    setError(null);
-    try {
-      const state = await window.agentApi.steerSessionGoal(viewSessionId, goalId);
-      const receipt = state.history.find(goal => goal.id === goalId && goal.lastReason === "steered");
-      if (receipt?.sourceMessageId) {
-        const current = getMessagesForSession(viewSessionId);
-        const original = current.find(message => message.id === receipt.sourceMessageId);
-        if (original && !original.isSteered) {
-          setMessages(markDurableMessageSteered(current, original.id), viewSessionId);
-        }
-      }
-      applySessionQueueState(state, viewSessionId);
-    } catch (goalError) {
-      if (viewSessionIdRef.current === viewSessionId) setError(goalError instanceof Error ? goalError.message : "目标插入失败");
-    }
-  };
-
-  const insertGoal = async (goalId: string) => {
-    if (canSteerQueuedGoals) {
-      await steerGoal(goalId);
-    } else if (goalState.queued[0]) {
-      await reorderQueuedGoal(goalId, goalState.queued[0].id);
-    }
-  };
-
-  const removeGoal = async (goalId: string) => {
-    if (!viewSessionId) return;
-    const wasActive = goalState.active?.id === goalId;
-    const queuedGoal = goalState.queued.find((goal) => goal.id === goalId);
-    try {
-      const state = await window.agentApi.cancelSessionGoal(viewSessionId, goalId);
-      applySessionQueueState(state, viewSessionId);
-      if (queuedGoal?.sourceMessageId) {
-        const currentMessages = useAgentStore.getState().getMessagesForSession(viewSessionId);
-        setMessages(
-          currentMessages.filter((message) => message.id !== queuedGoal.sourceMessageId),
-          viewSessionId,
-        );
-      }
-      if (wasActive && !state.active && useAgentStore.getState().runningSessionId === viewSessionId) setRunningSession(null);
-    } catch (goalError) {
-      setError(goalError instanceof Error ? goalError.message : "目标删除失败");
-    }
-  };
-
-  useEffect(() => {
-    if (!editingQueuedId) return;
-    if (messages.some((message) => message.id === editingQueuedId && message.isQueued)) return;
-    setEditingQueuedId(null);
-    setQueuedEditDraft("");
-  }, [editingQueuedId, messages]);
+  const queue = useSessionQueue({
+    agentStore, conversationApi, viewSessionId, viewSessionIdRef, targetSessionId: selectedSessionId || sessionId,
+    messages, hasDurableMessageQueue, canSteerQueuedGoals, goalState, setGoalState, applySessionQueueState, setError,
+  });
+  const { handleSteer, steeringQueuedMessageIds, editGoal, insertGoal, removeGoal, reorderQueuedGoal } = queue;
 
   /**
    * Unified run launcher — starts an agent run and processes the message
@@ -4258,8 +2415,8 @@ export default function ChatView({
     runningSessionRef.current = targetSessionId;
     setRunningSession(targetSessionId);
     try {
-      if (window.agentApi) {
-        await window.agentApi.run(
+      if (conversationApi) {
+        await conversationApi.run(
           message.content,
           targetSessionId,
           agentIds,
@@ -4275,7 +2432,7 @@ export default function ChatView({
         restoreForkRecoveryToComposer(targetSessionId, recovery);
       } else {
         updatePendingSendState(targetSessionId, "failed");
-        const failedPayload = targetSessionId.startsWith("runtime:")
+        const failedPayload: PendingNativeSendPayload | undefined = targetSessionId.startsWith("runtime:")
           ? pendingNativeSendPayloadRef.current.get(targetSessionId) : message;
         if (failedPayload?.content) {
           if (failedPayload.restoreDraftOnFailure !== false && failedPayload.admitted !== true) {
@@ -4308,8 +2465,8 @@ export default function ChatView({
         setRunningSession(targetSessionId);
         return;
       }
-      const pendingGoals = window.agentApi?.getSessionGoals
-        ? await window.agentApi.getSessionGoals(targetSessionId).catch(() => undefined)
+      const pendingGoals = conversationApi?.getSessionGoals
+        ? await conversationApi.getSessionGoals(targetSessionId).catch(() => undefined)
         : undefined;
       if (managedRunSessionsRef.current.has(targetSessionId)) return;
       if (pendingGoals && targetSessionId === (selectedSessionIdRef.current || sessionIdRef.current)) {
@@ -4342,12 +2499,12 @@ export default function ChatView({
   }
 
   const createComposerSession = async (title: string, projectId?: string): Promise<UnifiedSessionSummary> => {
-    if (!window.agentApi) throw new Error("agentApi 未就绪");
+    if (!conversationApi) throw new Error("agentApi 未就绪");
     const scope = composerScopeRef.current;
     creatingSessionRef.current = true;
     setCreatingSession(true);
     try {
-      const created = await createSessionForWorkspace(window.agentApi, title, {
+      const created = await createSessionForWorkspace(conversationApi, title, {
         projectId,
         agentType: composerAgentType,
         workspaceSource,
@@ -4356,8 +2513,8 @@ export default function ChatView({
       });
       // A fresh composer has no session ID yet, so keep its permission choice
       // locally until the first message creates the backing session.
-      if (!usesNativePermissions && permissionMode !== "full-access" && window.agentApi.setSessionPermissionMode) {
-        const updated = await window.agentApi.setSessionPermissionMode(created.id, permissionMode) as UnifiedSessionSummary;
+      if (!usesNativePermissions && permissionMode !== "full-access" && conversationApi.setSessionPermissionMode) {
+        const updated = await conversationApi.setSessionPermissionMode(created.id, permissionMode) as UnifiedSessionSummary;
         if (updated?.id === created.id) Object.assign(created, updated);
       }
       if (composerScopeRef.current === scope) {
@@ -4411,49 +2568,37 @@ export default function ChatView({
       setError(null);
       const submittedScope = composerScopeRef.current;
       try {
-        const existing = parallel.group;
-        const group = existing ?? await parallel.create({
-          title: submission.text.slice(0, 60) || "新会话",
-          cwd: workspacePath?.trim() || "",
-          agentTypes: [...newSessionAgents],
-          createWorktree,
+        const result = await submitParallelMessage(parallel, {
+          submission,
+          workspace: { cwd: workspacePath?.trim() || "", agentTypes: [...newSessionAgents], createWorktree },
+          viewingAgent: newSessionViewingAgent,
+          onCreated: async (group, first) => {
+            if (composerScopeRef.current !== submittedScope) return;
+            parallel.activate(group);
+            createdSessionDraftRef.current = first.id;
+            sessionIdRef.current = first.id;
+            runningSessionRef.current = first.id;
+            setSessionId(first.id);
+            if (onParallelSessionSelected) await onParallelSessionSelected(first);
+            else await onSessionCreated?.(first.id, first);
+          },
+          onReady: () => setCreatingSession(false),
         });
-        const targets = existing ? group.members.filter(member => parallel.recipients.includes(member.id)) : group.members;
-        if (!targets.length) throw new Error("请选择至少一位接收消息的 Agent");
-        if (!existing && composerScopeRef.current === submittedScope) {
-          parallel.activate(group);
-          const first = group.members.find(member => member.agentType === newSessionViewingAgent) ?? group.members[0];
-          createdSessionDraftRef.current = first.id;
-          sessionIdRef.current = first.id;
-          runningSessionRef.current = first.id;
-          setSessionId(first.id);
-          if (onParallelSessionSelected) await onParallelSessionSelected(first);
-          else await onSessionCreated?.(first.id, first);
-        }
-        setCreatingSession(false);
-        const sourceMessageId = crypto.randomUUID();
-        const result = await parallel.submit(targets.map(member => ({ member, message: {
-          sourceMessageId, content: submission.text, images: submission.images,
-          agentIds: submission.agentIds, agentName: submission.agentName,
-          ...(submission.attachments?.length ? { attachments: submission.attachments } : {}),
-        } })));
-        const stillInConversation = composerScopeRef.current === submittedScope || group.members.some(member => member.id === viewSessionIdRef.current);
-        const consumeComposer = submission.clearComposer && composerDraftRef.current.text.trim() === input.trim();
-        for (const id of result.accepted) {
-          if (id === viewSessionIdRef.current && !consumeComposer) {
-            writeSessionDraft(id, composerDraftRef.current.text);
-            void imageDraftCoordinator.save(id, composerDraftRef.current.images);
-          } else if (submission.clearComposer) {
+        const consumeComposer = reconcileParallelDrafts(result, submission, {
+          viewedId: viewSessionIdRef.current, draft: composerDraftRef.current,
+          originalInput: input, sameScope: composerScopeRef.current === submittedScope,
+        }, {
+          save(id, draft) {
+            writeSessionDraft(id, draft.text);
+            void imageDraftCoordinator.save(id, draft.images);
+          },
+          clear(id) {
             clearSessionDraft(id);
             void imageDraftCoordinator.clear(id);
-          }
-          void onMessageSent?.(id, submission.text);
-        }
-        for (const failure of result.failed) {
-          writeSessionDraft(failure.member.id, submission.text);
-          void imageDraftCoordinator.save(failure.member.id, submission.images ?? []);
-        }
-        if (stillInConversation && result.accepted.length && consumeComposer) {
+          },
+          sent: id => { void onMessageSent?.(id, submission.text); },
+        });
+        if (consumeComposer) {
           composerDraftRef.current = { text: "", images: [] };
           setInput(""); setAttachedFiles([]); setPendingImages([]); setPendingAgents([]);
         }
@@ -4484,169 +2629,16 @@ export default function ChatView({
       setPendingImages([]);
     };
 
-    // ── /loop command handling ─────────────────────────────────────────────
-    if (/^\/loop\b/i.test(userMsg)) {
-      const rest = userMsg.slice(5).trim();
-      clearSubmittedComposer();
-      addMessage({ id: crypto.randomUUID(), role: "user", content: userMsg, timestamp: Date.now() });
-
-      // /loop stop — stop all
-      if (/^stop$/i.test(rest)) {
-        if (window.agentApi) {
-          await window.agentApi.cronDeleteAll();
-          setCronTasks([]);
-          addMessage({ id: crypto.randomUUID(), role: "assistant", content: "✅ 所有定时任务已删除。", timestamp: Date.now() });
-        }
-        return;
-      }
-
-      // /loop list / status — show list
-      if (/^(?:list|status|查看|列表)$/i.test(rest) || rest === "") {
-        if (window.agentApi) {
-          const list = await window.agentApi.cronList();
-          setCronTasks(list);
-          const msg = list.length === 0
-            ? "当前没有定时任务。"
-            : list.map((t, i) =>
-                `**${i + 1}.** \`${t.id.slice(0, 6)}\` · ${describeCron(t.cron)} · ${t.enabled ? "▶ 启用" : "⏸ 已暂停"}\n${t.prompt}`
-              ).join("\n\n");
-          addMessage({ id: crypto.randomUUID(), role: "assistant", content: msg, timestamp: Date.now() });
-        }
-        return;
-      }
-
-      // /loop pause <id>
-      const pauseMatch = rest.match(/^(?:pause|暂停)\s+(\S+)$/i);
-      if (pauseMatch) {
-        if (window.agentApi) {
-          const full = cronTasks.find(t => t.id.startsWith(pauseMatch[1]));
-          const result = await window.agentApi.cronPause(full?.id ?? pauseMatch[1]);
-          if (result) {
-            const updated = await window.agentApi.cronList();
-            setCronTasks(updated);
-            addMessage({ id: crypto.randomUUID(), role: "assistant", content: `⏸ 定时任务 \`${result.id.slice(0, 6)}\` 已暂停。`, timestamp: Date.now() });
-          } else {
-            addMessage({ id: crypto.randomUUID(), role: "assistant", content: `未找到 ID 以 \`${pauseMatch[1]}\` 开头的定时任务。`, timestamp: Date.now() });
-          }
-        }
-        return;
-      }
-
-      // /loop resume <id>
-      const resumeMatch = rest.match(/^(?:resume|恢复)\s+(\S+)$/i);
-      if (resumeMatch) {
-        if (window.agentApi) {
-          const full = cronTasks.find(t => t.id.startsWith(resumeMatch[1]));
-          const result = await window.agentApi.cronResume(full?.id ?? resumeMatch[1]);
-          if (result) {
-            const updated = await window.agentApi.cronList();
-            setCronTasks(updated);
-            addMessage({ id: crypto.randomUUID(), role: "assistant", content: `▶ 定时任务 \`${result.id.slice(0, 6)}\` 已恢复。`, timestamp: Date.now() });
-          } else {
-            addMessage({ id: crypto.randomUUID(), role: "assistant", content: `未找到 ID 以 \`${resumeMatch[1]}\` 开头的定时任务。`, timestamp: Date.now() });
-          }
-        }
-        return;
-      }
-
-      // /loop delete <id>
-      const deleteMatch = rest.match(/^(?:delete|del|删除|stop)\s+(\S+)$/i);
-      if (deleteMatch) {
-        if (window.agentApi) {
-          const full = cronTasks.find(t => t.id.startsWith(deleteMatch[1]));
-          const ok = await window.agentApi.cronDelete(full?.id ?? deleteMatch[1]);
-          if (ok) {
-            const updated = await window.agentApi.cronList();
-            setCronTasks(updated);
-            addMessage({ id: crypto.randomUUID(), role: "assistant", content: `🗑 定时任务 \`${deleteMatch[1]}\` 已删除。`, timestamp: Date.now() });
-          } else {
-            addMessage({ id: crypto.randomUUID(), role: "assistant", content: `未找到 ID 以 \`${deleteMatch[1]}\` 开头的定时任务。`, timestamp: Date.now() });
-          }
-        }
-        return;
-      }
-
-      // /loop <interval|cron> <task> — create a new cron task
-      const loopMatch = rest.match(/^(\S+)\s+(.+)$/s);
-      if (loopMatch) {
-        const cronExpr = loopMatch[1];
-        const prompt = loopMatch[2].trim();
-        if (window.agentApi) {
-          let targetSessionId = selectedSessionId || sessionId;
-          if (!targetSessionId) {
-            const created = await window.agentApi.createSession(prompt.slice(0, 60) || "定时任务", selectedProjectId || undefined) as { id: string };
-            targetSessionId = created.id;
-            setSessionId(created.id);
-            if (onSessionCreated) await onSessionCreated(created.id);
-          }
-          try {
-            const result = await window.agentApi.cronCreate(cronExpr, prompt, { sessionId: targetSessionId });
-            const updated = await window.agentApi.cronList();
-            setCronTasks(updated);
-            addMessage({
-              id: crypto.randomUUID(), role: "assistant",
-              content: `⏰ 定时任务已创建（ID: \`${result.id.slice(0, 6)}\`），${describeCron(cronExpr)}执行：${prompt}`,
-              timestamp: Date.now(),
-            });
-          } catch (err) {
-            addMessage({ id: crypto.randomUUID(), role: "assistant", content: `❌ 创建失败：${err instanceof Error ? err.message : String(err)}`, timestamp: Date.now() });
-          }
-        }
-        return;
-      }
-
-      // Unknown subcommand — show help
-      addMessage({
-        id: crypto.randomUUID(), role: "assistant",
-        content: "**定时任务用法：**\n- `/loop <间隔/cron> <任务>` — 创建，如 `/loop 5m 检查系统状态` 或 `/loop 0 9 * * * 早报`\n- `/loop list` — 查看所有定时任务\n- `/loop pause <id>` — 暂停\n- `/loop resume <id>` — 恢复\n- `/loop delete <id>` — 删除\n- `/loop stop` — 删除全部\n\n间隔支持：`30s`、`5m`、`2h`；也支持 5 字段 cron 表达式。",
-        timestamp: Date.now(),
-      });
-      return;
-    }
-
-    // ── Natural language loop detection ────────────────────────────────────
-    const nlLoopMatch = userMsg.match(
-      /(?:每(?:隔)?|定时每)\s*(\d+(?:\.\d+)?)\s*(分钟|秒|小时|min|sec|h)\s*(.+)/is,
-    );
-    if (nlLoopMatch) {
-      const intervalExpr = nlLoopMatch[1] + nlLoopMatch[2];
-      const prompt = nlLoopMatch[3].trim();
-      if (prompt && window.agentApi) {
-        let targetSessionId = selectedSessionId || sessionId;
-        if (!targetSessionId) {
-          const created = await window.agentApi.createSession(
-            prompt.slice(0, 60) || "定时任务",
-            selectedProjectId || undefined,
-            composerAgentType,
-            composerAgentType !== "customer-agent" ? (workspacePath ?? undefined) : undefined,
-          ) as { id: string };
-          targetSessionId = created.id;
-          setSessionId(created.id);
-          if (onSessionCreated) await onSessionCreated(created.id);
-        }
-        try {
-          const result = await window.agentApi.cronCreate(intervalExpr, prompt, { sessionId: targetSessionId });
-          const updated = await window.agentApi.cronList();
-          setCronTasks(updated);
-          clearSubmittedComposer();
-          addMessage({ id: crypto.randomUUID(), role: "user", content: userMsg, timestamp: Date.now() });
-          addMessage({
-            id: crypto.randomUUID(), role: "assistant",
-            content: `⏰ 定时任务已创建（ID: \`${result.id.slice(0, 6)}\`），${describeCron(intervalExpr)}执行：${prompt}`,
-            timestamp: Date.now(),
-          });
-        } catch (err) {
-          addMessage({ id: crypto.randomUUID(), role: "assistant", content: `❌ 创建失败：${err instanceof Error ? err.message : String(err)}`, timestamp: Date.now() });
-        }
-        return;
-      }
-    }
-    // ──────────────────────────────────────────────────────────────────────
+    if (isLoopCommand(userMsg) && await runLoopCommand(userMsg, {
+      conversationApi, cronTasks, sessionId: selectedSessionId || sessionId,
+      selectedProjectId, composerAgentType, workspacePath, setCronTasks, setSessionId,
+      onSessionCreated, addMessage, clearSubmittedComposer,
+    })) return;
 
     // Preserve slash skill syntax. Each runtime adapter maps it to its native
     // invocation format (Customer Agent `/name`, Claude `/name`, Codex `$name`).
     const finalMsg = userMsg;
-    if (explicitGoal && supportsNativeGoal) {
+    if (explicitGoal && goalObjective !== null && supportsNativeGoal) {
       const initialScope = composerScopeRef.current;
       let targetSessionId = viewSessionId;
       const isCurrentGoalSubmission = () => composerScopeRef.current === initialScope
@@ -4726,7 +2718,7 @@ export default function ChatView({
           onSessionCreated,
         });
         admittedSessionId = targetSessionId;
-        const state = await window.agentApi.enqueueSessionGoal(
+        const state = await conversationApi.enqueueSessionGoal(
           targetSessionId,
           goalObjective,
           sourceMessageId,
@@ -4780,10 +2772,10 @@ export default function ChatView({
       }
       clearSubmittedComposer();
       if (queuedSessionId) showSentPreview(queuedSessionId, finalMsg, sourceMessageId);
-      if (hasDurableMessageQueue && queuedSessionId && window.agentApi?.enqueueSessionMessage) {
+      if (hasDurableMessageQueue && queuedSessionId && conversationApi?.enqueueSessionMessage) {
         addMessage(queuedMessage, queuedSessionId);
         try {
-          const state = await window.agentApi.enqueueSessionMessage(queuedSessionId, {
+          const state = await conversationApi.enqueueSessionMessage(queuedSessionId, {
             sourceMessageId,
             content: finalMsg,
             images: imagesToSend,
@@ -4895,55 +2887,7 @@ export default function ChatView({
   const submitLatest = useRef(submitChatMessage);
   useLayoutEffect(() => { submitLatest.current = submitChatMessage; });
 
-  const handleSend = async () => {
-    if (sendingAttachmentsRef.current) return;
-    const scope = composerScopeRef.current;
-    let attachments: NativeRunOptions["attachments"];
-    if (attachedFiles.length) {
-      const controller = new AbortController();
-      sendingAttachmentsRef.current = controller;
-      setError(null);
-      const api = window.agentApi;
-      try {
-        const targets = parallel.group
-          ? parallel.group.members.filter(member => parallel.recipients.includes(member.id)).map(member => member.agentType)
-          : isParallelComposer ? newSessionAgents : [composerAgentType];
-        const capable = (health: readonly RuntimeHealth[]) => targets.length > 0 && targets.every(type =>
-          health.some(runtime => runtime.agentType === type && runtime.available && runtime.capabilities?.promptFileAttachments));
-        if (personalAgentModel || goalMode || /^\/(?:loop|goal)(?:\s|$)/i.test(input.trim())
-          || !(capable(runtimeHealth ?? []) || await api.getRuntimeHealth().then(capable).catch(() => false))) {
-          throw new Error("所选 Agent 或当前发送方式不支持普通文件附件");
-        }
-        controller.signal.throwIfAborted();
-        attachments = await encodePromptAttachments(attachedFiles, blobToDataUrl, api?.uploadPromptFile ? {
-          signal: controller.signal,
-          upload: api.uploadPromptFile.bind(api),
-          progress: (sent, total) => setUploadPercent(Math.floor(100 * sent / total)),
-        } : undefined);
-      } catch (error) {
-        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "读取文件附件失败");
-        return;
-      } finally {
-        sendingAttachmentsRef.current = null;
-        setUploadPercent(null);
-      }
-      if (controller.signal.aborted || composerScopeRef.current !== scope) return;
-      if (composerDraftRef.current.text !== input) {
-        setError("消息内容已更改，请确认后重新发送");
-        return;
-      }
-    }
-    return submitLatest.current(createComposerSubmission({
-      text: input,
-      agentIds: pendingAgents.map((agent) => agent.id),
-      agentName: pendingAgents.length > 0
-        ? pendingAgents.map((agent) => agent.name).join(", ")
-        : undefined,
-      images: pendingImages,
-      attachments,
-    }));
-  };
-
+  const handleSend = () => attachments.handleSend(submitLatest);
   const handleSuggestionSend = (command: string) => {
     void submitChatMessage(createSuggestionSubmission(command));
   };
@@ -4953,7 +2897,7 @@ export default function ChatView({
   // one was matched, otherwise a plain session — and run the agent, all
   // without any user interaction.
   useEffect(() => {
-    if (!voiceCommand || !window.agentApi) return;
+    if (!voiceCommand || !conversationApi) return;
     const { text, projectId, sessionId } = voiceCommand;
     let cancelled = false;
     (async () => {
@@ -4964,7 +2908,7 @@ export default function ChatView({
           projectId,
           sessionId,
           createSession: async (title, targetProjectId) => (
-            await window.agentApi.createSession(
+            await conversationApi.createSession(
               title,
               targetProjectId,
               composerAgentType,
@@ -5023,7 +2967,7 @@ export default function ChatView({
           : useAgentStore.getState().messages).map(current => current.id === message.id ? {
             ...current, askUser: { ...current.askUser!, answered: !cancelled, cancelled, answer },
           } : current);
-        const resolved = await window.agentApi?.answerQuestion(
+        const resolved = await conversationApi?.answerQuestion(
           message.askUser!.questionId,
           answer,
           selectedIndices,
@@ -5041,23 +2985,24 @@ export default function ChatView({
     />
   );
 
-  const sessionDesktopAction = sessionDesktop.available && <button type="button"
+  const actionsInSessionHeader = Boolean(conversationHeaderTargets) || (desktopHeader && showSessionTitleActions);
+  const desktopInUse = Boolean(sessionDesktop.runId || sessionDesktop.showPreview);
+  const changesInUse = Boolean(visibleTurnChanges.length || visiblePlan.length || taskPanel.preferences.visible);
+  const sessionDesktopAction = sessionDesktop.available && (!actionsInSessionHeader || desktopInUse) && <button type="button"
     className={`ui-icon-button session-desktop-header-button${sessionDesktop.runId ? " is-active" : ""}`}
     aria-label="查看会话桌面" aria-expanded={sessionDesktop.showPreview} title={sessionDesktop.status} onClick={sessionDesktop.open}>
     <Monitor size={16} aria-hidden="true" />
   </button>;
-  const changesAction = hasTaskPanel && <SessionTaskPanelToggle labelled={desktopHeader}
+  const changesAction = hasTaskPanel && changesInUse && <SessionTaskPanelToggle labelled={desktopHeader && !actionsInSessionHeader}
     visible={taskPanel.preferences.visible} panelId={taskPanelId}
     onToggle={() => taskPanel.update({ visible: !taskPanel.preferences.visible })} />;
-  const replaceAction = onReplaceTask && <button type="button" className="ui-icon-button task-pane-replace"
-    onClick={onReplaceTask} title="更换任务" aria-label="更换任务"
-    style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-    <MessagesSquare size={17} aria-hidden="true" />
-    {desktopHeader && <span className="desktop-header-action-label">更换任务</span>}
-  </button>;
+  const titleActions = actionsInSessionHeader && desktopWorkspaceActive && viewSessionId && !sessionNavigationPending
+    && (sessionDesktopAction || changesAction) && (
+      <div className="conversation-title-actions" role="group" aria-label="当前会话操作">{sessionDesktopAction}{changesAction}</div>
+    );
   const sessionHeaderActions: DesktopHeaderAction[] = [
-    { id: "changes", label: "变更与计划", group: "workspace", control: changesAction },
-    { id: "replace-task", label: "更换任务", group: "workspace", control: replaceAction },
+    { id: "session-desktop", label: "会话桌面", group: "workspace", control: !actionsInSessionHeader && sessionDesktopAction, pinned: true },
+    { id: "changes", label: "变更与计划", group: "workspace", control: !actionsInSessionHeader && changesAction, pinned: true },
     { id: "terminal", label: "终端", group: "workspace", control: terminalAvailable && <button type="button"
       className="ui-icon-button chat-header-action" aria-label="终端" title="终端"
       aria-expanded={terminalOpen} aria-controls={terminalOpen ? terminalDockId : undefined}
@@ -5065,6 +3010,33 @@ export default function ChatView({
       <SquareTerminal size={17} aria-hidden="true" /><span className="desktop-header-action-label">终端</span>
     </button> },
   ];
+  const headerActions = <>
+    {viewSessionId && !sessionNavigationPending && <ShareConversation key={viewSessionId} kind="session" id={viewSessionId} api={conversationApi}/>}
+    {!desktopHeader && !actionsInSessionHeader && <>{sessionDesktopAction}{changesAction}</>}
+    {desktopHeader && isolatedConversation && desktopHeaderTarget === undefined && !workspaceHeaderActions && <DesktopHeaderActions actions={sessionHeaderActions} pinsOnly />}
+    {headerControls}
+    {(!isolatedConversation || desktopHeaderTarget !== undefined || workspaceHeaderActions) && (desktopHeader || workspaceHeaderActions || (onOpenSettings && onToggleAppearance)) && (
+      <ChatHeaderActions
+        desktopTarget={desktopHeaderTarget}
+        sessionActions={desktopHeader && desktopWorkspaceActive ? sessionHeaderActions : undefined}
+        onOpenBots={onOpenBots}
+        appearanceOpen={appearanceOpen}
+        settingsOpen={settingsOpen}
+        mobileEngineSwitcher={desktopWorkspaceActive && canSwitchSessionEngine ? <ComposerAgentPicker
+          value={composerAgentType}
+          health={runtimeHealth}
+          placement="header"
+          onChange={() => undefined}
+          onSwitchEngine={(agentType) => void switchEngine(agentType)}
+          switching={switchingEngine}
+        /> : undefined}
+        onOpenCollaborationDashboard={onOpenCollaborationDashboard}
+        onToggleAppearance={onToggleAppearance}
+        onOpenSettings={onOpenSettings}
+        {...workspaceHeaderActions}
+      />
+    )}
+  </>;
   const timedExecutionTurns = new Set<string>();
 
   return (
@@ -5083,15 +3055,18 @@ export default function ChatView({
       }}>查看待确认事项</button>,
       desktopBot.execution,
     )}
-    <div onPaste={handleChatPaste} className={`chat-view chat-view--unified-history${desktopTaskPane ? " chat-view--task-pane" : ""}`} style={{
+    <div onPaste={handleChatPaste} className={`chat-view chat-view--unified-history${isolatedConversation ? " chat-view--isolated" : ""}`} style={{
       display: "flex",
       flexDirection: "column",
       height: "100%",
-      maxWidth: desktopTaskPane ? "100%" : "var(--chat-max-width)",
+      maxWidth: isolatedConversation ? "100%" : "var(--chat-max-width)",
       margin: "0 auto",
     }}>
       {/* ── Top bar: title + settings ── */}
-      <div className={`chat-top-bar${desktopHeader ? " chat-top-bar--desktop" : ""}`} style={{
+      {conversationHeaderTargets ? <>
+        {desktopWorkspaceActive && conversationHeaderTargets.title && createPortal(titleActions, conversationHeaderTargets.title)}
+        {desktopWorkspaceActive && conversationHeaderTargets.tools && createPortal(headerActions, conversationHeaderTargets.tools)}
+      </> : <div className={`chat-top-bar${desktopHeader ? " chat-top-bar--desktop" : ""}`} style={{
         display: "flex",
         alignItems: "center",
         padding: desktopHeader ? undefined : "var(--chat-header-padding)",
@@ -5113,12 +3088,13 @@ export default function ChatView({
           {sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
         </button>}
         {!mobileBot && assistantAvatar && <span className="chat-header-assistant-avatar">{assistantAvatar}</span>}
-        {mobileBot?.header ?? (desktopBot ? <span className="personal-agent-chat-title">
+        <div className="chat-title-container">
+        {mobileBot?.header ?? (desktopBot?.name ? <span className="personal-agent-chat-title">
           <strong title={sessionTitle}>{sessionTitle || "会话"}</strong>
           {desktopBot.name && desktopBot.name !== sessionTitle && <small>{desktopBot.name}</small>}
         </span> : <span className={showWorkspaceTitle ? "desktop-chat-title" : undefined} style={{
           flex: 1,
-          minWidth: desktopHeader && !desktopTaskPane ? "var(--desktop-chat-title-min-width, min(120px, 20%))" : 0,
+          minWidth: desktopHeader && !isolatedConversation ? "var(--desktop-chat-title-min-width, min(120px, 20%))" : 0,
           fontSize: 14,
           fontWeight: 500,
           color: sessionTitle ? "var(--text-primary)" : "var(--text-muted)",
@@ -5132,40 +3108,12 @@ export default function ChatView({
             {turnWorkspace && !sessionNavigationPending && <DesktopSessionGitHead key={turnWorkspace} path={turnWorkspace} running={isRunning} />}
           </> : sessionTitle || "会话"}
         </span>)}
-        {sessionDesktopAction}
-        {!desktopHeader && <>{changesAction}{replaceAction}</>}
-        {desktopHeader && desktopTaskPane && <DesktopHeaderActions actions={sessionHeaderActions} />}
-        {paneControls}
-        {!desktopTaskPane && (desktopHeader || (onOpenSettings && onHideToBackground && onToggleAppearance)) && (
-          <ChatHeaderActions
-            desktopTarget={desktopHeaderTarget}
-            sessionActions={desktopHeader && desktopWorkspaceActive ? sessionHeaderActions : undefined}
-            onOpenBots={onOpenBots}
-            onOpenCalendar={onOpenCalendar}
-            onOpenModelQuotas={onOpenModelQuotas}
-            appearanceOpen={appearanceOpen}
-            settingsOpen={settingsOpen}
-            filesOpen={fileDrawerOpen}
-            onToggleFiles={onToggleFiles}
-            hideToBackgroundTitle={hideToBackgroundTitle}
-            onHideToBackground={onHideToBackground}
-            mobileEngineSwitcher={desktopWorkspaceActive && canSwitchSessionEngine && !onReplaceTask ? <ComposerAgentPicker
-              value={composerAgentType}
-              health={runtimeHealth}
-              placement="header"
-              onChange={() => undefined}
-              onSwitchEngine={(agentType) => void switchEngine(agentType)}
-              switching={switchingEngine}
-            /> : undefined}
-            onOpenCollaborationDashboard={onOpenCollaborationDashboard}
-            onOpenSessionDashboard={onOpenSessionDashboard}
-            onOpenTaskSplit={onOpenTaskSplit}
-            onToggleAppearance={onToggleAppearance}
-            onOpenSettings={onOpenSettings}
-            {...workspaceHeaderActions}
-          />
-        )}
-      </div>
+        </div>
+        <div className="chat-title-actions">
+          {titleActions}
+          {headerActions}
+        </div>
+      </div>}
 
       {supportsNativeGoal && nativeGoal.error && (
         <div className="native-goal-error" role="alert">{nativeGoal.error}</div>
@@ -5285,7 +3233,7 @@ export default function ChatView({
           />
         )}
 
-        {renderedMessages.map((msg, i) => {
+        {renderWithCodexNotices(renderedMessages, !personalAgentModel, (msg, i, notices) => {
           const chatMsg = msg as import("../../stores/agentStore").ChatMessage;
           // Skip queued messages — they are rendered in the queue bar above the input
           if (chatMsg.isQueued) return null;
@@ -5365,6 +3313,7 @@ export default function ChatView({
               nativeRunObservation?.sessionId === viewSessionId ? nativeRunObservation : undefined,
             );
             const traceView = <CodexExecutionTrace
+                notices={notices}
                 trace={chatMsg.executionTrace}
                 botView={traceTarget ? "execution" : undefined}
                 boundary={boundary}
@@ -5455,6 +3404,14 @@ export default function ChatView({
           const scheduledContent = isUser && sessionSummary?.agentType === "codex"
             ? scheduledMessageContent(msg.content)
             : null;
+          const quoteBody = isUser ? scheduledContent ?? annotations?.request ?? displayContent : displayContent;
+          const hasAttachments = chatMsg.images?.length || chatMsg.fileAttachmentNames?.length || chatMsg.presentation?.attachments?.length;
+          const imageReply = !isRunning && msg.role === "assistant" && !quoteBody.trim() && chatMsg.presentation?.attachments?.length;
+          const quoteButton = canQuote && (isUser || actionPolicy.showCompletion || imageReply) && (quoteBody.trim() || hasAttachments)
+            ? <MessageQuoteButton onQuote={() => {
+              const quote = wholeMessageQuote(chatMsg, quoteBody);
+              if (quoteText(quote.text)) void attachments.addQuotedImages(quote.images);
+            }} /> : null;
 
           // User avatar label: first char of @mentioned agent, else "你"
           const userAvatarLabel = chatMsg.agentName
@@ -5608,12 +3565,12 @@ export default function ChatView({
                       </svg>
                       {chatMsg.agentName}
                     </span>
-                    <span style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", verticalAlign: "middle" }}>
+                    <span data-quote-text style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", verticalAlign: "middle" }}>
                       <UserMessageText text={msg.content} skills={messageSkills} />
                     </span>
                   </div>
                 ) : msg.role === "assistant" && displayContent ? (
-                  <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                  <div data-quote-text style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                     <StructuredAgentMessage
                       text={displayContent}
                       complete={!(isRunning && isLastAssistant)}
@@ -5625,11 +3582,11 @@ export default function ChatView({
                   </div>
                 ) : (
                   displayContent && (
-                    <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                    <div data-quote-text={isUser || undefined} style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                       {isUser ? <>
                         {annotations?.items.map((item, index) =>
                           <CodexAnnotationBadge key={item.id ?? index} index={index + 1} item={item} />)}
-                        <UserMessageText text={scheduledContent ?? annotations?.request ?? displayContent} skills={messageSkills} />
+                        <UserMessageText text={quoteBody} skills={messageSkills} />
                       </>
                         : renderMessageContent(displayContent)}
                     </div>
@@ -5745,11 +3702,12 @@ export default function ChatView({
                     >
                       <Copy size={13} strokeWidth={1.8} aria-hidden="true" />
                     </button>
+                    {quoteButton}
                   </span>}
                 </div>
               )}
               {/* User controls and goal markers retain their existing behavior. */}
-              {!actionPolicy.showCompletion && (actionPolicy.showCopy || isGoalMessage || userMemoryReference) && (
+              {!actionPolicy.showCompletion && (actionPolicy.showCopy || isGoalMessage || userMemoryReference || quoteButton) && (
                 <div className="msg-actions" style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   {isGoalMessage && (
                     <span
@@ -5770,6 +3728,7 @@ export default function ChatView({
                   >
                     <Copy size={13} strokeWidth={1.8} aria-hidden="true" />
                   </button>}
+                  {quoteButton}
                   {userMemoryReference && (
                     <button type="button" className="msg-action-button memory-reference-button" aria-haspopup="dialog"
                       aria-expanded={memoryReference?.id === msg.id}
@@ -5910,6 +3869,11 @@ export default function ChatView({
 
         </div>
 
+        <MessageFind key={"find:" + composerScope} history={messagesScrollRef}
+          older={historySync.historyCursorRef.current ? loadOlderHistory : undefined}
+          newer={historySync.anchoredNewerCursorRef.current ? loadNewerHistory : undefined}
+          loading={isLoadingOlderHistory || isLoadingNewerHistory} error={olderHistoryError} />
+        {canQuote && <SelectionQuote key={composerScope} history={messagesScrollRef} onQuote={quoteText} />}
         {sessionDesktop.available && (
           <SessionDesktopProjection desktop={sessionDesktop} scrollRef={messagesScrollRef} composerRef={inputRef} />
         )}
@@ -6042,199 +4006,12 @@ export default function ChatView({
             )}
           </div>
         )}
-        {/* Cron task management panel */}
-        {cronTasks.length > 0 && (
-          <div style={{
-            marginBottom: 10,
-            borderRadius: 10,
-            background: "var(--bg-surface)",
-            border: "1px solid rgba(251,191,36,0.25)",
-            overflow: "hidden",
-          }}>
-            {/* Header */}
-            <div style={{
-              display: "flex", alignItems: "center", gap: 6,
-              padding: "6px 12px",
-              borderBottom: "1px solid rgba(251,191,36,0.15)",
-              background: "rgba(251,191,36,0.06)",
-            }}>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-              </svg>
-              <span style={{ fontSize: 10, fontWeight: 700, color: "#d97706", textTransform: "uppercase" as const, letterSpacing: "0.07em", flex: 1 }}>定时任务</span>
-              <button
-                onClick={async () => {
-                  if (window.agentApi) {
-                    await window.agentApi.cronDeleteAll();
-                    setCronTasks([]);
-                    addMessage({ id: crypto.randomUUID(), role: "assistant", content: "✅ 所有定时任务已删除。", timestamp: Date.now() });
-                  }
-                }}
-                title="删除全部"
-                style={{ background: "none", border: "1px solid rgba(251,191,36,0.35)", borderRadius: 6, color: "#d97706", cursor: "pointer", padding: "1px 7px", fontSize: 10 }}
-              >
-                全部删除
-              </button>
-            </div>
-            {/* Cron task rows */}
-            {cronTasks.map((task) => (
-              <div key={task.id} style={{
-                display: "flex", alignItems: "center", gap: 8,
-                padding: "7px 12px",
-                borderBottom: "1px solid var(--border-subtle)",
-                opacity: task.enabled ? 1 : 0.7,
-              }}>
-                {/* Status dot */}
-                <div style={{
-                  width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
-                  background: task.enabled ? "#22c55e" : "#9ca3af",
-                  boxShadow: task.enabled ? "0 0 5px rgba(34,197,94,0.55)" : "none",
-                  animation: task.enabled ? "pulse 2s ease-in-out infinite" : "none",
-                }} />
-                {/* Cron badge */}
-                <span style={{
-                  fontSize: 10, fontWeight: 700, color: "#d97706",
-                  background: "rgba(251,191,36,0.12)",
-                  border: "1px solid rgba(251,191,36,0.25)",
-                  borderRadius: 6, padding: "1px 6px", flexShrink: 0,
-                  fontFamily: "var(--font-mono)",
-                }}>
-                  {task.cron}
-                </span>
-                {/* Prompt text */}
-                <span style={{ fontSize: 12, color: "var(--text-primary)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {task.label || task.prompt}
-                </span>
-                {/* ID */}
-                <span style={{ fontSize: 10, color: "var(--text-muted)", fontFamily: "var(--font-mono)", flexShrink: 0 }}>
-                  {task.id.slice(0, 6)}
-                </span>
-                {/* Actions */}
-                <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
-                  {/* Pause / Resume */}
-                  {task.enabled ? (
-                    <button
-                      title="暂停"
-                      onClick={async () => {
-                        if (window.agentApi) {
-                          await window.agentApi.cronPause(task.id);
-                          const updated = await window.agentApi.cronList();
-                          setCronTasks(updated);
-                        }
-                      }}
-                      style={{ background: "none", border: "1px solid var(--border-default)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", padding: "2px 7px", fontSize: 11 }}
-                      onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "#d97706"; (e.currentTarget as HTMLButtonElement).style.color = "#d97706"; }}
-                      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--border-default)"; (e.currentTarget as HTMLButtonElement).style.color = "var(--text-muted)"; }}
-                    >
-                      ⏸
-                    </button>
-                  ) : (
-                    <button
-                      title="恢复"
-                      onClick={async () => {
-                        if (window.agentApi) {
-                          await window.agentApi.cronResume(task.id);
-                          const updated = await window.agentApi.cronList();
-                          setCronTasks(updated);
-                        }
-                      }}
-                      style={{ background: "none", border: "1px solid var(--border-default)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", padding: "2px 7px", fontSize: 11 }}
-                      onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "#22c55e"; (e.currentTarget as HTMLButtonElement).style.color = "#22c55e"; }}
-                      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--border-default)"; (e.currentTarget as HTMLButtonElement).style.color = "var(--text-muted)"; }}
-                    >
-                      ▶
-                    </button>
-                  )}
-                  {/* Delete */}
-                  <button
-                    title="删除"
-                    onClick={async () => {
-                      if (window.agentApi) {
-                        await window.agentApi.cronDelete(task.id);
-                        const updated = await window.agentApi.cronList();
-                        setCronTasks(updated);
-                      }
-                    }}
-                    style={{ background: "none", border: "1px solid var(--border-default)", borderRadius: 6, color: "var(--text-muted)", cursor: "pointer", padding: "2px 7px", fontSize: 11 }}
-                    onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--danger)"; (e.currentTarget as HTMLButtonElement).style.color = "var(--danger)"; }}
-                    onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--border-default)"; (e.currentTarget as HTMLButtonElement).style.color = "var(--text-muted)"; }}
-                  >
-                    🗑
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        {(attachedFiles.length > 0 || pendingImages.length > 0) && (() => {
-          // Desktop uses the selected provider's image support. OpenAI-compatible
-          // model names do not reliably reveal their input capabilities.
-          const noVision = !isNativeRuntime && (webShell
-            ? !selectedProfile || !isVisionModel(selectedProfile.modelId)
-            : selectedProfile?.provider === "deepseek");
-          return (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
-              {pendingImages.length > 0 && noVision && (
-                <div style={{
-                  display: "flex", alignItems: "center", gap: 6,
-                  padding: "6px 10px", borderRadius: 8,
-                  background: "rgba(234,179,8,0.1)", border: "1px solid rgba(234,179,8,0.4)",
-                  color: "rgba(202,138,4,1)", fontSize: 12,
-                }}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                    <line x1="12" y1="9" x2="12" y2="13"/>
-                    <line x1="12" y1="17" x2="12.01" y2="17"/>
-                  </svg>
-                  当前模型（{selectedProfile?.modelId ?? "未配置"}）不支持图片，发送前请切换到支持视觉的模型（如 claude-3、gpt-4o）
-                </div>
-              )}
-              {uploadPercent !== null && (
-                <div className="composer-upload-progress" role="status">
-                  <span>正在上传 {uploadPercent}%</span>
-                  <progress aria-label="文件上传进度" max={100} value={uploadPercent} />
-                  <button type="button" onClick={() => sendingAttachmentsRef.current?.abort()}>取消上传</button>
-                </div>
-              )}
-              <div className="composer-attachment-grid">
-                {attachedFiles.map((file, i) => (
-                  <div key={`file-${i}`} className="composer-attachment-tile">
-                    <div className="composer-attachment-file" title={file.name}>
-                      <FileText size={22} aria-hidden="true" />
-                      <span>{file.name}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="composer-attachment-remove"
-                      aria-label={`删除待发送文件 ${file.name}`}
-                      onClick={() => removeAttachedFile(i)}
-                    >✕</button>
-                  </div>
-                ))}
-                {pendingImages.map((src, i) => (
-                  <div key={`image-${i}`} className="composer-attachment-tile">
-                    <button
-                      type="button"
-                      className="chat-message-image-button pending-image-preview-button"
-                      aria-label={`预览待发送图片 ${i + 1}`}
-                      onClick={() => setPreviewedMessageImage({ src, alt: `待发送图片 ${i + 1}` })}
-                    >
-                      <img src={src} alt={`待发送图片 ${i + 1}`} />
-                    </button>
-                    <button
-                      type="button"
-                      className="composer-attachment-remove"
-                      aria-label={`删除待发送图片 ${i + 1}`}
-                      onClick={() => removePendingImage(i)}
-                    >✕</button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })()}
+        <CronTaskPanel cronTasks={cronTasks} setCronTasks={setCronTasks} addMessage={addMessage} />
+        <ComposerAttachments attachments={attachments} pendingImages={pendingImages}
+          isNativeRuntime={isNativeRuntime} webShell={webShell} selectedProfile={selectedProfile}
+          setPreviewedMessageImage={setPreviewedMessageImage} />
 
-        {(composerAgentType === "deepseek-harness" || composerAgentType === "opencode") && viewSessionId && window.agentApi?.listSessionBackgroundJobs && (
+        {(composerAgentType === "deepseek-harness" || composerAgentType === "opencode") && viewSessionId && conversationApi?.listSessionBackgroundJobs && (
           <SessionBackgroundJobs key={`background-jobs:${viewSessionId}`} sessionId={viewSessionId} agentType={composerAgentType} />
         )}
         <SessionGoalQueue key={`goal-queue:${viewSessionId}`} queued={goalState.queued}
@@ -6242,104 +4019,9 @@ export default function ChatView({
           insertion={canInsertQueuedGoal ? { mode: canSteerQueuedGoals ? "current" : "next", submit: insertGoal } : undefined}
           onRemove={removeGoal} onReorder={reorderQueuedGoal} />
 
-        {/* Queued messages — shown above input when agent is running */}
-        {(() => {
-          const queuedMsgs = visibleMessages.filter(m => m.isQueued && !m.isGoal);
-          if (queuedMsgs.length === 0) return null;
-          return (
-            <QueuedMessageList key={viewSessionId} messages={queuedMsgs}
-              disabled={queuedMsgs.some(msg => msg.id === editingQueuedId || steeringQueuedMessageIds.has(msg.id)
-                || !canSteerQueuedMessage(msg, hasDurableMessageQueue))}
-              onReorder={reorderQueuedMessage}>
-              {msg => {
-                const isEditing = editingQueuedId === msg.id;
-                const isSaving = !canSteerQueuedMessage(msg, hasDurableMessageQueue);
-                const isSteering = steeringQueuedMessageIds.has(msg.id);
-                return (
-                  <>
-                    <div className="queued-message-content">
-                      <QueuedMessageImages images={msg.images} onPreview={setPreviewedMessageImage} />
-                      {msg.agentName && (
-                        <span className="queued-message-agent">@{msg.agentName}</span>
-                      )}
-                      {isEditing ? (
-                        <input
-                          autoFocus
-                          className="queued-message-edit-input"
-                          value={queuedEditDraft}
-                          onChange={(event) => setQueuedEditDraft(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                              event.preventDefault();
-                              saveQueuedMessageEdit(msg.id);
-                            } else if (event.key === "Escape") {
-                              event.preventDefault();
-                              cancelQueuedMessageEdit();
-                            }
-                          }}
-                          aria-label="编辑排队消息内容"
-                        />
-                      ) : (
-                        <span className="queued-message-text" title={msg.content}>
-                          <UserMessageText text={msg.content} skills={messageSkills} limit={80} />
-                        </span>
-                      )}
-                    </div>
-                    <div className="queued-message-actions">
-                      {canSteerQueuedMessages && (
-                        <button
-                          type="button"
-                          className="queued-message-action queued-message-action--accent"
-                          onClick={() => void handleSteer(msg.id)}
-                          disabled={isSaving || isSteering}
-                          title={isSaving ? "正在保存排队消息" : isSteering ? "正在引导" : "引导到当前对话"}
-                          aria-label={isSaving ? "正在保存排队消息" : isSteering ? "正在引导排队消息" : "引导排队消息到当前对话"}
-                        >
-                          {isSaving || isSteering
-                            ? <LoaderCircle className="spin" size={15} strokeWidth={1.8} aria-hidden="true" />
-                            : <CornerUpRight size={15} strokeWidth={1.8} aria-hidden="true" />}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="queued-message-action"
-                        onClick={() => void copyQueuedMessage(msg.id)}
-                        title={copiedQueuedId === msg.id ? "已复制" : "复制"}
-                        aria-label="复制排队消息"
-                      >
-                        {copiedQueuedId === msg.id
-                          ? <Check size={15} strokeWidth={1.8} aria-hidden="true" />
-                          : <Copy size={15} strokeWidth={1.8} aria-hidden="true" />}
-                      </button>
-                      <button
-                        type="button"
-                        className="queued-message-action"
-                        onClick={() => isEditing ? saveQueuedMessageEdit(msg.id) : beginQueuedMessageEdit(msg.id)}
-                        disabled={isEditing && !queuedEditDraft.trim()}
-                        title={isEditing ? "保存" : "编辑"}
-                        aria-label={isEditing ? "保存排队消息" : "编辑排队消息"}
-                      >
-                        {isEditing
-                          ? <Check size={15} strokeWidth={1.8} aria-hidden="true" />
-                          : <Pencil size={15} strokeWidth={1.8} aria-hidden="true" />}
-                      </button>
-                      <button
-                        type="button"
-                        className="queued-message-action queued-message-action--danger"
-                        onClick={() => deleteQueuedMessage(msg.id)}
-                        title="删除"
-                        aria-label="删除排队消息"
-                      >
-                        <Trash2 size={15} strokeWidth={1.8} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </>
-                );
-              }}
-            </QueuedMessageList>
-          );
-        })()}
-
+        <QueuedMessages queue={queue} visibleMessages={visibleMessages} viewSessionId={viewSessionId}
+          hasDurableMessageQueue={hasDurableMessageQueue} canSteerQueuedMessages={canSteerQueuedMessages}
+          messageSkills={messageSkills} setPreviewedMessageImage={setPreviewedMessageImage} />
         {/* Input box */}
         {failedSkips.map(({ askUser }) => (
           <div key={askUser!.questionId} className="ask-user-skip-notice" role="status">
@@ -6355,6 +4037,12 @@ export default function ChatView({
         )}
         <div ref={pickerAnchorRef} className="composer-anchor" style={{ position: "relative" }}>
 
+        {mcpWarning && mcpWarning.sessionId === viewSessionId && (
+          <div className="parallel-send-notice" role="status" style={{ color: "var(--warning)" }}>
+            <span>{mcpWarning.label}</span>
+            <button type="button" onClick={() => setMcpWarning(null)} aria-label="关闭 MCP 提示">关闭</button>
+          </div>
+        )}
         {parallel.error && <div className="parallel-send-notice" role="alert">{parallel.error}</div>}
         {parallel.failed.map(failure => <div className="parallel-send-notice" role="alert" key={`${failure.member.id}:${failure.message.sourceMessageId}`}>
           <span>{AGENT_LABELS[failure.member.agentType]}：{failure.error}</span>
@@ -6514,7 +4202,7 @@ export default function ChatView({
             aria-label="消息"
             aria-keyshortcuts={prediction.text ? "Tab Enter" : undefined}
             placeholder={prediction.text || (isParallelComposer ? "输入消息，选择接收的 Agent" : codexReleaseState === "released" ? "已停止在 AgentRoam 中使用；Codex Desktop 最长约 30 分钟后可用" : isCompatibilityReadOnly ? (compatibilityStatus === "incompatible" ? "Codex 版本不兼容" : "正在验证会话兼容性") : isReadOnly ? "原客户端使用中，当前只读" : canGuideExternalSession(sessionSummary) ? "补充要求会交给桌面端原会话" : runtimeReady ? (goalMode ? "输入要持续推进的目标" : shouldQueueMessage ? "输入下一条排队消息" : isNewSessionComposer ? "描述你想做的事，第一条消息会创建会话" : "提出后续修改要求") : personalAgentModel?.profileId ? "请在 Bot 设置中重新选择模型" : "请先在设置中配置 API Key")}
-            disabled={!canSubmitComposer}
+            disabled={!canEditComposer}
           />
           {prediction.text && (
             <div className="composer-prediction-actions" onMouseDown={event => event.preventDefault()}>
@@ -6570,7 +4258,7 @@ export default function ChatView({
                     aria-haspopup="menu"
                     aria-expanded={permissionMenuOpen}
                     title={`会话权限：${permissionLabel}`}
-                    disabled={isSavingPermission || (usesNativePermissions && (!viewSessionId || !nativePermissions?.options.length || !window.agentApi?.setSessionNativePermissionPreset))}
+                    disabled={isSavingPermission || (usesNativePermissions && (!viewSessionId || !nativePermissions?.options.length || !conversationApi?.setSessionNativePermissionPreset))}
                     onClick={() => setPermissionMenuOpen((open) => !open)}
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -6911,25 +4599,4 @@ export default function ChatView({
     </MessageMediaWorkspace.Provider>
     </AgentStoreProvider>
   );
-}
-
-function scrollMessageToCenter(
-  container: HTMLElement,
-  target: HTMLElement,
-  behavior: ScrollBehavior = "auto",
-): void {
-  const containerRect = container.getBoundingClientRect();
-  const targetRect = target.getBoundingClientRect();
-  const top = container.scrollTop
-    + targetRect.top
-    - containerRect.top
-    - Math.max(0, (container.clientHeight - targetRect.height) / 2);
-  const reduced = reducedMotion();
-  container.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : behavior });
-  if (!reduced) {
-    target.animate?.([
-      { backgroundColor: "color-mix(in srgb, var(--accent) 14%, transparent)" },
-      { backgroundColor: "transparent" },
-    ], { duration: 650, easing: "ease-out" });
-  }
 }

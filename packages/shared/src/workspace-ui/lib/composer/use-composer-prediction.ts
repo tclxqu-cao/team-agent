@@ -1,3 +1,4 @@
+import { useConversationApi } from "../connection/ConversationApiContext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { followUpFromReply } from "./composer-prediction";
 
@@ -9,6 +10,7 @@ interface PredictionTurn {
 }
 
 export function useComposerPrediction(sessionId: string | null, eligible: boolean, latestTurnId?: string) {
+  const conversationApi = useConversationApi();
   const [live, setLive] = useState<PredictionTurn | null>(null);
   const [result, setResult] = useState<{ turn: PredictionTurn; text: string | null } | null>(null);
   const dismissed = useRef(new Map<string, string>());
@@ -26,7 +28,7 @@ export function useComposerPrediction(sessionId: string | null, eligible: boolea
     if (!turn || !eligible || result?.turn === turn || dismissed.current.get(turn.sessionId) === turn.turnId) return;
     const controller = new AbortController();
     const prediction = turn.localOnly ? null
-      : window.agentApi?.requestComposerPrediction?.(turn.sessionId, turn.turnId, controller.signal);
+      : conversationApi?.requestComposerPrediction?.(turn.sessionId, turn.turnId, controller.signal);
     void Promise.resolve(prediction).catch(() => null).then(text => {
       if (controller.signal.aborted || dismissed.current.get(turn.sessionId) === turn.turnId) return;
       setResult({ turn, text: text || followUpFromReply(turn.reply) });

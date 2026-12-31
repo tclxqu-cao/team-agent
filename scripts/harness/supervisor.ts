@@ -188,7 +188,7 @@ module.exports = {
           { ...verificationEnv, HARNESS_CANDIDATE_ROOT: root }, config.verificationTimeoutMs, signal);
         // Fixed command and tests come from the baseline snapshot; source edits cannot touch tests.
         const regressionCommand = [config.nodeExecutable, join(stable, 'node_modules/vitest/vitest.mjs'),
-          'run', '--config', testConfig, 'packages/core/src/domain/agent', 'packages/ca-agent/src/application/run', 'packages/ca-agent/src/infrastructure/RunCheckpointStore.test.ts',
+          'run', '--config', testConfig, 'packages/core/src/domain/agent', 'packages/agents/ca-agent/src/application/run', 'packages/agents/ca-agent/src/infrastructure/RunCheckpointStore.test.ts',
           '--pool=forks', '--maxWorkers=1', '--minWorkers=1', '--no-file-parallelism', '--no-cache'];
         const oldRegression = await verify(regressionCommand, stable);
         if (oldRegression.code !== 0) throw new Error(`Baseline regressions fail; cannot assess candidate: ${oldRegression.output.slice(-6000)}`);

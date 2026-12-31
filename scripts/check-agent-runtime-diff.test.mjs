@@ -10,9 +10,9 @@ test("parses ordinary and rename name-status output", () => {
 });
 
 for (const [agent, source, sourceTest] of [
-  ["codex", "packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts", "packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts"],
-  ["claude", "packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.ts", "packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.test.ts"],
-  ["opencode", "packages/native-runtime/src/agent-runtime/opencode/opencode-server-client.ts", "packages/native-runtime/src/agent-runtime/opencode/opencode-server-client.test.ts"],
+  ["codex", "packages/agents/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts", "packages/agents/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts"],
+  ["claude", "packages/agents/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.ts", "packages/agents/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.test.ts"],
+  ["opencode", "packages/agents/native-runtime/src/agent-runtime/opencode/opencode-server-client.ts", "packages/agents/native-runtime/src/agent-runtime/opencode/opencode-server-client.test.ts"],
 ]) {
   test(`accepts the ${agent} adapter allowlist with its test`, () => {
     assert.doesNotThrow(() => validateRuntimeDiff({ agent, changes: changed(source, sourceTest) }));
@@ -21,20 +21,20 @@ for (const [agent, source, sourceTest] of [
 
 test("accepts a shared broker change with its regression test", () => {
   assert.doesNotThrow(() => validateRuntimeDiff({ agent: "codex", changes: changed(
-    "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts",
-    "packages/native-runtime/src/agent-runtime/broker/runtime-coordinator.ts",
-    "packages/native-runtime/src/agent-runtime/broker/socket-server.ts",
-    "packages/native-runtime/src/agent-runtime/broker/sqlite-state.ts",
-    "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts",
+    "packages/agents/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts",
+    "packages/agents/native-runtime/src/agent-runtime/broker/runtime-coordinator.ts",
+    "packages/agents/native-runtime/src/agent-runtime/broker/socket-server.ts",
+    "packages/agents/native-runtime/src/agent-runtime/broker/sqlite-state.ts",
+    "packages/agents/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts",
   ) }));
   assert.throws(() => validateRuntimeDiff({ agent: "codex", changes: changed(
-    "packages/native-runtime/src/agent-runtime/broker/sqlite-state.ts",
+    "packages/agents/native-runtime/src/agent-runtime/broker/sqlite-state.ts",
   ) }), /requires .*native-runtime-broker\.test\.ts/);
 });
 
 test("rejects a behavioral source change without a matching test", () => {
   assert.throws(() => validateRuntimeDiff({ agent: "opencode", changes: changed(
-    "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts",
+    "packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts",
   ) }), /requires .*opencode-runtime-adapter\.test\.ts/);
 });
 
@@ -66,8 +66,8 @@ test("rejects package script injection", () => {
 
 test("rejects deletions, renames, and submodules", () => {
   assert.throws(() => validateRuntimeDiff({ agent: "codex", changes: [
-    { status: "D", path: "packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts" },
-    { status: "R100", oldPath: "old.ts", path: "packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts" },
+    { status: "D", path: "packages/agents/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts" },
+    { status: "R100", oldPath: "old.ts", path: "packages/agents/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts" },
     { status: "A", path: "bun.lock", mode: "160000" },
   ] }), /deletions.*renames.*submodules/s);
 });
@@ -102,8 +102,8 @@ test("accepts a Claude SDK bump in the native-runtime manifest", () => {
   after.dependencies["@anthropic-ai/claude-agent-sdk"] = "^0.3.260";
   assert.doesNotThrow(() => validateRuntimeDiff({
     agent: "claude",
-    changes: changed("packages/native-runtime/package.json"),
-    packageDiffs: [{ path: "packages/native-runtime/package.json", before, after }],
+    changes: changed("packages/agents/native-runtime/package.json"),
+    packageDiffs: [{ path: "packages/agents/native-runtime/package.json", before, after }],
   }));
 });
 
@@ -146,3 +146,15 @@ function launcherPackage(version) {
     publishConfig: { access: "public", tag: "preview" },
   };
 }
+
+test("keeps nested runtime changes paired with the owning behavior tests", () => {
+  const root = "packages/agents/native-runtime/src/agent-runtime";
+  const source = root + "/codex/history/codex-messages.ts";
+  assert.throws(() => validateRuntimeDiff({ agent: "codex", changes: changed(source) }), /requires .*codex-runtime-adapter.test.ts/);
+  assert.doesNotThrow(() => validateRuntimeDiff({ agent: "codex", changes: changed(
+    source, root + "/codex/codex-runtime-adapter.test.ts",
+  ) }));
+  assert.throws(() => validateRuntimeDiff({ agent: "codex", changes: changed(
+    root + "/codex/other/codex-file.ts",
+  ) }), /outside the codex runtime upgrade allowlist/);
+});

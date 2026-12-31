@@ -1,4 +1,5 @@
 import type { Database } from "better-sqlite3";
+import type { AccountActivity, PasswordRecord } from "../../../domain/auth/index.js";
 import type { AuthSession, AuthStore, CloudDevice, CreateAuthSessionInput, CreateUserInput, InviteCode, User } from "../../../domain/auth/index.js";
 import { getDatabase } from "../sqlite/SQLiteDatabase.js";
 
@@ -36,6 +37,25 @@ export class SQLiteAuthStore implements AuthStore {
 
   findUserById(id: string): User | null { const row = this.db.prepare("SELECT * FROM users WHERE id = ?").get(id) as UserRow | undefined; return row ? this.rowToUser(row) : null; }
   findUserByNormalizedUsername(username: string): User | null { const row = this.db.prepare("SELECT * FROM users WHERE username_normalized = ?").get(username) as UserRow | undefined; return row ? this.rowToUser(row) : null; }
+
+  recordActivity(event: AccountActivity): void {
+    this.db.prepare(`INSERT INTO account_activity (user_id, category, operation, source, ip, status, occurred_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(event.userId, event.category, event.operation, event.source, event.ip, event.status, event.occurredAt);
+  }
+
+  changePassword(user: User, sessionId: string, password: PasswordRecord, ip: string, now: string): boolean {
+    return this.db.transaction(() => {
+      const result = this.db.prepare(`UPDATE users SET password_hash = ?, password_salt = ?, password_version = ?, password_changed_at = ?
+        WHERE id = ? AND password_hash = ? AND EXISTS (
+          SELECT 1 FROM auth_sessions WHERE id = ? AND user_id = users.id AND revoked_at IS NULL AND expires_at > ?
+        )`).run(password.hash, password.salt, password.version, now, user.id, user.passwordHash, sessionId, now);
+      if (!result.changes) return false;
+      this.revokeUserSessions(user.id, sessionId, now);
+      this.recordActivity({ userId: user.id, category: "configuration", operation: "修改密码", source: "网页", ip, status: 200, occurredAt: now });
+      return true;
+    }).immediate();
+  }
 
   createSession(input: CreateAuthSessionInput): AuthSession {
     this.db.prepare(`INSERT INTO auth_sessions (id, user_id, token_hash, csrf_hash, ws_nonce_hash, ws_nonce_expires_at, device_id, device_name, user_agent, created_at, last_seen_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)

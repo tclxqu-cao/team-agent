@@ -16,7 +16,7 @@ const nextConfig = {
   ...(allowedDevOrigins.length ? { allowedDevOrigins } : {}),
   experimental: {
     externalDir: true,
-    serverComponentsExternalPackages: ["@anthropic-ai/claude-agent-sdk", "@agent/core", "@agent/computer-use", "@agent/native-runtime"],
+    serverComponentsExternalPackages: ["@anthropic-ai/claude-agent-sdk", "@agent/core", "@agent/computer-use", "@agent/native-runtime", "@agent/cloud", "@agent/channels", "@agent/collaboration"],
   },
   webpack: (config, { isServer }) => {
     config.resolve.alias = {
@@ -37,7 +37,7 @@ const nextConfig = {
     if (isServer) config.externals.push({ "ca-agent/host": "commonjs ca-agent/host", "ca-agent/sdk": "commonjs ca-agent/sdk" });
     // These ESM packages are shipped beside the server. Bundling their
     // createRequire(import.meta.url) embeds the build host's absolute path.
-    if (isServer) for (const name of ["@agent/core", "@agent/computer-use", "@agent/native-runtime"]) {
+    if (isServer) for (const name of ["@agent/core", "@agent/computer-use", "@agent/native-runtime", "@agent/cloud", "@agent/channels", "@agent/collaboration"]) {
       config.externals.push({ [name]: `commonjs ${name}` });
     }
     return config;

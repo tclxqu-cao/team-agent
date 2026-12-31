@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 
 export const workspaceHeaderActionIds = [
   "changes", "files", "replace-task", "receipts", "session-desktop", "top-tools",
-  "running", "split", "groups", "bots", "calendar", "model-quotas", "phone", "cloud-account", "desktop-live",
-  "appearance", "welcome-portrait", "settings", "update", "background",
-  "refresh", "terminal", "install", "computers", "default-home", "shortcuts", "codex-check", "open-page", "release-codex",
+  "new-session", "groups", "bots", "calendar", "phone", "cloud-account", "desktop-live",
+  "appearance", "welcome-portrait", "settings", "update",
+  "refresh", "terminal", "install", "computers", "codex-check", "open-page", "release-codex",
 ] as const;
 
 export type WorkspaceHeaderActionId = typeof workspaceHeaderActionIds[number];

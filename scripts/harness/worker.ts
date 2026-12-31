@@ -1,7 +1,7 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { FileRunCheckpointStore } from '../../packages/ca-agent/src/infrastructure/RunCheckpointStore.js';
+import { FileRunCheckpointStore } from '../../packages/agents/ca-agent/src/infrastructure/RunCheckpointStore.js';
 import { writeJson } from './state.js';
 
 // This entry point and persistence code run from the pinned stable snapshot.
@@ -10,7 +10,7 @@ const [versionRoot, taskFile, runDirectory] = process.argv.slice(2);
 const task = JSON.parse(await readFile(taskFile, 'utf8'));
 const emit = (event: unknown) => process.stdout.write(JSON.stringify(event) + '\n');
 try {
-  const currentBuilder = join(versionRoot, 'packages/ca-agent/src/bootstrap/AgentBuilder.ts');
+  const currentBuilder = join(versionRoot, 'packages/agents/ca-agent/src/bootstrap/AgentBuilder.ts');
   const builderSource = await access(currentBuilder).then(() => currentBuilder,
     async () => {
       const former = join(versionRoot, 'packages/core/src/bootstrap/AgentBuilder.ts');

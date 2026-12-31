@@ -41,10 +41,8 @@ export class MCPClient implements IMCPClient {
 
   /** Reject and clean up every in-flight request (transport died or shutdown). */
   private flushPendingRequests(message: string): void {
-    for (const [id, timeout] of this.pendingTimeouts) {
-      clearTimeout(timeout);
-      const pending = this.pendingRequests.get(id);
-      if (pending) pending({ jsonrpc: "2.0", id, error: { code: -1, message } });
+    for (const [id, pending] of this.pendingRequests) {
+      pending({ jsonrpc: "2.0", id, error: { code: -1, message } });
     }
     this.pendingTimeouts.clear();
     this.pendingRequests.clear();
@@ -80,6 +78,12 @@ export class MCPClient implements IMCPClient {
       });
 
       this.process = proc;
+      // A child that closes stdin during startup can signal EPIPE before exit.
+      proc.stdin.on("error", (error) => {
+        this._connected = false;
+        this.flushPendingRequests(error.message);
+        reject(error);
+      });
 
       const rl = createInterface({ input: proc.stdout! });
 
@@ -419,6 +423,11 @@ export class MCPClient implements IMCPClient {
           return;
         }
         this.sseRes = res;
+        const endpointTimer = setTimeout(() => {
+          res.destroy();
+          reject(new Error("MCP SSE endpoint timed out"));
+        }, 15000);
+        res.once("close", () => clearTimeout(endpointTimer));
         let buffer = "";
         let eventType = "";
         let data = "";
@@ -443,6 +452,7 @@ export class MCPClient implements IMCPClient {
                   this.ssePostUrl = data;
                 }
                 if (!initialized) {
+                  clearTimeout(endpointTimer);
                   initialized = true;
                   this.sendRequestSSE("initialize", {
                     protocolVersion: "2024-11-05",
@@ -466,8 +476,13 @@ export class MCPClient implements IMCPClient {
           }
         });
 
-        res.on("error", (err) => { this._connected = false; reject(err); });
-        res.on("end", () => { this._connected = false; });
+        const closed = (error: Error) => {
+          this._connected = false;
+          this.flushPendingRequests(error.message);
+          reject(error);
+        };
+        res.on("error", closed);
+        res.on("end", () => closed(new Error("MCP SSE connection closed")));
       });
 
       req.on("error", reject);

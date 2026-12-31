@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "baseUrl": ".",
+    "paths": {
+      "@agent/core": ["../core/dist"],
+      "@agent/computer-use": ["../capabilities/computer-use/dist"],
+      "@agent/native-runtime": ["../agents/native-runtime/dist"]
+    }
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

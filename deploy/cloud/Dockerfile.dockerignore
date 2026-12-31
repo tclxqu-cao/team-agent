@@ -5,6 +5,7 @@
 !scripts
 scripts/*
 !scripts/dev-mobile-pairing.mjs
+!scripts/prepare-source-remote-helper.mjs
 !packages
 !packages/**
 packages/**/node_modules

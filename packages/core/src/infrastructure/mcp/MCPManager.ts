@@ -5,31 +5,32 @@ import { z } from "zod";
 
 export class MCPManager implements IMCPManager {
   private readonly clients = new Map<string, IMCPClient>();
+  private readonly registeredTools = new Map<string, string[]>();
 
   constructor(private readonly toolRegistry?: IToolRegistry) {}
 
   async connectServer(config: MCPServerConfig): Promise<IMCPClient> {
     const client = new MCPClient(config.id);
-    await client.connect(config);
-    this.clients.set(config.id, client);
-
-    if (this.toolRegistry) {
-      await this.registerMCPTools(client);
+    const registered: string[] = [];
+    try {
+      await client.connect(config);
+      if (this.toolRegistry) await this.registerMCPTools(client, registered);
+      this.clients.set(config.id, client);
+      this.registeredTools.set(config.id, registered);
+      return client;
+    } catch (error) {
+      client.disconnect();
+      for (const name of registered) this.toolRegistry?.unregister(name);
+      throw error;
     }
-
-    return client;
   }
 
   async disconnectServer(serverId: string): Promise<void> {
     const client = this.clients.get(serverId);
     if (client) {
-      // Unregister tools from this server
-      if (this.toolRegistry) {
-        const tools = await client.listTools().catch(() => []);
-        for (const tool of tools) {
-          this.toolRegistry.unregister(`mcp_${serverId}_${tool.name}`);
-        }
-      }
+      // A failed transport may never answer a second tools/list during cleanup.
+      for (const name of this.registeredTools.get(serverId) ?? []) this.toolRegistry?.unregister(name);
+      this.registeredTools.delete(serverId);
       client.disconnect();
       this.clients.delete(serverId);
     }
@@ -62,7 +63,7 @@ export class MCPManager implements IMCPManager {
     return result;
   }
 
-  private async registerMCPTools(client: IMCPClient): Promise<void> {
+  private async registerMCPTools(client: IMCPClient, registered: string[]): Promise<void> {
     const tools = await client.listTools();
     for (const mcpTool of tools) {
       const toolName = `mcp_${client.serverId}_${mcpTool.name}`;
@@ -81,6 +82,7 @@ export class MCPManager implements IMCPManager {
         },
       };
       this.toolRegistry?.register(mcpToolAdapter);
+      registered.push(toolName);
     }
   }
 }

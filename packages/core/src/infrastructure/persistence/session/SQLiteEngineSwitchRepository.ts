@@ -296,6 +296,10 @@ export class SQLiteEngineSwitchRepository implements EngineSwitchRepository {
       this.db.prepare("UPDATE context_handoffs SET status = 'consumed', consumed_at = ? WHERE id = ? AND status = 'pending'")
         .run(consumedAt, id);
     },
+    markFailed: (id: string, failedAt: string): void => {
+      this.db.prepare("UPDATE context_handoffs SET status = 'failed', consumed_at = ? WHERE id = ? AND status = 'pending'")
+        .run(failedAt, id);
+    },
     supersedePendingForThread: (threadKey: string, at: string): void => {
       this.db.prepare(`
         UPDATE context_handoffs SET status = 'superseded', consumed_at = ?

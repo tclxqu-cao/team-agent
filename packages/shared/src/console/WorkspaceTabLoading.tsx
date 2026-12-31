@@ -1,14 +1,12 @@
 "use client";
 
-import { Bot, CalendarDays, ChartPie, Globe, LayoutGrid, MessagesSquare, MonitorUp, SquareTerminal, UsersRound } from "lucide-react";
+import { Bot, CalendarDays, Globe, LayoutGrid, MessagesSquare, MonitorUp, SquareTerminal, UsersRound } from "lucide-react";
 import "./workspace-tab-loading.css";
 
 const tabLoading = {
   webapp: { icon: MessagesSquare, label: "AGENTS", message: "正在打开 Agents", caption: "正在准备会话与工作区" },
   bots: { icon: Bot, label: "MY BOTS", message: "正在打开 Bot", caption: "正在读取 Bot 与会话" },
   calendar: { icon: CalendarDays, label: "CALENDAR", message: "正在打开日历", caption: "正在读取日程与待办" },
-  "model-quotas": { icon: ChartPie, label: "MODEL QUOTAS", message: "正在读取模型额度", caption: "正在查询账号与模型的剩余额度" },
-  "session-dashboard": { icon: UsersRound, label: "AGENT COLLABORATION", message: "正在打开会话 Dashboard", caption: "正在核对运行会话与待决策事项" },
   "collaboration-dashboard": { icon: UsersRound, label: "AGENT COLLABORATION", message: "正在打开群聊列表", caption: "正在加载已保存的群聊" },
   collaboration: { icon: UsersRound, label: "AGENT COLLABORATION", message: "正在进入群聊", caption: "正在加载群成员与聊天记录" },
   "remote-desktop": { icon: MonitorUp, label: "REMOTE DESKTOP", message: "正在打开远程桌面", caption: "正在准备桌面与连接" },

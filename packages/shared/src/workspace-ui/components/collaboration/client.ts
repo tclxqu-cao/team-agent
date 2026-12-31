@@ -1,4 +1,4 @@
-import type { CollaborationCommand } from "@agent/core/browser";
+import type { CollaborationCommand } from "@agent/collaboration/browser";
 import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
 
 export async function collaborationRequest<T>(

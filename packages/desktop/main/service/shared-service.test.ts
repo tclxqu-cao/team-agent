@@ -3,11 +3,13 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { WebSocketServer } from "ws";
+import { listenLanWorkspace } from "../../../cloud/src/devices/infrastructure/lan-workspace.mjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDesktopDiscovery } from "../../../server/lib/pairing/desktop-discovery.mjs";
-import { SharedServiceConnection, serviceApiUrl, validDescriptor, type TerminalSocketFrame } from "./shared-service";
+import { PRIMARY_DESKTOP_LIVE_ID } from "@agent/core/browser";
+import { isTerminalSocketInput, readRemoteDesktopTarget, SharedServiceConnection, serviceApiUrl, validDescriptor, type TerminalSocketFrame } from "./shared-service";
 import type { RuntimeBootstrapStatus } from "../runtime/runtime-bootstrap";
 
 const closers: Array<() => Promise<void>> = [];
@@ -31,6 +33,68 @@ async function fixture(request?: typeof fetch) {
   return { root, client, start };
 }
 describe("desktop shared service", () => {
+  const privateInterface = Object.values(networkInterfaces()).flat().some(entry => entry && !entry.internal
+    && entry.family === "IPv4" && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(entry.address));
+  it.runIf(privateInterface)("opens a pinned LAN remote desktop and asks for a fresh relay route if its socket cannot connect", async () => {
+    const accountId = randomUUID();
+    const deviceId = randomUUID();
+    const nonce = "b".repeat(43);
+    const gateway = new WebSocketServer({ noServer: true });
+    gateway.on("connection", socket => socket.on("message", message => socket.send(message.toString())));
+    const lan = await listenLanWorkspace({
+      handle: (_req, res) => res.writeHead(404).end(),
+      upgrade: (req, socket, head) => {
+        if (new URLSearchParams(req.url?.split("?")[1]).get("nonce") !== nonce) { socket.destroy(); return; }
+        gateway.handleUpgrade(req, socket, head, peer => gateway.emit("connection", peer));
+      },
+    });
+    closers.push(async () => { gateway.close(); lan.close(); });
+    const route = lan.route()!;
+    const attempts: string[] = [];
+    const { client, start } = await fixture();
+    await start("controller", (req, res) => {
+      if (req.url === "/api/desktop/cloud-account") {
+        res.end(JSON.stringify({ loggedIn: true, accountId, deviceId: randomUUID(), directory: { devices: [{ id: deviceId }] } }));
+        return;
+      }
+      if (req.headers["x-agentroam-relay-only"] === "1") {
+        attempts.push("relay");
+        res.writeHead(409).end(JSON.stringify({ error: { message: "测试中继已收到回退请求" } }));
+        return;
+      }
+      attempts.push("lan");
+      res.end(JSON.stringify({ nonce, lan: { origin: `https://${route.addresses[0]}:${route.port}`, certificate: route.certificate } }));
+    });
+    const frames: TerminalSocketFrame[] = [];
+    closers.push(async () => client.stop("live"));
+    await client.openTerminal("live", frame => frames.push(frame), "remote-desktop", { accountId, deviceId });
+    const input = JSON.stringify({ type: "browser:watch", sessionId: PRIMARY_DESKTOP_LIVE_ID });
+    client.sendTerminal("live", input);
+    await vi.waitFor(() => expect(frames).toEqual([{ type: "open" }, { type: "data", data: input }]));
+    expect(attempts).toEqual(["lan"]);
+    client.stop("live");
+    lan.close();
+    await expect(client.openTerminal("live", () => {}, "remote-desktop", { accountId, deviceId }))
+      .rejects.toThrow("测试中继已收到回退请求");
+    expect(attempts).toEqual(["lan", "lan", "relay"]);
+  });
+
+  it("limits the remote desktop socket to the selected device and its primary desktop", () => {
+    const accountId = randomUUID();
+    const deviceId = randomUUID();
+    const url = new URL("file:///agentroam/index.html");
+    url.searchParams.set("workspaceAccount", accountId);
+    url.searchParams.set("workspaceDevice", deviceId);
+    expect(readRemoteDesktopTarget(url.href)).toEqual({ accountId, deviceId });
+    url.searchParams.set("workspaceDevice", "cloud");
+    expect(() => readRemoteDesktopTarget(url.href)).toThrow("请先选择远程电脑");
+    const accepts = (type: string, sessionId?: string) => isTerminalSocketInput(JSON.stringify({ type, sessionId }), "remote-desktop");
+    expect(accepts("browser:takeover", PRIMARY_DESKTOP_LIVE_ID)).toBe(true);
+    expect(accepts("browser:watch", "another-session")).toBe(false);
+    expect(accepts("browser:publish", PRIMARY_DESKTOP_LIVE_ID)).toBe(false);
+    expect(accepts("term:start")).toBe(false);
+    expect(isTerminalSocketInput(Uint8Array.of(1, 1, 0, 0, 0, 0), "remote-desktop")).toBe(false);
+  });
   it("removes exited instances before probing a reused port and leaves unrelated files alone", async () => {
     const request = vi.fn(fetch);
     const { root, start, client } = await fixture(request);
@@ -139,7 +203,7 @@ describe("desktop shared service", () => {
     expect(status.connected).toBe(true); expect(JSON.stringify(status)).not.toContain('"token"');
     expect(JSON.parse((await client.json("/api/settings", "GET")).body)).toEqual({ name: "one" });
   });
-  it("authenticates separate loopback sockets for terminal input and read-only desktop preview", async () => {
+  it("authenticates loopback sockets for terminal, read-only preview and full desktop tabs", async () => {
     const { client, start } = await fixture();
     let desktopToken: string | undefined;
     const { server } = await start("terminal", (req, res) => {
@@ -196,6 +260,18 @@ describe("desktop shared service", () => {
     client.sendTerminal("bot-preview", '{"type":"browser:takeover"}');
     client.sendTerminal("bot-preview", observe);
     await vi.waitFor(() => expect(received).toEqual([{ binary: false, bytes: [...Buffer.from(observe)] }]));
+    client.stop("bot-preview");
+    await vi.waitFor(() => expect(websocket.clients.size).toBe(0));
+
+    received.length = 0;
+    const desktopFrames: TerminalSocketFrame[] = [];
+    await client.openTerminal("local-desktop-tab", frame => desktopFrames.push(frame), "local-remote-desktop");
+    await vi.waitFor(() => expect(desktopFrames[0]).toEqual({ type: "open" }));
+    const takeover = JSON.stringify({ type: "browser:takeover", sessionId: PRIMARY_DESKTOP_LIVE_ID });
+    client.sendTerminal("local-desktop-tab", startRequest);
+    client.sendTerminal("local-desktop-tab", input);
+    client.sendTerminal("local-desktop-tab", takeover);
+    await vi.waitFor(() => expect(received).toEqual([{ binary: false, bytes: [...Buffer.from(takeover)] }]));
   });
   it("does not switch data sources after disconnect, but reconnects to the same data directory", async () => {
     const { client, start } = await fixture(); const first = await start("one"); await client.status();

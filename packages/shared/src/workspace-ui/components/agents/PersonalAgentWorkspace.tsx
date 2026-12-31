@@ -8,6 +8,7 @@ import { SESSION_DASHBOARD_NAVIGATE } from "../../../contracts/session-dashboard
 import { resolveDashboardSession } from "../../lib/workspaces/dashboard-session-navigation";
 import { personalAgentDispatchTarget, readPersonalAgentDelegationReceipt, readPersonalAgentDispatchReceipt } from "../../lib/agents/personal-agent-dispatch";
 import type { SessionHistorySeed } from "../../lib/session-history/session-history";
+import { showBotMainPreview } from "../../stores/sessionPreviewStore";
 import { createAgentStore, type ChatMessage } from "../../stores/agentStore";
 import { useQuestionClosures } from "../../lib/chat/question-closures";
 import { hasPendingSessionQuestion } from "../../lib/workspaces/sidebar-session-status";
@@ -19,6 +20,7 @@ import { postWebArtifactOpen } from "../../../browser/artifact-links";
 import { PERSONAL_AGENT_SESSION_ID, isPersonalAgentSessionId, type PersonalAgentBot, type PersonalAgentConversation, type PersonalAgentConversationPage, type PersonalAgentDirectory } from "../../../contracts/personal-agent";
 import { MOBILE_BOT_HOME, MOBILE_BOT_MORE, MOBILE_BOT_SETTINGS, type MobileBotHome } from "../../../console/mobile-bot-home";
 import ChatView from "../chat/ChatView";
+import SidebarScrollArea from "../sessions/SidebarScrollArea";
 import ChatHeaderActions, { type ChatHeaderActionsProps } from "../chat/ChatHeaderActions";
 import { buildContextUsageView } from "../chat/ContextUsageBar";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
@@ -46,11 +48,13 @@ interface WorkspaceProps {
   fileWorkspace?: ReactNode;
   visible?: boolean;
   workspaceHeaderActions?: ChatHeaderActionsProps;
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
 }
 
-export default function PersonalAgentWorkspace({ sessionRequest, inline = false, botTarget, onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions }: WorkspaceProps) {
+export default function PersonalAgentWorkspace({ sessionRequest, inline = false, botTarget, onOpenExecution, onOpenArtifact, fileWorkspace, visible = true, workspaceHeaderActions, sidebarCollapsed, onToggleSidebar }: WorkspaceProps) {
   const skin = useUIStore(state => state.skin);
-  const layout = useUIStore(state => state.layout);
+  const layout = useUIStore(state => state.navigationLayout);
   useEffect(() => { document.documentElement.dataset.skin = skin; }, [skin]);
   const serviceConnected = useServiceConnected();
   const [agentStore] = useState(() => createAgentStore());
@@ -466,7 +470,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
     return <WorkspaceTabLoading tab="bots" />;
   }
 
-  return <section className={`personal-agent-workspace layout-${layout}${desktopBot ? " personal-agent-workspace--desktop" : ""}${mobileHome ? ` personal-agent-workspace--mobile${railCollapsed ? " is-rail-collapsed" : ""}` : ""}`} aria-label="我的 Bot">
+  return <section className={`personal-agent-workspace layout-${layout}${inline ? " personal-agent-workspace--inline" : ""}${desktopBot ? " personal-agent-workspace--desktop" : ""}${mobileHome ? ` personal-agent-workspace--mobile${railCollapsed ? " is-rail-collapsed" : ""}` : ""}`} aria-label="我的 Bot">
     <SessionCompletionTracker viewedSessionId={visible && !opening ? current?.session.id ?? null : null} />
     {!mobileHome && !inline && drawerOpen && <button type="button" className="personal-agent-workspace-scrim" aria-label="收起 Bot 列表" onClick={() => setDrawerOpen(false)} />}
     {narrow && inspectorVisible && <button type="button" className="personal-agent-workspace-scrim" aria-label="收起会话详情" onClick={() => setInspectorOpen(false)} />}
@@ -510,7 +514,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
       <label className="personal-agent-search"><Search size={15} aria-hidden="true" />
         <input aria-label="搜索 Bot" placeholder="搜索 Bot" value={filter} onChange={event => setFilter(event.target.value)} />
       </label>
-      <div className="app-sidebar-scroll personal-agent-workspace-list">
+      <SidebarScrollArea className="personal-agent-workspace-list">
         {bots?.length === 0 && <p className="personal-agent-empty">{filter.trim() ? "没有匹配的 Bot。" : "还没有 Bot。"}</p>}
         <ul className="personal-agent-list">
           {bots?.filter(bot => !desktopBot || activeBotId !== bot.id).map(bot => <li key={bot.id} className={`sidebar-row personal-agent-list-row${activeBotId === bot.id ? " sidebar-row-active" : ""}`}>
@@ -565,7 +569,7 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
             <p className="personal-agent-empty" role="status">正在加载会话…</p>
           ) : conversationList.items.length === 0 && <p className="personal-agent-empty">暂无会话</p>}
         </>}
-      </div>
+      </SidebarScrollArea>
       {desktopBot && <button type="button" className="personal-agent-defaults" onClick={() => setGlobalSettingsOpen(true)}>
         <Settings2 size={16} aria-hidden="true" /><span>Bot 默认设置</span><ChevronRight size={16} aria-hidden="true" />
       </button>}
@@ -573,6 +577,9 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
     <div className="personal-agent-workspace-chat">
       {current ? <ChatView agentStore={agentStore} selectedSessionId={current.session.id} sessionTitle={current.session.title}
         sessionSummary={current.session} initialSessionHistory={current.initialHistory}
+        onMessageSent={(id, text, messageId) => {
+          if (activeBot) showBotMainPreview(activeBot.mainSessionId, id, text, messageId);
+        }}
         assistantAvatar={<PersonalAgentAvatar connected={connected} src={activeBot?.avatarDataUrl} botId={current.botId} />}
         personalAgentModel={{
           conversationEngine: activeBot?.conversationEngine,
@@ -583,10 +590,12 @@ export default function PersonalAgentWorkspace({ sessionRequest, inline = false,
         sessionDesktopEnabled={visible}
         sessionNavigationPending={opening} onOpenArtifact={desktopBot ? openBotArtifact : openArtifact}
         chatHeaderLeading={mobileHome || inline ? undefined : openListButton}
-        paneControls={desktopHeaderActions}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={onToggleSidebar}
+        headerControls={desktopHeaderActions}
         workspaceHeaderActions={workspaceHeaderActions}
         desktopBot={desktopBot ? {
-          name: activeBot?.name,
+          name: inline ? undefined : activeBot?.name,
           execution: inspectorVisible && inspectorTab === "execution" ? executionTarget : null,
           files: inspectorVisible && inspectorTab === "files" ? filesTarget : null,
           onOpenFiles: openBotArtifact,

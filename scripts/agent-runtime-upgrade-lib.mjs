@@ -15,19 +15,19 @@ export const AGENTROAM_PACKAGES = [
 ];
 
 const RELEASE_PACKAGE_FILES = [
-  "packages/runtime-darwin-arm64/package.json",
-  "packages/runtime-win32-x64/package.json",
-  "packages/cloudflared-darwin-arm64/package.json",
-  "packages/cloudflared-win32-x64/package.json",
+  "packages/distribution/runtime/darwin-arm64/package.json",
+  "packages/distribution/runtime/win32-x64/package.json",
+  "packages/distribution/cloudflared/darwin-arm64/package.json",
+  "packages/distribution/cloudflared/win32-x64/package.json",
   "packages/cli/package.json",
   "packages/desktop/package.json",
 ];
 
 const RELEASE_MANIFEST_FILES = [
-  "packages/runtime-darwin-arm64/manifest.json",
-  "packages/runtime-win32-x64/manifest.json",
-  "packages/cloudflared-darwin-arm64/manifest.json",
-  "packages/cloudflared-win32-x64/manifest.json",
+  "packages/distribution/runtime/darwin-arm64/manifest.json",
+  "packages/distribution/runtime/win32-x64/manifest.json",
+  "packages/distribution/cloudflared/darwin-arm64/manifest.json",
+  "packages/distribution/cloudflared/win32-x64/manifest.json",
 ];
 
 // 版本号已收敛到 `packages/cli/package.json` 单一源头：CLI 运行时代码
@@ -42,18 +42,18 @@ const AGENT_TEXT_FILES = {
     // Codex installs follow latest; upgrades only move the tested baseline and fixtures.
     ["packages/cli/src/runtime/runtime-manager.test.ts", 1],
     ["packages/cli/src/service/service-command.test.ts", 1],
-    ["packages/native-runtime/src/agent-runtime/codex/codex-session-compatibility.test.ts", 6],
-    ["packages/native-runtime/src/agent-runtime/codex/codex-session-disk-catalog.test.ts", 15],
-    ["packages/native-runtime/src/agent-runtime/codex/codex-session-disk-catalog.bench.test.ts", 1],
-    ["packages/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts", 2],
-    ["packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts", 1],
-    ["packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts", 8],
-    ["packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts", 1],
+    ["packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-compatibility.test.ts", 7],
+    ["packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-disk-catalog.test.ts", 15],
+    ["packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-disk-catalog.bench.test.ts", 1],
+    ["packages/agents/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts", 2],
+    ["packages/agents/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts", 1],
+    ["packages/agents/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts", 8],
+    ["packages/agents/native-runtime/src/agent-runtime/session/unified-session-service.test.ts", 1],
   ],
   claude: [],
   opencode: [
     ["packages/cli/src/runtime/runtime-manager.test.ts", 1],
-    ["packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts", 1],
+    ["packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts", 1],
   ],
 };
 
@@ -61,7 +61,7 @@ const DEPENDENCY_FILES = [
   "packages/desktop/package.json",
   // The Claude/OpenCode adapters moved to @agent/native-runtime, so the SDK pins
   // live in its manifest too; keep this list aligned with the upgrade allowlist.
-  "packages/native-runtime/package.json",
+  "packages/agents/native-runtime/package.json",
   "packages/server/package.json",
 ];
 
@@ -196,7 +196,7 @@ export async function checkRuntimeVersionDrift(root, options = {}) {
     if (compareStableSemver(manifest.opencode.cliVersion, minimum) < 0) {
       issues.push(`OpenCode managed runtime must be >=${minimum}`);
     }
-    await checkTextValue(io, root, "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts", /const OPENCODE_MINIMUM_VERSION = "([^"]+)";/, minimum, "OpenCode minimum runtime", issues);
+    await checkTextValue(io, root, "packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts", /const OPENCODE_MINIMUM_VERSION = "([^"]+)";/, minimum, "OpenCode minimum runtime", issues);
   } catch (error) {
     issues.push(`OpenCode minimum runtime: ${error.message}`);
   }

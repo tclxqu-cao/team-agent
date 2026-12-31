@@ -18,6 +18,7 @@ export interface CloudAccountConfig {
   serverUrl: string;
   installationId: string;
   accountId: string;
+  displayName?: string;
   deviceId: string;
   nodeId: string;
   deviceName: string;
@@ -44,9 +45,82 @@ interface LoginOptions {
 
 interface ExchangeResponse {
   accountId: string;
+  displayName?: string;
   deviceId: string;
   nodeId: string;
   deviceToken: string;
+}
+
+export class CloudDeviceLoginError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+function localDevice() {
+  return { deviceName: hostname().trim().slice(0, 80) || "AgentRoam device",
+    platform: `${process.platform}-${process.arch}`, capabilities: ["agent-sessions", "computer-use"] };
+}
+
+async function saveRegistration(paths: CloudAccountPaths, serverUrl: string, installationId: string, device: ReturnType<typeof localDevice>, body: Partial<ExchangeResponse> | null) {
+  if (!body || !/^[A-Za-z0-9_-]{43}$/.test(body.deviceToken ?? "") ||
+      typeof body.deviceId !== "string" || typeof body.nodeId !== "string" || typeof body.accountId !== "string" ||
+      !body.deviceId || !body.nodeId || !body.accountId) throw new Error("服务器返回的设备凭证无效");
+  const config: CloudAccountConfig = {
+    version: 1, serverUrl, installationId, accountId: body.accountId, deviceId: body.deviceId, nodeId: body.nodeId,
+    ...device, loggedInAt: new Date().toISOString(),
+    ...(typeof body.displayName === "string" && body.displayName.trim() && { displayName: body.displayName.trim().slice(0, 100) }),
+  };
+  await writePrivateText(paths.tokenPath, `${body.deviceToken}\n`);
+  await writePrivateJson(paths.accountPath, config);
+  return config;
+}
+
+type CloudDeviceAuth = { operation?: "login" | "register-password"; username: string; password: string }
+  | { operation: "login-phone" | "register-phone"; phone: string; code: string };
+type CloudDeviceRequest = { dataDir: string; serverUrl: string; request?: typeof fetch };
+
+async function requestDeviceAuth(serverUrl: string, payload: object, request = fetch, plainLogin = false) {
+  const endpoint = plainLogin ? "/api/cloud-auth/devices/login" : "/api/cloud-auth/devices/account";
+  const response = await request(new URL(endpoint, serverUrl), {
+    method: "POST", headers: { "content-type": "application/json" }, redirect: "error", signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const messages = new Map([
+      [400, "请检查用户名和密码格式"], [401, "用户名或密码错误"], [403, "服务器拒绝了此登录请求"],
+      [404, "该服务器还不支持桌面直接登录，请更新服务器"], [409, "这台电脑已绑定其他账号，请先撤销旧绑定"],
+      [429, "登录尝试过多，请稍后再试"],
+    ]);
+    const reply = plainLogin ? null : await response.json().catch(() => null);
+    const message = (response.status < 500 || response.status === 503) && typeof reply?.error?.message === "string"
+      ? reply.error.message : undefined;
+    throw new CloudDeviceLoginError(messages.has(response.status) || response.status === 503 ? response.status : 502,
+      message ?? messages.get(response.status) ?? "服务器暂时无法处理账号请求");
+  }
+  return response.json();
+}
+
+export async function loginCloudDevice(input: CloudDeviceRequest & CloudDeviceAuth) {
+  const serverUrl = normalizeCloudServer(input.serverUrl);
+  const paths = cloudAccountPaths(input.dataDir);
+  const id = await installationId(paths.installationPath);
+  const device = localDevice();
+  const credentials = "phone" in input ? { phone: input.phone, code: input.code } : { username: input.username, password: input.password };
+  const body = await requestDeviceAuth(serverUrl, {
+    ...credentials, operation: input.operation, installationId: id, deviceName: device.deviceName, platform: device.platform,
+  }, input.request, !input.operation || input.operation === "login");
+  const displayName = "phone" in input ? `手机尾号 ${input.phone.replace(/\D/g, "").slice(-4)}` : input.username;
+  return saveRegistration(paths, serverUrl, id, device, { ...body, displayName: body?.displayName || displayName });
+}
+
+export async function sendCloudPhoneCode(input: CloudDeviceRequest & { phone: string; purpose: "login" | "register" }) {
+  const id = await installationId(cloudAccountPaths(input.dataDir).installationPath);
+  const result = await requestDeviceAuth(normalizeCloudServer(input.serverUrl), {
+    operation: "send-phone-code", installationId: id, phone: input.phone, purpose: input.purpose,
+  }, input.request);
+  if (!Number.isSafeInteger(result?.retryAfterSeconds) || result.retryAfterSeconds < 1 || result.retryAfterSeconds > 600) {
+    throw new CloudDeviceLoginError(502, "服务器返回的验证码状态无效");
+  }
+  return { retryAfterSeconds: result.retryAfterSeconds as number };
 }
 
 export function cloudAccountPaths(dataDir: string): CloudAccountPaths {
@@ -60,12 +134,23 @@ export function cloudAccountPaths(dataDir: string): CloudAccountPaths {
 
 export function normalizeCloudServer(value: string): string {
   const url = new URL(value);
-  const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "::1";
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
   if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
       url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
     throw new Error("服务器地址必须是 HTTPS 根地址，开发环境可使用本机 HTTP 地址");
   }
   return url.origin;
+}
+
+export async function readDefaultCloudAccountUrl(): Promise<string | undefined> {
+  let content: string;
+  try { content = await readFile(new URL("../cloud-account-default.json", import.meta.url), "utf8"); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  const defaults = JSON.parse(content) as { url?: string };
+  return defaults.url ? normalizeCloudServer(defaults.url) : undefined;
 }
 
 async function installationId(path: string): Promise<string> {
@@ -101,9 +186,8 @@ export async function loginCloudAccount(options: LoginOptions): Promise<CloudAcc
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const state = randomBytes(24).toString("base64url");
-  const deviceName = hostname().trim().slice(0, 80) || "AgentRoam device";
-  const platform = `${process.platform}-${process.arch}`;
-  const capabilities = ["agent-sessions", "computer-use"];
+  const device = localDevice();
+  const { deviceName, platform, capabilities } = device;
 
   const callback = await new Promise<{ code: string; close: () => Promise<void> }>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -183,21 +267,7 @@ export async function loginCloudAccount(options: LoginOptions): Promise<CloudAcc
     if (!response.ok || !body.deviceToken || !body.deviceId || !body.nodeId || !body.accountId) {
       throw new Error(body?.error?.message || `服务器登录兑换失败（HTTP ${response.status}）`);
     }
-    const config: CloudAccountConfig = {
-      version: 1,
-      serverUrl,
-      installationId: installId,
-      accountId: body.accountId,
-      deviceId: body.deviceId,
-      nodeId: body.nodeId,
-      deviceName,
-      platform,
-      capabilities,
-      loggedInAt: new Date().toISOString(),
-    };
-    await writePrivateText(paths.tokenPath, `${body.deviceToken}\n`);
-    await writePrivateJson(paths.accountPath, config);
-    return config;
+    return await saveRegistration(paths, serverUrl, installId, device, body);
   } finally {
     await callback.close();
   }

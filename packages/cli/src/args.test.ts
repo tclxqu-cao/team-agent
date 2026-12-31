@@ -87,13 +87,14 @@ describe("parseArgs", () => {
   it("parses service install using the existing start options", () => {
     const value = parseArgs([
       "service", "install", "--root", ".", "--root", "..", "--port", "3210", "--relay", "cloudflare",
-      "--data-dir", "./service-data", "--no-qr",
+      "--data-dir", "./service-data", "--no-qr", "--server", "https://accounts.example.com",
     ]);
     expect(value.roots).toHaveLength(2);
     expect(value.port).toBe(3210);
     expect(value.relay).toBe("cloudflare");
     expect(value.dataDir).toBe(resolve(process.cwd(), "service-data"));
     expect(value.qr).toBe(false);
+    expect(value.cloudServerUrl).toBe("https://accounts.example.com");
   });
 
   it("rejects missing service actions and options on non-install actions", () => {
@@ -130,8 +131,8 @@ describe("device authorization commands", () => {
       cloudServerUrl: "https://dots.example.com",
     });
     expect(parseArgs(["account", "status"]).accountAction).toBe("status");
-    expect(() => parseArgs(["account", "login"])).toThrow("--server");
-    expect(() => parseArgs(["account", "register"])).toThrow("--server");
+    expect(parseArgs(["account", "login"])).toMatchObject({ command: "account", accountAction: "login" });
+    expect(parseArgs(["account", "register"])).toMatchObject({ command: "account", accountAction: "register" });
     expect(() => parseArgs(["account", "unknown"])).toThrow("requires login");
     expect(parseArgs(["pair"]).command).toBe("pair");
     expect(parseArgs(["devices"]).command).toBe("devices");

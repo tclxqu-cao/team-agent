@@ -27,7 +27,7 @@
     radial-gradient(ellipse at 90% 100%, #edd3b9, transparent 65%), #edf3f4;
 }
 
-[data-web-theme] :is(.terminal-tabs, .tree-col, .tree-head) {
+[data-web-theme] :is(.terminal-tabs, .tree-col) {
   background: var(--ui-glass-surface) !important;
   backdrop-filter: blur(22px) saturate(1.2);
   -webkit-backdrop-filter: blur(22px) saturate(1.2);
@@ -40,25 +40,21 @@
   background: var(--ui-glass-menu) !important;
 }
 
-[data-web-theme] .tree-col :is(.tree-head, .tree-foot) {
+[data-web-theme] .tree-col .tree-foot {
   background: transparent !important;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none !important;
 }
 
-[data-web-theme] .tree-col :is(.tree-location, .tree-filter) {
-  background: var(--ui-tree-bg);
-}
-
 @supports not (backdrop-filter: blur(1px)) {
-  [data-web-theme] :is(.terminal-tabs, .tree-col, .tree-head) {
+  [data-web-theme] :is(.terminal-tabs, .tree-col) {
     background: var(--ui-glass-solid) !important;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  [data-web-theme] :is(.terminal-tabs, .tree-col, .tree-head) {
+  [data-web-theme] :is(.terminal-tabs, .tree-col) {
     background: var(--ui-glass-solid) !important;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;

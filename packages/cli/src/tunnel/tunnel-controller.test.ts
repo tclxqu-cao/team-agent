@@ -1,6 +1,10 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseArgs } from "../args.js";
 import { TunnelController } from "./tunnel-controller.js";
+import { RelayAccountError } from "./self-hosted-provider.js";
 import type { TunnelStatus } from "@agent/shared/contracts/tunnel-status";
 import type { TunnelHandle } from "./tunnel-provider.js";
 
@@ -103,13 +107,91 @@ describe("independent tunnel lifetime", () => {
     expect(f.handle.close).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   });
-  it("falls back on tunnel exit without reconnecting automatically", async () => {
+  it("keeps Cloudflare manual after tunnel exit", async () => {
+    vi.useFakeTimers();
     const f = fixture();
     await f.controller.connect();
     f.lanUrl.mockResolvedValue("http://192.168.1.20:43210");
     f.end();
-    await vi.waitFor(() => expect(f.controller.status()).toMatchObject({ phase: "error", accessUrl: "http://192.168.1.20:43210/web" }));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(f.controller.status()).toMatchObject({ phase: "error", accessUrl: "http://192.168.1.20:43210/web" });
     expect(f.start).toHaveBeenCalledOnce();
+  });
+  it("survives a long offline startup, caps the delay, and resets it after recovery", async () => {
+    vi.useFakeTimers();
+    const f = fixture(false, true);
+    f.start.mockRejectedValue(new Error("offline"));
+    expect(await f.controller.connect(false)).toMatchObject({ phase: "error", mode: "lan", error: expect.stringContaining("自动重连") });
+    for (const delay of [1000, 2000, 5000, 10000, 20000, 30000, 30000]) {
+      const before = f.start.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(f.start).toHaveBeenCalledTimes(before);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(f.start).toHaveBeenCalledTimes(before + 1);
+    }
+    f.start.mockResolvedValueOnce(f.handle);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(f.controller.status()).toMatchObject({ phase: "ready", mode: "public" });
+    expect(vi.getTimerCount()).toBe(0);
+    f.end();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.start).toHaveBeenCalledTimes(10);
+    expect(f.controller.status().phase).toBe("error");
+    await f.controller.close();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("keeps retrying after a drop and a failed public readiness check", async () => {
+    vi.useFakeTimers();
+    const f = fixture(false, true);
+    await f.controller.connect();
+    const replacement = { ...f.handle, exited: new Promise<never>(() => {}) };
+    f.start.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("offline")).mockResolvedValue(replacement);
+    f.readiness.mockRejectedValueOnce(new Error("unreachable"));
+    f.end();
+    await vi.advanceTimersByTimeAsync(18_000);
+    expect(f.controller.status()).toMatchObject({ phase: "error", mode: "lan", error: expect.stringContaining("可达性检查") });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(f.controller.status()).toMatchObject({ phase: "ready", mode: "public" });
+    expect(f.start).toHaveBeenCalledTimes(6);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it.each(["manual", "account"] as const)("lets %s reconnect immediately without a duplicate timer", async mode => {
+    vi.useFakeTimers();
+    const f = fixture(true, true);
+    await f.controller.connect(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.start).not.toHaveBeenCalled();
+    f.start.mockRejectedValueOnce(new Error("offline"));
+    await f.controller.connect();
+    const next = mode === "manual" ? f.controller.connect() : f.controller.refreshAccount();
+    expect(f.controller.connect()).toBe(next);
+    await next;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(f.start).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it("does not reopen an anonymous tunnel after logout or retry a rejected device", async () => {
+    vi.useFakeTimers();
+    const f = fixture(false, true);
+    const dataDir = await mkdtemp(join(tmpdir(), "agentroam-logout-"));
+    try {
+      f.cli.dataDir = dataDir;
+      await mkdir(join(dataDir, "cloud"));
+      const path = join(dataDir, "cloud", "account.json");
+      await writeFile(path, "{}");
+      f.start.mockRejectedValueOnce(new Error("offline"));
+      await f.controller.connect();
+      await rm(path);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(f.start).toHaveBeenCalledOnce();
+      await writeFile(path, "{}");
+      f.start.mockRejectedValueOnce(new RelayAccountError("需要登录"));
+      expect(await f.controller.refreshAccount()).toMatchObject({ phase: "error", error: "需要登录" });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
   });
   it("reconnects to the self-hosted provider automatically after the route drops", async () => {
     const f = fixture(false, true);
@@ -149,6 +231,42 @@ describe("independent tunnel lifetime", () => {
       "https://working.example/web", "https://working.example/web",
     ]);
     expect(f.start).toHaveBeenCalledOnce();
+  });
+
+  it.each(["pairing", "account"] as const)("shares the account relay when %s connects first", async (first) => {
+    const dataDir = await mkdtemp(join(tmpdir(), "agentroam-account-relay-"));
+    const cloudDir = join(dataDir, "cloud");
+    const publicUrl = "https://device.relay.example";
+    const start = vi.fn(async () => ({ publicUrl, close: async () => {}, exited: new Promise<never>(() => {}) }));
+    const publish = vi.fn(async (_status: TunnelStatus) => {});
+    const controller = new TunnelController({
+      relay: {
+        cli: parseArgs(["start", "--local-only", "--data-dir", dataDir]),
+        target: "darwin-arm64", localUrl: "http://127.0.0.1:43000", port: 43000,
+        log: vi.fn(), readiness: async () => {},
+        providerFactories: { "self-hosted": async () => ({ start }) },
+      },
+      lanUrl: async () => "http://192.168.1.10:43000",
+      publish,
+    });
+    try {
+      await mkdir(cloudDir);
+      await writeFile(join(cloudDir, "account.json"), "{}");
+      const openPairing = () => controller.pairingUrl("self-hosted");
+      if (first === "pairing") {
+        await expect(openPairing()).resolves.toBe(`${publicUrl}/web`);
+        await expect(controller.connect()).resolves.toMatchObject({ phase: "ready", provider: "self-hosted" });
+      } else {
+        const connection = controller.connect();
+        await expect(openPairing()).resolves.toBe(`${publicUrl}/web`);
+        await expect(connection).resolves.toMatchObject({ phase: "ready", provider: "self-hosted" });
+      }
+      expect(start).toHaveBeenCalledOnce();
+      expect(publish).toHaveBeenLastCalledWith({ phase: "ready", mode: "public", provider: "self-hosted", accessUrl: `${publicUrl}/web` });
+    } finally {
+      await controller.close();
+      await rm(dataDir, { recursive: true, force: true });
+    }
   });
   it("aborts pending work on service shutdown and never publishes a late public address", async () => {
     vi.useFakeTimers();

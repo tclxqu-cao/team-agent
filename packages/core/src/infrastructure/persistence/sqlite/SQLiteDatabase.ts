@@ -239,6 +239,19 @@ export class SQLiteDatabase {
         expires_at INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS account_activity (
+        id INTEGER PRIMARY KEY,
+        user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+        category TEXT NOT NULL CHECK(category IN ('login', 'configuration')),
+        operation TEXT NOT NULL,
+        source TEXT NOT NULL,
+        ip TEXT NOT NULL,
+        status INTEGER NOT NULL,
+        occurred_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_account_activity_category ON account_activity(category, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_account_activity_user_category ON account_activity(user_id, category, id DESC);
+
       CREATE TABLE IF NOT EXISTS login_attempts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username_normalized TEXT NOT NULL,

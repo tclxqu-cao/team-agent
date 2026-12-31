@@ -15,13 +15,13 @@ const b = { origin: "https://b.example", name: "B 电脑" };
 const grant = "g".repeat(43);
 
 describe("browser computer directory", () => {
-  it("propagates completed migration and removes stale pages on a return trip", () => {
+  it.each(["agents", "remote-desktop"])("preserves the %s destination and computer directory on a return trip", view => {
     const page = { id: "old-b", name: "旧页面", url: "https://example.com/", openMode: "current" as const };
     const localA = [{ ...a, pagesMigrated: true }, { ...b, pages: [page] }];
     const localB = [{ ...a, pagesMigrated: true }, { ...b, pagesMigrated: true }];
-    const destination = new URL(computerNavigation(a.origin, localB, "agents"));
+    const destination = new URL(computerNavigation(a.origin, localB, view));
     expect(destination.pathname).toBe("/pair");
-    expect(destination.searchParams.get("view")).toBe("agents");
+    expect(destination.searchParams.get("view")).toBe(view);
     const incoming = readComputerHandoff(destination.hash);
     const merged = mergeComputers(localA, incoming.computers);
     expect(merged).toEqual(localB);

@@ -11,6 +11,9 @@ concurrency:
   group: agent-runtime-candidate-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  AGENTROAM_DEFAULT_CLOUD_ACCOUNT_URL: ${{ vars.AGENTROAM_DEFAULT_CLOUD_ACCOUNT_URL }}
+
 jobs:
   metadata:
     if: >-
@@ -80,9 +83,9 @@ jobs:
           AGENT: ${{ needs.metadata.outputs.agent }}
         run: |
           case "$AGENT" in
-            codex) bunx vitest run packages/cli/src/codex/codex-runtime-manager.test.ts packages/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts ;;
-            claude) bunx vitest run packages/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.test.ts ;;
-            opencode) bunx vitest run packages/cli/src/opencode/opencode-runtime-manager.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-health.test.ts packages/native-runtime/src/agent-runtime/opencode/opencode-server-client.test.ts ;;
+            codex) bunx vitest run packages/cli/src/codex/codex-runtime-manager.test.ts packages/agents/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts ;;
+            claude) bunx vitest run packages/agents/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.test.ts ;;
+            opencode) bunx vitest run packages/cli/src/opencode/opencode-runtime-manager.test.ts packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-health.test.ts packages/agents/native-runtime/src/agent-runtime/opencode/opencode-server-client.test.ts ;;
           esac
       - name: Type checks and production builds
         id: build

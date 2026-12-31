@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UnifiedSessionSummary } from "../../../contracts/agent-api";
+import type { AgentApi, UnifiedSessionSummary } from "../../../contracts/agent-api";
+import { ConversationApiContext } from "../connection/ConversationApiContext";
 import { createAgentStore, useAgentStore, type AgentStore } from "../../stores/agentStore";
 import { useParallelSessions } from "./use-parallel-sessions";
 
@@ -9,13 +10,13 @@ const member = { id: "runtime:codex:scoped", agentType: "codex" } as UnifiedSess
 const message = { sourceMessageId: "first-message", content: "Keep this in my window", runOptions: { model: { id: "codex-test" } } };
 const admitted = { active: null, queued: [], history: [] };
 
-function captureHook(agentStore?: AgentStore) {
+function captureHook(agentStore?: AgentStore, api?: AgentApi) {
   let result!: ReturnType<typeof useParallelSessions>;
   function Harness() {
     result = useParallelSessions({ sessionId: null, agentStore, onQueueState: () => {} });
     return null;
   }
-  renderToStaticMarkup(createElement(Harness));
+  renderToStaticMarkup(createElement(ConversationApiContext.Provider, { value: api }, createElement(Harness)));
   return result;
 }
 
@@ -29,6 +30,21 @@ afterEach(() => {
 });
 
 describe("parallel messages in an isolated conversation", () => {
+  it("routes a server conversation's message through its own API while local chat remains connected", async () => {
+    const localSend = vi.fn().mockResolvedValue(admitted);
+    const cloudSend = vi.fn().mockResolvedValue(admitted);
+    vi.stubGlobal("window", { agentApi: { enqueueSessionMessage: localSend } });
+    const server = captureHook(createAgentStore(), { enqueueSessionMessage: cloudSend } as unknown as AgentApi);
+    const local = captureHook(createAgentStore());
+
+    await server.submit([{ member, message }]);
+    expect(cloudSend).toHaveBeenCalledWith(member.id, message);
+    expect(localSend).not.toHaveBeenCalled();
+    await local.submit([{ member, message }]);
+    expect(localSend).toHaveBeenCalledWith(member.id, message);
+    expect(cloudSend).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps optimistic and admitted messages in the window's store", async () => {
     const scoped = createAgentStore();
     let resolveAdmission!: (state: typeof admitted) => void;

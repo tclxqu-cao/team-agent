@@ -1,4 +1,4 @@
-import { CollaborationError, type CollaborationGroup } from "../../domain/collaboration/types.js";
+import { CollaborationError, type CollaborationGroup } from "../../shared-kernel/collaboration.js";
 import type { InterventionReceipt, MonitoredSession, SessionObservation, SupervisionIncident, SupervisionMessage, SupervisionState } from "../../domain/supervision/types.js";
 import { incidentMessage } from "../../domain/supervision/messages.js";
 import type { SupervisionRepository, SupervisionRuntime } from "./ports.js";

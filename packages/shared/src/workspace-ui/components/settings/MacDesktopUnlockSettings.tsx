@@ -1,3 +1,4 @@
+import { useSettingsScope } from "./layout/SettingsScope";
 import { useEffect, useId, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import type { DesktopUnlockStatus } from "../../../contracts/agent-api";
@@ -6,7 +7,7 @@ import "./mac-desktop-unlock-settings.css";
 export default function MacDesktopUnlockSettings() {
   const headingId = useId();
   const helpId = useId();
-  const api = typeof window === "undefined" ? undefined : window.agentApi;
+  const { api } = useSettingsScope();
   const [status, setStatus] = useState<DesktopUnlockStatus | null>(null);
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -20,7 +21,7 @@ export default function MacDesktopUnlockSettings() {
   }, [api]);
   if (status?.supported === false) return null;
   const { configured = false, enabled, ready = false, unpaired = false } = status ?? {};
-  const canConfigure = status !== null && enabled !== false;
+  const canConfigure = status !== null && enabled !== false && Boolean(api?.desktopUnlockSave);
 
   const update = async (operation: () => Promise<void>, changes: Partial<DesktopUnlockStatus>, message: string) => {
     setPending(true);

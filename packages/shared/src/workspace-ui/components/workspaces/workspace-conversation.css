@@ -1,0 +1,5 @@
+.workspace-conversation { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.workspace-conversation > .chat-view { flex: 1; width: 100%; }
+.workspace-conversation-error { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 7px 10px; background: var(--bg-surface); color: var(--text-secondary); font-size: 12px; }
+.workspace-conversation-error span { flex: 1; }
+.workspace-conversation-error button { background: transparent; border: 0; color: var(--accent); cursor: pointer; white-space: nowrap; }

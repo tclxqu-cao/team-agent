@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AGENT_TYPES } from "@agent/core/browser";
 import type { CatalogSession, SessionActivitySnapshot } from "../../../../../core/src/domain/supervision/types";
-import { applyDashboardActivity, applySessionActivity, createSessionActivityStore } from "./session-activity";
+import { applySessionActivity, createSessionActivityStore } from "./session-activity";
 
 const row = (agentType: CatalogSession["agentType"], status: CatalogSession["status"] = "running"): CatalogSession => ({
   id: `${agentType}:new`, agentType, status, title: `新建 ${agentType}`, cwd: "/project", updated: "2026-11-17", canResume: true,
@@ -43,12 +43,10 @@ describe("live session activity", () => {
     stopBadge();
   });
 
-  it("updates every Agent in both the catalog and Dashboard without waiting for history discovery", () => {
+  it("updates every Agent in the catalog without waiting for history discovery", () => {
     const sessions = AGENT_TYPES.map(type => row(type));
     const fresh = activity(sessions);
     expect(applySessionActivity(sessions.map(session => ({ ...session, status: "idle" })), fresh).every(session => session.status === "running")).toBe(true);
-    const dashboard = applyDashboardActivity(null, fresh)!;
-    expect(dashboard.agents.flatMap(agent => agent.sessions)).toHaveLength(AGENT_TYPES.length);
     expect(applySessionActivity([], fresh, "qoder").map(session => session.agentType)).toEqual(["qoder"]);
   });
 

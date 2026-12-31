@@ -1,7 +1,7 @@
 export interface ConsoleTab {
   id: string;
   title: string;
-  kind?: "webapp" | "aihub" | "flowstudio" | "remote-desktop" | "session-dashboard" | "calendar" | "model-quotas";
+  kind?: "webapp" | "aihub" | "flowstudio" | "remote-desktop" | "calendar";
   initialCommand?: string;
 }
 
@@ -15,7 +15,7 @@ export function parseWorkspaceSnapshot(raw: string | null): WorkspaceSnapshot | 
     const value = JSON.parse(raw || "null");
     if (!value || !Array.isArray(value.tabs)) return null;
     const ids = new Set<string>();
-    const kinds = new Set(["webapp", "aihub", "flowstudio", "remote-desktop", "session-dashboard", "calendar", "model-quotas"]);
+    const kinds = new Set(["webapp", "aihub", "flowstudio", "remote-desktop", "calendar"]);
     const tabs: ConsoleTab[] = [];
     for (const tab of value.tabs.slice(0, 100)) {
       if (!tab || typeof tab.id !== "string" || typeof tab.title !== "string" || ids.has(tab.id)) continue;
@@ -23,13 +23,13 @@ export function parseWorkspaceSnapshot(raw: string | null): WorkspaceSnapshot | 
       ids.add(tab.id);
       tabs.push({ id: tab.id, title: tab.title, ...(tab.kind ? { kind: tab.kind } : {}) });
     }
-    return { tabs, activeTerminalId: typeof value.activeTerminalId === "string" && value.activeTerminalId !== "messaging" ? value.activeTerminalId : null };
+    return { tabs, activeTerminalId: tabs.some(tab => tab.id === value.activeTerminalId) ? value.activeTerminalId : null };
   } catch { return null; }
 }
 
 export function restoreWorkspaceTabs(saved: WorkspaceSnapshot | null, terminals: Array<{ id: string; title: string; status: string }>, current: ConsoleTab[]): ConsoleTab[] {
   const available = new Map<string, ConsoleTab>(terminals
-    .filter(tab => !tab.id.startsWith("t-session-") && (tab.status === "active" || tab.status === "detached"))
+    .filter(tab => !/^t-(?:session|split)-/.test(tab.id) && (tab.status === "active" || tab.status === "detached"))
     .map(tab => [tab.id, { id: tab.id, title: tab.title }]));
   const result: ConsoleTab[] = [];
   const ids = new Set<string>();
@@ -50,14 +50,7 @@ export function withRemoteDesktopTab(tabs: ConsoleTab[]): ConsoleTab[] {
     : [...tabs, { ...REMOTE_DESKTOP_TAB }];
 }
 
-export const SESSION_DASHBOARD_TAB = { id: "session-dashboard", title: "Dashboard", kind: "session-dashboard" } as const;
-export function withSessionDashboard(tabs: ConsoleTab[]): ConsoleTab[] {
-  return tabs.some(tab => tab.id === SESSION_DASHBOARD_TAB.id) ? tabs : [...tabs, { ...SESSION_DASHBOARD_TAB }];
-}
-
 export const CALENDAR_TAB = { id: "calendar", title: "日历", kind: "calendar" } as const;
 export function withCalendarTab(tabs: ConsoleTab[]): ConsoleTab[] {
   return tabs.some(tab => tab.id === CALENDAR_TAB.id) ? tabs : [...tabs, { ...CALENDAR_TAB }];
 }
-
-export const MODEL_QUOTAS_TAB = { id: "model-quotas", title: "模型额度", kind: "model-quotas" } as const;

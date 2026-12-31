@@ -73,12 +73,12 @@ describe("device pairing storage", () => {
   });
 });
 
-async function serverFixture(sdkToken?: string, testNoPairing = false, runServiceToken?: string, resolveNativePreviewDevice?: (path: string) => string | null) {
+async function serverFixture(sdkToken?: string, testNoPairing = false, runServiceToken?: string, resolveNativePreviewDevice?: (path: string) => string | null, cloud?: Pick<Parameters<typeof createDevicePairingGateway>[0], "isCloudRelayOrigin" | "cloudBrowserLogin" | "cloudBrowserLogout" | "verifyCloudBrowser" | "cloudAccountProfile">) {
   const dir = mkdtempSync(join(tmpdir(), "agentroam-pair-http-"));
   const dataDir = join(dir, "data");
   const registry = join(dir, "services");
   const desktop = createDesktopDiscovery({ dataDir, directory: registry });
-  const auth = createDevicePairingGateway({ dataDir, desktop, owner: { userId: "existing-owner", username: "local" }, consoleStore: { listTabs: () => [{ id: "existing-tab" }], getPreferences: () => ({}), getDeviceState: (_user: string, device: string) => ({ deviceId: device }) }, trustProxy: true, sdkToken, runServiceToken, testNoPairing, resolveNativePreviewDevice });
+  const auth = createDevicePairingGateway({ dataDir, desktop, owner: { userId: "existing-owner", username: "local" }, consoleStore: { listTabs: () => [{ id: "existing-tab" }], getPreferences: () => ({}), getDeviceState: (_user: string, device: string) => ({ deviceId: device }) }, trustProxy: true, sdkToken, runServiceToken, testNoPairing, resolveNativePreviewDevice, ...cloud });
   const http = createServer((req, res) => {
     if (desktop.handle(req, res)) return;
     void auth.handle(req, res).then((handled) => {
@@ -121,6 +121,40 @@ async function serverFixture(sdkToken?: string, testNoPairing = false, runServic
 }
 
 describe("gateway pairing integration", () => {
+  it("requires account login on the trusted public relay and revokes access on logout", async () => {
+    const relay = "https://d-0123456789abcdef0123456789abcdef.relay.example";
+    let loggedOut = false;
+    const f = await serverFixture(undefined, true, undefined, undefined, {
+      isCloudRelayOrigin: origin => origin === relay,
+      cloudBrowserLogin: async url => "https://account.example/cloud-device/test?session=" + url.searchParams.get("session"),
+      verifyCloudBrowser: async () => !loggedOut,
+      cloudAccountProfile: async ({ accountId, nodeId }) => accountId === "account" && nodeId === "node"
+        ? { origin: "https://account.example", displayName: "ynlpa112" } : null,
+      cloudBrowserLogout: async grant => { loggedOut = grant.sessionId === "web-session"; return loggedOut; },
+    });
+    const headers = { "x-forwarded-host": new URL(relay).host, "x-forwarded-proto": "https", origin: relay };
+    const page = await f.request("/web?session=test-session", { headers: { ...headers, accept: "text/html" }, redirect: "manual" });
+    expect(page.status).toBe(303);
+    expect(page.headers.get("location")).toBe("https://account.example/cloud-device/test?session=test-session");
+    expect((await f.request("/api/sessions", { headers })).status).toBe(401);
+    const oldPair = authorize(f.auth.store, "legacy browser");
+    expect((await f.request("/api/sessions", { headers: { ...headers, cookie: "agentroam_device_session=" + oldPair.token } })).status).toBe(401);
+    const { token } = f.auth.store.issueCloudBrowser("account", "node", "web-session");
+    const signedIn = { ...headers, cookie: "agentroam_device_session=" + token };
+    const bootstrap = await f.request("/api/web-console/bootstrap", { headers: signedIn });
+    expect(await bootstrap.json()).toMatchObject({
+      accountId: "account", accountDisplayName: "ynlpa112", accountConsoleOrigin: "https://account.example",
+      user: { id: "existing-owner", username: "local" },
+    });
+    const localBootstrap = await f.localRequest("/api/web-console/bootstrap");
+    expect(await localBootstrap.json()).not.toHaveProperty("accountDisplayName");
+    expect((await f.request("/api/sessions", { headers: signedIn })).status).toBe(200);
+    expect((await f.request("/api/pairing/logout", { headers: signedIn, method: "POST" })).status).toBe(200);
+    expect(loggedOut).toBe(true);
+    expect((await f.request("/api/sessions", { headers: signedIn })).status).toBe(401);
+    expect((await f.localRequest("/web")).status).toBe(200);
+  });
+
   it("opens the local web console and allows same-origin writes without granting CLI access", async () => {
     const f = await serverFixture();
     const page = await f.localRequest("/web", { headers: { accept: "text/html", "sec-fetch-site": "none" } });
@@ -267,7 +301,7 @@ describe("gateway pairing integration", () => {
   it("preserves trusted desktop access and fails closed on stale local credentials", async () => {
     const f = await serverFixture();
     // Source-checkout gateways use the base directory directly, while installed CLI uses its data/ child.
-    expect(await pairingAdmin(join(f.dir, "data"), "devices", undefined, { registry: f.registry })).toEqual({ devices: [] });
+    expect(await pairingAdmin(join(f.dir, "data"), "devices", undefined, { registry: f.registry })).toEqual({ devices: [], qrPaired: false });
     expect((await f.request("/api/settings", { headers: f.desktop.headers() })).status).toBe(200);
     const a = await f.pair("A");
     expect((await f.request("/api/settings", { headers: { cookie: a.cookie, "x-agentroam-desktop-token": "invalid" } })).status).toBe(401);
@@ -307,18 +341,36 @@ describe("local approval and emergency lock", () => {
   it("QR grants directly authorize once, expire, replace and are cancelled by lock", () => {
     const f = fixture();
     const old = f.store.createQr(); const current = f.store.createQr();
+    expect(f.store.hasQrPairedDevice()).toBe(false);
     expect(() => f.store.exchangeQr(old.grant, "old")).toThrow();
     const device = f.store.exchangeQr(current.grant, "App");
+    expect(f.store.hasQrPairedDevice()).toBe(true);
     expect(f.store.authenticate(device.token)?.id).toBe(device.device.id);
     expect(f.store.pending()).toEqual([]);
     expect(() => f.store.exchangeQr(current.grant, "replay")).toThrow();
     const expires = f.store.createQr(); f.advance(300_000);
     expect(() => f.store.exchangeQr(expires.grant, "late")).toThrow();
+    expect(f.store.hasQrPairedDevice()).toBe(true);
     const locked = f.store.createQr(); f.store.lock(); f.store.unlock();
     expect(() => f.store.exchangeQr(locked.grant, "locked")).toThrow();
     expect(f.store.authenticate(device.token)).toBeNull();
+    expect(f.store.hasQrPairedDevice()).toBe(false);
     expect(JSON.stringify(f.store.auditEvents())).not.toContain(current.grant);
     expect(JSON.stringify(f.store.auditEvents())).not.toContain(device.token);
+  });
+  it("keeps the scanner status scoped to unexpired QR devices", () => {
+    const f = fixture();
+    const first = f.store.exchangeQr(f.store.createQr().grant, "Phone A");
+    f.store.exchangeQr(f.store.createQr().grant, "Phone B");
+    f.store.revoke(first.device.id);
+    expect(f.store.hasQrPairedDevice()).toBe(true);
+
+    f.advance(DEVICE_SESSION_MS - 1);
+    authorize(f.store, "Code device");
+    f.store.issueCloudBrowser("account", "node", "session");
+    f.advance(1);
+    expect(f.store.list()).toHaveLength(2);
+    expect(f.store.hasQrPairedDevice()).toBe(false);
   });
   it("allows native QR exchange and bearer writes but never native-origin-only access or admin", async () => {
     const f = await serverFixture(); const native = "capacitor://localhost";
@@ -330,6 +382,7 @@ describe("local approval and emergency lock", () => {
     expect((await f.request("/api/settings", { headers: { origin: native } })).status).toBe(401);
     const response = await f.request("/api/pairing/qr-exchange", { method: "POST", headers: { origin: native, "content-type": "application/json" }, body });
     expect(response.status).toBe(200); const { token } = await response.json();
+    expect(await pairingAdmin(f.dir, "devices", undefined, { registry: f.registry })).toMatchObject({ qrPaired: true });
     for (const origin of [native, "https://localhost"]) {
       const headers = { origin, authorization: `Bearer ${token}`, "content-type": "application/json" };
       expect((await f.request("/api/settings", { method: "POST", headers, body: "{}" })).status).toBe(200);

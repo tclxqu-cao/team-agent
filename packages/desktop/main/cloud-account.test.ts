@@ -80,7 +80,7 @@ describe("desktop cloud account", () => {
     );
   });
 
-  it("uses the installed CLI for login and logout", async () => {
+  it("uses the installed CLI for logout on earlier gateways", async () => {
     const f = await fixture();
     await writeFile(join(f.dataDir, "cloud", "account.json"), JSON.stringify({
       version: 1,
@@ -99,13 +99,6 @@ describe("desktop cloud account", () => {
       runCli,
     });
 
-    await account.login("https://dots.example.com");
-    expect(runCli).toHaveBeenCalledWith(
-      expect.any(Object),
-      ["account", "login", "--data-dir", f.dataDir, "--server", "https://dots.example.com"],
-      360_000,
-    );
-
     await account.logout();
     expect(runCli).toHaveBeenLastCalledWith(
       expect.any(Object),
@@ -121,6 +114,27 @@ describe("desktop cloud account", () => {
       runCli: async () => undefined,
     });
     await expect(account.status()).rejects.toThrow("开发模式尚未配置 AgentRoam 后台服务");
+  });
+
+  it("uses the selected development gateway's account directory without an installed service", async () => {
+    const f = await fixture();
+    const cliPath = join(f.root, "agentroam.mjs");
+    await writeFile(cliPath, "");
+    const resolveDataDir = vi.fn(async () => f.dataDir);
+    const runCli = vi.fn(async () => undefined);
+    const account = new DesktopCloudAccount(async () => f.serviceDataDir, {
+      configPath: join(f.root, "missing.json"),
+      runCli,
+      devService: { nodePath: "/opt/electron", cliPath, resolveDataDir },
+    });
+
+    await expect(account.status()).resolves.toEqual({ serviceConfigured: true, loggedIn: false, tokenPresent: false });
+    expect(resolveDataDir).toHaveBeenCalledWith(f.serviceDataDir);
+    expect(runCli).toHaveBeenCalledWith(
+      { dataDir: f.dataDir, nodePath: "/opt/electron", cliPath, runAsNode: true },
+      ["account", "status", "--data-dir", f.dataDir],
+      20_000,
+    );
   });
 
   it("rejects a service whose data directory does not match the installed configuration", async () => {
@@ -143,9 +157,9 @@ describe("desktop cloud account", () => {
       runCli: async () => { throw new Error(`command failed: ${secret}`); },
     });
 
-    const error = await account.login("https://dots.example.com").catch(cause => cause);
+    const error = await account.logout().catch(cause => cause);
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe("服务器登录未完成，请重试");
+    expect((error as Error).message).toBe("退出云端账号失败，请重试");
     expect((error as Error).message).not.toContain(secret);
   });
 

@@ -24,6 +24,9 @@ files:
   - package.json
   - node_modules/**/*
   - "!node_modules/@agent/*/dist/**/*.map"
+  - "!**/node_modules/lucide-react/**/*.map"
+  - "!**/node_modules/lucide-react/dist/umd{,/**/*}"
+  - "!**/node_modules/better-sqlite3/{deps,src}{,/**/*}"
 extraResources:
   - from: assets/notification-sounds
     to: notification-sounds
@@ -34,6 +37,13 @@ extraResources:
   - from: assets/bootstrap
     to: bootstrap
 mac:
+  # An exclusion-only FileSet makes Builder add a wildcard for the app directory.
+  files:
+    - from: .
+      filter:
+        - node_modules/better-sqlite3/prebuilds/darwin-${arch}.node
+        - "!**/node_modules/better-sqlite3/prebuilds/!(darwin-${arch}).node"
+        - "!**/node_modules/@anthropic-ai/claude-agent-sdk-!(darwin-${arch}){,/**/*}"
   icon: assets/app-icon.icns
   target:
     - target: dmg
@@ -43,6 +53,12 @@ mac:
   gatekeeperAssess: false
   artifactName: AgentRoam-Lite-${version}-arm64.dmg
 win:
+  files:
+    - from: .
+      filter:
+        - node_modules/better-sqlite3/prebuilds/win32-${arch}.node
+        - "!**/node_modules/better-sqlite3/prebuilds/!(win32-${arch}).node"
+        - "!**/node_modules/@anthropic-ai/claude-agent-sdk-!(win32-${arch}){,/**/*}"
   icon: assets/app-icon.ico
   target:
     - target: nsis

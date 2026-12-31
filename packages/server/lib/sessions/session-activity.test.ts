@@ -15,6 +15,18 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 describe("fast session activity", () => {
+  it("keeps old Bot main sessions visible only when the device supplies their preview map", async () => {
+    const id = "personal-agent:example";
+    mocks.live.mockResolvedValue({ sessions: [], agentTypes: [] });
+    mocks.summaries.mockResolvedValue([{ id, projectId: "project", title: "Bot", created: "2020-01-01", updated: "2020-01-02", status: "completed" }]);
+    const botPreviews = new Map([[id, "最近一条"]]);
+    expect((await sessionActivity()).sessions).toEqual([]);
+    expect((await sessionActivity({ botPreviews })).sessions[0]).toMatchObject({ id, lastUserMessage: "最近一条", status: "completed" });
+    mocks.running.mockReturnValue(true);
+    expect((await sessionActivity({ botPreviews })).sessions[0].status).toBe("running");
+    expect((await sessionActivity()).sessions[0].lastUserMessage).toBeUndefined();
+  });
+
   it("returns local running sessions while a broker is still pending and coalesces viewers", async () => {
     vi.useFakeTimers();
     let resolve!: (value: { sessions: []; agentTypes: ["codex"] }) => void;

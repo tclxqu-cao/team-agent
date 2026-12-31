@@ -665,6 +665,7 @@ function GenericToolCard({ toolCall, onSelectSession, nativeSubagent, previewPat
   const { expanded, setExpanded } = expansion;
   const isNativeAgent = isNativeSubagentTool(toolCall.name) && Boolean(nativeSubagent);
   const isDispatch = toolCall.name === "dispatch_agent" && !isNativeAgent;
+  const subSessionId = toolCall.arguments.subSessionId;
   const subAgentStatus = toolCall.arguments.subAgentStatus as "completed"|"failed"|undefined;
   const subAgentDetail = toolCall.arguments.subAgentDetail as string|undefined;
   const subAgentProgress = toolCall.arguments.subAgentProgress as string|undefined;
@@ -836,8 +837,8 @@ function GenericToolCard({ toolCall, onSelectSession, nativeSubagent, previewPat
           等待子 agent 响应...
         </div>
       )}
-      {isDispatch && toolCall.arguments.subSessionId && onSelectSession && (
-        <button onClick={() => onSelectSession(toolCall.arguments.subSessionId as string)} style={{ alignSelf: "flex-start", padding: "4px 10px", borderRadius: 6, border: "1px solid var(--border-default)", background: "var(--accent-dim)", color: "var(--accent)", fontSize: 11, fontWeight: 500, cursor: "pointer", display: "flex", alignItems: "center", gap: 5, transition: "background 0.15s" }} onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = "var(--accent)"; (e.currentTarget as HTMLButtonElement).style.color = "white"; }} onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = "var(--accent-dim)"; (e.currentTarget as HTMLButtonElement).style.color = "var(--accent)"; }}>
+      {isDispatch && typeof subSessionId === "string" && subSessionId && onSelectSession && (
+        <button onClick={() => onSelectSession(subSessionId)} style={{ alignSelf: "flex-start", padding: "4px 10px", borderRadius: 6, border: "1px solid var(--border-default)", background: "var(--accent-dim)", color: "var(--accent)", fontSize: 11, fontWeight: 500, cursor: "pointer", display: "flex", alignItems: "center", gap: 5, transition: "background 0.15s" }} onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = "var(--accent)"; (e.currentTarget as HTMLButtonElement).style.color = "white"; }} onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = "var(--accent-dim)"; (e.currentTarget as HTMLButtonElement).style.color = "var(--accent)"; }}>
           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 2a5 5 0 1 0 0 10A5 5 0 0 0 12 2z"/><path d="M12 12c-5.33 0-8 2.67-8 4v2h16v-2c0-1.33-2.67-4-8-4z"/></svg>
           查看子会话
         </button>

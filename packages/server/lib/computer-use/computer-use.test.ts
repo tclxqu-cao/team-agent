@@ -12,7 +12,7 @@ import {
   AgentBuilder,
   PermissionAwareToolExecutor,
   ToolPermissionGate,
-} from "../../../ca-agent/src/engine.js";
+} from "../../../agents/ca-agent/src/engine.js";
 import { COMPUTER_USE_SKILL_NAME, type ComputerRuntimePort } from "@agent/computer-use";
 import { describe, expect, it, vi } from "vitest";
 import { isCompatibleComputerRuntime, registerCustomerComputerSkill, registerCustomerComputerTool } from "./computer-use";
@@ -194,10 +194,10 @@ describe("Customer Agent computer tool registration", () => {
   it("does not couple native runtime service or adapters to computer-use", async () => {
     const files = [
       resolve(import.meta.dirname, "../native-runtime/native-runtime-service.ts"),
-      ...await readdir(resolve(import.meta.dirname, "../../../native-runtime/src/agent-runtime"), { recursive: true })
+      ...await readdir(resolve(import.meta.dirname, "../../../agents/native-runtime/src/agent-runtime"), { recursive: true })
         .then((entries) => entries
           .filter((entry) => typeof entry === "string" && /(?:runtime-adapter|native-runtime-broker|unified-session-service)\.ts$/.test(entry))
-          .map((entry) => resolve(import.meta.dirname, "../../../native-runtime/src/agent-runtime", entry))),
+          .map((entry) => resolve(import.meta.dirname, "../../../agents/native-runtime/src/agent-runtime", entry))),
     ];
     const contents = await Promise.all(files.map((file) => readFile(file, "utf8")));
     expect(contents.join("\n")).not.toContain("@agent/computer-use");

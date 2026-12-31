@@ -148,6 +148,7 @@ export default function ExecutionTrace({
 
 interface ExecutionTraceContentProps {
   messages: ChatMessage[];
+  notices?: ReadonlyMap<string, ReactNode>;
   active?: boolean;
   showLiveReasoning?: boolean;
   renderContent: (text: string) => ReactNode;
@@ -198,6 +199,7 @@ export function ExecutionActivityBlock({ id, summary = "执行操作", items, ac
 
 export function ExecutionTraceContent({
   messages,
+  notices,
   active = false,
   showLiveReasoning = false,
   renderContent,
@@ -211,7 +213,7 @@ export function ExecutionTraceContent({
   const orderedReasoning = active && showLiveReasoning;
   const rows = useMemo(() => {
     const previousReadResults = new Map<string, string>();
-    return executionActivityRows(messages, orderedReasoning).map((row) => {
+    return executionActivityRows(messages, orderedReasoning, notices).map((row) => {
       if (row.kind !== "activity") return row;
       const items = row.toolCalls.map((toolCall) => {
         const filePath = typeof toolCall.arguments.file_path === "string"
@@ -232,7 +234,7 @@ export function ExecutionTraceContent({
       });
       return { ...row, items };
     });
-  }, [messages, nativeSubagents, runtimeProgress, orderedReasoning]);
+  }, [messages, nativeSubagents, runtimeProgress, orderedReasoning, notices]);
 
   const lastRow = rows.at(-1);
   const pendingSummary = active && lastRow?.kind !== "activity" && lastRow?.kind !== "reasoning"
@@ -247,6 +249,7 @@ export function ExecutionTraceContent({
   return (
     <div className="execution-trace__timeline">
       {rows.map((row) => <div key={`${row.kind}:${row.id}`} className="execution-trace__item">
+        {row.kind === "notice" && notices?.get(row.id)}
         {row.kind === "compaction" && <CompactionBanner />}
         {row.kind === "computer-completed" && <span className="execution-trace__computer-completed"
           role="img" aria-label="电脑操作已完成" title={`电脑操作已完成 · ${row.title}`}>

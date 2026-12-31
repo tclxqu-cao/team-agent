@@ -11,7 +11,11 @@ export * from './domain/mcp/index.js';
 export * from './domain/skill/index.js';
 export * from './domain/plugin/index.js';
 export * from './domain/context/index.js';
-export * from './domain/memory/index.js';
+export {
+  MEMORY_SCOPE_PRIORITY, buildMemorySnippet, normalizeMemoryText, scoreMemoryEntry, tokenizeMemoryQuery,
+  type MemoryType, type MemoryScope, type MemoryScopeRef, type MemoryEntry, type MemoryEntryInput,
+  type MemorySearchResult, type MemoryQueryOptions, type MemoryAccess, type MemoryToken, type MemoryScore,
+} from "@agent/memory";
 export * from './domain/session/index.js';
 export * from './domain/upload/index.js';
 export * from './domain/project/index.js';
@@ -20,8 +24,8 @@ export * from './domain/lsp/index.js';
 export * from './domain/terminal/TerminalSession.js';
 export * from './domain/auth/index.js';
 export * from './domain/browser-live/index.js';
-export * from './domain/live-view/index.js';
-export * from './infrastructure/live-view/index.js';
+export * from '@agent/remote-desktop';
+export * from '@agent/remote-desktop/producer';
 export * from './domain/web-console/index.js';
 export * from './domain/ai-hub/index.js';
 export * from './domain/file/index.js';
@@ -56,21 +60,17 @@ export * from './domain/goal/index.js';
 export * from './application/goal/ThreadGoalService.js';
 export * from './application/goal/ThreadGoalTools.js';
 export * from './application/agent-run/index.js';
+export { createParallelSessions } from './application/session/CreateParallelSessions.js';
 export * from './application/engine-switch/index.js';
 export * from './application/file-workspace/index.js';
 export * from './application/notification/index.js';
 export { SessionFileChangeCache } from './application/session/SessionFileChangeCache.js';
-export * from './domain/collaboration/types.js';
-export * from './domain/collaboration/images.js';
-export * from './domain/collaboration/CollaborationDiscussion.js';
-export * from './application/collaboration/ports.js';
-export * from './application/collaboration/CollaborationService.js';
-export { SQLiteCollaborationRepository } from './infrastructure/persistence/collaboration/SQLiteCollaborationRepository.js';
+export * from './shared-kernel/collaboration.js';
 export * from './domain/supervision/types.js';
 export * from './application/supervision/ports.js';
 export { supervisionPrompt } from './application/supervision/prompts.js';
 export * from './application/supervision/SupervisionService.js';
-export { SQLiteSupervisionRepository } from './infrastructure/persistence/collaboration/SQLiteSupervisionRepository.js';
+export { SQLiteSupervisionRepository } from './infrastructure/persistence/supervision/SQLiteSupervisionRepository.js';
 
 
 // Infrastructure

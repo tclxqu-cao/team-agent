@@ -1,6 +1,6 @@
 import type { AgentType } from "../agent/agent-type.js";
-import type { CollaborationGroup, CollaborationStatus, MonitoredSession } from "../collaboration/types.js";
-export type { MonitoredSession } from "../collaboration/types.js";
+import type { CollaborationGroup, MonitoredSession } from "../../shared-kernel/collaboration.js";
+export type { MonitoredSession } from "../../shared-kernel/collaboration.js";
 export interface CatalogSession extends MonitoredSession {
   /** Bounded preview of the last user input, when requested and available. */
   lastUserMessage?: string;
@@ -132,25 +132,4 @@ export interface SupervisionAlert {
   groupName: string;
   incident: SupervisionIncident;
   target?: MonitoredSession;
-}
-export interface DashboardGroup {
-  group: CollaborationGroup;
-  status: CollaborationStatus;
-  updated: string;
-  progress: string;
-  runningCount: number;
-  decisionCount: number;
-  discussionId?: string;
-  questions: Array<{ discussionId: string; questionId: string; text: string; decisionRevision?: number; options?: Array<{ label: string; description: string }> }>;
-  sessions: Array<MonitoredSession & { status?: string; completedAt?: string; updated?: string }>;
-  supervision?: SupervisionState;
-  configurationChanged?: boolean;
-}
-export interface SessionDashboardSnapshot {
-  groups: DashboardGroup[];
-  groupTotal: number;
-  decisionTotal?: number;
-  agents: Array<{ agentType: AgentType; sessions: CatalogSession[] }>;
-  updatedAt: string;
-  discoveryError?: string;
 }

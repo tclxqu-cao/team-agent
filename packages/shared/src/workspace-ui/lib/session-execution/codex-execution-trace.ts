@@ -6,6 +6,12 @@ export type CodexLiveExecutionEvent = Extract<AgentEvent, {
   type: "text_chunk" | "reasoning_summary_delta" | "tool_call" | "tool_result";
 }> | { type: "compaction_completed"; itemId: string; label: string };
 
+export const CODEX_NOTICE_PREFIX = "codex-notice:";
+
+function isTimelineMarker(message: ChatMessage): boolean {
+  return Boolean(message.isCompactionSummary || message.id.startsWith(CODEX_NOTICE_PREFIX));
+}
+
 function persistedCodexReplyId(message: ChatMessage): string | undefined {
   const id = message.presentation?.nativeMessageId;
   return message.role === "assistant" && !message.executionTrace
@@ -219,7 +225,8 @@ export function groupCodexExecutionTrace(
 
 export function isCodexExecutionCarrier(message: ChatMessage): boolean {
   return message.role === "assistant" && Boolean(
-    message.toolCalls?.length
+    message.id.startsWith(CODEX_NOTICE_PREFIX)
+    || message.toolCalls?.length
     || message.presentation?.reasoning?.length
     || message.presentation?.agentMessagePhase === "commentary"
     || (message.isCompactionSummary && message.presentation?.executionTrace),
@@ -267,6 +274,11 @@ function applyLiveEventToMessages(
   }
 
   if (event.type === "text_chunk") {
+    if (event.isAsyncNotice && event.itemId) {
+      const id = CODEX_NOTICE_PREFIX + `codex-trace:${turnId}:agent:${event.itemId}`;
+      if (messages.some(row => row.id === id)) return [...messages];
+      return [...messages, { id, role: "assistant", content: "", timestamp }];
+    }
     if (!event.text || event.messagePhase !== "commentary") return [...messages];
     const id = event.itemId
       ? `codex-trace:${turnId}:agent:${event.itemId}`
@@ -352,6 +364,17 @@ export function applyCodexLiveExecutionEvent(
   target?: { segmentIndex?: number; userId?: string },
 ): ChatMessage[] {
   const targetSegmentIndex = target?.segmentIndex;
+  if (event.type === "text_chunk" && event.isAsyncNotice && event.itemId) {
+    const id = `codex-trace:${turnId}:agent:${event.itemId}`;
+    // Completion carries the full text once. Replays only need the position.
+    if (!messages.some(row => row.id === id)) {
+      const index = codexTraceInsertionIndex(messages, turnId);
+      const notice: ChatMessage = {
+        id, role: "assistant", content: event.text, timestamp, presentation: { nativeMessageId: id },
+      };
+      messages = [...messages.slice(0, index), notice, ...messages.slice(index)];
+    }
+  }
   // A steer can interrupt a final item before Codex commits it. SSE then
   // continues with a different item in the same turn, even on reconnect.
   // Targeted history reconciliation is not evidence of newer live activity.
@@ -498,7 +521,8 @@ function traceContainsEvent(
   }
   if (event.type === "text_chunk") {
     if (!event.itemId) return false;
-    return messages.some((message) => message.id === `codex-trace:${event.turnId}:agent:${event.itemId}`);
+    const id = `codex-trace:${event.turnId}:agent:${event.itemId}`;
+    return messages.some((message) => message.id === (event.isAsyncNotice ? CODEX_NOTICE_PREFIX + id : id));
   }
   if (event.type === "reasoning_summary_delta") {
     return messages.some((message) => message.presentation?.reasoning?.some(
@@ -546,7 +570,7 @@ function mergeReasoningSections(
 }
 
 function executionKeys(message: ChatMessage): string[] {
-  if (message.isCompactionSummary) return [message.id];
+  if (isTimelineMarker(message)) return [message.id];
   return [
     ...(message.presentation?.agentMessagePhase === "commentary"
       ? [`agent:${message.id}`]
@@ -560,7 +584,8 @@ function executionKeys(message: ChatMessage): string[] {
 
 function executionEventKeys(turnId: string, event: CodexLiveExecutionEvent): string[] {
   if (event.type === "compaction_completed") return [`${CONTEXT_COMPACTION_PROGRESS_ID}:${event.itemId}`];
-  if (event.type === "text_chunk") return event.itemId ? [`agent:codex-trace:${turnId}:agent:${event.itemId}`] : [];
+  if (event.type === "text_chunk") return event.itemId
+    ? [(event.isAsyncNotice ? CODEX_NOTICE_PREFIX : "agent:") + `codex-trace:${turnId}:agent:${event.itemId}`] : [];
   if (event.type === "reasoning_summary_delta") return [`reasoning:${event.itemId}:${event.sectionIndex}`];
   const toolCallId = event.type === "tool_call" ? event.toolCall.id : event.result.toolCallId;
   return toolCallId ? [`tool:${toolCallId}`] : [];
@@ -576,15 +601,15 @@ function isFallbackCommentaryMatch(left: ChatMessage, right: ChatMessage): boole
 
 function deduplicateExecutionMessages(messages: ChatMessage[]): ChatMessage[] {
   const result: ChatMessage[] = [];
-  const compactionIds = new Set<string>();
+  const markerIds = new Set<string>();
   const commentaryById = new Map<string, number>();
   const reasoningByKey = new Map<string, { messageIndex: number; sectionIndex: number }>();
   const toolById = new Map<string, { messageIndex: number; toolIndex: number }>();
 
   for (const source of messages) {
-    if (source.isCompactionSummary) {
-      if (!compactionIds.has(source.id)) result.push(source);
-      compactionIds.add(source.id);
+    if (isTimelineMarker(source)) {
+      if (!markerIds.has(source.id)) result.push(source);
+      markerIds.add(source.id);
       continue;
     }
     if (source.presentation?.agentMessagePhase === "commentary") {
@@ -763,7 +788,7 @@ export function mergeCodexExecutionMessages(
   }));
 
   for (const liveMessage of live) {
-    if (liveMessage.isCompactionSummary) {
+    if (isTimelineMarker(liveMessage)) {
       merged.push(liveMessage);
       continue;
     }

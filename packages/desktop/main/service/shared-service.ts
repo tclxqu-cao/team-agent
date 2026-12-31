@@ -2,13 +2,26 @@ import { readFile, readdir, mkdir, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ServiceSocketMode, TerminalSocketFrame } from "@agent/shared/contracts/desktop-connection";
-import { PROMPT_UPLOAD_CHUNK_BYTES } from "@agent/core/browser";
-import { WebSocket } from "ws";
+import { isRemoteDesktopMessage, PROMPT_UPLOAD_CHUNK_BYTES, REMOTE_DESKTOP_CONNECTION_PATH, REMOTE_DESKTOP_SOCKET_PATH } from "@agent/core/browser";
+import { WebSocket, type ClientOptions } from "ws";
 import { createMobilePairingInvitation, pairingOrigin } from "../pairing/mobile-pairing.js";
 import type { RuntimeBootstrapStatus } from "../runtime/runtime-bootstrap.js";
 import type { PairingRoute, TunnelStatus } from "@agent/shared/contracts/tunnel-status";
 
 const pairingRoutesPath = "/api/desktop/tunnel/routes";
+const desktopWorkspacePrefix = /^\/api\/desktop\/workspace\/[a-f0-9-]{36}\/(?:cloud|[a-f0-9-]{36})(?=\/api\/)/;
+const workspaceId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+type GatewaySocketRoute = { endpoint: URL; origin: string; headers?: Record<string, string>; certificate?: string };
+
+export interface RemoteDesktopTarget { accountId: string; deviceId: string }
+
+export function readRemoteDesktopTarget(rendererUrl: string): RemoteDesktopTarget {
+  const { searchParams } = new URL(rendererUrl);
+  const accountId = searchParams.get("workspaceAccount");
+  const deviceId = searchParams.get("workspaceDevice");
+  if (!accountId || !deviceId || !workspaceId.test(accountId) || !workspaceId.test(deviceId)) throw new Error("请先选择远程电脑");
+  return { accountId, deviceId };
+}
 
 export interface ServiceDescriptor {
   protocol: 1; instanceId: string; pid: number; url: string; dataDir: string; token: string;
@@ -27,7 +40,10 @@ const desktopPreviewRequests = new Set(["ping", "browser:list", "browser:desktop
 export function isTerminalSocketInput(data: unknown, mode: ServiceSocketMode = "terminal"): data is string | Uint8Array {
   if (typeof data === "string" && data.length <= 2_000_000) {
     const methods = mode === "desktop-preview" ? desktopPreviewRequests : terminalRequests;
-    try { return methods.has(JSON.parse(data)?.type); } catch { return false; }
+    try {
+      const message = JSON.parse(data);
+      return mode === "remote-desktop" || mode === "local-remote-desktop" ? isRemoteDesktopMessage(message) : methods.has(message?.type);
+    } catch { return false; }
   }
   return mode === "terminal" && data instanceof Uint8Array && data.length >= 6 && data.length <= 2_000_000
     && data[0] === 1 && data[1] === 1;
@@ -174,11 +190,13 @@ export class SharedServiceConnection {
   async json(path: string, method: string, body?: string | ArrayBuffer, descriptor?: ServiceDescriptor): Promise<{ status: number; body: string }> {
     const binary = body instanceof ArrayBuffer;
     if (!["GET", "POST", "PATCH", "DELETE"].includes(method)
-      || (binary ? method !== "POST" || !path.startsWith("/api/agent/attachments?") || body.byteLength > PROMPT_UPLOAD_CHUNK_BYTES
+      || (binary ? method !== "POST" || !path.replace(desktopWorkspacePrefix, "").startsWith("/api/agent/attachments?") || body.byteLength > PROMPT_UPLOAD_CHUNK_BYTES
         : body !== undefined && (typeof body !== "string" || body.length > 20_000_000))) throw new Error("Invalid service request");
     const d = descriptor ?? await this.connection();
+    const url = serviceApiUrl(d.url, path);
+    if (new URL(url).pathname.endsWith(REMOTE_DESKTOP_CONNECTION_PATH)) throw new Error("远程桌面必须从设备页签连接");
     const timeout = path === "/api/agent/codex-sharing" ? 180_000 : path.startsWith(`${pairingRoutesPath}?`) ? 40_000 : 30_000;
-    const res = await this.request(serviceApiUrl(d.url, path), { method, ...(body === undefined ? {} : { body }), headers: { "content-type": binary ? "application/octet-stream" : "application/json", "x-agentroam-desktop-token": d.token }, signal: AbortSignal.timeout(timeout), redirect: "error" });
+    const res = await this.request(url, { method, ...(body === undefined ? {} : { body }), headers: { "content-type": binary ? "application/octet-stream" : "application/json", "x-agentroam-desktop-token": d.token }, signal: AbortSignal.timeout(timeout), redirect: "error" });
     return { status: res.status, body: await res.text() };
   }
 
@@ -300,7 +318,9 @@ export class SharedServiceConnection {
 
   async stream(id: string, path: string, lastEventId: string, send: (frame: StreamFrame) => void): Promise<void> {
     if (!/^[a-zA-Z0-9-]{1,100}$/.test(id) || typeof lastEventId !== "string" || /[\r\n]/.test(lastEventId)) throw new Error("Invalid stream request");
-    if (!(path.startsWith("/api/agent/stream?") || path === "/api/notifications/stream" || /^\/api\/sessions\/[^/]+\/changes(?:\?|$)/.test(path))) throw new Error("Invalid stream path");
+    const streamPath = path.replace(desktopWorkspacePrefix, "");
+    if (!(streamPath.startsWith("/api/agent/stream?") || streamPath === "/api/notifications/stream" ||
+        streamPath.startsWith("/api/collaboration?discussionId=") || /^\/api\/sessions\/[^/]+\/changes(?:\?|$)/.test(streamPath))) throw new Error("Invalid stream path");
     this.stop(id);
     const controller = new AbortController(); this.streams.set(id, controller);
     try {
@@ -322,38 +342,114 @@ export class SharedServiceConnection {
     } finally { if (this.streams.get(id) === controller) this.streams.delete(id); }
   }
 
-  async openTerminal(id: string, send: (frame: TerminalSocketFrame) => void, mode: ServiceSocketMode = "terminal"): Promise<void> {
+  private async remoteDesktopSocket(descriptor: ServiceDescriptor, target: RemoteDesktopTarget, signal: AbortSignal,
+    relayOnly = false): Promise<GatewaySocketRoute> {
+    const headers = { "x-agentroam-desktop-token": descriptor.token, ...(relayOnly ? { "x-agentroam-relay-only": "1" } : {}) };
+    const get = (path: string) => this.request(serviceApiUrl(descriptor.url, path), { headers, signal, redirect: "error" });
+    const status = await get("/api/desktop/cloud-account");
+    if (!status.ok) throw new Error("无法读取服务器账号的设备列表");
+    const account = await status.json();
+    if (!account.loggedIn || account.accountId !== target.accountId || target.deviceId === account.deviceId) throw new Error("请先选择远程电脑");
+    const device = account.directory?.devices?.find((item: { id: string }) => item.id === target.deviceId);
+    if (!device) throw new Error("目标电脑不存在或未授权");
+    const response = await get(`/api/desktop/workspace/${target.accountId}/${target.deviceId}${REMOTE_DESKTOP_CONNECTION_PATH}`);
+    const body = await response.json().catch(() => null);
+    if (!response.ok || typeof body?.nonce !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.nonce)) {
+      throw new Error(body?.error?.message || "无法连接远程桌面，请检查网关版本和远程访问权限");
+    }
+    const lan = !relayOnly && body.lan?.certificate && typeof body.lan.origin === "string" ? body.lan : undefined;
+    const address = lan?.origin ?? device.origin;
+    if (typeof address !== "string") throw new Error("目标电脑离线或尚未连接中继");
+    const origin = new URL(address);
+    if (origin.protocol !== "https:" || origin.origin !== address || (!lan
+        && !origin.hostname.startsWith(`d-${target.deviceId.replaceAll("-", "")}.`))) throw new Error("目标电脑地址无效");
+    const endpoint = new URL(REMOTE_DESKTOP_SOCKET_PATH, origin);
+    endpoint.protocol = "wss:";
+    endpoint.searchParams.set("nonce", body.nonce);
+    return { endpoint, origin: origin.origin, certificate: lan?.certificate };
+  }
+
+  private async localTerminalSocket(descriptor: ServiceDescriptor, signal: AbortSignal): Promise<GatewaySocketRoute> {
+    const headers = { "x-agentroam-desktop-token": descriptor.token };
+    const response = await this.request(serviceApiUrl(descriptor.url, "/api/web-console/bootstrap"), { headers, signal, redirect: "error" });
+    if (!response.ok) throw new Error("本机终端连接验证失败");
+    const { wsNonce } = await response.json() as { wsNonce?: string };
+    if (!wsNonce) throw new Error("本机服务没有返回终端连接凭据");
+    const endpoint = new URL("/ws", descriptor.url);
+    const origin = endpoint.origin;
+    endpoint.protocol = "ws:";
+    endpoint.searchParams.set("nonce", wsNonce);
+    return { endpoint, origin, headers };
+  }
+
+  async openTerminal(id: string, send: (frame: TerminalSocketFrame) => void, mode: ServiceSocketMode = "terminal", target?: RemoteDesktopTarget): Promise<void> {
     this.stop(id);
     const connection: { controller: AbortController; socket?: WebSocket; mode: ServiceSocketMode } = { controller: new AbortController(), mode };
     this.terminalSockets.set(id, connection);
     try {
       const descriptor = await this.connection();
-      const headers = { "x-agentroam-desktop-token": descriptor.token };
-      const response = await this.request(serviceApiUrl(descriptor.url, "/api/web-console/bootstrap"), {
-        headers, signal: AbortSignal.any([connection.controller.signal, AbortSignal.timeout(10_000)]), redirect: "error",
-      });
-      if (!response.ok) throw new Error("本机终端连接验证失败");
-      const { wsNonce } = await response.json() as { wsNonce?: string };
-      if (!wsNonce) throw new Error("本机服务没有返回终端连接凭据");
+      const signal = AbortSignal.any([connection.controller.signal, AbortSignal.timeout(mode === "remote-desktop" ? 18_000 : 10_000)]);
+      if (mode === "remote-desktop" && !target) throw new Error("请先选择远程电脑");
+      let route = mode === "remote-desktop" && target
+        ? await this.remoteDesktopSocket(descriptor, target, signal) : await this.localTerminalSocket(descriptor, signal);
+      const forwardMessage = (data: WebSocket.RawData, binary: boolean) =>
+        send({ type: "data", data: binary ? new Uint8Array(data as ArrayBuffer) : data.toString() });
+      if (route.certificate && target) {
+        try {
+          await this.openLanDesktopSocket(route, signal, connection, send, forwardMessage, id);
+          return;
+        } catch (error) {
+          if (signal.aborted || /Unexpected server response: (401|403|423)\b/.test(String(error))) throw error;
+          route = await this.remoteDesktopSocket(descriptor, target, signal, true);
+        }
+      }
       if (connection.controller.signal.aborted) return;
-      const endpoint = new URL("/ws", descriptor.url);
-      const origin = endpoint.origin;
-      endpoint.protocol = "ws:";
-      endpoint.searchParams.set("nonce", wsNonce);
-      const socket = new WebSocket(endpoint, { origin, headers, handshakeTimeout: 10_000 });
+      const socket = new WebSocket(route.endpoint, { origin: route.origin, headers: route.headers, handshakeTimeout: 10_000 });
       connection.socket = socket;
       socket.binaryType = "arraybuffer";
-      socket.on("open", () => send({ type: "open" }));
-      socket.on("message", (data, binary) => send({ type: "data", data: binary ? new Uint8Array(data as ArrayBuffer) : data.toString() }));
+      let opened = false;
+      socket.on("open", () => { opened = true; send({ type: "open" }); });
+      socket.on("message", forwardMessage);
       socket.on("error", () => {});
       socket.on("close", (code) => {
         if (this.terminalSockets.get(id) === connection) this.terminalSockets.delete(id);
-        send({ type: "close", code });
+        send({ type: "close", code: (mode === "remote-desktop" || mode === "local-remote-desktop") && !opened ? 4001 : code });
       });
     } catch (error) {
       if (this.terminalSockets.get(id) === connection) this.terminalSockets.delete(id);
       if (!connection.controller.signal.aborted) throw error;
     }
+  }
+
+  private openLanDesktopSocket(route: GatewaySocketRoute, signal: AbortSignal, connection: { socket?: WebSocket },
+    send: (frame: TerminalSocketFrame) => void, forwardMessage: (data: WebSocket.RawData, binary: boolean) => void, id: string) {
+    return new Promise<void>((resolve, reject) => {
+      signal.throwIfAborted();
+      const options: ClientOptions & { servername: string } = {
+        origin: route.origin, ca: route.certificate, servername: "agentroam-lan.invalid", handshakeTimeout: 2_000,
+      };
+      const socket = new WebSocket(route.endpoint, options);
+      connection.socket = socket;
+      socket.binaryType = "arraybuffer";
+      const abort = () => socket.terminate();
+      signal.addEventListener("abort", abort, { once: true });
+      let opened = false;
+      socket.on("message", forwardMessage);
+      socket.on("error", reject);
+      socket.once("open", () => {
+        opened = true;
+        signal.removeEventListener("abort", abort);
+        send({ type: "open" });
+        resolve();
+      });
+      socket.once("close", code => {
+        signal.removeEventListener("abort", abort);
+        if (!opened) { reject(new Error("局域网远控连接中断")); return; }
+        if (this.terminalSockets.get(id) !== connection) return;
+        this.terminalSockets.delete(id);
+        send({ type: "close", code });
+      });
+    });
   }
 
   sendTerminal(id: string, data: unknown): void {

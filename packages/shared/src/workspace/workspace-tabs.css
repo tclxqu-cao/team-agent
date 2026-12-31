@@ -51,7 +51,7 @@
   height: 24px;
   border-radius: var(--radius-sm);
 }
-.app-shell[data-desktop-platform="darwin"] .collab-desktop-tabs {
+.app-shell[data-desktop-platform="darwin"] .collab-desktop-tabs:not(.collab-desktop-tabs--conversation) {
   padding-left: 92px;
 }
 .collab-desktop-tab {
@@ -120,3 +120,88 @@
   padding: 0 4px;
 }
 .collab-desktop-tabs--unified > .ui-icon-button { align-self: center; flex: none; }
+
+.app-shell .collab-desktop-tabs--conversation {
+  position: static;
+  z-index: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  align-self: stretch;
+  align-items: stretch;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab-list {
+  align-items: stretch;
+  gap: 2px;
+  padding-inline: 2px;
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab {
+  position: relative;
+  align-items: center;
+  width: 176px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 4px;
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab.is-active {
+  background: transparent;
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab.is-active::after {
+  position: absolute;
+  inset: auto 7px 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  content: "";
+  pointer-events: none;
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab-select {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font: 500 13px var(--font-body);
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab-select span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab:not(.is-active) .collab-desktop-tab-select {
+  color: var(--text-secondary);
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab.is-active .collab-desktop-tab-select {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab:not(.is-active):hover {
+  background: var(--control-hover);
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab > .collab-desktop-tab-close {
+  flex: none;
+  width: 26px;
+  min-width: 0;
+  height: 26px;
+  margin-inline-end: 3px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+.collab-desktop-tabs--conversation .collab-desktop-tab-close:hover {
+  background: var(--control-hover);
+  color: var(--text-primary);
+}
+@media (forced-colors: active) {
+  .collab-desktop-tabs--conversation .collab-desktop-tab.is-active::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

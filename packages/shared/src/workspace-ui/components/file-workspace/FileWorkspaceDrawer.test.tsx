@@ -55,13 +55,13 @@ describe("FileWorkspaceDrawer", () => {
     expect(html).toContain('aria-label="我的文件"');
     expect(html).toContain('role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整文件面板宽度"');
     expect(html).not.toContain("desktop-file-drawer-cwd");
-    expect(html).toContain('class="desktop-file-workspace-close ui-icon-button ui-icon-button--small"');
     expect(html).toContain('aria-label="关闭我的文件"');
     expect(html).toContain('title="关闭"');
-    expect(html).toContain('class="desktop-file-drawer-title">文件');
+    expect(html).toContain('class="file-tree-header-title">文件');
+    expect(html).toMatch(/<header class="file-tree-header">.*文件树字号.*减小文件树字体.*增大文件树字体.*返回上级目录.*<\/header>/);
     expect(html).not.toContain('role="tab"');
     expect(html).not.toContain("历史");
-    expect(html).toContain("实时同步");
+    expect(html).not.toContain("实时同步");
   });
 
   it("keeps the Web console history tab and its contents", () => {
@@ -69,8 +69,20 @@ describe("FileWorkspaceDrawer", () => {
       ...baseProps, tabs: { active: "history", onChange: () => {}, history: "终端命令记录" },
     }));
     expect(html).toContain('aria-label="调整文件面板宽度"');
-    expect(html).toContain('aria-selected="true" class="is-active">历史');
+    expect(html).toContain('aria-selected="true">历史');
     expect(html).toContain("终端命令记录");
+    expect(html).not.toContain('aria-label="筛选文件树"');
+  });
+
+  it("puts navigation and the collapsed filter next to the file tabs", () => {
+    const html = renderToStaticMarkup(createElement(FileWorkspaceDrawer, {
+      ...baseProps, tabs: { active: "files", onChange: () => {}, history: null },
+    }));
+    const header = html.match(/<header class="file-tree-header">(.*?)<\/header>/)?.[1] ?? "";
+    expect(header).toMatch(/文件.*历史.*返回上级目录.*筛选文件树.*定位当前目录.*关闭我的文件/);
+    expect(header).toContain('aria-expanded="false"');
+    expect(header).not.toContain("<input");
+    expect(html).not.toContain(baseProps.cwd);
   });
 
   it("shows a no-workspace state", () => {
