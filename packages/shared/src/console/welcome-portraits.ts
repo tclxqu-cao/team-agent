@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { resizePortraitImage } from "../browser/browser-image-normalization";
+import { desktopWorkspaceStorageKey } from "../workspace-ui/lib/messages/workspace-storage-key";
 
 export interface WelcomePortrait {
   id: string;
@@ -38,13 +39,13 @@ function getDefaultSelection(): string {
 }
 
 function readSelection(): string {
-  try { return window.localStorage.getItem(SELECTION_KEY) || getDefaultSelection(); }
+  try { return window.localStorage.getItem(desktopWorkspaceStorageKey(SELECTION_KEY)) || getDefaultSelection(); }
   catch { return getDefaultSelection(); }
 }
 
 function subscribeSelection(onChange: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === SELECTION_KEY || event.key === null) onChange();
+    if (event.key === desktopWorkspaceStorageKey(SELECTION_KEY) || event.key === null) onChange();
   };
   window.addEventListener("storage", onStorage);
   window.addEventListener(CHANGE_EVENT, onChange);
@@ -59,13 +60,13 @@ export function useWelcomePortraitSelection(): string {
 }
 
 export function selectWelcomePortrait(id: string): void {
-  window.localStorage.setItem(SELECTION_KEY, id);
+  window.localStorage.setItem(desktopWorkspaceStorageKey(SELECTION_KEY), id);
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
+    const request = indexedDB.open(desktopWorkspaceStorageKey(DATABASE), 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "id" });
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);

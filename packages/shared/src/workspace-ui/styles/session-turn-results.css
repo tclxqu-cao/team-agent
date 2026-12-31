@@ -48,8 +48,7 @@
 }
 
 .turn-results__file-row > .chat-message-artifact-link,
-.turn-results__file-title { flex: 1; color: var(--text-primary); }
-.turn-results__file-title { container-type: inline-size; }
+.turn-results__file-title { flex: 1; color: var(--text-primary); container-type: inline-size; }
 
 .turn-results__file-controls {
   display: flex;
@@ -58,12 +57,6 @@
 }
 
 .turn-results__file-controls:empty { display: none; }
-.turn-results__file-controls > .turn-results__source-line {
-  padding-inline: 6px;
-  font: 11px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-}
 .turn-results__file-controls > .turn-results__file-action {
   justify-content: center;
   inline-size: 28px;

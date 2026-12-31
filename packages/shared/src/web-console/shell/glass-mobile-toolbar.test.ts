@@ -71,6 +71,8 @@ describe("shared glass toolbar layout", () => {
   it("offers computer management in both the phone overflow and the wide workspace device group", () => {
     const overflow = page.split("overflowActions={[")[1].split("]}")[0];
     expect(overflow).toContain('content: computerManagement.control');
+    expect(overflow).not.toContain('id: "bots"');
+    expect(overflow).not.toContain('id: "collaboration"');
     expect(page.split("const headerActions: WorkspaceHeaderAction[] = [")[1]).toMatch(/^\s*computerManagement,$/m);
     expect(page).toContain('computerManagementAction(() => setComputerToolbarPanel("manage"))');
   });

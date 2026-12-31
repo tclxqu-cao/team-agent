@@ -8,14 +8,19 @@
   "type": "module",
   "scripts": {
     "dev": "bun run --cwd ../.. build:workspaces && bun run prepare:dev && bun run run:dev",
-    "prepare:dev": "bun run --cwd ../cli build && bun run --cwd ../webapp build",
+    "prepare:dev": "bun run prepare:remote-helper && bun run --cwd ../cli build && bun run --cwd ../webapp build",
+    "prepare:remote-helper": "node ../../scripts/prepare-source-remote-helper.mjs",
     "run:dev": "NEXT_DIST_DIR=.next-dev node run-dev-gateway.mjs",
-    "build": "NEXT_DIST_DIR=.next next build",
+    "build": "bun run prepare:remote-helper && NEXT_DIST_DIR=.next next build",
     "start": "NEXT_DIST_DIR=.next NODE_ENV=production node ws-server.mjs",
     "gateway": "node ws-server.mjs"
   },
   "dependencies": {
+    "@agent/cloud": "*",
     "@agent/computer-use": "*",
+    "@agent/channel-protocol": "*",
+    "@agent/channels": "*",
+    "@agent/collaboration": "*",
     "@agent/core": "*",
     "@agent/native-runtime": "*",
     "ca-agent": "*",
@@ -44,7 +49,8 @@
     "@agent/shared": "*",
     "@agent/memory": "*",
     "@agent/memory-providers": "*",
-    "@agent/memory-runtime": "*"
+    "@agent/memory-runtime": "*",
+    "@agent/remote-desktop": "*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",
@@ -52,8 +58,5 @@
     "@types/sanitize-html": "^2.16.1",
     "@types/ws": "^8.18.1",
     "agentroam": "*"
-  },
-  "exports": {
-    "./remote-component": "./lib/remote-control/remote-component.mjs"
   }
 }

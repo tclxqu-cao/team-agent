@@ -25,8 +25,32 @@ function UploadedPortraitImage({ image }: { image: Blob }) {
 
 export default function WelcomePortraitDialog({ onClose, bottomSheet = false }: { onClose(): void; bottomSheet?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
   const titleId = useId();
+  const [uploading, setUploading] = useState(false);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => { if (element?.open) element.close(); };
+  }, []);
+
+  return <dialog className={`home-settings-dialog welcome-portrait-dialog${bottomSheet ? " is-bottom-sheet" : ""}`} ref={dialog}
+    aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); if (!uploading) onClose(); }}
+    onClick={event => {
+      if (uploading || event.currentTarget !== event.target) return;
+      const bounds = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
+    }}>
+    <WelcomePortraitSettings onClose={onClose} titleId={titleId} onUploadingChange={setUploading} />
+  </dialog>;
+}
+
+export function WelcomePortraitSettings({ onClose, titleId, onUploadingChange }: {
+  onClose?: () => void;
+  titleId?: string;
+  onUploadingChange?: (uploading: boolean) => void;
+} = {}) {
+  const picker = useRef<HTMLInputElement>(null);
   const selectionId = useWelcomePortraitSelection();
   const [choice, setChoice] = useState(selectionId);
   const [uploads, setUploads] = useState<UploadedWelcomePortrait[]>([]);
@@ -34,18 +58,13 @@ export default function WelcomePortraitDialog({ onClose, bottomSheet = false }: 
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
     let active = true;
     void listUploadedWelcomePortraits().then(items => {
       if (active) setUploads(current => [...current, ...items.filter(item => !current.some(saved => saved.id === item.id))]);
     }).catch(() => {
       if (active) setError("无法读取此设备的上传图片。");
     });
-    return () => {
-      active = false;
-      if (element?.open) element.close();
-    };
+    return () => { active = false; };
   }, []);
 
   const items = [
@@ -56,6 +75,7 @@ export default function WelcomePortraitDialog({ onClose, bottomSheet = false }: 
 
   async function upload(file: File) {
     setUploading(true);
+    onUploadingChange?.(true);
     setError("");
     try {
       const portrait = await addWelcomePortrait(file);
@@ -65,34 +85,31 @@ export default function WelcomePortraitDialog({ onClose, bottomSheet = false }: 
       setError(cause instanceof Error ? cause.message : "图片保存失败，请重试。");
     } finally {
       setUploading(false);
+      onUploadingChange?.(false);
     }
   }
 
   function applySelection() {
     try {
       selectWelcomePortrait(selected);
-      onClose();
+      setError("");
+      onClose?.();
     } catch {
       setError("此设备无法保存形象选择，请检查浏览器的存储设置。");
     }
   }
 
-  return <dialog className={`home-settings-dialog welcome-portrait-dialog${bottomSheet ? " is-bottom-sheet" : ""}`} ref={dialog} aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); if (!uploading) onClose(); }}
-    onClick={event => {
-      if (uploading || event.currentTarget !== event.target) return;
-      const bounds = event.currentTarget.getBoundingClientRect();
-      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
-    }}>
-    <form onSubmit={event => { event.preventDefault(); if (!uploading) applySelection(); }}>
+  return (
+    <form className={onClose ? "welcome-portrait-form" : "welcome-portrait-form welcome-portrait-form--inline"}
+      onSubmit={event => { event.preventDefault(); if (!uploading) applySelection(); }}>
       <header className="welcome-portrait-header">
         <div>
-          <h2 id={titleId}>首页形象</h2>
+          {titleId && <h2 id={titleId}>首页形象</h2>}
           <p>用于新会话的欢迎页，选择保存在此设备。</p>
         </div>
-        <button className="welcome-portrait-close" type="button" aria-label="关闭首页形象" disabled={uploading} onClick={onClose}>
+        {onClose && <button className="welcome-portrait-close" type="button" aria-label="关闭首页形象" disabled={uploading} onClick={onClose}>
           <X size={18} aria-hidden="true" />
-        </button>
+        </button>}
       </header>
       <div className="welcome-portrait-grid" role="radiogroup" aria-label="选择首页形象">
         {items.map(({ id, name, thumbnail }) => (
@@ -115,8 +132,8 @@ export default function WelcomePortraitDialog({ onClose, bottomSheet = false }: 
         <button className="welcome-portrait-upload" type="button" disabled={uploading} onClick={() => picker.current?.click()}>
           <ImagePlus size={17} aria-hidden="true" />{uploading ? "正在处理…" : "上传图片"}
         </button>
-        <button className="welcome-portrait-apply" type="submit" disabled={uploading}>应用</button>
+        <button className="welcome-portrait-apply" type="submit" disabled={uploading || (!onClose && (choice === selectionId || selected !== choice))}>应用</button>
       </footer>
     </form>
-  </dialog>;
+  );
 }

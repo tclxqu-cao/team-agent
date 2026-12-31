@@ -5,7 +5,7 @@ import type { SupervisionMessage } from "../../../../../core/src/domain/supervis
 import {
   groupFixture,
   stateFixture,
-} from "../../../../../core/src/domain/collaboration/__tests__/fixtures";
+} from "../../../../../capabilities/collaboration/src/domain/__tests__/fixtures";
 import CollaborationPage from "./CollaborationPage";
 
 function renderDiscussion(state: ReturnType<typeof stateFixture>) {
@@ -32,10 +32,10 @@ function queuedDiscussion() {
 }
 
 const fixture = vi.hoisted(() => ({ value: {} as Record<string, unknown>, messages: [] as SupervisionMessage[] }));
-vi.mock("./useCollaborationDiscussion", () => ({
+vi.mock("./discussion/useCollaborationDiscussion", () => ({
   useCollaborationDiscussion: () => fixture.value,
 }));
-vi.mock("./useSupervisionMessages", () => ({ useSupervisionMessages: () => ({ messages: fixture.messages, error: "", loading: false, hasOlder: false, loadingOlder: false, loadOlder: vi.fn() }) }));
+vi.mock("./supervision/useSupervisionMessages", () => ({ useSupervisionMessages: () => ({ messages: fixture.messages, error: "", loading: false, hasOlder: false, loadingOlder: false, loadOlder: vi.fn() }) }));
 beforeEach(() => { fixture.messages = []; });
 
 describe("collaboration group history presentation", () => {

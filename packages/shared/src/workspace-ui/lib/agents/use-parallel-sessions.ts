@@ -1,3 +1,4 @@
+import { useConversationApi } from "../connection/ConversationApiContext";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CreateParallelSessionsInput, ParallelConversation, SessionGoalState, UnifiedSessionSummary } from "../../../contracts/agent-api";
 import type { ParallelAgentStatus } from "../../components/agents/ParallelAgentTabs";
@@ -8,6 +9,7 @@ import { dispatchParallelMessages, type FailedParallelMessage, type ParallelMess
 import { parallelRunOptions } from "./parallel-run-options";
 import { ParallelFailedMessageRepository } from "./parallel-failed-messages";
 import { IndexedDbSessionImageDraftRepository } from "../sessions/session-image-draft";
+import { workspaceStorageKey } from "../messages/workspace-storage-key";
 
 export function useParallelSessions({ sessionId, onSelect, onQueueState, profileId, agentStore = useGlobalAgentStore }: {
   sessionId: string | null;
@@ -16,6 +18,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
   profileId?: string;
   agentStore?: AgentStore;
 }) {
+  const conversationApi = useConversationApi();
   const [storedGroup, setGroup] = useState<ParallelConversation | null>(null);
   const group = sessionId && storedGroup?.members.some(member => member.id === sessionId) ? storedGroup : null;
   const [recipients, setRecipients] = useState<string[]>([]);
@@ -45,7 +48,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
       currentGroupId.current = value.id;
       let selected = value.members.map(member => member.id);
       try {
-        const saved: unknown = JSON.parse(localStorage.getItem(`agentroam.parallel-recipients.v1:${value.id}`) || "null");
+        const saved: unknown = JSON.parse(localStorage.getItem(workspaceStorageKey(`agentroam.parallel-recipients.v1:${value.id}`)) || "null");
         if (Array.isArray(saved)) {
           const retained = selected.filter(id => saved.includes(id));
           if (retained.length) selected = retained;
@@ -70,8 +73,8 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
     if (cached) { remember(cached); return; }
     setGroup(null);
     let cancelled = false;
-    if (typeof window.agentApi?.getParallelSessionGroup !== "function") return;
-    void window.agentApi.getParallelSessionGroup(sessionId).then(value => {
+    if (typeof conversationApi?.getParallelSessionGroup !== "function") return;
+    void conversationApi.getParallelSessionGroup(sessionId).then(value => {
       if (cancelled) return;
       if (value) remember(value);
       else currentGroupId.current = null;
@@ -89,7 +92,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
   useEffect(() => {
     if (!group) return;
     const ids = new Set(group.members.map(member => member.id));
-    return window.agentApi.onEvent(value => {
+    return conversationApi.onEvent(value => {
       const event = value as StreamEvent;
       if (!event._sid || !ids.has(event._sid)) return;
       if (event.type === "ask_user") updateStatus(event._sid, "needs-input");
@@ -111,7 +114,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
       try {
         await Promise.allSettled(group.members.map(async member => {
           const revision = statusRevisions.current.get(member.id) ?? 0;
-          const state = await window.agentApi.getSessionGoals(member.id);
+          const state = await conversationApi.getSessionGoals(member.id);
           if (cancelled || revision !== (statusRevisions.current.get(member.id) ?? 0)) return;
           const question = hasPendingSessionQuestion(agentStore.getState().getMessagesForSession(member.id));
           const last = state.history.reduce<SessionGoalState["history"][number] | undefined>((latest, item) => !latest || item.updatedAt > latest.updatedAt ? item : latest, undefined);
@@ -126,7 +129,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
   }, [group?.id, updateStatus, agentStore]);
 
   const create = async (input: CreateParallelSessionsInput) => {
-    const value = await window.agentApi.createParallelSessions(input);
+    const value = await conversationApi.createParallelSessions(input);
     for (const member of value.members) cache.current.set(member.id, value);
     return value;
   };
@@ -136,7 +139,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
     const generation = ++selectGeneration.current;
     setError(null);
     try {
-      const detail = await window.agentApi.getSession(member.id, { limit: 1, view: "core" }) as UnifiedSessionSummary | null;
+      const detail = await conversationApi.getSession(member.id, { limit: 1, view: "core" }) as UnifiedSessionSummary | null;
       if (!detail || detail.id !== member.id || detail.agentType !== member.agentType) throw new Error("该 Agent 的会话已不可访问");
       if (generation !== selectGeneration.current) return;
       await beforeSelect?.();
@@ -167,11 +170,11 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
         }, member.id);
       }
       const result = await dispatchParallelMessages(attempts, {
-        enqueue: (id, message) => window.agentApi.enqueueSessionMessage(id, message),
+        enqueue: (id, message) => conversationApi.enqueueSessionMessage(id, message),
         prepare: async (member, { attachments, ...message }) => ({
           ...message,
           runOptions: message.runOptions ?? {
-            ...await parallelRunOptions(window.agentApi, member, profileId),
+            ...await parallelRunOptions(conversationApi, member, profileId),
             ...(attachments?.length ? { attachments } : {}),
           },
         }),
@@ -201,7 +204,7 @@ export function useParallelSessions({ sessionId, onSelect, onQueueState, profile
     const selected = group.members.filter(member => ids.includes(member.id)).map(member => member.id);
     if (!selected.length) return;
     setRecipients(selected);
-    try { localStorage.setItem(`agentroam.parallel-recipients.v1:${group.id}`, JSON.stringify(selected)); } catch { /* Selection remains in memory. */ }
+    try { localStorage.setItem(workspaceStorageKey(`agentroam.parallel-recipients.v1:${group.id}`), JSON.stringify(selected)); } catch { /* Selection remains in memory. */ }
   };
   return { group, recipients, setRecipients: changeRecipients, statuses, failed, submitting, error, create, activate: remember, select, submit,
     retry: (failure: FailedParallelMessage) => submit([failure]),

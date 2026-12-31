@@ -1,3 +1,4 @@
+import { useConversationApi } from "../../lib/connection/ConversationApiContext";
 import type { ReactNode } from "react";
 import { requestArtifactFileContextMenu } from "../../lib/messages/artifact-file-context-menu";
 import { MessageLinkActions, useMessageLinkActions } from "./MessageLinkActions";
@@ -13,6 +14,7 @@ export default function MessageArtifactLink({ path, label, line, purpose, onOpen
   const actions = useMessageLinkActions<HTMLButtonElement>();
   const location = line ? `${path}:${line}` : path;
   const locationLabel = line && !new RegExp(`(?::|#L)${line}(?:[-:][L]?\\d+)?$`, "i").test(label) ? `L${line}` : undefined;
+  const conversationApi = useConversationApi();
   const displayedText = () => actions.trigger.current?.textContent || label;
 
   return <>
@@ -29,7 +31,7 @@ export default function MessageArtifactLink({ path, label, line, purpose, onOpen
         else onOpen(path);
       }}
       onContextMenu={(event) => actions.handlers.onContextMenu(event, () => {
-        const pending = requestArtifactFileContextMenu(event, path, window.agentApi?.showFileContextMenu, { label: displayedText(), line });
+        const pending = requestArtifactFileContextMenu(event, path, conversationApi?.showFileContextMenu, { label: displayedText(), line });
         void pending?.catch(actions.show);
         return Boolean(pending);
       })}

@@ -5,19 +5,45 @@ import type { MobilePairingInvitation } from "../../../contracts/desktop-connect
 import { useTunnelConnection } from "../../lib/connection/use-tunnel-connection";
 import { PairingRoutePicker, TunnelConnectionControl } from "./TunnelConnectionControl";
 
-export default function MobilePairingButton({ labelled = false }: { labelled?: boolean }) {
+export default function MobilePairingButton({ labelled = false, workspaceUrl }: { labelled?: boolean; workspaceUrl?: string }) {
   const [open, setOpen] = useState(false);
+  const [paired, setPaired] = useState<boolean | null>(null);
   const close = useCallback(() => setOpen(false), []);
+  useEffect(() => {
+    const api = window.sharedServiceApi;
+    if (typeof api?.request !== "function") return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (!document.hidden) {
+        try {
+          const reply = await api.request("/api/pairing/admin/devices", "GET");
+          const data = reply.status === 200 ? JSON.parse(reply.body) : null;
+          if (active) setPaired(typeof data?.qrPaired === "boolean" ? data.qrPaired : null);
+        } catch {
+          if (active) setPaired(null);
+        }
+      }
+      if (active) timer = setTimeout(() => void poll(), open ? 2000 : 10000);
+    };
+    void poll();
+    return () => { active = false; clearTimeout(timer); };
+  }, [open]);
+
+  const label = paired === true ? "手机扫码连接（已配对）"
+    : paired === false ? "手机扫码连接（未配对）"
+    : "手机扫码连接";
   return <>
-    <button type="button" className="ui-icon-button desktop-app-action" title="手机扫码连接" aria-label="手机扫码连接" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-      <Smartphone size={17} aria-hidden="true" />
+    <button type="button" className="ui-icon-button desktop-app-action mobile-pairing-trigger" data-paired={paired === true}
+      title={label} aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <Smartphone size={14} aria-hidden="true" />
       {labelled && <span className="desktop-header-action-label">手机连接</span>}
     </button>
-    {open && createPortal(<MobilePairingDialog onClose={close} />, document.body)}
+    {open && createPortal(<MobilePairingDialog onClose={close} workspaceUrl={workspaceUrl} />, document.body)}
   </>;
 }
 
-function MobilePairingDialog({ onClose }: { onClose(): void }) {
+function MobilePairingDialog({ onClose, workspaceUrl }: { onClose(): void; workspaceUrl?: string }) {
   const [invitation, setInvitation] = useState<MobilePairingInvitation | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -66,6 +92,7 @@ function MobilePairingDialog({ onClose }: { onClose(): void }) {
         {invitation && !expired ? <img src={`data:image/svg+xml,${encodeURIComponent(invitation.svg)}`} alt="AgentRoam 手机授权二维码" /> : error ? <p role="alert">{error}</p> : expired ? <p>二维码已过期，请刷新</p> : <LoaderCircle className="spin" size={28} aria-label="正在生成二维码" />}
       </div>
       {invitation && <small aria-label="手机配对链接">{invitation.pairingUrl}</small>}
+      {workspaceUrl && <p><a href={workspaceUrl} target="_blank" rel="noopener noreferrer">用账号打开这台电脑的网页版</a></p>}
       <p>二维码仅可使用一次，5 分钟内有效。也可使用手机相机扫码进入网页版。</p>
       <button type="button" className="mobile-pairing-refresh" disabled={!invitation && !error} onClick={() => setAttempt(value => value + 1)}><RefreshCw size={15} />刷新二维码</button>
     </section>

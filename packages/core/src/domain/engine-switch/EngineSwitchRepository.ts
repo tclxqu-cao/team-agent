@@ -44,6 +44,8 @@ export interface EngineSwitchRepository {
     insert(handoff: ContextHandoff): void;
     pendingForSession(toSessionId: string): ContextHandoff | null;
     markConsumed(id: string, consumedAt: string): void;
+    /** A turn ended without the target agent accepting the handoff; stop re-injecting it. */
+    markFailed(id: string, failedAt: string): void;
     /** Retire every pending handoff in a thread before a newer one lands. */
     supersedePendingForThread(threadKey: string, at: string): void;
     byRecord(recordId: string): ContextHandoff | null;

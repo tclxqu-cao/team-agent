@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { extractThenDelete, MemoryService, type ExtractionReceipt } from "../../packages/memory/src/index.ts";
-import { MemoryHttp, OpenVikingMemory, OpenVikingTemporaryExtraction, scopedOpenVikingHttp } from "../../packages/memory-providers/src/index.ts";
+import { extractThenDelete, MemoryService, type ExtractionReceipt } from "../../packages/capabilities/memory/domain/src/index.ts";
+import { MemoryHttp, OpenVikingMemory, OpenVikingTemporaryExtraction, scopedOpenVikingHttp } from "../../packages/capabilities/memory/providers/src/index.ts";
 
 const endpoint = process.env.AGENTROAM_OPENVIKING_URL;
 if (!endpoint) throw new Error("Set AGENTROAM_OPENVIKING_URL to an isolated smoke-test instance");

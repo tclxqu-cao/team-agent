@@ -1,10 +1,12 @@
 /** Native apps reuse this console with local frames and a remote authenticated gateway. */
+export type ComputerView = "agents" | "remote-desktop";
+
 export interface NativeConsoleEnvironment {
   origin: string;
   frameUrl(path: string): string;
   pair(raw: string): Promise<void>;
   scan(): Promise<void>;
-  switchComputer(origin: string, view?: "agents"): Promise<void>;
+  switchComputer(origin: string, view?: ComputerView): Promise<void>;
   forgetComputer?(origin: string): Promise<void>;
 }
 

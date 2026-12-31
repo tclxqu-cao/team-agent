@@ -1,8 +1,6 @@
-import { useUIStore, type SkinId } from "@agent/shared/workspace-ui/stores/uiStore";
+import { SKINS, useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
 
 export const WEB_SHELL_SKIN_MESSAGE_TYPE = "agent-web-shell:skin:v1";
-
-const SKIN_IDS: SkinId[] = ["pearl", "scifi", "noir", "mist", "pine", "graphite", "glass"];
 
 /**
  * Applies the parent shell's skin choice (tab-bar avatar popover) to the
@@ -16,9 +14,10 @@ export function installWebShellSkinBridge(): () => void {
     if (event.origin !== window.location.origin || event.source !== window.parent) return;
     const data = event.data as { type?: unknown; skin?: unknown } | null;
     if (!data || typeof data !== "object" || data.type !== WEB_SHELL_SKIN_MESSAGE_TYPE) return;
-    if (typeof data.skin !== "string" || !SKIN_IDS.includes(data.skin as SkinId)) return;
+    const skin = SKINS.find(({ id }) => id === data.skin);
+    if (!skin) return;
     const state = useUIStore.getState();
-    if (state.skin !== data.skin) state.setSkin(data.skin as SkinId);
+    if (state.skin !== skin.id) state.setSkin(skin.id);
   };
 
   window.addEventListener("message", onMessage);

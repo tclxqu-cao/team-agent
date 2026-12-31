@@ -3,6 +3,7 @@ import { createPersonalAgentBot, personalAgentDirectory, personalAgentOverview, 
 import { hasPersonalAgentDevice, personalAgentAccessDenied } from "../../../lib/personal-agent/personal-agent-access";
 import { deletePersonalAgentBot, deletePersonalAgentConversation, openPersonalAgentSession, pagePersonalAgentConversations, personalAgentBotForSession, personalAgentProfileSchema } from "../../../lib/personal-agent/personal-agent-store";
 import { z } from "zod";
+import { cloudAccountUserId } from "../../../lib/cloud-device-access";
 
 export const dynamic = "force-dynamic";
 const id = z.string().min(1).max(200);
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   if (!hasPersonalAgentDevice(request)) return personalAgentAccessDenied();
   const query = new URL(request.url).searchParams;
   try {
-    if (query.get("view") === "directory") return Response.json(await personalAgentDirectory());
+    if (query.get("view") === "directory") return Response.json(await personalAgentDirectory(request));
     if (query.get("view") === "conversations") {
       const botId = id.parse(query.get("botId"));
       const cursor = z.string().min(1).max(512).regex(/^[A-Za-z0-9_-]+$/).optional().parse(query.get("cursor") ?? undefined);
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
     }
     const sessionId = id.optional().parse(query.get("sessionId") ?? undefined);
     const botId = id.optional().parse(query.get("botId") ?? undefined) ?? (sessionId ? personalAgentBotForSession(sessionId) : undefined);
-    return Response.json(await personalAgentOverview(botId, sessionId));
+    return Response.json(await personalAgentOverview(botId, sessionId, request));
   } catch (error) {
     return Response.json({ error: error instanceof Error && !(error instanceof z.ZodError) ? error.message : "Bot 查询参数格式有误" }, { status: 400 });
   }
@@ -57,9 +58,12 @@ export async function POST(request: Request) {
       return Response.json({ deleted: true });
     }
     if (body.action === "open" || body.action === "new-conversation") {
+      const sourceDeviceId = cloudAccountUserId(request)
+        ? request.headers.get("x-agentroam-device-id")?.slice(0, 128)
+        : undefined;
       const session = body.action === "open"
-        ? await openPersonalAgentSession(body.botId, body.sessionId)
-        : await openPersonalAgentSession(body.botId, undefined, body.title);
+        ? await openPersonalAgentSession(body.botId, body.sessionId, undefined, sourceDeviceId)
+        : await openPersonalAgentSession(body.botId, undefined, body.title, sourceDeviceId);
       return Response.json({ id: session.id, title: session.title, agentType: "customer-agent", cwd: "", projectId: session.projectId });
     }
     if (!await savePersonalAgentProfile(body.profile, body.previous, body.botId)) {

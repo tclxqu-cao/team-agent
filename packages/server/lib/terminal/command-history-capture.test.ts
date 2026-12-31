@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const wsServerSource = readFileSync(new URL("../../ws-server.mjs", import.meta.url), "utf8");
+const wsServerSource = readFileSync(new URL("./terminal-sessions.mjs", import.meta.url), "utf8");
 const shellIntegrationSource = readFileSync(new URL("../../shell-integration.mjs", import.meta.url), "utf8");
 
 describe("shell command history capture contract", () => {

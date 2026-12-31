@@ -46,7 +46,7 @@ async function readJson(req) {
 }
 
 /** Public requests require pairing. Direct loopback browsers use a separate local identity. */
-export function createDevicePairingGateway({ dataDir, desktop, owner, consoleStore, resolveNativePreviewDevice = () => null, store = new DevicePairingStore(dataDir), trustProxy = process.env.AGENT_TRUST_TUNNEL_PROXY === "1", allowedOrigins = process.env.AGENT_WEB_ALLOWED_ORIGINS || "", sdkToken = process.env.AGENT_SDK_TOKEN, runServiceToken = process.env.AGENT_RUN_TOKEN || process.env.PORTFOLIO_SKILL_TOKEN, testNoPairing = false }) {
+export function createDevicePairingGateway({ dataDir, desktop, owner, consoleStore, resolveNativePreviewDevice = () => null, store = new DevicePairingStore(dataDir), trustProxy = process.env.AGENT_TRUST_TUNNEL_PROXY === "1", allowedOrigins = process.env.AGENT_WEB_ALLOWED_ORIGINS || "", sdkToken = process.env.AGENT_SDK_TOKEN, runServiceToken = process.env.AGENT_RUN_TOKEN || process.env.PORTFOLIO_SKILL_TOKEN, testNoPairing = false, verifyCloudBrowser = async () => false, cloudAccountProfile = async () => null, isCloudRelayOrigin = () => false, cloudBrowserLogin = async () => null, cloudBrowserLogout = async () => false }) {
   const testId = "test-browser";
   const localBrowserId = "local-browser";
   const activeDevice = (id) => id === localBrowserId || (id === testId ? testNoPairing && !store.isLocked() : store.active(id));
@@ -69,6 +69,8 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
   const extras = new Set(allowedOrigins.split(",").map((value) => value.trim()).filter(Boolean));
   const proxyTrusted = (req) => trustProxy && LOOPBACK.has(req.socket.remoteAddress);
   const protocol = (req) => proxyTrusted(req) && req.headers["x-forwarded-proto"] === "https" ? "https" : req.socket.encrypted ? "https" : "http";
+  const publicCloudBrowser = req => proxyTrusted(req) && protocol(req) === "https" &&
+    isCloudRelayOrigin(`https://${req.headers["x-forwarded-host"] || req.headers.host}`);
   const originAllowed = (req) => {
     const host = proxyTrusted(req) ? req.headers["x-forwarded-host"] || req.headers.host : req.headers.host;
     const origin = req.headers.origin;
@@ -76,7 +78,16 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
   };
   const cookie = (req, token, maxAge = 30 * 24 * 60 * 60, name = DEVICE_COOKIE) => `${name}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${protocol(req) === "https" ? "; Secure" : ""}`;
   const principal = (device) => ({ ...owner, deviceId: device.id, sessionId: device.id });
+  let verifying = false;
   const sweep = () => {
+    const ids = new Set([...sockets.values(), ...streams.values()]);
+    if (!verifying) {
+      verifying = true;
+      void Promise.allSettled([...ids].map(async id => {
+        const grant = store.cloudBrowser?.(id);
+        if (grant && !await verifyCloudBrowser(grant)) store.revoke(id);
+      })).finally(() => { verifying = false; });
+    }
     for (const [ws, id] of sockets) if (!activeDevice(id)) { sockets.delete(ws); ws.close(4003, "device authorization revoked or expired"); ws.terminate(); }
     for (const [res, id] of streams) {
       if (id === localBrowserId) continue;
@@ -145,9 +156,19 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
         }
         const local = desktop.authenticate(req);
         const bearer = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : null;
+        const publicEntry = publicCloudBrowser(req);
+        const requireCloudLogin = publicEntry && !(native && bearer)
+          && !(native && path === "/api/pairing/qr-exchange");
         const token = bearer || tokenFrom(req);
-        const device = store.authenticate(token);
-        const test = testNoPairing && !store.isLocked() && !device && !local && !browserOrigin && !path.startsWith("/api/pairing/");
+        let device = store.authenticate(token);
+        const cloudBrowser = device ? store.cloudBrowser?.(device.id) : null;
+        if (cloudBrowser && !await verifyCloudBrowser(cloudBrowser)) {
+          store.revoke(device.id);
+          device = null;
+          sweep();
+        }
+        if (requireCloudLogin && device && !cloudBrowser) device = null;
+        const test = !publicEntry && testNoPairing && !store.isLocked() && !device && !local && !browserOrigin && !path.startsWith("/api/pairing/");
         const deviceId = local ? "desktop" : test ? testId : sdk ? "sdk" : runService ? "run-service" : device?.id ?? (browserOrigin ? localBrowserId : null);
         if (path === "/api/web-auth/status" && req.method === "GET") {
           json(res, 200, {
@@ -174,7 +195,10 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
             const result = action === "lock" ? store.lock() : store.unlock();
             sweep(); json(res, 200, result); return true;
           }
-          if (action === "devices" && req.method === "GET") { json(res, 200, { devices: store.list() }); return true; }
+          if (action === "devices" && req.method === "GET") {
+            json(res, 200, { devices: store.list(), qrPaired: store.hasQrPairedDevice() });
+            return true;
+          }
           if (action === "revoke" && req.method === "POST") {
             const body = await readJson(req);
             if (body?.all !== true && (typeof body?.id !== "string" || !body.id)) throw error("Device ID required", 400);
@@ -182,6 +206,17 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
             sweep(); json(res, 200, { revoked }); return true;
           }
           throw error("Unknown pairing operation", 404);
+        }
+        if (requireCloudLogin && !local && !sdk && !runService && !device) {
+          const browserPage = path === "/" || path === "/web" || path === "/pair" || path === "/app" || path.startsWith("/app/");
+          if (req.method === "GET" && browserPage && (req.headers.accept || "").includes("text/html")) {
+            const login = await cloudBrowserLogin(url);
+            if (login) {
+              res.writeHead(303, { location: login, "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+              return true;
+            }
+          }
+          throw error("请先登录 AgentRoam 账号");
         }
         if (path === "/api/pairing/qr-exchange" && req.method === "POST") {
           const browser = originAllowed(req);
@@ -253,10 +288,12 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
           res.once("finish", () => { try { auditOperation(auth, action, res.statusCode < 400 ? "success" : "failed"); } catch { console.error("Security audit completion could not be recorded"); } });
         }
         if (path === "/api/pairing/logout" && req.method === "POST" && device) {
+          if (cloudBrowser && !await cloudBrowserLogout(cloudBrowser)) throw error("服务器暂时无法退出，请重试", 503);
           store.revoke(device.id, device.id);
           streams.delete(res);
           json(res, 200, { ok: true }, { "set-cookie": cookie(req, "", 0) }); sweep(); return true;
         }
+        if (device && cloudBrowser) req.cloudBrowserGrant = cloudBrowser;
         if (path === "/api/web-console/bootstrap" && req.method === "GET") {
           let wsNonce;
           if (local || deviceId === localBrowserId || deviceId === testId) {
@@ -265,7 +302,15 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
             store.renew(device.id); wsNonce = store.issueNonce(device.id, native && bearer ? "native" : "browser");
             res.setHeader("set-cookie", cookie(req, token));
           }
-          json(res, 200, { user: { id: owner.userId, username: owner.username }, deviceId, wsNonce, wsNonceExpiresAt: Date.now() + 60_000, tabs: consoleStore.listTabs(owner.userId), preferences: consoleStore.getPreferences(owner.userId), deviceState: consoleStore.getDeviceState(owner.userId, deviceId) }); return true;
+          const account = device && cloudBrowser ? await cloudAccountProfile(cloudBrowser).catch(() => null) : null;
+          json(res, 200, {
+            authMode: "local",
+            ...(account && { accountConsoleOrigin: account.origin, accountId: cloudBrowser.accountId, accountDisplayName: account.displayName }),
+            user: { id: owner.userId, username: owner.username }, deviceId, wsNonce, wsNonceExpiresAt: Date.now() + 60_000,
+            tabs: consoleStore.listTabs(owner.userId), preferences: consoleStore.getPreferences(owner.userId),
+            deviceState: consoleStore.getDeviceState(owner.userId, deviceId),
+          });
+          return true;
         }
         return false;
       } catch (cause) { json(res, cause.status || 500, { error: cause.status ? cause.message : "Authentication service unavailable" }); return true; }
@@ -289,8 +334,10 @@ export function createDevicePairingGateway({ dataDir, desktop, owner, consoleSto
       if (req.headers["x-agentroam-desktop-token"]) return null;
       if (browserOrigin && consumeLocalNonce(nonce, localBrowserId, browserOrigin)) return principal({ id: localBrowserId });
       if (store.isLocked()) return null;
-      if (testNoPairing && consumeLocalNonce(nonce, testId)) return principal({ id: testId });
+      const requireCloudLogin = publicCloudBrowser(req);
+      if (!requireCloudLogin && testNoPairing && consumeLocalNonce(nonce, testId)) return principal({ id: testId });
       const device = store.authenticate(tokenFrom(req));
+      if (requireCloudLogin && (!device || !store.cloudBrowser(device.id))) return null;
       return device && store.consumeNonce(device.id, nonce) ? principal(device) : null;
     },
     track(ws, auth) { if (auth.sessionId) { sockets.set(ws, auth.sessionId); ws.once("close", () => sockets.delete(ws)); } },

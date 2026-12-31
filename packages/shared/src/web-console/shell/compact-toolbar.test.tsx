@@ -89,5 +89,7 @@ describe("shared glass toolbar", () => {
     expect(page).toContain('computerConfiguration.settings.visibleTools.flatMap(id => toolbarTools.find(item => item.id === id) ?? [])');
     expect(page).toContain('items={pinnedTools}');
     expect(page).toContain('mobileMenuItems={inlineWorkspace ? [] : toolbarTools}');
+    expect(page).not.toContain('{ id: "bots", label: "我的 Bot"');
+    expect(page).not.toContain('{ id: "collaboration", content:');
   });
 });

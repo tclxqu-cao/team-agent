@@ -1,3 +1,5 @@
+import { workspaceStorageKey } from "../messages/workspace-storage-key";
+
 const DRAFT_PREFIX = "agentroam:draft:";
 export const NEW_SESSION_DRAFT_ID = "new-session";
 
@@ -7,7 +9,7 @@ export type SessionDraftAction =
   | { type: "persist"; ownerSessionId: string; value: string };
 
 function key(sessionId: string): string {
-  return `${DRAFT_PREFIX}${sessionId}`;
+  return workspaceStorageKey(DRAFT_PREFIX + sessionId);
 }
 
 export function readSessionDraft(sessionId: string | null | undefined): string {

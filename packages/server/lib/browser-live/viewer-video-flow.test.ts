@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LiveViewRegistry } from '../../../core/src/domain/live-view/live-view-registry';
+import { LiveViewRegistry } from '@agent/remote-desktop';
 import { ViewerFrameFlow } from './viewer-frame-flow.mjs';
 import { relayViewerVideoSignal } from './viewer-video-flow.mjs';
 

@@ -6,8 +6,8 @@ import { defaultPageOpenMode, normalizePageUrl } from "@agent/shared/browser/com
 
 export type ComputerPage = { id: string; name: string; url: string; openMode: "current" | "new-tab" };
 
-export default function ComputerPageDialog({ computerName, page, onClose, onSave }: {
-  computerName: string; page?: ComputerPage; onClose(): void; onSave(page: ComputerPage): Promise<void>;
+export default function ComputerPageDialog({ computerName, page, onClose, onSave, embedded = false }: {
+  computerName: string; page?: ComputerPage; embedded?: boolean; onClose(): void; onSave(page: ComputerPage): Promise<void>;
 }) {
   const [name, setName] = useState(page?.name ?? "");
   const [url, setUrl] = useState(page?.url ?? "");
@@ -19,6 +19,7 @@ export default function ComputerPageDialog({ computerName, page, onClose, onSave
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.querySelector<HTMLInputElement>("input")?.focus();
+    if (embedded) return;
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !pending.current) onClose();
       if (event.key !== "Tab") return;
@@ -30,9 +31,9 @@ export default function ComputerPageDialog({ computerName, page, onClose, onSave
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [onClose]);
-  return <div className="computer-dialog-backdrop" data-toolbar-overlay onClick={event => { if (event.target === event.currentTarget && !pending.current) onClose(); }}>
-    <section ref={panel} className="computer-dialog" role="dialog" aria-modal="true" aria-labelledby="computer-page-title">
+  }, [embedded, onClose]);
+  const content = <section ref={panel} className={`computer-dialog${embedded ? " computer-dialog--inline" : ""}`}
+    role={embedded ? undefined : "dialog"} aria-modal={embedded ? undefined : true} aria-labelledby="computer-page-title">
       <div className="computer-dialog-heading"><h2 id="computer-page-title">{page ? "编辑页面" : "添加页面"}</h2><button type="button" className="computer-close" aria-label="关闭" disabled={saving} onClick={onClose}><X size={20} /></button></div>
       <p className="computer-hint">所属电脑：{computerName}</p>
       <form onSubmit={async event => {
@@ -52,13 +53,14 @@ export default function ComputerPageDialog({ computerName, page, onClose, onSave
         <input id="computer-page-url" required disabled={saving} value={url} onChange={event => { setUrl(event.target.value); if (!modeChosen) setMode(defaultPageOpenMode(event.target.value)); }} placeholder="https://…" autoComplete="off" spellCheck={false} />
         <label htmlFor="computer-page-mode">打开方式</label>
         <select id="computer-page-mode" disabled={saving} value={mode} onChange={event => { setMode(event.target.value as ComputerPage["openMode"]); setModeChosen(true); }}>
-          <option value="current">当前页面打开，保留顶部图标栏</option>
+          <option value="current">在当前窗口打开</option>
           <option value="new-tab">新页面打开，保留原会话页</option>
         </select>
         <p className="computer-hint">当前页面会显示网站自己的界面。若网站禁止内嵌（如 Qoder），可改为新页面打开。</p>
         {error && <p className="computer-error" role="alert">{error}</p>}
         <button type="submit" className="computer-action computer-primary" disabled={saving || !name.trim() || !url.trim()}>{saving ? "正在保存…" : "保存页面"}</button>
       </form>
-    </section>
-  </div>;
+  </section>;
+  return embedded ? content : <div className="computer-dialog-backdrop" data-toolbar-overlay
+    onClick={event => { if (event.target === event.currentTarget && !pending.current) onClose(); }}>{content}</div>;
 }

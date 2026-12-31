@@ -4,7 +4,7 @@ import type { SharedServiceApi } from "./shared-service";
 
 export type DesktopGatewayTransport = NonNullable<SharedServiceApi["terminalSocket"]>;
 
-export function openDesktopGatewaySocket(transport: DesktopGatewayTransport, mode?: ServiceSocketMode): GatewaySocket {
+export function openDesktopGatewaySocket(transport: DesktopGatewayTransport, mode?: ServiceSocketMode, onOpenError?: (error: unknown) => void): GatewaySocket {
   const id = crypto.randomUUID();
   let readyState: number = WebSocket.CONNECTING;
   const finish = (code: number) => {
@@ -33,6 +33,10 @@ export function openDesktopGatewaySocket(transport: DesktopGatewayTransport, mod
       socket.onmessage?.(new MessageEvent("message", { data }));
     }
   });
-  void transport.open(id, mode).catch(() => finish(4001));
+  void transport.open(id, mode).catch(error => {
+    if (readyState === WebSocket.CLOSED) return;
+    onOpenError?.(error);
+    finish(4001);
+  });
   return socket;
 }

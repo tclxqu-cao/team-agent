@@ -93,4 +93,20 @@ if (!relay || relay.protocol !== "https:" || relay.port || relay.origin !== rela
   throw new Error("launcher tarball must include a default self-hosted HTTPS relay origin");
 }
 
+const accountFile = "package/dist/cloud-account-default.json";
+const expectedAccount = process.env.AGENTROAM_DEFAULT_CLOUD_ACCOUNT_URL?.trim();
+if (expectedAccount || list.includes(accountFile)) {
+  if (!list.includes(accountFile)) throw new Error("launcher tarball is missing its configured account origin");
+  const { url: accountUrl } = JSON.parse(execFileSync("tar", ["-xOf", tarball, accountFile], { encoding: "utf8" }));
+  if (accountUrl !== undefined) {
+    const origin = typeof accountUrl === "string" ? URL.parse(accountUrl) : null;
+    if (!origin || origin.protocol !== "https:" || origin.origin !== accountUrl) {
+      throw new Error("launcher tarball must use an HTTPS account origin");
+    }
+  }
+  if (expectedAccount && accountUrl !== new URL(expectedAccount).origin) {
+    throw new Error("launcher account origin does not match the release configuration");
+  }
+}
+
 console.log(`launcher tarball audit passed: ${packageJson.name}@${packageJson.version}, ${list.length} entries`);

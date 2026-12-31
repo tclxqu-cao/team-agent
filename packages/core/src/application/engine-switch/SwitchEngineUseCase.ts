@@ -17,7 +17,7 @@
 
 import { isAgentType, type AgentType } from "../../domain/agent/agent-type.js";
 import { cleanEngineHistory, engineThreadPhases, missingZCodeSwitchRecoveryTarget } from "../../domain/engine-switch/thread-history.js";
-import { renderContextHandoff } from "../../domain/engine-switch/handoff-renderer.js";
+import { parseWorkState, renderContextHandoff } from "../../domain/engine-switch/handoff-renderer.js";
 import type {
   ContextHandoff,
   EngineSwitchCreatedSession,
@@ -169,7 +169,7 @@ export class SwitchEngineUseCase {
       const workStateText = `工作目录：${source.cwd}\n${source.workStateText || "源会话当前没有运行中的回合。"}`;
       const historyFile = await runtime.materializeHistory({ id, messages: allMessages, workStateText });
       const rendered = renderContextHandoff(candidates, `${source.agentType} 会话 ${sourceSessionId}`, targetAgentType,
-        { budgetTokens: command.budgetTokens, historyFile, workStateText });
+        { budgetTokens: command.budgetTokens, historyFile, workStateText, ...parseWorkState(source.workStateText) });
       const now = this.now();
       const handoff: ContextHandoff = {
         id, threadKey, fromSessionId: sourceSessionId, fromAgentType: source.agentType,

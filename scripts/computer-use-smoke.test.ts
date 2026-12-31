@@ -1,6 +1,6 @@
 // @ts-nocheck -- This test intentionally exercises the JavaScript smoke entrypoint as shipped.
 import { describe, expect, it } from "vitest";
-import { ComputerOperationError } from "../packages/computer-use/src/index.ts";
+import { ComputerOperationError } from "../packages/capabilities/computer-use/src/index.ts";
 import { runComputerAgentLoop, runOwnershipProbe } from "./computer-use-smoke.mjs";
 
 function accessibility(revision) {

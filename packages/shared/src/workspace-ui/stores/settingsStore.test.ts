@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_TASK_NOTIFICATION_PREFERENCES } from "@agent/core/browser";
-import { changedSettingsPatch, hasTaskNotificationChanges, useSettingsStore } from "./settingsStore";
+import type { AgentApi } from "../../contracts/agent-api.d.ts";
+import { changedSettingsPatch, createSettingsStore, hasTaskNotificationChanges, useSettingsStore } from "./settingsStore";
 
 const settings = (overrides: Record<string, unknown> = {}) => ({
   modelProvider: "openai",
@@ -18,6 +19,34 @@ const settings = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("settings revision merge", () => {
+  it("keeps a server conversation's settings reads and save baseline independent of the local client", async () => {
+    const clients = ["local", "server"].map((modelId, revision) => ({
+      getSettings: vi.fn(async () => settings({ modelId, revision })),
+      saveSettings: vi.fn(async () => undefined),
+    }));
+    const [local, server] = clients.map(client => createSettingsStore(() => client as unknown as AgentApi));
+    await local.getState().loadFromSystem();
+    await server.getState().loadFromSystem();
+    server.getState().setField("contextWindow", 128);
+    await server.getState().saveToSystem();
+
+    expect(local.getState().modelId).toBe("local");
+    expect(server.getState().modelId).toBe("server");
+    expect(clients[1].saveSettings).toHaveBeenCalledWith({ contextWindow: 128, revision: 1 });
+    expect(clients[0].saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("tracks general settings changes against each workspace's own revision", async () => {
+    const device = createSettingsStore(() => ({ getSettings: async () => settings({ autoCreateWorktree: false }) }) as unknown as AgentApi);
+    const cloud = createSettingsStore(() => ({ getSettings: async () => settings({ autoCreateWorktree: true }) }) as unknown as AgentApi);
+    await Promise.all([device.getState().loadFromSystem(), cloud.getState().loadFromSystem()]);
+    expect(device.getState().hasGeneralChanges()).toBe(false);
+    expect(cloud.getState().hasGeneralChanges()).toBe(false);
+    device.getState().setField("autoCreateWorktree", true);
+    expect(device.getState().hasGeneralChanges()).toBe(true);
+    expect(cloud.getState().hasGeneralChanges()).toBe(false);
+  });
+
   it("keeps the reminder action highlighted after failure and resets it on revert or successful save", async () => {
     const initial = useSettingsStore.getState();
     let saved = settings();

@@ -1,0 +1,11 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dist/types",
+    "rootDir": "../..",
+    "baseUrl": ".",
+    "paths": { "@agent/core": ["../../core/src/ca-runtime.ts"] }
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "src/interfaces/tui/legacy"]
+}

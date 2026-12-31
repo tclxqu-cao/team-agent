@@ -7,10 +7,10 @@ import {
   PERSONAL_AGENT_AVATAR_EDGE, PERSONAL_AGENT_AVATAR_MAX_LENGTH, PERSONAL_AGENT_SESSION_ID,
   type PersonalAgentBot, type PersonalAgentOverview, type PersonalAgentProfile,
 } from "../../../contracts/personal-agent";
-import { botSections, EnginePicker, PersonalAgentSettings, type BotSection } from "./PersonalAgentSettings";
+import { botSections, PersonalAgentSettings, type BotSection } from "./PersonalAgentSettings";
 import BotSettingsFrame from "./BotSettingsFrame";
 import AppActionNotice, { type AppActionNoticeValue } from "../notifications/AppActionNotice";
-import { useSettingsViewport } from "../settings/useSettingsViewport";
+import { useSettingsViewport } from "../settings/layout/useSettingsViewport";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 import SessionLoading from "../sessions/SessionLoading";
 
@@ -20,9 +20,10 @@ export type PersonalAgentPanelView =
 
 const emptyProfile: PersonalAgentProfile = { name: "", instructions: "", memory: "", projectIds: [], skills: [] };
 const avatarTypes = ["image/png", "image/jpeg", "image/webp"];
-export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSession, onSaveBot }: {
+export default function PersonalAgentPanel({ view, mobileHome, availableDevices, onClose, onOpenSession, onSaveBot }: {
   view: PersonalAgentPanelView;
   mobileHome?: boolean;
+  availableDevices?: PersonalAgentOverview["devices"];
   onClose: () => void;
   onOpenSession: (session: MonitoredSession, botId?: string) => void;
   onSaveBot?: (bot: PersonalAgentBot, created: boolean) => void;
@@ -148,8 +149,8 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
   };
   const reload = () => { setNotice(undefined); setRefresh(value => value + 1); };
 
-  return <dialog ref={dialog} className={editing ? "app-settings bot-settings" : "personal-agent-panel"}
-    data-mobile-home={mobileHome || undefined} data-page={view.kind} data-task-page-overlay="" aria-labelledby={titleId}
+  return <dialog ref={dialog} className={editing ? `app-settings bot-settings${mobile ? "" : " app-settings--workspace"}` : "personal-agent-panel"}
+    data-mobile-home={mobileHome || undefined} data-page={view.kind} aria-labelledby={titleId}
     open={typeof HTMLDialogElement === "undefined" || !HTMLDialogElement.prototype.showModal ? true : undefined}
     onCancel={event => { event.preventDefault(); if (!busy) dismissDialog(); }}
     onClick={event => {
@@ -173,11 +174,10 @@ export default function PersonalAgentPanel({ view, mobileHome, onClose, onOpenSe
             <PersonalAgentAvatar src={draft.avatarDataUrl} /><Pencil size={14} aria-hidden="true" />
           </button>
           <h1 id={titleId} title={draft.name}>{draft.name || "新建 Bot"}</h1>
-          <EnginePicker draft={draft} busy={busy} setDraft={updateDraft} />
         </>}>
         {draft && <PersonalAgentSettings draft={draft} setDraft={updateDraft}
           isDefaultBot={view.botId === PERSONAL_AGENT_SESSION_ID} busy={busy} onSelectAvatar={() => avatarInput.current?.click()}
-          active={active} mobile={mobile} creating={creating} />}
+          active={active} mobile={mobile} creating={creating} devices={overview?.devices ?? availableDevices} />}
       </BotSettingsFrame>
       {mobile && <AppActionNotice notice={saveNotice} onDismiss={setSaveNotice} inline />}
     </> : <>

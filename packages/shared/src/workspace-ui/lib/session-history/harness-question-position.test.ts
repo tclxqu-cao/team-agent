@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { paginateSessionHistory } from "@agent/core";
-import { decodeHarnessHistory } from "../../../../../native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-codec";
-import { harnessAskEvent } from "../../../../../native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-interaction-codec";
+import { decodeHarnessHistory } from "../../../../../agents/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-codec";
+import { harnessAskEvent } from "../../../../../agents/native-runtime/src/agent-runtime/deepseek-harness/deepseek-harness-interaction-codec";
 import type { AgentEvent } from "@agent/core";
 const askId = (event: AgentEvent) => event.type === "ask_user" ? event.questionId : "";
 import { restoreSessionHistoryPage } from "./session-history";

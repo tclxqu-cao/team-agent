@@ -36,10 +36,11 @@ describe("RunFailureNotice", () => {
   });
 
   it("wires snapshot recovery and the existing composer picker into the shared web/desktop view", () => {
+    const historySync = readFileSync(new URL("../../lib/session-history/use-session-history-sync.ts", import.meta.url), "utf8");
     const source = readFileSync(new URL("../chat/ChatView.tsx", import.meta.url), "utf8");
-    expect(source.match(/latestSessionRunError\(detail\)/g)).toHaveLength(2);
+    expect(historySync.match(/latestSessionRunError\(detail\)/g)).toHaveLength(2);
     expect(source).toContain("restoredRunError?.sessionId === viewSessionId");
-    expect(source).toContain("if (runningSessionRef.current !== targetSid)");
+    expect(historySync).toContain("if (runningSessionRef.current !== targetSid)");
     expect(source).toContain("supportsNativeModelSelection && nativeModelCatalogReady && nativeModelPickerReady ? () => {");
     expect(source).toContain("ref={modelPickerRef}");
     expect(source).toContain("openRunErrorModelPicker(modelPickerRef.current)");

@@ -11,6 +11,7 @@ import {
 import { stageCaFiles, SubAgentDispatcher } from "@agent/native-runtime";
 import { isPersonalAgentSessionId } from "@agent/shared/contracts/personal-agent";
 import { AskUserTool, CaRunPlan, type AskUserRequest, type ToolPermissionGate } from "ca-agent/host";
+import { cloudModeEnabled } from "../../cloud-device-runtime";
 import { registerCustomerComputerSkill, registerCustomerComputerTool } from "../../computer-use/computer-use";
 import { getEngineSwitchRepository } from "../../engine-switch/state";
 import { engineSessionDetail } from "../../engine-switch/session-access";
@@ -275,6 +276,14 @@ export async function executeHostedCaRun(
           .withSessionStore(sessionStore)
           .withToolPermissionGate(toolPermissionGate);
         resources = await configureSharedRun(plan, settings, { ...options, agentIds: agentIds[index] ? [agentIds[index]!] : [] });
+        if (resources.skippedMcpServers?.length) {
+          const names = resources.skippedMcpServers.join("、");
+          serverLogger().warn("MCP startup skipped", { sessionId, runId, servers: resources.skippedMcpServers });
+          emitChild({
+            type: "runtime_progress", phase: "status", progressId: "mcp:startup-warning",
+            label: "MCP " + names + " 启动失败，本次已跳过。可在设置中检查连接。",
+          });
+        }
         plan.withWorkingDirectory(runWorkingDirectory)
           .withTool(new AskUserTool(async (request: AskUserRequest) => questions.createQuestion(request, sessionId)));
         if (personal) {
@@ -290,10 +299,10 @@ export async function executeHostedCaRun(
         }
         agent = await plan.build();
         await resources.applySkills();
-        if (computerEnabled) registerCustomerComputerSkill(plan);
+        if (computerEnabled && (!personal || !cloudModeEnabled())) registerCustomerComputerSkill(plan);
         else plan.getSkillRegistry().unregister(COMPUTER_USE_SKILL_NAME);
         if (!personal) registerCustomerTools(plan, sessionId, emitChild, (request, id) => questions.createQuestion(request, id), dispatcher, options.allowBotTools !== false);
-        if (computerEnabled) await registerCustomerComputerTool(plan, { run: { sessionId, runId, title: session.title } });
+        if (computerEnabled && (!personal || !cloudModeEnabled())) await registerCustomerComputerTool(plan, { run: { sessionId, runId, title: session.title } });
         if (personal) {
           const registry = plan.getToolRegistry();
           for (const tool of registry.getAll()) {

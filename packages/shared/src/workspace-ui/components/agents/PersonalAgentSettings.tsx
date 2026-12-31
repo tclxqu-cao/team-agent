@@ -1,21 +1,21 @@
 import {
-  Bot, ChevronDown, ChevronRight, CodeXml, Database, FilePenLine, FileText, Folder, Info, Layers,
+  Bot, ChevronDown, ChevronRight, CodeXml, Database, FilePenLine, FileText, Fingerprint, Folder, Info, Layers,
   Monitor, Pencil, ShieldCheck, ShieldQuestion, SlidersHorizontal, Terminal, UserRound, type LucideIcon,
 } from "lucide-react";
 import { AGENT_TYPES, isAgentType, NATIVE_AGENT_TYPES } from "@agent/core/browser";
 import {
   DEFAULT_BOT_LOCAL_TOOLS, DEFAULT_BOT_CONVERSATION_ENGINE, DEFAULT_PERSONAL_AGENT_DISPATCH_PERMISSION,
-  DEFAULT_PERSONAL_AGENT_TYPES, type PersonalAgentProfile,
+  DEFAULT_PERSONAL_AGENT_TYPES, type PersonalAgentOverview, type PersonalAgentProfile,
 } from "../../../contracts/personal-agent";
 import { AGENT_LABELS } from "../../lib/agents/agent-catalog";
 import AgentBrandIcon from "./AgentBrandIcon";
 import PersonalAgentAvatar from "./PersonalAgentAvatar";
 
 export const botSections = [
-  { id: "basic", label: "基本信息" },
-  { id: "execution", label: "能力与权限" },
-  { id: "memory", label: "身份与记忆" },
-  { id: "access", label: "高级设置" },
+  { id: "basic", label: "基本信息", icon: FileText },
+  { id: "execution", label: "能力与权限", icon: ShieldCheck },
+  { id: "memory", label: "身份与记忆", icon: Fingerprint },
+  { id: "access", label: "高级设置", icon: SlidersHorizontal },
 ] as const;
 export type BotSection = typeof botSections[number]["id"];
 const modes = [
@@ -29,8 +29,8 @@ type ProfileProps = {
   busy: boolean;
 };
 
-export function EnginePicker({ draft, busy, setDraft }: ProfileProps) {
-  return <select className="bot-settings__engine" aria-label="对话引擎" disabled={busy}
+function EnginePicker({ draft, busy, setDraft }: ProfileProps) {
+  return <select disabled={busy}
     value={draft.conversationEngine ?? DEFAULT_BOT_CONVERSATION_ENGINE}
     onChange={event => {
       const value = event.currentTarget.value;
@@ -64,12 +64,13 @@ function ToggleRow({ icon: Icon, label, detail, checked, disabled, onChange }: {
   </label>;
 }
 
-export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, isDefaultBot, active, mobile, creating }: ProfileProps & {
+export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, isDefaultBot, active, mobile, creating, devices }: ProfileProps & {
   onSelectAvatar: () => void;
   isDefaultBot: boolean;
   active: BotSection;
   mobile: boolean;
   creating: boolean;
+  devices?: PersonalAgentOverview["devices"];
 }) {
   const selectedAgents = draft.agentTypes ?? DEFAULT_PERSONAL_AGENT_TYPES;
   const engine = draft.conversationEngine ?? DEFAULT_BOT_CONVERSATION_ENGINE;
@@ -91,14 +92,30 @@ export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, i
       <input required disabled={busy} maxLength={80} placeholder="输入 Bot 名称" value={draft.name}
         onChange={event => setDraft({ ...draft, name: event.target.value })} />
     </label>
-    {mobile && <label className="settings-field"><span>对话引擎</span>
+    <label className="settings-field"><span>对话引擎</span>
       <EnginePicker draft={draft} busy={busy} setDraft={setDraft} />
-    </label>}
+    </label>
   </div>;
 
   const computer = ca && <ToggleRow icon={Monitor} label="操作电脑" detail={mobile ? undefined : "控制桌面应用"} disabled={busy}
     checked={draft.computerEnabled ?? draft.skills.includes("computer-use")}
     onChange={computerEnabled => setDraft({ ...draft, computerEnabled })} />;
+  const deviceAccess = devices && <details className="bot-settings__scope">
+    <summary className="settings-row">
+      <Monitor size={18} aria-hidden="true" /><span>可用电脑</span>
+      <small>{devices.filter(device => draft.deviceIds?.includes(device.id)).length} 台已选</small>
+      <ChevronRight size={16} aria-hidden="true" />
+    </summary>
+    {!devices.length && <p className="personal-agent-empty">还没有电脑登录此账号。</p>}
+    {devices.map(device => <label className="settings-row" key={device.id}>
+      <span>{device.name} · {device.online ? "在线" : "离线"}</span>
+      <input type="checkbox" disabled={busy} checked={draft.deviceIds?.includes(device.id) ?? false}
+        onChange={event => {
+          const selected = draft.deviceIds ?? [];
+          setDraft({ ...draft, deviceIds: event.currentTarget.checked ? [...selected, device.id] : selected.filter(id => id !== device.id) });
+        }} />
+    </label>)}
+  </details>;
   const scope = (local.read || local.write) && <details className="bot-settings__scope">
     <summary className="settings-row">
       <Folder size={18} aria-hidden="true" /><span>文件访问范围{!mobile && local.shell && <small>目录限制不适用于 Shell</small>}</span>
@@ -216,7 +233,7 @@ export function PersonalAgentSettings({ draft, setDraft, busy, onSelectAvatar, i
     {mobile ? <>
       <section className="settings-group">
         <h3><Layers size={19} aria-hidden="true" />协作与控制</h3>
-        {computer}{delegate}
+        {computer}{deviceAccess}{delegate}
         <details>
           <summary className="settings-row"><ShieldCheck size={18} aria-hidden="true" /><span>其他 Agent 的权限</span><ChevronRight size={16} aria-hidden="true" /></summary>
           {access}

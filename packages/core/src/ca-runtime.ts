@@ -19,8 +19,11 @@ export type { CronTask } from "./domain/cron/entities.js";
 export { GOAL_MESSAGE_NAME, isThreadGoalStatus, type IThreadGoalStore, type ThreadGoal } from "./domain/goal/ThreadGoal.js";
 export type { LSPServerConfig } from "./domain/lsp/entities.js";
 export type { MCPServerConfig } from "./domain/mcp/entities.js";
-export * from "./domain/memory/entities.js";
-export { buildMemorySnippet, normalizeMemoryText, scoreMemoryEntry, tokenizeMemoryQuery } from "./domain/memory/scoring.js";
+export {
+  MEMORY_SCOPE_PRIORITY, buildMemorySnippet, normalizeMemoryText, scoreMemoryEntry, tokenizeMemoryQuery,
+  type MemoryType, type MemoryScope, type MemoryScopeRef, type MemoryEntry, type MemoryEntryInput,
+  type MemorySearchResult, type MemoryQueryOptions, type MemoryAccess, type MemoryToken, type MemoryScore,
+} from "@agent/memory";
 export type * from "./domain/model/entities.js";
 export { estimateRequestTokens, estimateTextTokens, truncateToTokenBudget } from "./domain/model/tokenBudget.js";
 export type { RemoteToolStore } from "./domain/remote-tools/RemoteToolStore.js";

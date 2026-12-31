@@ -101,15 +101,26 @@ bun run build  # Workspace dependencies, WebApp, gateway, and desktop
 
 | Workspace | Responsibility |
 | --- | --- |
-| `packages/core` | Agent loop, model providers, tools, sessions, and domain logic |
-| `packages/native-runtime` | Native agent adapters, session discovery, and the runtime broker |
-| `packages/server` | Next.js APIs, SSE, WebSocket gateway, and device pairing |
-| `packages/desktop` | Electron desktop app, AIHub browser, voice, and OS integrations |
-| `packages/webapp` | Browser and PWA clients |
-| `packages/shared` | Contracts and UI shared by the desktop and Web clients |
-| `packages/computer-use` | Computer-use adapters and native capabilities |
-| `packages/cli` | CLI launcher, services, tunnels, and platform runtime management |
-| `packages/tui` | Terminal agent UI |
+| `packages/server` | Local HTTP, SSE and WebSocket gateway, API routes and device pairing |
+| `packages/cloud` | Accounts, devices, cloud workspaces, administration and relay |
+| `packages/desktop` | Electron main, preload, React renderer and OS integration |
+| `packages/webapp` | Browser and PWA client served at `/app/` |
+| `packages/mobile` | Android and iOS shells for the WebApp |
+| `packages/cli` | CLI launcher, background services, pairing and tunnels |
+| `packages/sdk` | AgentRoam web embed SDK. New sessions default to CA and existing sessions retain their engine. |
+| `packages/website` | Static product website |
+| `packages/core` | Cross-module contracts, platform policies, SQLite connections and migrations |
+| `packages/shared` | Cross-client contracts and UI |
+| `packages/agents/ca-agent` | CA engine, providers, tools, App Server, CLI, TUI and local CA client (`ca-agent/sdk`) |
+| `packages/agents/native-runtime` | Native agent adapters, session discovery and runtime broker |
+| `packages/capabilities/memory` | Memory service, keyword scoring, SQLite and external providers, local runtime |
+| `packages/capabilities/channels` | Channel protocol and providers |
+| `packages/capabilities/collaboration` | Groups, discussions, scheduling, persistence, channel bindings and shared rooms |
+| `packages/capabilities/remote-desktop` | Remote desktop control, media transport, shared UI and native helpers for macOS and Windows |
+| `packages/capabilities/computer-use` | Computer observation, actions and relay |
+| `packages/capabilities/phone-use` | Phone automation agent |
+| `packages/capabilities/voice` | Speech recognition and wake word service |
+| `packages/distribution` | Platform-specific runtime, cloudflared and tailscale packages |
 
 ## Further reading
 

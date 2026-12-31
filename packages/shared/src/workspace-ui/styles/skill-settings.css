@@ -1,10 +1,10 @@
 .skill-settings__editor {
-  margin-bottom: var(--settings-page-intro-gap, 18px);
+  margin-bottom: var(--settings-block-margin, var(--settings-page-intro-gap, 18px));
 }
 
 .skill-settings__editor h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--settings-section-title-size, 15px);
 }
 
 .skill-settings .app-action-notice[data-inline] {
@@ -17,7 +17,7 @@
 }
 
 .skill-settings > .app-action-notice[data-inline] {
-  margin-bottom: 8px;
+  margin-bottom: var(--settings-block-margin, 8px);
 }
 
 .skill-settings__editor textarea {
@@ -37,20 +37,20 @@
 }
 
 .skill-settings__summary strong {
-  font-size: 13px;
+  font-size: var(--settings-text-size, 13px);
   font-weight: 650;
 }
 
 .skill-settings__summary p, .skill-settings__badge {
   margin-top: 2px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--settings-detail-size, 12px);
   line-height: 1.4;
 }
 
 .skill-settings__summary .skill-settings__prompt {
   overflow: hidden;
-  font: 11px/1.4 var(--font-mono);
+  font: var(--settings-meta-size, 11px)/1.4 var(--font-mono);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -106,6 +106,8 @@
 }
 
 @media (max-width: 690px) {
+  .skill-settings .settings-provider-list { gap: var(--settings-section-gap); }
+
   .skill-settings__header {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

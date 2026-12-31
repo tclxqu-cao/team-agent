@@ -8,6 +8,7 @@ import { POST as callSessionMcp } from "../../app/api/internal/todo-mcp/route";
 import { callBotSessionTool, customerBotSessionTools } from "./bot-session-tools";
 import { issueTodoCredential } from "../todo/todo-mcp-credentials";
 import { forkCustomerSession } from "../sessions/session-fork-service";
+import { executeCloudNodeCommand } from "../cloud-node-operations";
 import { personalAgentTools } from "./personal-agent-tools";
 import { todoServices } from "../todo/todo-service";
 import { readTodoCalendar } from "../calendar/todo-reminder-source";
@@ -18,7 +19,7 @@ import {
   settledPersonalAgentJob,
 } from "./personal-agent";
 import { needsPersonalAgentDevice } from "./personal-agent-access";
-import { personalAgentComputerEnabled, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
+import { personalAgentMainPreviews, personalAgentComputerEnabled, readPersonalAgentProfile, rememberPersonalAgentPreference } from "./personal-agent-store";
 
 const fixtures = vi.hoisted(() => {
   return {
@@ -395,6 +396,23 @@ describe("personal agent", () => {
     expect((await get(`${query}&cursor=invalid`)).status).toBe(400);
   });
 
+  it("previews only the last user input in each Bot main session", async () => {
+    const { bot } = await (await post({ action: "create-bot", profile })).json();
+    const { id } = await (await post({ action: "open", botId: bot.id })).json();
+    const other = await (await post({ action: "new-conversation", botId: bot.id, title: "other" })).json();
+    const store = new SQLiteSessionStore(fixtures.dir);
+    await store.replaceMessages(id, [
+      { role: "user", content: "first" },
+      { role: "user", content: "latest\n  question" },
+      { role: "assistant", content: "private response" },
+    ]);
+    await store.replaceMessages(other.id, [{ role: "user", content: "other request" }]);
+    expect(personalAgentMainPreviews().get(id)).toBe("latest question");
+    expect(personalAgentMainPreviews().has(other.id)).toBe(false);
+    expect((await post({ action: "delete-bot", botId: bot.id })).status).toBe(200);
+    expect(personalAgentMainPreviews().has(id)).toBe(false);
+  });
+
   it("deletes the main transcript without deleting the Bot or exposing its private backing thread", async () => {
     const { bot } = await (await post({ action: "create-bot", profile })).json();
     const { id } = await (await post({ action: "open", botId: bot.id })).json();
@@ -502,6 +520,22 @@ describe("personal agent", () => {
     });
     expect((await store.get(id))?.messages).toEqual(transcript);
     expect((await (await post({ action: "open", botId: copy.id })).json()).id).toBe(forked.id);
+  });
+
+  it("applies cloud Bot permissions on the authorized node before queueing", async () => {
+    const sessionId = "runtime:codex:node";
+    fixtures.runtime.create.mockResolvedValue({ id: sessionId });
+    fixtures.runtime.get.mockResolvedValue({
+      id: sessionId, cwd: join(fixtures.dir, "refund"), agentType: "codex", occupancy: "available", permissionMode: "request-approval",
+    });
+    fixtures.runtime.enqueueMessage.mockResolvedValue({ started: true });
+    expect(await executeCloudNodeCommand({ action: "projects" })).toMatchObject([{ id: "refund" }]);
+    expect(await executeCloudNodeCommand({
+      action: "dispatch", requestId: "cloud-test", projectId: "refund", agentType: "codex", task: "查看项目", permissionMode: "full-access",
+    })).toEqual({ sessionId, status: "running" });
+    expect(fixtures.runtime.setPermissionMode).toHaveBeenCalledWith(sessionId, "full-access");
+    expect(fixtures.runtime.setPermissionMode.mock.invocationCallOrder[0])
+      .toBeLessThan(fixtures.runtime.enqueueMessage.mock.invocationCallOrder[0]!);
   });
 
   it("reads every visible workspace root across Agents and pages within the permitted directories", async () => {

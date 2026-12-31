@@ -5,9 +5,11 @@ on:
   push:
     paths:
       - "packages/cli/**"
-      - "packages/ca-agent/**"
-      - "packages/runtime-*/**"
-      - "packages/cloudflared-*/**"
+      - "packages/agents/**"
+      - "packages/capabilities/**"
+      - "packages/cloud/**"
+      - "packages/distribution/runtime/*/**"
+      - "packages/distribution/cloudflared/*/**"
       - "packages/server/**"
       - "packages/core/**"
       - "scripts/*.mjs"
@@ -37,6 +39,8 @@ jobs:
         run: |
           export AGENT_DATA_DIR="$RUNNER_TEMP/agentroam-build-data"
           echo "AGENT_DATA_DIR=$AGENT_DATA_DIR" >> "$GITHUB_ENV"
+          bun run --cwd packages/capabilities/memory/domain build
+          bun run --cwd packages/capabilities/remote-desktop build
           bun run --cwd packages/core build
           node --input-type=module -e 'import { SQLiteProjectStore } from "./packages/core/dist/index.js"; new SQLiteProjectStore(process.env.AGENT_DATA_DIR);'
       - run: npm run pack:cli:all

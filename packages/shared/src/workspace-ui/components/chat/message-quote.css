@@ -1,0 +1,25 @@
+.message-selection-quote {
+  position: fixed;
+  z-index: 1000;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  font: 500 13px var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+.message-selection-quote:is(:hover, :focus-visible) { color: var(--accent); }
+@media (pointer: coarse) {
+  .message-selection-quote { height: 36px; }
+}

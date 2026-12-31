@@ -97,7 +97,7 @@ test("drift check reports every disagreement", async () => {
 test("drift check rejects mismatched minimums and a default below the minimum", async () => {
   const fixture = await makeFixture();
   try {
-    const adapterPath = resolve(fixture, "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts");
+    const adapterPath = resolve(fixture, "packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts");
     await writeFile(adapterPath, (await readFile(adapterPath, "utf8")).replace('OPENCODE_MINIMUM_VERSION = "1.18.27"', 'OPENCODE_MINIMUM_VERSION = "1.18.28"'));
     await assert.rejects(checkRuntimeVersionDrift(fixture), /OpenCode minimum runtime/);
     const cliPath = resolve(fixture, "packages/cli/src/opencode/opencode-runtime-manager.ts");
@@ -176,7 +176,7 @@ test("applies an upgrade only inside a temporary fixture", async () => {
       },
     });
     assert.equal(result.agentroamVersion, nextReleaseVersion);
-    for (const file of ["packages/cli/src/opencode/opencode-runtime-manager.ts", "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts"]) {
+    for (const file of ["packages/cli/src/opencode/opencode-runtime-manager.ts", "packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts"]) {
       assert.match(await readFile(resolve(fixture, file), "utf8"), /const OPENCODE_MINIMUM_VERSION = "1\.18\.27";/);
     }
     assert.deepEqual(await checkRuntimeVersionDrift(fixture), {
@@ -249,32 +249,32 @@ async function makeFixture() {
     ".github/agent-runtime-versions.json",
     "bun.lock",
     "packages/desktop/package.json",
-    "packages/native-runtime/package.json",
+    "packages/agents/native-runtime/package.json",
     "packages/server/package.json",
     "packages/cli/src/codex/codex-runtime-manager.ts",
     "packages/cli/src/codex/codex-runtime-manager.test.ts",
     "packages/cli/src/runtime/runtime-manager.test.ts",
     "packages/cli/src/service/service-command.test.ts",
-    "packages/native-runtime/src/agent-runtime/codex/codex-session-compatibility.test.ts",
-    "packages/native-runtime/src/agent-runtime/codex/codex-session-disk-catalog.test.ts",
-    "packages/native-runtime/src/agent-runtime/codex/codex-session-disk-catalog.bench.test.ts",
-    "packages/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts",
-    "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts",
-    "packages/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts",
-    "packages/native-runtime/src/agent-runtime/session/unified-session-service.test.ts",
+    "packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-compatibility.test.ts",
+    "packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-disk-catalog.test.ts",
+    "packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-disk-catalog.bench.test.ts",
+    "packages/agents/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts",
+    "packages/agents/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts",
+    "packages/agents/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts",
+    "packages/agents/native-runtime/src/agent-runtime/session/unified-session-service.test.ts",
     "packages/cli/src/opencode/opencode-runtime-manager.ts",
     "packages/cli/src/opencode/opencode-runtime-manager.test.ts",
-    "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts",
-    "packages/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts",
-    "packages/runtime-darwin-arm64/package.json",
-    "packages/runtime-win32-x64/package.json",
-    "packages/cloudflared-darwin-arm64/package.json",
-    "packages/cloudflared-win32-x64/package.json",
+    "packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.ts",
+    "packages/agents/native-runtime/src/agent-runtime/opencode/opencode-runtime-adapter.test.ts",
+    "packages/distribution/runtime/darwin-arm64/package.json",
+    "packages/distribution/runtime/win32-x64/package.json",
+    "packages/distribution/cloudflared/darwin-arm64/package.json",
+    "packages/distribution/cloudflared/win32-x64/package.json",
     "packages/cli/package.json",
-    "packages/runtime-darwin-arm64/manifest.json",
-    "packages/runtime-win32-x64/manifest.json",
-    "packages/cloudflared-darwin-arm64/manifest.json",
-    "packages/cloudflared-win32-x64/manifest.json",
+    "packages/distribution/runtime/darwin-arm64/manifest.json",
+    "packages/distribution/runtime/win32-x64/manifest.json",
+    "packages/distribution/cloudflared/darwin-arm64/manifest.json",
+    "packages/distribution/cloudflared/win32-x64/manifest.json",
     "packages/cli/bin/node-preflight.mjs",
     "packages/cli/src/runtime/platform-packages.ts",
     "packages/cli/install/install-agentroam.sh",
@@ -297,13 +297,13 @@ test("release drift check accepts pinned independent platform versions", async (
   try {
     const cliPath = resolve(fixture, "packages/cli/package.json");
     const cli = JSON.parse(await readFile(cliPath, "utf8"));
-    const runtimePath = resolve(fixture, "packages/runtime-win32-x64/package.json");
+    const runtimePath = resolve(fixture, "packages/distribution/runtime/win32-x64/package.json");
     const runtime = JSON.parse(await readFile(runtimePath, "utf8"));
     runtime.version = "0.2.0-preview.1";
     cli.optionalDependencies[runtime.name] = runtime.version;
     await writeFile(cliPath, JSON.stringify(cli));
     await writeFile(runtimePath, JSON.stringify(runtime));
-    const manifestPath = resolve(fixture, "packages/runtime-win32-x64/manifest.json");
+    const manifestPath = resolve(fixture, "packages/distribution/runtime/win32-x64/manifest.json");
     const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
     manifest.packageVersion = runtime.version;
     await writeFile(manifestPath, JSON.stringify(manifest));

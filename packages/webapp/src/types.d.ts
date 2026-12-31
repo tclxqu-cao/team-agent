@@ -12,7 +12,7 @@ declare module "@agent/shared/workspace-ui/NewSessionWindow" {
 }
 
 declare module "@agent/shared/workspace-ui/stores/uiStore" {
-  export type SkinId = "pearl" | "scifi" | "noir" | "mist" | "pine" | "graphite" | "glass";
+  export type SkinId = "pearl" | "plain" | "fog" | "scifi" | "noir" | "mist" | "pine" | "graphite" | "glass";
   interface UIStateSlice {
     skin: SkinId;
     setSkin: (skin: SkinId) => void;
@@ -28,10 +28,4 @@ declare module "@agent/shared/workspace-ui/stores/uiStore" {
       rehydrate: () => Promise<void> | void;
     };
   };
-}
-
-declare module "@agent/shared/workspace-ui/components/live-view/BrowserLivePanel" {
-  import type { ComponentType } from "react";
-  const BrowserLivePanel: ComponentType<{ open: boolean; active?: boolean; embedded?: boolean; agentSessionId?: string | null; showPlayoutExperiment?: boolean; onClose: () => void; onFullscreenChange?: (fullscreen: boolean) => void }>;
-  export default BrowserLivePanel;
 }

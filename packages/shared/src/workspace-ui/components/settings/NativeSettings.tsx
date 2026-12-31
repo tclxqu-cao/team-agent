@@ -1,10 +1,10 @@
-import NativeModelList from "./NativeModelList";
+import NativeModelList from "./models/NativeModelList";
 import NativeItemsSplit from "./NativeItemsSplit";
 import { createContext, useContext, useState, useRef, useEffect, useLayoutEffect, useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AppWindow, Monitor, Search, Upload, X } from "lucide-react";
 import type { ModelFiles, SettingKind, SyncItem, SyncResponse } from "../../../contracts/native-settings";
-import { useSettingsStore } from "../../stores/settingsStore";
+import { useSettingsScope } from "./layout/SettingsScope";
 import AgentBrandIcon from "../agents/AgentBrandIcon";
 import "../../styles/native-settings.css";
 
@@ -33,8 +33,10 @@ export function SettingsListSearch({ label }: { label: string }) {
 
 export function SyncButton({ id, name, choices, compact = false }: Choice & { choices?: Choice[]; compact?: boolean }) {
   const { open, history } = useContext(Context);
+  const { cloud } = useSettingsScope();
   const tipId = useId();
   const [tip, setTip] = useState<{ dialog: Element; top: number; right: number }>();
+  if (cloud) return null;
   const rows = history.filter(x => (choices ?? [{ id }]).some(y => y.id === x.id));
   const synced = [...new Set(rows.filter(x => x.status === "synced").map(x => x.target))];
   const changed = rows.filter(x => x.status === "changed");
@@ -63,6 +65,7 @@ export function SyncButton({ id, name, choices, compact = false }: Choice & { ch
 }
 
 function SyncDialog({ kind, choices, close, done }: { kind: SettingKind; choices: Choice[]; close: () => void; done: (items: SyncItem[]) => void }) {
+  const { api } = useSettingsScope();
   const ref = useRef<HTMLDialogElement>(null);
   const [id, setId] = useState(choices[0].id);
   const [preview, setPreview] = useState<SyncResponse>();
@@ -72,26 +75,27 @@ function SyncDialog({ kind, choices, close, done }: { kind: SettingKind; choices
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    dialog.querySelector("header")?.focus({ preventScroll: true });
     return () => dialog.close();
   }, []);
   useEffect(() => {
     let live = true;
-    window.agentApi.nativeSettings({ action: "preview", kind, id }).then(data => {
+    api.nativeSettings({ action: "preview", kind, id }).then(data => {
       if (live) setPreview(data);
     }).catch(e => { if (live) setError(e.message); });
     return () => { live = false; };
-  }, [kind, id]);
+  }, [api, kind, id]);
   async function submit() {
     if (!preview?.revision || busy || !selected.length) return;
     setBusy(true);
     try {
-      const { items } = await window.agentApi.nativeSettings({ action: "sync", kind, id, revision: preview.revision, targets: selected });
+      const { items } = await api.nativeSettings({ action: "sync", kind, id, revision: preview.revision, targets: selected });
       done(items);
     } catch (e) { setError(String(e)); setBusy(false); }
   }
   return <dialog className="sync-dialog" ref={ref} aria-label="同步到原生客户端"
     onCancel={e => { e.stopPropagation(); e.preventDefault(); if (!busy) close(); }}>
-    <header><strong>同步到原生客户端</strong><button type="button" className="ui-icon-button" aria-label="关闭同步" disabled={busy} onClick={close}><X size={17} /></button></header>
+    <header tabIndex={-1}><strong>同步到原生客户端</strong><button type="button" className="ui-icon-button" aria-label="关闭同步" disabled={busy} onClick={close}><X size={17} /></button></header>
     {choices.length > 1 ? <select value={id} disabled={busy} aria-label="同步模型" onChange={e => {
       setPreview(undefined); setSelected([]); setError(""); setId(e.target.value);
     }}>{choices.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select> : <b>{choices[0].name}</b>}
@@ -111,7 +115,8 @@ function SyncDialog({ kind, choices, close, done }: { kind: SettingKind; choices
   </dialog>;
 }
 
-export default function NativeSettings({ kind, children }: { kind: SettingKind | "history"; children?: ReactNode }) {
+export default function NativeSettings({ kind, children }: { kind: SettingKind; children?: ReactNode }) {
+  const { api, store, cloud } = useSettingsScope();
   const [draft, setDraft] = useState<Draft>();
   const [native, setNative] = useState(false);
   const [query, setQuery] = useState("");
@@ -122,7 +127,7 @@ export default function NativeSettings({ kind, children }: { kind: SettingKind |
   const [choices, open] = useState<Choice[]>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (native || kind === "history") return;
+    if (cloud || native) return;
     const refresh = () => setRevision(n => n + 1);
     window.addEventListener("focus", refresh);
     window.addEventListener("agentroam-settings-saved", refresh);
@@ -130,20 +135,21 @@ export default function NativeSettings({ kind, children }: { kind: SettingKind |
       window.removeEventListener("focus", refresh);
       window.removeEventListener("agentroam-settings-saved", refresh);
     };
-  }, [native, kind]);
+  }, [cloud, native]);
   useEffect(() => {
+    if (cloud) return;
     let live = true;
-    window.agentApi.nativeSettings(native && kind !== "history" ? { action: "list", kind } : { action: "history", current: kind === "history" ? undefined : kind })
+    api.nativeSettings(native ? { action: "list", kind } : { action: "history", current: kind })
       .then(data => { if (live) { setItems(data.items); setFiles(data.modelFiles ?? {}); } })
       .catch(e => { if (live) { setNotice(e.message); setItems([]); setFiles({}); } });
     return () => { live = false; };
-  }, [kind, native, revision]);
+  }, [api, cloud, kind, native, revision]);
   const change = (value: boolean) => { if (value !== native) { setDraft(undefined); setQuery(""); setItems(undefined); setNative(value); setNotice(""); } };
   async function add(x: SyncItem) {
     setBusy(true);
     try {
-      await window.agentApi.nativeSettings({ action: "import", kind: x.kind, target: x.target, id: x.id });
-      if (x.kind === "model") await useSettingsStore.getState().loadFromSystem();
+      await api.nativeSettings({ action: "import", kind: x.kind, target: x.target, id: x.id });
+      if (x.kind === "model") await store.getState().loadFromSystem();
       change(false);
       setNotice(x.name + " 已添加，原生配置未改动" + (kind === "model" ? "，请补充 API 密钥并确认协议" : kind === "mcp" ? "，请按需启用" : ""));
     } catch (e) { setNotice(String(e)); }
@@ -151,15 +157,14 @@ export default function NativeSettings({ kind, children }: { kind: SettingKind |
   }
   const nativeModels = native && kind === "model";
   const visible = items?.filter(x => [x.name, x.target, x.note].join(" ").toLowerCase().includes(query.toLowerCase().trim()));
-  const split = kind !== "history";
   const splitPane = kind === "model" || kind === "mcp";
-  return <div className={`settings-page native-settings${split ? " native-settings--split" : ""}${nativeModels ? " native-settings--models" : ""}`}>
-    <div className="native-toolbar">
-      {kind !== "history" && <div>
+  return <div className={`settings-page native-settings native-settings--split${nativeModels ? " native-settings--models" : ""}`}>
+    {!cloud && <div className="native-toolbar">
+      <div>
         <button type="button" disabled={busy} aria-pressed={!native} onClick={() => change(false)}><AppWindow size={15} aria-hidden="true" />AgentRoam</button>
         <button type="button" disabled={busy} aria-pressed={native} onClick={() => change(true)}><Monitor size={15} aria-hidden="true" />原生</button>
-      </div>}
-    </div>
+      </div>
+    </div>}
     {notice && <p className="settings-notice" role="status">{notice}</p>}
     {nativeModels && <NativeModelList key={revision} files={files} query={query} onQuery={setQuery}
       onDraft={(modelId, name, type) => {
@@ -169,11 +174,8 @@ export default function NativeSettings({ kind, children }: { kind: SettingKind |
       }} refresh={() => {
         setNotice(""); setItems(undefined); setFiles(undefined); setRevision(r => r + 1);
       }} />}
-    {native || kind === "history" ? nativeModels ? null : kind === "history" ? <div className="native-list">
-      {!visible ? <p role="status">正在读取…</p> : !visible.length ? <p>暂无同步记录</p> : visible.map((x, i) => <div className="settings-card native-list__row" key={i}>
-        <Brand name={x.target} /><div><strong>{x.name}</strong><small>{x.target} {x.time && new Date(x.time).toLocaleString()} {x.disabled && "· 失败"} {x.note}</small></div>
-      </div>)}
-    </div> : <NativeItemsSplit items={visible ?? []} busy={busy} query={query} onQuery={setQuery} onAdd={item => void add(item)} split={splitPane} /> : <Context.Provider value={{ draft, query, setQuery, open, history: items?.filter(x => x.kind === kind) ?? [] }}>
+    {native && !nativeModels && <NativeItemsSplit items={visible ?? []} busy={busy} query={query} onQuery={setQuery} onAdd={item => void add(item)} split={splitPane} />}
+    {!native && <Context.Provider value={{ draft, query, setQuery, open, history: items?.filter(x => x.kind === kind) ?? [] }}>
       {children}
       {choices && <SyncDialog kind={kind} choices={choices} close={() => open(undefined)} done={results => {
         setRevision(n => n + 1); open(undefined);

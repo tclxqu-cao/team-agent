@@ -47,12 +47,13 @@ test("runtime staging changes retain the published cloudflared packages", () => 
 
 test("Darwin helper change leaves Windows untouched", () => {
   assert.deepEqual(changed(plan(["scripts/build-cli-remote-helper.mjs"])), [names[0], "agentroam"]);
-  assert.deepEqual(changed(plan(["packages/server/native/remote-helper-windows/capture.cpp"])), [names[1], "agentroam"]);
+  assert.deepEqual(changed(plan(["packages/capabilities/remote-desktop/native/macos/main.swift"])), [names[0], "agentroam"]);
+  assert.deepEqual(changed(plan(["packages/capabilities/remote-desktop/native/windows/capture.cpp"])), [names[1], "agentroam"]);
   assert.deepEqual(changed(plan(["scripts/build-windows-remote-helper.mjs"])), [names[1], "agentroam"]);
 });
 
 test("Windows cloudflared metadata only updates Windows and launcher", () => {
-  const result = planRelease({ base: "baseline", version: "0.2.0-preview.21", baselinePackages, changes: [{ path: "packages/cloudflared-win32-x64/manifest.json", before: '{"upstreamVersion":"1"}', after: '{"upstreamVersion":"2"}' }] });
+  const result = planRelease({ base: "baseline", version: "0.2.0-preview.21", baselinePackages, changes: [{ path: "packages/distribution/cloudflared/win32-x64/manifest.json", before: '{"upstreamVersion":"1"}', after: '{"upstreamVersion":"2"}' }] });
   assert.deepEqual(changed(result), [names[3], "agentroam"]);
 });
 
@@ -61,7 +62,7 @@ test("Core invalidates both runtime bundles", () => {
 });
 
 test("native-runtime invalidates both platform runtimes and reuses cloudflared", () => {
-  const result = plan(["packages/native-runtime/src/agent-runtime/session/unified-session-service.ts"]);
+  const result = plan(["packages/agents/native-runtime/src/agent-runtime/session/unified-session-service.ts"]);
   assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
   const commands = buildCommands(result);
   assert.equal(commands.filter(([, args]) => args[0] === "scripts/stage-cli-runtime.mjs").length, 2);
@@ -69,17 +70,26 @@ test("native-runtime invalidates both platform runtimes and reuses cloudflared",
   // standalone server bundle consumes its dist, so ordering is load-bearing.
   const order = commands.map(([, args]) => args.join(" "));
   const index = (value) => order.findIndex((item) => item === value);
-  assert.ok(index("run --cwd packages/core build") < index("run --cwd packages/native-runtime build"));
-  assert.ok(index("run --cwd packages/native-runtime build") < index("run --cwd packages/server build"));
+  assert.ok(index("run --cwd packages/core build") < index("run --cwd packages/agents/native-runtime build"));
+  assert.ok(index("run --cwd packages/agents/native-runtime build") < index("run --cwd packages/server build"));
+});
+
+test("cloud sources invalidate both runtimes and build before the server", () => {
+  const result = plan(["packages/cloud/src/accounts/interfaces/auth-gateway.mjs"]);
+  assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
+  const order = buildCommands(result).map(([, args]) => args.join(" "));
+  const cloud = order.indexOf("run --cwd packages/cloud build");
+  assert.ok(order.indexOf("run --cwd packages/agents/native-runtime build") < cloud);
+  assert.ok(cloud < order.indexOf("run --cwd packages/server build"));
 });
 
 test("computer-use invalidates both platform runtimes and builds before server", () => {
-  const result = plan(["packages/computer-use/src/interface/computer-tool.ts"]);
+  const result = plan(["packages/capabilities/computer-use/src/interface/computer-tool.ts"]);
   assert.deepEqual(changed(result), ["agentroam-runtime-darwin-arm64", "agentroam-runtime-win32-x64", "agentroam"]);
   const order = buildCommands(result).map(([, args]) => args.join(" "));
   const index = (value) => order.indexOf(value);
-  assert.ok(index("run --cwd packages/core build") < index("run --cwd packages/computer-use build"));
-  assert.ok(index("run --cwd packages/computer-use build") < index("run --cwd packages/server build"));
+  assert.ok(index("run --cwd packages/core build") < index("run --cwd packages/capabilities/computer-use build"));
+  assert.ok(index("run --cwd packages/capabilities/computer-use build") < index("run --cwd packages/server build"));
 });
 
 test("no source change or only generated release numbers is a no-op", () => {
@@ -100,25 +110,36 @@ test("rejects stale candidate and inconsistent baseline pins", () => {
   assert.throws(() => planRelease({ base: "x", version: "0.2.0-preview.21", baselinePackages: broken, changes: [] }), /baseline launcher dependency mismatch/);
 });
 
-test("Git planner sees unstaged, untracked and deleted source against immutable baseline", async (t) => {
-  const cwd = await mkdtemp(resolve(tmpdir(), "agentroam-incremental-"));
-  t.after(() => rm(cwd, { recursive: true, force: true }));
-  const git = (...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
-  git("init");
-  for (let i = 0; i < names.length; i++) {
-    await mkdir(resolve(cwd, directories[i]), { recursive: true });
-    await writeFile(resolve(cwd, directories[i], "package.json"), JSON.stringify(baselinePackages[i]));
+for (const layout of ["flat", "nested"]) {
+  test(`Git planner sees unstaged, untracked and deleted source against a ${layout} baseline`, async (t) => {
+    const cwd = await mkdtemp(resolve(tmpdir(), "agentroam-incremental-"));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const git = (...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
+    git("init");
+    for (let i = 0; i < names.length; i++) {
+      const path = layout === "flat" && names[i] !== "agentroam"
+        ? "packages/" + names[i].slice("agentroam-".length) : directories[i];
+      await mkdir(resolve(cwd, path), { recursive: true });
+      await writeFile(resolve(cwd, path, "package.json"), JSON.stringify(baselinePackages[i]));
+    }
+    await mkdir(resolve(cwd, "packages/cli/src"));
+    await writeFile(resolve(cwd, "packages/cli/src/deleted.ts"), "old");
+    git("add", ".");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "base");
+    await rm(resolve(cwd, "packages/cli/src/deleted.ts"));
+    await writeFile(resolve(cwd, "packages/cli/src/new.ts"), "new");
+    const result = await readReleasePlan(cwd, "HEAD", "0.2.0-preview.21");
+    assert.deepEqual(changed(result), ["agentroam"]);
+    assert.deepEqual(result.packages.at(-1).reasons.sort(), ["packages/cli/src/deleted.ts", "packages/cli/src/new.ts"]);
+    assert.match(result.base, /^[a-f0-9]{40}$/);
+  });
+}
+
+test("nested capability changes rebuild the runtime but generated distribution files do not", () => {
+  for (const directory of ["channels/protocol", "channels/providers", "collaboration", "memory/domain", "memory/providers", "memory/runtime"]) {
+    assert.deepEqual(changed(plan([`packages/capabilities/${directory}/src/index.ts`])), [names[0], names[1], "agentroam"]);
   }
-  await mkdir(resolve(cwd, "packages/cli/src"));
-  await writeFile(resolve(cwd, "packages/cli/src/deleted.ts"), "old");
-  git("add", ".");
-  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "base");
-  await rm(resolve(cwd, "packages/cli/src/deleted.ts"));
-  await writeFile(resolve(cwd, "packages/cli/src/new.ts"), "new");
-  const result = await readReleasePlan(cwd, "HEAD", "0.2.0-preview.21");
-  assert.deepEqual(changed(result), ["agentroam"]);
-  assert.deepEqual(result.packages.at(-1).reasons.sort(), ["packages/cli/src/deleted.ts", "packages/cli/src/new.ts"]);
-  assert.match(result.base, /^[a-f0-9]{40}$/);
+  assert.equal(plan([`${directories[0]}/runtime/server.js`, `${directories[2]}/vendor/archive.zip`]).noop, true);
 });
 
 test("prepare writes only changed versions and pins actual reused artifacts", async (t) => {
@@ -150,9 +171,9 @@ test("prepare writes only changed versions and pins actual reused artifacts", as
 
 test("build output is ignored and CA terminal changes rebuild both runtimes", () => {
   assert.equal(plan(["packages/desktop/release/mac-arm64/AgentRoam.app/Contents/MacOS/app"]).noop, true);
-  const result = plan(["packages/ca-agent/src/interfaces/tui/legacy/App.tsx"]);
+  const result = plan(["packages/agents/ca-agent/src/interfaces/tui/legacy/App.tsx"]);
   assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
-  assert.ok(buildCommands(result).some(([, args]) => args.includes("packages/ca-agent")));
+  assert.ok(buildCommands(result).some(([, args]) => args.includes("packages/agents/ca-agent")));
 });
 
 
@@ -161,4 +182,14 @@ test("publication orchestration changes do not invalidate platform binaries", ()
   const before = JSON.stringify({ scripts: { "pack:cli": "full-build", build: "build" } });
   const after = JSON.stringify({ scripts: { "pack:cli": "incremental-build", "plan:cli": "plan", build: "build" } });
   assert.equal(planRelease({ base: "baseline", version: "0.2.0-preview.21", baselinePackages, changes: [{ path: "package.json", before, after }] }).noop, true);
+});
+
+test("remote desktop policy and UI changes rebuild both runtimes before the launcher", () => {
+  for (const file of ["domain/video/remote-video-policy.ts", "ui/BrowserLivePanel.tsx", "application/remote-video-session.mjs"]) {
+    const result = plan(["packages/capabilities/remote-desktop/" + file]);
+    assert.deepEqual(changed(result), [names[0], names[1], "agentroam"]);
+    const commands = buildCommands(result).map(([, args]) => args.join(" "));
+    const remote = commands.indexOf("run --cwd packages/capabilities/remote-desktop build");
+    assert.ok(remote >= 0 && remote < commands.indexOf("run --cwd packages/core build"));
+  }
 });

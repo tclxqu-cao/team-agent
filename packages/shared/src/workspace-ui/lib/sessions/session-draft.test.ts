@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setWorkspaceStorageScope } from "../messages/workspace-storage-key";
 import {
   NEW_SESSION_DRAFT_ID,
   clearSessionDraft,
@@ -20,7 +21,22 @@ describe("session drafts", () => {
     });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    setWorkspaceStorageScope();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the same Bot session ID private to each cloud account", () => {
+    writeSessionDraft("personal-agent", "local draft");
+    setWorkspaceStorageScope("account-a");
+    expect(readSessionDraft("personal-agent")).toBe("");
+    writeSessionDraft("personal-agent", "account A draft");
+    setWorkspaceStorageScope("account-b");
+    expect(readSessionDraft("personal-agent")).toBe("");
+    writeSessionDraft("personal-agent", "account B draft");
+    setWorkspaceStorageScope("account-a");
+    expect(readSessionDraft("personal-agent")).toBe("account A draft");
+  });
 
   it("keeps drafts isolated by unified session id", () => {
     writeSessionDraft("runtime:codex:first", "first draft");

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,24 +17,32 @@ vi.mock("../../web/webLayout", () => ({
 const baseProps = {
   appearanceOpen: false,
   settingsOpen: false,
-  onHideToBackground: () => {},
   onToggleAppearance: () => {},
   onOpenSettings: () => {},
 };
 
 describe("ChatHeaderActions", () => {
+  it("excludes the share trigger and dialog together from Electron window dragging", () => {
+    const view = readFileSync(new URL("./ChatView.tsx", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../../styles/desktop-chat-header.css", import.meta.url), "utf8");
+    expect(view).toMatch(/const headerActions = <>[\s\S]*?<ShareConversation/);
+    expect(view).toMatch(/className="chat-title-actions">[\s\S]*?\{headerActions\}/);
+    expect(css).toMatch(/\.chat-title-actions\s*\{[^}]*-webkit-app-region:\s*no-drag/);
+  });
+
   beforeEach(() => {
     vi.mocked(isWebShell).mockReturnValue(false);
   });
 
-  it("keeps the original order of the Web toolbar actions", () => {
+  it("keeps global settings in the standalone Web header menu", () => {
     vi.mocked(isWebShell).mockReturnValue(true);
     const topLevelWindow = { get parent() { return this; } };
     vi.stubGlobal("window", topLevelWindow);
     try {
       const html = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
-      const buttons = [...html.matchAll(/aria-label="(隐藏后台|皮肤|设置)"/g)].map(([, label]) => label);
-      expect(buttons).toEqual(["隐藏后台", "皮肤", "设置"]);
+      expect(html).toContain('aria-label="更多功能"');
+      expect(html).not.toContain('aria-label="隐藏后台"');
+      expect(html).not.toContain('aria-label="皮肤"');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -56,32 +65,24 @@ describe("ChatHeaderActions", () => {
   it("does not render the Flow Studio action in the conversation title bar", () => {
     const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
       ...baseProps,
-      onToggleFiles: () => {},
+      onOpenFileManager: () => {},
     }));
 
     expect(html).not.toContain('aria-label="打开 Flow Studio"');
     expect(html).not.toContain("chat-header-action--flow-studio");
   });
 
-  it("marks the appearance action active while its panel is open", () => {
-    const html = renderToStaticMarkup(
-      createElement(ChatHeaderActions, { ...baseProps, appearanceOpen: true }),
-    );
-
-    expect(html).toContain("chat-header-action--appearance is-active");
-  });
-
-  it("renders an active file-workspace action only when it is available", () => {
+  it.each([false, true])("uses the folder icon for the file manager when available (web: %s)", web => {
+    vi.mocked(isWebShell).mockReturnValue(web);
     const hidden = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
     const visible = renderToStaticMarkup(createElement(ChatHeaderActions, {
       ...baseProps,
       filesOpen: true,
-      onToggleFiles: () => {},
+      onOpenFileManager: () => {},
     }));
 
-    expect(hidden).not.toContain('aria-label="我的文件"');
-    expect(visible).toContain('aria-label="我的文件"');
-    expect(visible).toContain('aria-expanded="true"');
+    expect(hidden).not.toContain('aria-label="打开文件管理"');
+    expect(visible).toMatch(/aria-label="打开文件管理" aria-expanded="true"[^>]*><svg[^>]*lucide-folder-open/);
     expect(visible).toContain("chat-header-action--files is-active");
   });
 
@@ -90,5 +91,15 @@ describe("ChatHeaderActions", () => {
     const html = renderToStaticMarkup(createElement(ChatHeaderActions, baseProps));
     expect(html).not.toContain("打开 AI Hub");
     expect(html).not.toContain("AI Hub");
+  });
+
+  it.each([false, true])("keeps the supplied conversation action in the title header (web: %s)", web => {
+    vi.mocked(isWebShell).mockReturnValue(web);
+    const html = renderToStaticMarkup(createElement(ChatHeaderActions, {
+      ...baseProps,
+      headerAccessory: createElement("button", { "aria-label": "新建" }),
+    }));
+    expect(html).toContain('aria-label="新建"');
+    expect(html).not.toContain('aria-label="打开文件管理"');
   });
 });

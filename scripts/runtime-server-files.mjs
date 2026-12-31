@@ -1,10 +1,13 @@
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
 // Gateway modules used at runtime outside the Next.js bundle.
 export const runtimeServerFiles = [
   "ws-server.mjs",
+  "lib/memory/gateway-memory.mjs",
+  "lib/terminal/terminal-sessions.mjs",
+  "lib/file-workspace/gateway-files.mjs",
   "shell-integration.mjs",
   "shell-platform.mjs",
   "lib/ai-hub/ai-hub-relay-client.mjs",
@@ -13,6 +16,9 @@ export const runtimeServerFiles = [
   "lib/file-workspace/file-preview-service.mjs",
   "lib/file-workspace/markdown-preview.mjs",
   "lib/file-workspace/project-picker-directory.mjs",
+  "lib/memory/completion-bridge.mjs",
+  "lib/memory/extraction-profiles.mjs",
+  "lib/memory/local-generation.mjs",
   "lib/pairing/desktop-discovery.mjs",
   "lib/pairing/device-pairing-store.mjs",
   "lib/pairing/device-pairing-gateway.mjs",
@@ -47,4 +53,22 @@ export async function stageRuntimeGateway({ server, shared, target }) {
   for (const asset of ["computer-directory.js", "pairing-scan.js"]) {
     await cp(resolve(shared, "src/browser", asset), resolve(target, "public/pwa", asset));
   }
+}
+
+// The node gateway imports these ESM modules directly. UI and native source stay out of the runtime.
+export async function stageRemoteDesktop({ remoteDesktop, target }) {
+  const { name, version, main, exports: entries } = JSON.parse(await readFile(resolve(remoteDesktop, "package.json"), "utf8"));
+  const destination = resolve(target, "node_modules", name);
+  const runtimeExports = Object.fromEntries(Object.entries(entries).filter(([key]) => !key.startsWith("./ui/")));
+  await mkdir(destination, { recursive: true });
+  for (const folder of ["dist", "application", "interfaces", "infrastructure/helpers", "infrastructure/media", "infrastructure/storage"]) {
+    const source = resolve(remoteDesktop, folder);
+    for (const entry of await readdir(source, { recursive: true, encoding: "utf8" })) {
+      if (!/\.m?js$/.test(entry) || /\.test\.m?js$/.test(entry)) continue;
+      const output = resolve(destination, folder, entry);
+      await mkdir(dirname(output), { recursive: true });
+      await cp(resolve(source, entry), output);
+    }
+  }
+  await writeFile(resolve(destination, "package.json"), JSON.stringify({ name, version, type: "module", main, exports: runtimeExports }, null, 2) + "\n");
 }

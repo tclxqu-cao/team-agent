@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { SQLiteSupervisionRepository, SupervisionState, SessionObservation } from "@agent/core";
-import { groupFixture } from "../../../core/src/domain/collaboration/__tests__/fixtures";
+import { groupFixture } from "../../../core/src/shared-kernel/__tests__/group";
 const mocks = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), permission: vi.fn(), enqueue: vi.fn(), snapshot: vi.fn(), get: vi.fn(), goals: vi.fn(), notify: vi.fn() }));
 vi.mock("../collaboration/runtime", () => ({ ServerCollaborationRuntime: class { createSession = mocks.create; execute = mocks.execute; answer = vi.fn(); } }));
 vi.mock("../../app/api/agent-host", () => ({ agentHost: {} }));

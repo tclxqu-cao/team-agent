@@ -1,5 +1,5 @@
 import type { HttpClient } from "@agent/shared/http/client";
-import type { RemoteDesktopClient, RemoteDesktopStatus } from "@agent/shared/workspace-ui/components/live-view/browser-live-header-context";
+import type { RemoteDesktopClient, RemoteDesktopStatus } from "@agent/remote-desktop/ui/browser-live-header-context";
 
 const endpoint = "/api/remote-authorization";
 type LocalStatus = RemoteDesktopStatus & { local: boolean };

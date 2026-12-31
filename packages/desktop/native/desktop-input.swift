@@ -603,10 +603,14 @@ private func displayUUID(atX x: CGFloat, y: CGFloat) -> String? {
             return CFUUIDCreateString(nil, uuid) as String
         }
     }
-    if let uuid = CGDisplayCreateUUIDFromDisplayID(CGMainDisplayID())?.takeRetainedValue() {
-        return CFUUIDCreateString(nil, uuid) as String
-    }
+    // A disconnected capture display must never redirect a swipe to the primary display.
     return nil
+}
+
+func adjacentSpace(_ spaces: [UInt64], current: UInt64, next: Bool) -> UInt64? {
+    guard let index = spaces.firstIndex(of: current) else { return nil }
+    let target = index + (next ? 1 : -1)
+    return spaces.indices.contains(target) ? spaces[target] : nil
 }
 
 // CGSManagedDisplaySetCurrentSpace changes the space id but leaves the previous
@@ -678,15 +682,15 @@ func switchManagedSpace(next: Bool, x: CGFloat, y: CGFloat) throws -> [String: A
         guard let displayUUID = (item["Display Identifier"] ?? item["DisplayUUID"]) as? String, displayUUID == uuid,
               let rawSpaces = item["Spaces"] as? [[String: Any]] else { continue }
         let spaces = rawSpaces.compactMap { ($0["id64"] as? NSNumber)?.uint64Value }
-        let current = ((item["Current Space"] as? [String: Any])?["id64"] as? NSNumber)?.uint64Value ?? spaces.first ?? 0
-        guard spaces.count > 1, let idx = spaces.firstIndex(of: current) else {
-            throw HelperError("当前屏幕只有一个桌面", code: "single_space")
+        guard let current = ((item["Current Space"] as? [String: Any])?["id64"] as? NSNumber)?.uint64Value,
+              spaces.contains(current) else { throw HelperError("无法确认当前桌面", code: "unknown_space") }
+        guard let target = adjacentSpace(spaces, current: current, next: next) else {
+            return ["ok": true, "space": current, "previous": current]
         }
-        let nextIndex = next ? (idx + 1) % spaces.count : (idx - 1 + spaces.count) % spaces.count
-        let target = spaces[nextIndex]
         let rc = setSpace(cid, displayUUID as CFString, target)
+        guard rc == 0 else { throw HelperError("切换桌面失败", code: "space_switch_failed") }
         let app = revealSpaceOwner(cid: cid, sky: handle, space: target)
-        return ["ok": rc == 0, "space": target, "previous": current, "app": app ?? ""]
+        return ["ok": true, "space": target, "previous": current, "app": app ?? ""]
     }
     throw HelperError("display-not-managed", code: "display_not_managed")
 }

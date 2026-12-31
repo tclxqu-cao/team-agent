@@ -23,7 +23,7 @@
 :root :is(.web-root, .app-shell, .computer-menu, .computer-dialog) { font-family: var(--font-body); }
 :root :is(button, [role="tab"]) { -webkit-tap-highlight-color: transparent; }
 :root :is(.sidebar-project-title, .sidebar-agent-header-name, .chat-top-bar-title) { font-weight: 600; }
-:root :is(.sidebar-project-count, .sidebar-project-session-count) { font-size: 11px; }
+:root .sidebar-project-session-count { font-size: 11px; }
 :root :is(.chat-view--unified-history .chat-message-text, .chat-view--unified-history .markdown-body) {
   font-family: var(--font-body);
   font-size: 15px;
@@ -41,7 +41,7 @@
   background: var(--surface-control);
   box-shadow: none;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--settings-text-size, 13px);
   font-weight: 500;
   line-height: 1.4;
   padding: 8px 12px;
@@ -62,16 +62,16 @@
   }
   :root .ui-icon-button--danger:enabled:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
 }
-:root .settings-button--primary, :root .sidebar-new-session-primary {
+:root .settings-button--primary {
   background: var(--accent);
   color: var(--text-inverse);
   border: 1px solid color-mix(in srgb, var(--accent) 86%, var(--text-primary));
   border-radius: 11px;
-  font-size: 13px;
+  font-size: var(--settings-text-size, 13px);
   font-weight: 550;
   box-shadow: none;
 }
-:root .settings-button--primary:enabled:hover, :root .sidebar-new-session-primary:enabled:hover {
+:root .settings-button--primary:enabled:hover {
   background: color-mix(in srgb, var(--accent) 91%, var(--text-primary));
   color: var(--text-inverse);
 }
@@ -208,7 +208,7 @@
 :root :is(dialog[open], .computer-dialog) { border-radius: 20px; box-shadow: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root :is(.ui-quiet-button, .settings-button, .sidebar-new-session-primary, .desktop-header-menu__item button,
+  :root :is(.ui-quiet-button, .settings-button, .desktop-header-menu__item button,
       .composer-agent-picker-button, .composer-workspace-picker-button) {
     transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out;
   }
@@ -272,15 +272,15 @@
 }
 :root .chat-view--unified-history :is(.chat-message-text, .markdown-body, .execution-trace__commentary) :is(strong, b) { font-weight: 600; }
 
-/* Every selected surface, including portalled controls and file tabs, uses
-   the same tint. The accent line and text remain distinct from the fill. */
+/* Selected controls use the theme's surface tint. Underlined file tabs
+   define their own selection indicator. */
 :root [data-glide]::before { background: var(--surface-selected); box-shadow: none; }
 :root :is(.tree-row[data-selected="1"], .theme-popover-item[aria-pressed=true],
     .sidebar-layout-option[aria-checked=true], .appearance-choice.is-active,
     .composer-model-menu [aria-selected=true],
     .composer-workspace-picker-menu [aria-checked=true], .web-native-permission-menu > button.is-active,
     .web-native-effort-menu > button.is-active) { background: var(--surface-selected); }
-:root[data-skin] :is([role=tab][aria-selected=true], .desktop-file-drawer-tabs button.is-active) {
+:root[data-skin] :is([role=tab][aria-selected=true]:not(:where(.file-tree-header-tabs > button)), .desktop-file-drawer-tabs button.is-active) {
   background: var(--surface-selected) !important;
   color: var(--accent);
   box-shadow: none;

@@ -212,7 +212,7 @@ export function createComputerSmokeModel() {
 
 export async function runComputerAgentLoop(options = {}) {
   const [{ AgentBuilder, ToolPermissionGate }, { registerCustomerComputerTool }] = await Promise.all([
-    import("../packages/ca-agent/src/engine.ts"),
+    import("../packages/agents/ca-agent/src/engine.ts"),
     import("../packages/server/lib/computer-use/computer-use.ts"),
   ]);
   const { provider, state } = createComputerSmokeModel();
@@ -270,7 +270,7 @@ export async function runOwnershipProbe(options = {}) {
   const [{ DesktopComputerRuntime }, { ComputerRelayServer }, { ComputerRelayClient }] = await Promise.all([
     import("../packages/desktop/main/computer-use/desktop-computer-runtime.ts"),
     import("../packages/desktop/main/computer-use/computer-relay-server.ts"),
-    import("../packages/computer-use/src/index.ts"),
+    import("../packages/capabilities/computer-use/src/index.ts"),
   ]);
   const observation = {
     source: "accessibility",
@@ -549,7 +549,7 @@ export async function runLiveComputerSmoke() {
       return { schemaVersion: 1, startedAt, outcome: "limited", limitation: { error: "unsupported_platform", message: process.platform } };
     }
     const binary = await compileFixture(directory);
-    const { ComputerRelayClient } = await import("../packages/computer-use/src/index.ts");
+    const { ComputerRelayClient } = await import("../packages/capabilities/computer-use/src/index.ts");
     const client = new ComputerRelayClient({ timeoutMs: 2_000 });
     const initialStatus = await client.status();
     let nativeFixture;

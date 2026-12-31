@@ -8,7 +8,7 @@
   --session-window-gutter: clamp(12px, 2.35vw, 20px);
 }
 
-.new-session-window .task-pane-conversation {
+.new-session-window .workspace-conversation {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -71,7 +71,7 @@
   display: none;
 }
 
-.new-session-window .task-pane-workspace-error,
+.new-session-window .workspace-conversation-error,
 .new-session-window-error {
   display: flex;
   gap: 8px;
@@ -80,7 +80,7 @@
   font-size: 12px;
 }
 
-.new-session-window .task-pane-workspace-error button {
+.new-session-window .workspace-conversation-error button {
   color: var(--accent);
   background: transparent;
   cursor: pointer;

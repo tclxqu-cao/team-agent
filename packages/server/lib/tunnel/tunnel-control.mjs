@@ -42,7 +42,20 @@ export function createTunnelControlGateway({ desktop, parent = process }) {
   };
   parent.on("message", receive);
   parent.on("disconnect", disconnect);
+  function connect(refresh) {
+    if (!parent.connected || status.phase === "unsupported") return false;
+    if (refresh || status.phase !== "ready" && status.phase !== "connecting") {
+      const previous = status;
+      status = { ...status, phase: "connecting", stage: "connecting", error: undefined };
+      try {
+        parent.send({ type: "agentroam:tunnel-connect", refresh }, error => { if (error) disconnect(); });
+      } catch { status = { ...previous, phase: "error", error: "无法请求公网连接，请检查后台服务后重试。" }; }
+    }
+    return true;
+  }
   return {
+    publicUrl() { return status.phase === "ready" && status.mode === "public" ? status.accessUrl : ""; },
+    refreshAccount() { connect(true); },
     handle(req, res) {
       const path = req.url?.split("?")[0];
       if (path !== "/api/desktop/tunnel" && path !== "/api/desktop/tunnel/connect" && path !== PAIRING_ROUTES) return false;
@@ -51,15 +64,8 @@ export function createTunnelControlGateway({ desktop, parent = process }) {
       if (path === PAIRING_ROUTES) { requestPairingRoute(req, res, reply); return true; }
       if (req.method === "GET" && path === "/api/desktop/tunnel") { reply(200, status); return true; }
       if (req.method !== "POST" || path !== "/api/desktop/tunnel/connect") { reply(405, { error: "Method not allowed" }); return true; }
-      if (!parent.connected || status.phase === "unsupported") { reply(503, status); return true; }
-      if (status.phase !== "ready" && status.phase !== "connecting") {
-        const previous = status;
-        status = { ...status, phase: "connecting", stage: "connecting", error: undefined };
-        try {
-          parent.send({ type: "agentroam:tunnel-connect" }, error => { if (error) disconnect(); });
-        } catch { status = { ...previous, phase: "error", error: "无法请求公网连接，请检查后台服务后重试。" }; }
-      }
-      reply(202, status);
+      const refresh = new URL(req.url, "http://localhost").searchParams.get("refresh") === "account";
+      reply(connect(refresh) ? 202 : 503, status);
       return true;
     },
     close() { disconnect(); parent.removeListener("message", receive); parent.removeListener("disconnect", disconnect); },

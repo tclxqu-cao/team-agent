@@ -2,15 +2,96 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { mergeCodexExecutionMessages } from "../../lib/session-execution/codex-execution-trace";
-import { restoreCodexExecutionTrace, restoreSessionHistoryPage } from "../../lib/session-history/session-history";
+import { applyCodexLiveExecutionEvent, mergeCodexExecutionMessages, reconcileCodexExecutionSegments } from "../../lib/session-execution/codex-execution-trace";
+import { mergePaginatedSessionHistory, mergeProgressiveSessionHistoryPage, restoreCodexExecutionTrace, restoreSessionHistoryPage } from "../../lib/session-history/session-history";
 import { groupSessionExecutionMessages } from "../../lib/session-execution/session-execution-trace";
-import CodexExecutionTrace from "./CodexExecutionTrace";
+import CodexExecutionTrace, { renderWithCodexNotices } from "./CodexExecutionTrace";
+import type { ChatMessage } from "../../stores/agentStore";
 import { ExecutionTraceContent } from "./ExecutionTrace";
 
 const source = readFileSync(new URL("./CodexExecutionTrace.tsx", import.meta.url), "utf8");
 
 describe("CodexExecutionTrace", () => {
+  function transcript(rows: ChatMessage[], expanded: boolean, inline = true) {
+    return renderToStaticMarkup(<>{renderWithCodexNotices(groupSessionExecutionMessages(rows, true), inline,
+      (message, index, notices) => message.executionTrace
+        ? <CodexExecutionTrace key={message.id} trace={message.executionTrace} notices={notices}
+            isRunning expandWhileRunning={expanded} active={false} loadTrace={vi.fn()} loadToolResult={vi.fn()}
+            renderContent={text => text} runtimeProgress={[]} nativeSubagents={{}} />
+        : <b key={message.id} data-index={index}>{message.content}</b>
+    )}</>).replace(/<[^>]+>/g, "");
+  }
+
+  it("keeps a live notice visible once between progress items through replay and a core refresh", () => {
+    const turnId = "t";
+    const input = { role: "user" as const, content: "Input", id: "u", timestamp: 0,
+      presentation: { executionTrace: { turnId, segmentIndex: 0 } } };
+    const notice = { type: "text_chunk" as const, itemId: "notice", isAsyncNotice: true, turnId, text: "Alert" };
+    let rows = applyCodexLiveExecutionEvent([input], turnId, {
+      type: "text_chunk", turnId, itemId: "a", messagePhase: "commentary", text: "Before",
+    });
+    rows = applyCodexLiveExecutionEvent(rows, turnId, notice);
+    rows = applyCodexLiveExecutionEvent(rows, turnId, {
+      type: "text_chunk", turnId, itemId: "b", messagePhase: "commentary", text: "After",
+    });
+    rows = applyCodexLiveExecutionEvent(rows, turnId, notice);
+    expect(transcript(rows, true)).toContain("BeforeAlertAfter");
+    expect(transcript(rows, false).match(/Alert/g)).toHaveLength(1);
+    expect(transcript(rows, false)).not.toContain("Before");
+    const history = { delivery: "core", revision: "saved" } as const;
+    const saved = restoreSessionHistoryPage({ history, messages: [
+      { ...input, historyId: input.id },
+      { role: "assistant", content: "Alert", presentation: { nativeMessageId: "codex-trace:t:agent:notice" } },
+      { role: "assistant", content: "Done", presentation: { nativeMessageId: "codex-trace:t:agent:done", agentMessagePhase: "final_answer" } },
+    ] });
+    rows = mergeProgressiveSessionHistoryPage(rows, saved, "core", history);
+    expect(transcript(rows, true)).toMatch(/BeforeAlertAfterDone$/);
+    expect(transcript(rows, true, false)).toMatch(/BeforeAfterAlertDone$/);
+  });
+
+  it("uses persisted positions for equal notices, with a fallback when trace data is unavailable", () => {
+    const executionTrace = { turnId: "t", segmentIndex: 0 };
+    const id = (key: string) => "codex-trace:t:agent:" + key;
+    const core = restoreSessionHistoryPage({ history: { delivery: "core", revision: "r" }, messages: [
+      { role: "user", content: "Task", presentation: { executionTrace } },
+      ...["a", "b"].map(key => ({ role: "assistant", content: "Same", presentation: { nativeMessageId: id(key) } })),
+      { role: "assistant", content: "Done", presentation: { agentMessagePhase: "final_answer" } },
+    ] });
+    const progress = (content: string) => ({ role: "assistant", content, historyId: id(content),
+      presentation: { executionTrace, agentMessagePhase: "commentary" as const } });
+    const marker = (key: string) => ({ role: "assistant", content: "", historyId: "codex-notice:" + id(key), presentation: { executionTrace } });
+    const trace = restoreCodexExecutionTrace({ history: { delivery: "trace", revision: "r" },
+      messages: [progress("First"), marker("a"), progress("Second"), marker("b"), progress("Third")] });
+    const reconciled = reconcileCodexExecutionSegments(core, trace);
+    expect(transcript(reconciled, true)).toMatch(/SameSameDone$/);
+    // Supply the loaded snapshot to the server-rendered component without a browser effect.
+    const loaded = reconciled.map(row => row.executionTrace ? { ...row,
+      executionTrace: { ...row.executionTrace, liveMessages: mergeCodexExecutionMessages(trace, [trace[1]]) },
+    } : row);
+    expect(transcript(loaded, true)).toMatch(/FirstSameSecondSameThirdDone$/);
+    expect(transcript(loaded, false)).toMatch(/SameSameDone$/);
+  });
+
+  it("keeps the notice between tools when replay starts after a steer and an older page is prepended", () => {
+    const history = { delivery: "core", revision: "r" } as const;
+    const input = (segmentIndex: number) => ({ role: "user", content: "Input" + segmentIndex,
+      historyId: "input-" + segmentIndex, presentation: { executionTrace: { turnId: "t", segmentIndex } } });
+    const tool = (id: string) => ({ type: "tool_call", turnId: "t", toolCall: { id, name: "shell", arguments: {} } });
+    const notice = { type: "text_chunk", isAsyncNotice: true, itemId: "n", turnId: "t", text: "Alert" };
+    const page = restoreSessionHistoryPage({ history, messages: [input(1),
+      { role: "assistant", content: "Alert", presentation: { nativeMessageId: "codex-trace:t:agent:n" } },
+    ], events: [tool("before"), notice, tool("after"), notice] });
+    const older = restoreSessionHistoryPage({ history, messages: [input(0)] });
+    const rows = mergePaginatedSessionHistory(page, older, "older");
+    const live = rows.at(-2)!.executionTrace!.liveMessages!;
+    const reconciled = reconcileCodexExecutionSegments(rows, live.map(row => ({ ...row,
+      presentation: { executionTrace: { turnId: "t", segmentIndex: 1 } },
+    })));
+    const text = transcript(reconciled, true);
+    expect(text.match(/Alert/g)).toHaveLength(1);
+    expect(text).toMatch(/Input0.*Input1.*运行了命令Alert运行了命令/);
+  });
+
   it("shows final timing without loading the trace or repeating the total above a steer", () => {
     const loadTrace = vi.fn(async () => []);
     const segment = (index: number) => renderToStaticMarkup(<CodexExecutionTrace

@@ -1,7 +1,6 @@
 import type { AgentType, MonitoredSession } from "@agent/core";
 
 export const SESSION_DASHBOARD_NAVIGATE = "agentroam:session-dashboard-navigate:v1";
-export const SESSION_DASHBOARD_READY = "agentroam:session-dashboard-ready:v1";
 export const SESSION_DASHBOARD_CHAT_READY = "agentroam:session-dashboard-chat-ready:v1";
 export const SESSION_DASHBOARD_APPLIED = "agentroam:session-dashboard-applied:v1";
 export type SessionDashboardIntent =
@@ -9,7 +8,6 @@ export type SessionDashboardIntent =
   | { kind: "agent"; agentType: AgentType }
   | { kind: "group"; groupId: string; title: string; discussionId?: string }
   | { kind: "groups" }
-  | { kind: "dashboard" }
   | { kind: "bots"; sessionId?: string }
   | { kind: "new-session" }
   | { kind: "session-list" };

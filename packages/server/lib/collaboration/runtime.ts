@@ -6,13 +6,11 @@ import { join } from "node:path";
 import {
   SQLiteProjectStore,
   type AgentEvent,
-  type CollaborationExecution,
   type CollaborationGroup,
   type CollaborationMember,
-  type CollaborationProgress,
-  type CollaborationRuntime,
   type TokenUsage,
 } from "@agent/core";
+import type { CollaborationExecution, CollaborationProgress, CollaborationRuntime } from "@agent/collaboration";
 import { agentHost } from "../../app/api/agent-host";
 import {
   getNativeRuntimeService,
@@ -24,6 +22,9 @@ import { cancelGroupSchedules } from "./schedules";
 const runFile = promisify(execFile);
 
 export class ServerCollaborationRuntime implements CollaborationRuntime {
+  openReply?: (discussionId:string, memberId:string) => {
+    consume(event:AgentEvent):void; finish():void;
+  } | undefined;
   async beforeDeleteGroup(group: CollaborationGroup): Promise<void> {
     const { supervisionService } = await import("../supervision/service");
     const supervision = supervisionService();
@@ -126,9 +127,11 @@ export class ServerCollaborationRuntime implements CollaborationRuntime {
     return new Promise((resolve, reject) => {
       let unsubscribe: (() => void) | undefined;
       let settled = false;
+      const reply = input.publicReply && this.openReply?.(input.publicReply.discussionId,input.member.id);
       const finish = (error?: Error, text?: string, usage?: TokenUsage) => {
         if (settled) return;
         settled = true;
+        reply?.finish();
         clearTimeout(timer);
         unsubscribe?.();
         input.signal.removeEventListener("abort", aborted);
@@ -155,6 +158,7 @@ export class ServerCollaborationRuntime implements CollaborationRuntime {
       input.signal.addEventListener("abort", aborted, { once: true });
       const consume = (event: AgentEvent) => {
         if (settled) return;
+        reply?.consume(event);
         if (event.type === "done")
           finish(undefined, event.finalText, event.usage);
         else if (event.type === "error") finish(new Error(event.message));

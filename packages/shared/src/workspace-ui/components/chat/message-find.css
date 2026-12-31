@@ -1,0 +1,43 @@
+::highlight(message-match) { background: #ffe698; color: #382708; }
+::highlight(message-current) { background-color: #ffac55; color: #2d1801; }
+.message-find-fallback { background-color: #ffac55; color: #2d1801; }
+.chat-messages-frame:has(> .message-find) {
+  display: flex;
+  flex-direction: column;
+}
+.chat-messages-frame:has(> .message-find) > .chat-messages { flex: 1; min-height: 0; }
+.message-find {
+  order: -1;
+  flex: none;
+  align-self: flex-end;
+  margin: 10px 18px 0;
+  width: min(380px, calc(100% - 36px));
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .12);
+  font-size: 12px;
+}
+.message-find__row, .message-find__pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 12px;
+}
+.message-find__row input, .message-find__row input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  font: 14px var(--font-body);
+}
+.message-find:focus-within { border-color: var(--accent); }
+.message-find__row span { font-variant-numeric: tabular-nums; margin-right: 4px; }
+.message-find__pages { border-top: 1px solid var(--border-subtle); flex-wrap: wrap; }
+.message-find__pages button { color: var(--accent); padding: 3px; }
+.message-find__pages button:first-child { margin-left: auto; }

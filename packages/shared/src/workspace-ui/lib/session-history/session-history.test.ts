@@ -18,6 +18,7 @@ import {
   restoreLatestSessionHistoryWindow,
   retainAnsweredSessionQuestions,
   shouldDeferLiveHistoryRefresh,
+  shouldRefreshHistoryAfterDone,
   ensureCodexExecutionTraceCarrier,
   type SessionHistoryDetail,
 } from "./session-history";
@@ -517,6 +518,32 @@ describe("native live/history ownership", () => {
     expect(shouldDeferLiveHistoryRefresh("customer-agent", "one", "one")).toBe(false);
     expect(shouldDeferLiveHistoryRefresh("codex", "one", "one", false)).toBe(false);
     expect(shouldDeferLiveHistoryRefresh("deepseek-harness", "one", "one", false)).toBe(false);
+  });
+
+  it("recovers a missing server answer on completion even after a queued turn starts", async () => {
+    const agentType = "customer-agent";
+    const live = [
+      { ...message("user", "first question"), id: "history-message.v1.1.user" },
+      { ...assistant("tool-step", ""), toolCalls: [{ id: "read", name: "read", arguments: {} }] },
+      { ...message("user", "second question"), id: "history-message.v1.4.user" },
+      assistant("live-second", "second answer"),
+    ];
+    const detail: SessionHistoryDetail = { agentType, messages: [
+      { role: "user", content: "first question", historyId: live[0].id },
+      { role: "assistant", content: "saved first answer", historyId: "history-message.v1.3.assistant" },
+      { role: "user", content: "second question", historyId: live[2].id },
+      { role: "assistant", content: "second answer", historyId: "history-message.v1.5.assistant" },
+    ] };
+    const getSession = vi.fn(async () => detail);
+    let visible = live;
+    if (shouldRefreshHistoryAfterDone(agentType, true)) {
+      await loadProgressiveSessionHistoryPage({ getSession }, "cloud", agentType, { limit: 2 }, (page, phase) => {
+        visible = restoreLatestSessionHistoryWindow(visible, restoreSessionHistoryPage(page), phase, page?.history).messages;
+      }, () => true);
+    }
+    expect(getSession).toHaveBeenCalledWith("cloud", { limit: 2 });
+    expect(visible.map(row => row.content)).toEqual(["first question", "saved first answer", "second question", "second answer"]);
+    expect(shouldRefreshHistoryAfterDone(agentType, false)).toBe(false);
   });
 
   it("does not append a Codex suffix to a snapshot that already contains it", () => {

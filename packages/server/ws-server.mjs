@@ -1,13 +1,34 @@
 #!/usr/bin/env node
-import { startMemoryRuntime } from "@agent/memory-runtime";
-import { readMemoryExtractionProfiles } from "./lib/memory/extraction-profiles.mjs";
-import { providerMemoryCompletion, startMemoryCompletionBridge } from "./lib/memory/completion-bridge.mjs";
-import {
-  inspectLocalMemoryModel, localMemoryCompletion, localWikiQueryExpansion, localWikiReranking, memoryComponentsDirectory,
-} from "./lib/memory/local-generation.mjs";
-import { RemoteAuthorization } from "./lib/remote-control/remote-authorization.mjs";
-import { parseProducerRemoteVideoSignal, shouldDropRemoteAudioEvent } from "./lib/remote-control/remote-video-signal.mjs";
+import { startGatewayMemory } from "./lib/memory/gateway-memory.mjs";
+import { createGatewayFiles } from "./lib/file-workspace/gateway-files.mjs";
+import { createTerminalSessions, readProcessCwd } from "./lib/terminal/terminal-sessions.mjs";
+import { FileAuthorizationStore } from "@agent/remote-desktop/authorization-store";
+import { setRemoteDesktopLogger } from "@agent/remote-desktop/infrastructure/helpers/log.mjs";
+import { RemoteAuthorization } from "@agent/remote-desktop/interfaces/remote-authorization.mjs";
+import { createDesktopViewerAccess } from "@agent/remote-desktop/interfaces/desktop-viewer-access.mjs";
+import { isRemoteDesktopMessage, REMOTE_DESKTOP_SOCKET_PATH } from "@agent/core/browser";
+import { parseProducerRemoteVideoSignal, shouldDropRemoteAudioEvent } from "@agent/remote-desktop/application/remote-video-signal.mjs";
 import { createDevicePairingGateway } from "./lib/pairing/device-pairing-gateway.mjs";
+import {
+  createCloudBrowserAccess,
+  cloudRelayOrigin,
+  createCloudGateway,
+  createCloudNodeHeartbeat,
+  readCloudNodeAccount,
+  resolveCloudNodeDataDir,
+  isCloudWorkspaceProbe,
+  workspaceAdminSessionsPath,
+  createDesktopCloudAccountGateway,
+  desktopWorkspacePath,
+  browserCloudWorkspacePath,
+  forwardDesktopWorkspace,
+  forwardBrowserCloudWorkspace,
+  forwardNodeWorkspace,
+  createWorkspaceLanRouter,
+  listenLanWorkspace,
+  nodeWorkspacePath,
+} from "@agent/cloud";
+import { DevicePairingStore } from "./lib/pairing/device-pairing-store.mjs";
 import { createMeshGateway, createMeshRuntimeBridge } from "./lib/mesh/mesh-gateway.mjs";
 import { createDesktopDiscovery } from "./lib/pairing/desktop-discovery.mjs";
 import { createTunnelControlGateway } from "./lib/tunnel/tunnel-control.mjs";
@@ -42,14 +63,10 @@ import path from "node:path";
 import fsSync from "node:fs";
 import fsp from "node:fs/promises";
 import zlib from "node:zlib";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import next from "next";
 import { WebSocketServer } from "ws";
-import pty from "node-pty";
-import chokidar from "chokidar";
-import { LiveViewRegistry, PRIMARY_DESKTOP_LIVE_ID, sharedDesktopControl, HostPathPolicy, SQLiteAnonymousWebStore, SQLiteProjectStore, SQLiteWebConsoleStore, installGlobalLogging, encodeLiveFramePacket, readLiveFramePacket, LIVE_FRAME_PACKET_TYPE, MAX_RELAY_SITES, MAX_RELAY_TEXT_LENGTH, MAX_RELAY_IMAGES, MAX_RELAY_IMAGE_LENGTH, logGlobal } from "@agent/core";
-import { decodeOsc7Path, selectDefaultShell } from "./shell-platform.mjs";
-import { consumeTerminalReadyMarker, createTerminalShellLaunch } from "./shell-integration.mjs";
+import { getDatabase, LiveViewRegistry, PRIMARY_DESKTOP_LIVE_ID, sharedDesktopControl, HostPathPolicy, SQLiteAnonymousWebStore, SQLiteProjectStore, SQLiteWebConsoleStore, installGlobalLogging, encodeLiveFramePacket, readLiveFramePacket, LIVE_FRAME_PACKET_TYPE, MAX_RELAY_SITES, MAX_RELAY_TEXT_LENGTH, MAX_RELAY_IMAGES, MAX_RELAY_IMAGE_LENGTH, logGlobal } from "@agent/core";
 import {
   createPreviewTicketRegistry,
   inspectTextFile,
@@ -131,440 +148,24 @@ function clampInt(v, min, max, dflt) {
   return Math.min(max, Math.max(min, n));
 }
 
-// ── scrollback ring buffer (bytes) ──────────────────────────────────────────
-class Scrollback {
-  constructor(maxBytes = 512 * 1024) {
-    this.maxBytes = maxBytes;
-    /** @type {Buffer[]} */
-    this.chunks = [];
-    this.total = 0;
-  }
-  /** @returns {Buffer} the appended copy (for fanning out) */
-  append(data) {
-    const buf = typeof data === "string" ? Buffer.from(data, "utf8") : Buffer.from(data);
-    this.chunks.push(buf);
-    this.total += buf.byteLength;
-    while (this.total > this.maxBytes && this.chunks.length > 1) {
-      this.total -= this.chunks.shift().byteLength;
-    }
-    if (this.chunks.length === 1 && this.chunks[0].byteLength > this.maxBytes) {
-      this.chunks[0] = this.chunks[0].subarray(this.chunks[0].byteLength - this.maxBytes);
-      this.total = this.maxBytes;
-    }
-    return buf;
-  }
-  snapshot() {
-    return Buffer.concat(this.chunks, this.total);
-  }
-}
-
-// ── persistent terminal sessions (survive client reconnects) ────────────────
-/** @type {Map<string, TerminalSession>} */
-const terminals = new Map();
-const TERMINAL_IDLE_MS = 2 * 60 * 60 * 1000;
-
-// ── terminal cwd tracking (foreground process group, not parent shell) ──────
-const CWD_POLL_MS = 1500;
-
-async function lsofCwd(pid) {
-  try {
-    const { stdout } = await execFileAsync("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { timeout: 3000 });
-    // lines: "p<pid>", "c<cmd>", "n<cwd>"; take the n line
-    const m = stdout.split("\n").find((l) => l.startsWith("n"));
-    return m ? m.slice(1) : null;
-  } catch {
-    return null;
-  }
-}
-
-async function readProcessCwd(shellPid) {
-  if (process.platform === "win32") return null;
-  let foregroundPgid = shellPid;
-  try {
-    // tpgid is the foreground process-group leader for the PTY. While an
-    // Agent TUI is running it points at opencode/codex/claude, not zsh.
-    const { stdout } = await execFileAsync("/bin/ps", ["-o", "tpgid=", "-p", String(shellPid)], { timeout: 3000 });
-    const parsed = Number.parseInt(stdout.trim(), 10);
-    if (Number.isInteger(parsed) && parsed > 0) foregroundPgid = parsed;
-  } catch {}
-
-  // `bun run tui` / `npm exec` keep a wrapper as the process-group leader;
-  // the actual Agent is a deeper child in the SAME foreground group and may
-  // chdir independently. Prefer deepest group members, then the leader/shell.
-  try {
-    const { stdout } = await execFileAsync("/bin/ps", ["-axo", "pid=,ppid=,pgid="], { timeout: 3000 });
-    const members = stdout
-      .split("\n")
-      .map((line) => line.trim().split(/\s+/).map(Number))
-      .filter(([pid, ppid, pgid]) => Number.isInteger(pid) && Number.isInteger(ppid) && pgid === foregroundPgid)
-      .map(([pid, ppid]) => ({ pid, ppid }));
-    const byPid = new Map(members.map((p) => [p.pid, p]));
-    const depthOf = (p) => {
-      let depth = 0;
-      let cursor = p;
-      const seen = new Set();
-      while (cursor && byPid.has(cursor.ppid) && !seen.has(cursor.ppid)) {
-        seen.add(cursor.ppid);
-        cursor = byPid.get(cursor.ppid);
-        depth++;
-      }
-      return depth;
-    };
-    members.sort((a, b) => depthOf(b) - depthOf(a) || b.pid - a.pid);
-    for (const member of members.slice(0, 6)) {
-      const cwd = await lsofCwd(member.pid);
-      if (cwd) return cwd;
-    }
-  } catch {}
-
-  const leaderCwd = await lsofCwd(foregroundPgid);
-  if (leaderCwd) return leaderCwd;
-  return foregroundPgid === shellPid ? null : lsofCwd(shellPid);
-}
-
-function watchTerminalCwd(session, onCwd) {
-  let last = null;
-  const timer = setInterval(async () => {
-    if (session.exited || !terminals.has(session.id)) {
-      clearInterval(timer);
-      return;
-    }
-    if (session.cwdWatchers.size === 0) return;
-    const cwd = await readProcessCwd(session.pid);
-    if (cwd && cwd !== last) {
-      last = cwd;
-      onCwd(cwd);
-    }
-  }, CWD_POLL_MS);
-  timer.unref?.();
-}
-
-const { execFile } = await import("node:child_process");
-const execFileAsync = (cmd, args, opts) =>
-  new Promise((resolve, reject) => {
-    execFile(cmd, args, opts ?? {}, (err, stdout, stderr) => {
-      if (err && !stdout) return reject(err);
-      resolve({ stdout, stderr, exitCode: err?.code ?? 0 });
-    });
-  });
-
-/**
- * @typedef {{id:string, userId:string, pid:number, cwd:string|null, pty:import('node-pty').IPty, scrollback:Scrollback,
- *            size:{cols:number,rows:number}, watchers:Set<(b:Uint8Array)=>void>,
- *            shell:string, exited:boolean, closed:boolean, cwdWatchers:Set<(cwd:string)=>void>, inputOwner:string|null, oscTail:string,
- *            ready:boolean, readyTail:string, readyWatchers:Set<()=>void>, initialCommand:string, initialCommandSent:boolean}} TerminalSession
- */
-
-function markTerminalReady(session) {
-  if (session.ready) return;
-  session.ready = true;
-  if (session.initialCommand && !session.initialCommandSent) {
-    session.initialCommandSent = true;
-    session.pty.write(`${session.initialCommand}\r`);
-  }
-  for (const notify of [...session.readyWatchers]) {
-    try { notify(); } catch {}
-  }
-  session.readyWatchers.clear();
-}
-
-/** @returns {TerminalSession} */
-function startTerminal(id, { userId, cols = 80, rows = 24, cwd, requireCwd = false, command, initialCommand } = {}) {
-  const existing = terminals.get(id);
-  if (existing && !existing.exited) return existing;
-  if (requireCwd && (!path.isAbsolute(cwd) || !fsSync.statSync(cwd, { throwIfNoEntry: false })?.isDirectory())) {
-    throw Object.assign(new Error("会话目录不存在或不可用"), { code: "EINVAL" });
-  }
-  const queuedCommand = typeof initialCommand === "string"
-    && initialCommand.length <= 1000
-    && !/[\r\n\0]/.test(initialCommand)
-    ? initialCommand
-    : "";
-
-  const shell = selectDefaultShell();
-  const launch = createTerminalShellLaunch({ shell, command, serverBaseDir, homeDir: os.homedir(), env: process.env });
-  const initialCwd = cwd && fsSync.existsSync(cwd) ? path.resolve(cwd) : os.homedir();
-  const p = pty.spawn(shell, launch.args, {
-    name: "xterm-256color",
-    cols: clampInt(cols, 2, 500, 80),
-    rows: clampInt(rows, 2, 300, 24),
-    cwd: initialCwd,
-    env: launch.env,
-  });
-
-  /** @type {TerminalSession} */
-  const session = {
-    id,
-    userId,
-    pid: p.pid,
-    cwd: initialCwd,
-    shell,
-    pty: p,
-    scrollback: new Scrollback(),
-    size: { cols, rows },
-    watchers: new Set(),
-    cwdWatchers: new Set(),
-    inputOwner: null,
-    closed: false,
-    oscTail: "",
-    ready: false,
-    readyTail: "",
-    readyWatchers: new Set(),
-    initialCommand: queuedCommand,
-    initialCommandSent: false,
-    exited: false,
-  };
-  watchTerminalCwd(session, (cwd2) => {
-    session.cwd = cwd2;
-    consoleStore.updateTab(session.id, session.userId, { currentCwd: cwd2, lastActiveAt: new Date().toISOString() });
-    for (const cb of [...session.cwdWatchers]) {
-      try { cb(cwd2); } catch {}
-    }
-  });
-
-  p.onData((data) => {
-    if (!session.ready) {
-      const readiness = consumeTerminalReadyMarker(session.readyTail, data);
-      session.readyTail = readiness.tail;
-      if (readiness.ready) markTerminalReady(session);
-    }
-    captureShellHistory(session, data);
-    const copy = session.scrollback.append(data);
-    for (const send of [...session.watchers]) {
-      try { send(new Uint8Array(copy)); } catch {}
-    }
-  });
-  p.onExit(({ exitCode }) => {
-    session.exited = true;
-    if (!session.closed) consoleStore.updateTab(session.id, session.userId, { status: "exited", exitedAt: new Date().toISOString(), lastActiveAt: new Date().toISOString() });
-    // Tell attached clients the process is gone — otherwise the tab lives on
-    // as an unresponsive zombie (no input, no output) until a page refresh.
-    for (const conn of connections) {
-      if (conn.attachedTo.has(id)) conn.sendJson({ type: "term:exited", id, code: exitCode });
-    }
-    for (const cb of [...session.cwdWatchers]) {
-      try { cb(null); } catch {}
-    }
-    session.cwdWatchers.clear();
-    session.readyWatchers.clear();
-    const note = Buffer.from(`\r\n\x1b[90m[process exited with code ${exitCode}]\x1b[0m\r\n`, "utf8");
-    session.scrollback.append(note);
-    for (const send of [...session.watchers]) {
-      try { send(new Uint8Array(note)); } catch {}
-    }
-    session.watchers.clear();
-    terminals.delete(id);
-  });
-  // reap forgotten sessions even without an exit event
-  setTimeout(() => {
-    if (terminals.get(id) === session && !session.exited) {
-      try { p.kill(); } catch {}
-    }
-  }, TERMINAL_IDLE_MS).unref?.();
-
-  terminals.set(id, session);
-  if (!launch.waitsForReady) markTerminalReady(session);
-  return session;
-}
-
-function captureShellHistory(session, data) {
-  const combined = session.oscTail + data;
-  // 633;C;<b64 command>;<b64 cwd>[;<exit code>] — the exit code field is sent
-  // by the zsh precmd hook; absent for reports from older hooks.
-  const regex = /\x1b]633;C;([^;\x07]+);([^;\x07]+)(?:;(\d+))?\x07/g;
-  let match;
-  let lastEnd = 0;
-  while ((match = regex.exec(combined))) {
-    lastEnd = regex.lastIndex;
-    try {
-      const command = Buffer.from(match[1], "base64").toString("utf8");
-      const cwd = Buffer.from(match[2], "base64").toString("utf8");
-      const exitCode = match[3] !== undefined ? Number(match[3]) : null;
-      if (command.trim()) consoleStore.addHistory(session.userId, session.id, command, cwd, new Date().toISOString(), exitCode);
-    } catch {}
-  }
-  const cwdRegex = /\x1b]7;(file:\/\/[^\x07\x1b]+)(?:\x07|\x1b\\)/g;
-  while ((match = cwdRegex.exec(combined))) {
-    lastEnd = Math.max(lastEnd, cwdRegex.lastIndex);
-    const cwd = decodeOsc7Path(match[1]);
-    if (!cwd || cwd === session.cwd) continue;
-    session.cwd = cwd;
-    consoleStore.updateTab(session.id, session.userId, { currentCwd: cwd, lastActiveAt: new Date().toISOString() });
-    for (const callback of [...session.cwdWatchers]) {
-      try { callback(cwd); } catch {}
-    }
-  }
-  const lastEscape = combined.lastIndexOf("\x1b]");
-  session.oscTail = lastEscape >= lastEnd ? combined.slice(lastEscape).slice(-4096) : "";
-}
-
-// ── filesystem service ───────────────────────────────────────────────────────
-function assertAllowed(absPath, userId) {
-  try {
-    return filePathPolicy.assertAllowed(absPath);
-  } catch (error) {
-    if (error?.code !== "PATH_OUTSIDE_ROOT") throw error;
-    // An existing terminal is an additional workspace on the owner's host.
-    const activeCwds = [...terminals.values()].filter((s) => s.userId === userId).map((s) => s.cwd).filter(Boolean);
-    if (activeCwds.length === 0) throw error;
-    return new HostPathPolicy(activeCwds).assertAllowed(absPath);
-  }
-}
-
-async function fsList(dirPath, userId) {
-  const abs = assertAllowed(dirPath, userId);
-  const dirents = await fsp.readdir(abs, { withFileTypes: true });
-  const entries = [];
-  for (const dent of dirents) {
-    if (dent.name === ".DS_Store") continue;
-    let size = 0, mtime = 0;
-    try {
-      const st = await fsp.stat(path.join(abs, dent.name));
-      size = st.size;
-      mtime = st.mtimeMs;
-    } catch { /* broken symlink etc. */ }
-    entries.push({ name: dent.name, dir: dent.isDirectory(), symlink: dent.isSymbolicLink(), size, mtime });
-  }
-  entries.sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
-  return entries;
-}
-
-const MAX_READ_CHUNK = 256 * 1024;
-
-const MIME_BY_EXT = {
-  html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8",
-  css: "text/css; charset=utf-8",
-  js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8",
-  json: "application/json; charset=utf-8", xml: "application/xml; charset=utf-8",
-  csv: "text/csv; charset=utf-8",
-  md: "text/markdown; charset=utf-8", markdown: "text/markdown; charset=utf-8",
-  mdown: "text/markdown; charset=utf-8", mkdn: "text/markdown; charset=utf-8",
-  mdx: "text/markdown; charset=utf-8", txt: "text/plain; charset=utf-8",
-  woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
-  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
-  webp: "image/webp", bmp: "image/bmp", ico: "image/x-icon", svg: "image/svg+xml",
-  mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", m4v: "video/x-m4v",
-  mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg",
-  pdf: "application/pdf",
-};
-
-const PLAIN_TEXT_EXTS = new Set([
-  "ts", "tsx", "jsx", "cjs", "scss", "yml", "yaml", "toml", "sh", "zsh", "bash",
-  "py", "rb", "go", "rs", "java", "kt", "c", "h", "cpp", "hpp", "sql", "env",
-  "gitignore", "log", "conf", "properties", "gradle", "lock", "vue", "svelte", "astro",
-  "graphql", "prisma", "proto",
-]);
-
-function mimeFor(p) {
-  const ext = p.split(".").pop()?.toLowerCase() ?? "";
-  return MIME_BY_EXT[ext] ?? (PLAIN_TEXT_EXTS.has(ext) ? "text/plain; charset=utf-8" : "application/octet-stream");
-}
-
-async function fsRead(filePath, offset = 0, length = MAX_READ_CHUNK, userId) {
-  const abs = assertAllowed(filePath, userId);
-  const st = await fsp.stat(abs);
-  if (!st.isFile()) throw Object.assign(new Error("not a regular file"), { code: "EISDIR" });
-  const off = clampInt(offset, 0, st.size, 0);
-  const len = clampInt(length, 1, MAX_READ_CHUNK, MAX_READ_CHUNK);
-  const buf = Buffer.alloc(Math.min(len, st.size - off));
-  if (buf.byteLength > 0) {
-    const fh = await fsp.open(abs, "r");
-    try {
-      await fh.read(buf, 0, buf.byteLength, off);
-    } finally {
-      await fh.close();
-    }
-  }
-  return { data: buf.toString("base64"), offset: off, bytes: buf.byteLength, eof: off + buf.byteLength >= st.size, size: st.size };
-}
-
-// ── per-connection file watchers ────────────────────────────────────────────
-// SHALLOW watching only (depth: 1 = direct children). Deep recursive watches
-// from $HOME explode the fd table (EMFILE crashes the process); the tree UI
-// subscribes each expanded directory individually, so per-directory shallow
-// watchers cover the whole visible depth at bounded cost.
-// Current-level watching only. Do not ignore dotfiles: .env/.gitignore/etc.
-// are real editable files and must refresh in the tree. Socket/pid files are
-// not useful previews and can fail native watch setup.
-const WATCH_IGNORED = [/\.(sock|pid)$/i];
-const MAX_WATCHERS_PER_CONN = 40;
-/** @type {Map<string, {watcher: any, lastUse: number}>} path → shared watcher */
-const globalWatchers = new Map();
-const MAX_TOTAL_WATCHERS = 120;
-
-function getSharedWatcher(abs) {
-  const existing = globalWatchers.get(abs);
-  if (existing) {
-    existing.lastUse = Date.now();
-    return existing.watcher;
-  }
-  // LRU: retire the least recently used when full
-  if (globalWatchers.size >= MAX_TOTAL_WATCHERS) {
-    let oldestPath = null, oldestUse = Infinity;
-    for (const [p, meta] of globalWatchers) {
-      if (meta.lastUse < oldestUse) { oldestUse = meta.lastUse; oldestPath = p; }
-    }
-    if (oldestPath) {
-      const meta = globalWatchers.get(oldestPath);
-      meta.watcher.close().catch(() => {});
-      globalWatchers.delete(oldestPath);
-    }
-  }
-  const watcher = chokidar.watch(abs, {
-    ignoreInitial: true,
-    ignored: WATCH_IGNORED,
-    depth: 0,
-    ignorePermissionErrors: true,
-    followSymlinks: false,
-    awaitWriteFinish: { stabilityThreshold: 300 },
-  });
-  watcher.on("error", (err) => {
-    // unreadable sockets/devices/etc. — non-fatal, keep the watcher alive
-    globalLogger.warn("[ws-gate] watch error (ignored)", err, { code: err.code });
-    console.warn("[ws-gate] watch error (ignored):", err.code ?? err.message);
-  });
-  watcher.on("all", () => {}); // ensure handle stays warm; routing is done below
-  globalWatchers.set(abs, { watcher, lastUse: Date.now() });
-  return watcher;
-}
-
-function watchPath(conn, target) {
-  const abs = assertAllowed(target, conn.principal.userId);
-  if (!conn.watchers.has(abs)) {
-    if (conn.watchers.size >= MAX_WATCHERS_PER_CONN) {
-      throw Object.assign(new Error("watcher limit reached"), { code: "ELIMIT" });
-    }
-    const watcher = getSharedWatcher(abs);
-    // route this directory's events to THIS connection
-    let queued = new Set();
-    let timer = null;
-    const onAll = (_event, p) => {
-      queued.add(p);
-      if (!timer) timer = setTimeout(() => {
-        timer = null;
-        const events = [...queued].map((p2) => ({ path: p2 }));
-        queued.clear();
-        conn.sendJson({ type: "fs:event", watched: abs, events });
-      }, 250);
-    };
-    watcher.on("all", onAll);
-    conn.watchers.set(abs, { watcher, onAll });
-  }
-  return { watching: abs };
-}
-
-async function unwatchPath(conn, target) {
-  const abs = path.resolve(target);
-  const rec = conn.watchers.get(abs);
-  if (rec) {
-    try { rec.watcher.removeListener("all", rec.onAll); } catch {}
-    conn.watchers.delete(abs);
-  }
-}
-
 // ── WebSocket connections ───────────────────────────────────────────────────
 /** @type {Set<any>} */
 const connections = new Set();
+
+const { terminals, startTerminal } = createTerminalSessions({
+  consoleStore, serverBaseDir, clampInt,
+  onExit(id, code) {
+    for (const conn of connections) {
+      if (conn.attachedTo.has(id)) conn.sendJson({ type: "term:exited", id, code });
+    }
+  },
+});
+const { assertAllowed, fsRead, fsList, mimeFor, watchPath, unwatchPath } = createGatewayFiles({
+  filePathPolicy, globalLogger, clampInt,
+  activeDirectories: userId => [...terminals.values()]
+    .filter(session => session.userId === userId && session.cwd)
+    .map(session => session.cwd),
+});
 
 // ── Live-frame intake diagnostics (network vs implementation post-analysis) ──
 // Producer side: frames arriving from a capture source per live session.
@@ -883,7 +484,7 @@ const requestHandlers = {
   "ping": async () => ({ pong: true, t: Date.now() }),
 
   "browser:list": async (_msg, conn) => ({
-    sessions: liveViewRegistry.list(conn.browserPeer),
+    sessions: liveViewRegistry.list(conn.browserPeer).filter(session => !conn.principal.remoteDesktop || session.id === PRIMARY_DESKTOP_LIVE_ID),
     ...(conn.principal.userId === desktopOwnerId ? { desktopActivity: desktopControl.snapshot() } : {}),
   }),
   "browser:publish": async (msg, conn) => {
@@ -930,6 +531,9 @@ const requestHandlers = {
     const relay = conn.browserFrameRelay;
     if (relay.sentAt && relay.sentAt.channelId === msg.channelId && relay.sentAt.sequence === msg.sequence) {
       const ackMs = Date.now() - relay.sentAt.at;
+      if (conn.browserPeer?.watchedSessionId === PRIMARY_DESKTOP_LIVE_ID) {
+        remoteAuthorization.notePreviewAck(ackMs, msg.viewportEdge);
+      }
       relay.lastAckMs = ackMs;
       relay.maxAckMs = Math.max(relay.maxAckMs ?? 0, ackMs);
       relay.acked += 1;
@@ -1156,6 +760,9 @@ async function handleMessage(conn, raw) {
   if (!msg || typeof msg.type !== "string") {
     return conn.sendJson({ type: "error", error: "missing type" });
   }
+  if (conn.principal.remoteDesktop && !isRemoteDesktopMessage(msg)) {
+    return conn.sendJson({ type: "error", id: msg._req, error: "此连接仅用于远程桌面" });
+  }
   const handler = Object.hasOwn(requestHandlers, msg.type) ? requestHandlers[msg.type] : null;
   if (!handler) {
     return conn.sendJson({ type: "error", error: `unknown type: ${msg.type}` });
@@ -1182,145 +789,7 @@ async function handleMessage(conn, raw) {
 }
 
 // ── wire Next.js + WS onto one HTTP server ──────────────────────────────────
-const memoryHome = process.env.AGENTROAM_DATA_DIR || serverBaseDir;
-const engineManagedByEnvironment = Boolean(process.env.AGENTROAM_MEMORY_ENGINE?.trim());
-const autoRecallManagedByEnvironment = process.env.AGENTROAM_MEMORY_AUTO_RECALL !== undefined;
-const autoExtractManagedByEnvironment = process.env.AGENTROAM_MEMORY_AUTO_EXTRACT !== undefined;
-const extractionProfileManagedByEnvironment = Boolean(process.env.AGENTROAM_OPENVIKING_VLM_URL?.trim() || process.env.AGENTROAM_OPENVIKING_VLM_MODEL?.trim());
-let extractionProfileId = null;
-let extractionModelPath = "";
-let extractionBridge;
-let wikiRetrievalBridge;
-let wikiRetrieval;
-let embeddingModelPath = "";
-let localEmbedding;
-const embeddingManagedByEnvironment = Boolean(process.env.AGENTROAM_OPENVIKING_EMBEDDING_URL
-  || process.env.AGENTROAM_OPENVIKING_EMBEDDING_MODEL_PATH);
-const wikiRetrievalAvailable = { expansion: false, rerank: false };
-const openVikingRootManagedByEnvironment = process.env.AGENTROAM_OPENVIKING_ROOT !== undefined;
-const wikiPathsManagedByEnvironment = ["AGENTROAM_WIKI_VAULT", "AGENTROAM_WIKI_PROJECT_ROOT", "AGENTROAM_WIKI_PATH_PREFIX"]
-  .some(key => process.env[key] !== undefined);
-const componentsDir = await memoryComponentsDirectory(memoryHome);
-try {
-  const settings = JSON.parse(await fsp.readFile(path.join(memoryHome, "memory-engine.json"), "utf8"));
-  wikiRetrieval = settings.wikiRetrieval;
-  embeddingModelPath = typeof settings.embeddingModelPath === "string" ? settings.embeddingModelPath.trim() : "";
-  if (!engineManagedByEnvironment && ["openviking", "wiki", "keyword"].includes(settings.engine)) {
-    process.env.AGENTROAM_MEMORY_ENGINE = settings.engine;
-  }
-  for (const [field, key] of Object.entries({
-    openVikingRoot: "AGENTROAM_OPENVIKING_ROOT", openVikingUrl: "AGENTROAM_OPENVIKING_URL", wikiUrl: "AGENTROAM_WIKI_URL", wikiVault: "AGENTROAM_WIKI_VAULT",
-    wikiProjectRoot: "AGENTROAM_WIKI_PROJECT_ROOT", wikiPathPrefix: "AGENTROAM_WIKI_PATH_PREFIX",
-    embeddingUrl: "AGENTROAM_OPENVIKING_EMBEDDING_URL", embeddingModel: "AGENTROAM_OPENVIKING_EMBEDDING_MODEL",
-  })) if (typeof settings[field] === "string") process.env[key] ??= settings[field];
-  if (typeof settings.autoRecall === "boolean") {
-    process.env.AGENTROAM_MEMORY_AUTO_RECALL ??= settings.autoRecall ? "1" : "0";
-  }
-  if (typeof settings.autoExtract === "boolean") {
-    process.env.AGENTROAM_MEMORY_AUTO_EXTRACT ??= settings.autoExtract ? "1" : "0";
-  }
-  if (!extractionProfileManagedByEnvironment && typeof settings.extractionModelPath === "string" && settings.extractionModelPath) {
-    extractionModelPath = settings.extractionModelPath;
-    const localModel = await inspectLocalMemoryModel(extractionModelPath, componentsDir);
-    extractionBridge = await startMemoryCompletionBridge("local-gguf", localMemoryCompletion(localModel));
-  } else if (!extractionProfileManagedByEnvironment && typeof settings.extractionProfileId === "string") {
-    extractionProfileId = settings.extractionProfileId;
-    const model = readMemoryExtractionProfiles(serverBaseDir).find(profile => profile.id === extractionProfileId);
-    if (model?.provider === "anthropic" || model?.provider === "aihub") {
-      extractionBridge = await startMemoryCompletionBridge(model.modelId, await providerMemoryCompletion(model));
-    } else if (model) {
-      process.env.AGENTROAM_OPENVIKING_VLM_URL ??= model.baseUrl;
-      process.env.AGENTROAM_OPENVIKING_VLM_MODEL ??= model.modelId;
-      process.env.AGENTROAM_OPENVIKING_VLM_KEY ??= model.apiKey;
-    } else globalLogger.warn("The configured memory extraction profile has no compatible endpoint");
-  } else {
-    if (typeof settings.extractionUrl === "string") process.env.AGENTROAM_OPENVIKING_VLM_URL ??= settings.extractionUrl;
-    if (typeof settings.extractionModel === "string") process.env.AGENTROAM_OPENVIKING_VLM_MODEL ??= settings.extractionModel;
-  }
-} catch (error) {
-  if (extractionProfileId || extractionModelPath) globalLogger.warn("The selected memory extraction model could not be initialized");
-}
-if (extractionBridge) {
-  process.env.AGENTROAM_OPENVIKING_VLM_URL = extractionBridge.url;
-  process.env.AGENTROAM_OPENVIKING_VLM_MODEL = extractionBridge.model;
-  process.env.AGENTROAM_OPENVIKING_VLM_KEY = extractionBridge.token;
-}
-if (process.env.AGENTROAM_MEMORY_ENGINE === "wiki" && embeddingModelPath
-  && !embeddingManagedByEnvironment && !process.env.AGENTROAM_OPENVIKING_EMBEDDING_URL && !process.env.AGENTROAM_WIKI_URL) {
-  try { localEmbedding = await inspectLocalMemoryModel(embeddingModelPath, componentsDir, "embedding"); }
-  catch { globalLogger.warn("The selected Wiki embedding model is unavailable"); }
-}
-const memoryRuntime = await startMemoryRuntime({
-  localEmbedding,
-  baseDir: serverBaseDir,
-  componentsDir,
-  warn: message => globalLogger.warn(message),
-});
-if (process.env.AGENTROAM_MEMORY_ENGINE === "wiki" && wikiRetrieval) {
-  const configure = (value, purpose, factory) => typeof value === "string" && value.trim()
-    ? inspectLocalMemoryModel(value, componentsDir, purpose).then(factory).catch(() => {
-      globalLogger.warn("A selected Wiki retrieval model could not be initialized", { purpose });
-    }) : undefined;
-  const [expand, rank] = await Promise.all([
-    configure(wikiRetrieval.queryExpansionModelPath, "generate", localWikiQueryExpansion),
-    configure(wikiRetrieval.rerankModelPath, "rerank", localWikiReranking),
-  ]);
-  if (expand || rank) {
-    wikiRetrievalBridge = await startMemoryCompletionBridge("wiki-retrieval", undefined, { expand, rank });
-    process.env.AGENTROAM_WIKI_RETRIEVAL_URL = wikiRetrievalBridge.url;
-    process.env.AGENTROAM_WIKI_RETRIEVAL_KEY = wikiRetrievalBridge.token;
-    process.env.AGENTROAM_WIKI_EXPANSION_ENABLED = expand ? "1" : "0";
-    process.env.AGENTROAM_WIKI_RERANKING_ENABLED = rank ? "1" : "0";
-    wikiRetrievalAvailable.expansion = Boolean(expand);
-    wikiRetrievalAvailable.rerank = Boolean(rank);
-  }
-}
-const availableEngines = ["keyword", ...(await Promise.all(["openviking", "wiki"].map(async engine => {
-  if (memoryRuntime.statuses[engine] !== "unavailable") return engine;
-  const bundled = await fsp.stat(path.join(componentsDir, engine, "component.json")).catch(() => null);
-  return bundled?.isFile() ? engine : null;
-}))).filter(Boolean)];
-// Native tool processes and a detached broker use the gateway's current engine across restarts.
-const { memoryRuntimeKeys, memoryExtractionAvailable } = await import("@agent/memory-providers");
-const memoryConnectionDir = path.join(serverBaseDir, ".agent-data", "memory");
-await fsp.mkdir(memoryConnectionDir, { recursive: true, mode: 0o700 });
-const memoryConnectionTmp = path.join(memoryConnectionDir, `connection.${process.pid}.tmp`);
-await fsp.writeFile(memoryConnectionTmp, JSON.stringify({
-  schema: 1, env: Object.fromEntries(memoryRuntimeKeys.map(key => [key, process.env[key]])),
-  engineSettings: {
-    activeEngine: process.env.AGENTROAM_MEMORY_ENGINE,
-    wikiPaths: {
-      wikiVault: process.env.AGENTROAM_WIKI_VAULT || "",
-    },
-    wikiRetrieval,
-    wikiRetrievalAvailable,
-    embeddingModelPath: localEmbedding?.path || "",
-    embeddingModelName: memoryRuntime.embeddingModelName ?? "",
-    embeddingModelLocked: embeddingManagedByEnvironment || Boolean(process.env.AGENTROAM_OPENVIKING_EMBEDDING_URL)
-      || memoryRuntime.statuses.wiki === "external",
-    openVikingRoot: process.env.AGENTROAM_OPENVIKING_ROOT || "",
-    openVikingRootLocked: openVikingRootManagedByEnvironment || memoryRuntime.statuses.openviking === "external",
-    legacyWikiBinding: Boolean(process.env.AGENTROAM_WIKI_PROJECT_ROOT && process.env.AGENTROAM_WIKI_PATH_PREFIX),
-    wikiPathsLocked: wikiPathsManagedByEnvironment || memoryRuntime.statuses.wiki === "external",
-    autoRecall: process.env.AGENTROAM_MEMORY_AUTO_RECALL !== "0",
-    autoExtract: process.env.AGENTROAM_MEMORY_AUTO_EXTRACT === "1"
-      || (process.env.AGENTROAM_MEMORY_AUTO_EXTRACT === undefined && memoryExtractionAvailable(process.env)),
-    autoRecallLocked: autoRecallManagedByEnvironment,
-    autoExtractLocked: autoExtractManagedByEnvironment,
-    autoExtractionEnabled: memoryExtractionAvailable(process.env),
-    extractionModelConfigured: Boolean(process.env.AGENTROAM_OPENVIKING_VLM_URL && process.env.AGENTROAM_OPENVIKING_VLM_MODEL),
-    extractionProfileId,
-    extractionModelPath,
-    extractionProfileLocked: extractionProfileManagedByEnvironment,
-    activeAvailable: process.env.AGENTROAM_MEMORY_ENGINE === "keyword"
-      || ["bundled", "external"].includes(memoryRuntime.statuses[process.env.AGENTROAM_MEMORY_ENGINE]),
-    managedByEnvironment: engineManagedByEnvironment,
-    restartSupported: Boolean(process.connected && process.env.AGENTROAM_GATEWAY_SUPERVISED === "1"),
-    availableEngines,
-  },
-}), { mode: 0o600 });
-await fsp.rename(memoryConnectionTmp, path.join(memoryConnectionDir, "connection.json"));
-globalLogger.info("memory engines initialized", memoryRuntime.statuses);
+const memoryRuntime = await startGatewayMemory(serverBaseDir, globalLogger);
 const app = next({ dev, dir });
 const handle = app.getRequestHandler();
 
@@ -1501,9 +970,81 @@ async function serveTicketedFilePreview(req, res) {
   return true;
 }
 
-const desktopDiscovery = createDesktopDiscovery({ dataDir: serverBaseDir });
+const cloudNodeDataDir = resolveCloudNodeDataDir(serverBaseDir);
+const desktopDiscovery = createDesktopDiscovery({
+  dataDir: serverBaseDir,
+  devAccountDataDir: process.env.AGENTROAM_DEV_ACCOUNT_DATA_DIR?.trim() || undefined,
+});
 const tunnelControl = createTunnelControlGateway({ desktop: desktopDiscovery });
-const pairingGateway = createDevicePairingGateway({ dataDir: serverBaseDir, desktop: desktopDiscovery, owner: anonymousWebStore.getOrCreatePrincipal(), consoleStore, testNoPairing: process.argv.includes("--test-no-pairing"), resolveNativePreviewDevice: pathname => previewTickets.resolve(pathname.split("/")[4])?.nativeDeviceId ?? null });
+const readWorkspaceAccount = () => readCloudNodeAccount(cloudNodeDataDir);
+const pairingGateway = createDevicePairingGateway({ dataDir: serverBaseDir, desktop: desktopDiscovery, owner: anonymousWebStore.getOrCreatePrincipal(), consoleStore,
+  verifyCloudBrowser: createCloudBrowserAccess(cloudNodeDataDir),
+  isCloudRelayOrigin: value => {
+    const publicUrl = tunnelControl.publicUrl();
+    return !!cloudRelayOrigin(value)
+      || !!cloudRelayOrigin(value, process.env.AGENTROAM_HTTPS_RELAY_URL)
+      || (URL.canParse(publicUrl) && value === new URL(publicUrl).origin);
+  },
+  cloudBrowserLogin: async url => {
+    const account = await readWorkspaceAccount();
+    if (!account || new URL(account.serverUrl).protocol !== "https:") return null;
+    const destination = new URL(`/cloud-device/${account.nodeId}`, account.serverUrl);
+    const session = url.searchParams.get("session");
+    if (session && session.length <= 400) destination.searchParams.set("session", session);
+    return destination.href;
+  },
+  cloudBrowserLogout: async ({ accountId, nodeId, sessionId }) => {
+    const account = await readWorkspaceAccount();
+    if (!account || account.accountId !== accountId || account.nodeId !== nodeId) return false;
+    try {
+      const response = await fetch(new URL("/api/cloud-auth/devices/self/browser-logout", account.serverUrl), {
+        method: "POST", headers: { authorization: `Bearer ${account.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ sessionId }), redirect: "error", signal: AbortSignal.timeout(5000),
+      });
+      return response.ok;
+    } catch { return false; }
+  },
+  cloudAccountProfile: async ({ accountId, nodeId }) => {
+    const account = await readWorkspaceAccount();
+    return account?.accountId === accountId && account.nodeId === nodeId
+      ? { origin: account.serverUrl, displayName: account.displayName } : null;
+  },
+  testNoPairing: process.argv.includes("--test-no-pairing"), resolveNativePreviewDevice: pathname => previewTickets.resolve(pathname.split("/")[4])?.nativeDeviceId ?? null });
+const {
+  cloudMode, workspaceAccount, workspaceIdentity, cloudInternalToken, cloudWorkspaces, cloudAuthGateway,
+  workspaceAdminSessions,
+} = createCloudGateway({
+  serverBaseDir, consoleStore, authenticateDesktop: desktopDiscovery.authenticate,
+  handleLocal: (req, res) => handle(req, res),
+});
+let workspacePairingStore;
+let lanWorkspace;
+const selectLanWorkspace = cloudMode ? undefined : createWorkspaceLanRouter();
+const cloudNodeHeartbeat = cloudMode ? null : createCloudNodeHeartbeat({
+  dataDir: cloudNodeDataDir,
+  loadPublicUrl: () => tunnelControl.publicUrl(),
+  loadLanRoute: () => lanWorkspace?.route() ?? null,
+  loadCatalog: async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/cloud-node/action`, {
+      headers: desktopDiscovery.headers(),
+      signal: AbortSignal.timeout(8_000),
+    });
+    return response.ok ? response.json() : null;
+  },
+});
+function loadDesktopCloudAccountApi() {
+  const cli = process.env.AGENTROAM_CLI_PATH;
+  return import(cli && path.isAbsolute(cli)
+    ? pathToFileURL(path.resolve(path.dirname(cli), "../dist/account/cloud-account.js")).href
+    : new URL("../cli/dist/account/cloud-account.js", import.meta.url).href);
+}
+const desktopCloudAccount = cloudMode ? null : createDesktopCloudAccountGateway({
+  dataDir: cloudNodeDataDir, authenticate: desktopDiscovery.authenticate, onLogin: tunnelControl.refreshAccount,
+  loadAccountApi: loadDesktopCloudAccountApi,
+  developmentServerUrl: process.env.AGENTROAM_DEV_ACCOUNT_DATA_DIR ? "http://127.0.0.1:3001" : undefined,
+});
+cloudNodeHeartbeat?.start();
+if (cloudMode) console.info("[CLOUD MODE] Account authentication and cloud device registration are enabled.");
 // Mesh（设备组网）：控制面地址/API key 只从环境读取；未配置时网关全部返回 503/未配置状态。
 const meshRuntime = createMeshRuntimeBridge();
 const meshGateway = createMeshGateway({
@@ -1515,12 +1056,57 @@ if (process.argv.includes("--test-no-pairing")) console.warn("[TEST MODE] 配对
 process.env.AGENTROAM_SERVICE_ID = desktopDiscovery.serviceId;
 process.env.AGENTROAM_LOCAL_SERVICE_TOKEN = desktopDiscovery.headers()["x-agentroam-desktop-token"];
 const desktopOwnerId = anonymousWebStore.getOrCreatePrincipal().userId;
-const remoteAuthorization = new RemoteAuthorization({ registry: liveViewRegistry, userId: desktopOwnerId, dataDir: serverBaseDir, desktopControl });
+const workspaceRemoteLocked = () => (workspacePairingStore ??= new DevicePairingStore(serverBaseDir)).isLocked();
+const desktopViewerAccess = createDesktopViewerAccess({ readAccount: readWorkspaceAccount, locked: workspaceRemoteLocked });
+setRemoteDesktopLogger(logGlobal);
+const remoteAuthorization = new RemoteAuthorization({
+  registry: liveViewRegistry, userId: desktopOwnerId, desktopControl,
+  stateStore: new FileAuthorizationStore(serverBaseDir),
+});
 await remoteAuthorization.initialize();
 let serviceReady = false;
 const server = createServer((req, res) => {
   if (!serviceReady) { res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: "Service starting" })); return; }
+  if (workspaceIdentity) {
+    const localService = desktopDiscovery.authenticate(req);
+    const identity = workspaceIdentity(req);
+    if (!identity && !localService) { res.writeHead(401).end(); return; }
+    if (isCloudWorkspaceProbe(req)) { res.writeHead(204).end(); return; }
+    if (req.method === "GET" && req.url === workspaceAdminSessionsPath) {
+      if (identity?.sessionId !== "workspace-admin" || identity.deviceId !== "workspace-admin") { res.writeHead(403).end(); return; }
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ rows: workspaceAdminSessions(), available: true }));
+      return;
+    }
+    if (identity || localService) {
+      if (!identity) req.headers["x-agentroam-user-id"] = workspaceAccount;
+      if (!identity) req.headers["x-agentroam-device-id"] = "workspace-local-service";
+      req.headers["x-agentroam-cloud-gateway"] = cloudInternalToken;
+      req.headers["x-agentroam-auth-kind"] = "account";
+      delete req.headers["x-agentroam-workspace-proxy"];
+    }
+    if (/^\/api\/cloud-(?:auth|devices)(?:[/?]|$)/.test(req.url || "")) { res.writeHead(404).end(); return; }
+    void serveTicketedFilePreview(req, res)
+      .then(handled => handled || serveWebApp(req, res))
+      .then(handled => { if (!handled) return handle(req, res); }).catch(error => {
+      globalLogger.error("cloud workspace request failed", error, { method: req.method });
+      if (res.headersSent) res.destroy();
+      else res.writeHead(500).end();
+    });
+    return;
+  }
   if (desktopDiscovery.handle(req, res)) return;
+  if (desktopCloudAccount?.handle(req, res)) return;
+  if (!cloudMode && req.url?.startsWith(`${desktopWorkspacePath}/`) && desktopDiscovery.authenticate(req)) {
+    void forwardDesktopWorkspace(req, res, {
+      authenticate: desktopDiscovery.authenticate, readAccount: readWorkspaceAccount, selectLan: selectLanWorkspace,
+    });
+    return;
+  }
+  if (!cloudMode && req.url?.split("?", 1)[0] === nodeWorkspacePath) {
+    serveNodeWorkspace(req, res);
+    return;
+  }
   if (tunnelControl.handle(req, res)) return;
   // A dedicated loopback-only credential is validated by the scoped RPC route.
   // It grants no access to the device-pairing or ordinary desktop API surface.
@@ -1528,7 +1114,57 @@ const server = createServer((req, res) => {
     if (req.method !== "POST" || req.headers.origin || !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress)) { res.writeHead(403).end(); return; }
     handle(req, res); return;
   }
+  if (!cloudMode && (req.method === "POST" && req.url === "/api/cloud-node/action"
+      || req.method === "GET" && req.url === "/cloud-console")) {
+    handle(req, res);
+    return;
+  }
+  if (cloudAuthGateway) {
+    void cloudAuthGateway.handle(req, res)
+      .then(handled => {
+        if (handled || !cloudWorkspaces) return handled;
+        const pathname = new URL(req.url, "http://localhost").pathname;
+        if (/^\/api\/cloud-devices(?:\/|$)/.test(pathname)) return false;
+        if (req.headers["x-agentroam-auth-kind"] !== "account") {
+          res.writeHead(404).end();
+          return true;
+        }
+        if (/^\/api\/(?:desktop|internal|cloud-auth|cloud-node)(?:\/|$)/.test(pathname)) {
+          res.writeHead(404).end();
+          return true;
+        }
+        if (req.url?.startsWith("//") || req.url?.includes("\\")) { res.writeHead(400).end(); return true; }
+        if (/^(?:\/$|\/web$|\/app(?:\/|$)|\/_next\/static\/|\/pwa\/|\/manifest\.webmanifest$|\/favicon\.ico$)/.test(pathname)) return false;
+        return cloudWorkspaces.proxy(req, res).then(() => true);
+      })
+      .then((handled) => handled || meshGateway.handle(req, res))
+      .then((handled) => handled || remoteAuthorization.handle(req, res))
+      .then((handled) => handled || serveTicketedFilePreview(req, res))
+      .then((handled) => handled || serveWebApp(req, res))
+      .then((handled) => { if (!handled) handle(req, res); })
+      .catch((error) => {
+        globalLogger.error("cloud http request handler failed", error, { url: req.url, method: req.method });
+        if (!res.headersSent) res.writeHead(500).end("Internal server error");
+        else res.destroy(error);
+      });
+    return;
+  }
   void pairingGateway.handle(req, res)
+    .then(handled => {
+      if (handled) return true;
+      if (req.url?.startsWith(`${browserCloudWorkspacePath}/`)) {
+        return forwardBrowserCloudWorkspace(req, res, {
+          grant: req.cloudBrowserGrant, readAccount: readWorkspaceAccount,
+        }).then(() => true);
+      }
+      const grant = req.cloudBrowserGrant;
+      const prefix = grant && `${desktopWorkspacePath}/${grant.accountId}/cloud`;
+      if (!req.url?.startsWith(`${desktopWorkspacePath}/`)) return false;
+      return forwardDesktopWorkspace(req, res, {
+        authenticate: () => !!prefix && req.url.startsWith(prefix + "/api/"),
+        readAccount: readWorkspaceAccount,
+      }).then(() => true);
+    })
     .then((handled) => handled || meshGateway.handle(req, res))
     .then((handled) => handled || remoteAuthorization.handle(req, res))
     .then((handled) => handled || serveTicketedFilePreview(req, res))
@@ -1547,15 +1183,52 @@ server.once("close", desktopControl.subscribe((desktopActivity) => {
   }
 }));
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
-const voiceAsrGateway = createVoiceAsrGateway({ pairing: pairingGateway, serviceUrl: process.env.VOICE_SERVICE_URL || `http://127.0.0.1:${process.env.VOICE_SERVICE_PORT || "17863"}`, token: process.env.VOICE_SERVICE_TOKEN || null });
+const voiceAsrGateway = createVoiceAsrGateway({ pairing: cloudAuthGateway || pairingGateway, serviceUrl: process.env.VOICE_SERVICE_URL || `http://127.0.0.1:${process.env.VOICE_SERVICE_PORT || "17863"}`, token: process.env.VOICE_SERVICE_TOKEN || null });
+
+function serveNodeWorkspace(req, res) {
+  void forwardNodeWorkspace(req, res, {
+    readAccount: readWorkspaceAccount,
+    locked: workspaceRemoteLocked,
+    localOrigin: `http://127.0.0.1:${port}`, localHeaders: desktopDiscovery.headers,
+    remoteDesktop: desktopViewerAccess.issue,
+  });
+}
+
+function acceptRemoteDesktop(req, socket, head) {
+  const query = req.url?.split("?")[1];
+  const onError = () => socket.destroy();
+  socket.on("error", onError);
+  void desktopViewerAccess.consume(new URLSearchParams(query).get("nonce")).then(scope => {
+    if (socket.destroyed) return;
+    if (!scope) { socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n"); return; }
+    socket.off("error", onError);
+    const principal = { userId: desktopOwnerId, deviceId: scope.sourceDeviceId, remoteDesktop: true };
+    wss.handleUpgrade(req, socket, head, ws => {
+      desktopViewerAccess.track(ws, scope);
+      wss.emit("connection", ws, req, principal);
+    });
+  }).catch(onError);
+}
 
 server.on("upgrade", (req, socket, head) => {
-  if (voiceAsrGateway.handleUpgrade(req, socket, head)) return;
+  if (!workspaceIdentity && voiceAsrGateway.handleUpgrade(req, socket, head)) return;
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const principal = url.pathname === "/ws" ? pairingGateway.authenticateUpgrade(req) : null;
+  if (!cloudMode && !workspaceIdentity && url.pathname === REMOTE_DESKTOP_SOCKET_PATH) {
+    acceptRemoteDesktop(req, socket, head);
+    return;
+  }
+  const authGateway = cloudAuthGateway || pairingGateway;
+  const principal = url.pathname === "/ws" ? (workspaceIdentity ? workspaceIdentity(req) : authGateway.authenticateUpgrade(req)) : null;
   if (!principal) { socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n"); socket.destroy(); return; }
+  if (cloudWorkspaces) {
+    void cloudWorkspaces.proxySocket(req, socket, head, principal, wss, (ws, owner) => {
+      if (cloudAuthGateway.active(owner)) cloudAuthGateway.track(ws, owner);
+      else ws.terminate();
+    });
+    return;
+  }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    pairingGateway.track(ws, principal);
+    if (!workspaceIdentity) authGateway.track(ws, principal);
     wss.emit("connection", ws, req, principal);
   });
 });
@@ -1567,6 +1240,7 @@ wss.on("connection", (ws, _req, principal) => {
     id: conn.id,
     userId: principal.userId,
     send: (event) => {
+      if (principal.remoteDesktop && (event.sessionId ?? event.session?.id) !== PRIMARY_DESKTOP_LIVE_ID) return;
       if (event.type === "browser:state" && (!event.session?.isController || event.session.state !== "user-controlled")
         || event.type === "browser:webrtc" && ["connecting", "failed", "closed", "disconnected"].includes(event.data?.state)) {
         conn.browserFrameFlow.setPaused(false);
@@ -1601,8 +1275,11 @@ wss.on("connection", (ws, _req, principal) => {
   conn.sendJson({ type: "connection:hello", userId: principal.userId, deviceId: principal.deviceId });
 
   ws.on("message", (data, isBinary) => {
-    if (!pairingGateway.active(principal)) { ws.close(4003, "device authorization expired"); return; }
+    if (principal.remoteDesktop ? workspaceRemoteLocked() : !workspaceIdentity && !(cloudAuthGateway || pairingGateway).active(principal)) {
+      ws.close(4003, "device authorization expired"); return;
+    }
     if (isBinary) {
+      if (principal.remoteDesktop) return;
       const frame = Buffer.from(data);
       const livePacket = readLiveFramePacket(frame);
       if (livePacket && livePacket.type === LIVE_FRAME_PACKET_TYPE.producerFrame) {
@@ -1693,13 +1370,15 @@ let ownedServicesClosePromise = null;
 function closeOwnedServices() {
   if (!ownedServicesClosePromise) ownedServicesClosePromise = (async () => {
     await memoryRuntime.close();
-    extractionBridge?.close();
-    wikiRetrievalBridge?.close();
     await stopSessionSearchWorker?.();
     await stopTodoCompletionWorker?.();
     await voiceAsrGateway.close();
     await remoteAuthorization.close();
     pairingGateway.close();
+    cloudAuthGateway?.close();
+    await cloudWorkspaces?.close();
+    cloudNodeHeartbeat?.stop();
+    lanWorkspace?.close();
     meshRuntime.close();
     await desktopDiscovery.close();
   })();
@@ -1741,23 +1420,14 @@ process.on("agentroam:restart-gateway", () => {
 process.once("SIGINT", () => shutdownProcess("SIGINT"));
 process.once("SIGTERM", () => shutdownProcess("SIGTERM"));
 server.on("close", () => { void closeOwnedServices(); });
-server.listen(port, process.env.HOST || "127.0.0.1", async () => {
-  process.env.AGENTROAM_LOCAL_SERVICE_URL = `http://127.0.0.1:${server.address().port}`;
-  try {
-    await desktopDiscovery.publish(server.address().port);
-    serviceReady = true;
-  } catch {
-    console.error("Desktop service discovery could not be published");
-    server.close();
-    return;
-  }
+function startWorkspaceRuntime(localOrigin) {
   stopSessionSearchWorker = startSessionSearchWorker(serverBaseDir,
     error => globalLogger.error("Session search worker stopped", error));
   stopTodoCompletionWorker = startTodoCompletionWorker(path.join(serverBaseDir, ".agent-data", "agent.db"),
     error => globalLogger.error("Calendar completion worker stopped", error));
   // Load the server-owned Customer runtime (including persisted schedules)
   // without requiring a desktop/browser visit after a service restart.
-  void fetch(`http://127.0.0.1:${server.address().port}/api/agent/model`, {
+  void fetch(`${localOrigin}/api/agent/model`, {
     signal: AbortSignal.timeout(60_000),
     headers: desktopDiscovery.headers(),
   }).then((response) => {
@@ -1766,7 +1436,7 @@ server.listen(port, process.env.HOST || "127.0.0.1", async () => {
     globalLogger.error("Customer runtime initialization failed", error);
     console.error("Customer runtime initialization failed", error);
   });
-  void fetch(`http://127.0.0.1:${server.address().port}/api/internal/todo-bootstrap`, {
+  void fetch(`${localOrigin}/api/internal/todo-bootstrap`, {
     method: "POST", headers: { ...desktopDiscovery.headers(), "content-type": "application/json" },
     body: "{}", signal: AbortSignal.timeout(60_000),
   }).then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); })
@@ -1776,11 +1446,39 @@ server.listen(port, process.env.HOST || "127.0.0.1", async () => {
   }).then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); })
     .catch(error => globalLogger.warn("Memory extraction worker initialization failed", error));
   // Restore collaboration scheduling and its durable history without a browser visit.
-  void fetch(`http://127.0.0.1:${server.address().port}/api/collaboration`, {
+  void fetch(`${localOrigin}/api/collaboration`, {
     method: "POST", headers: { ...desktopDiscovery.headers(), "content-type": "application/json" },
     body: JSON.stringify({ action: "groups" }), signal: AbortSignal.timeout(60_000),
   }).then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); })
     .catch(error => globalLogger.error("Collaboration initialization failed", error));
+}
+
+server.listen(port, process.env.HOST || "127.0.0.1", async () => {
+  const boundPort = server.address().port;
+  const localOrigin = `http://127.0.0.1:${boundPort}`;
+  process.env.AGENTROAM_LOCAL_SERVICE_URL = localOrigin;
+  try {
+    await desktopDiscovery.publish(boundPort);
+    serviceReady = true;
+  } catch {
+    console.error("Desktop service discovery could not be published");
+    server.close();
+    return;
+  }
+  if (!cloudWorkspaces) startWorkspaceRuntime(localOrigin);
+  if (cloudNodeHeartbeat) {
+    void listenLanWorkspace({
+      handle: (req, res) => req.url === nodeWorkspacePath ? serveNodeWorkspace(req, res) : res.writeHead(404).end(),
+      upgrade: (req, socket, head) => {
+        if (req.url?.split("?")[0] === REMOTE_DESKTOP_SOCKET_PATH) acceptRemoteDesktop(req, socket, head);
+        else socket.destroy();
+      },
+    }).then(listener => {
+      if (processShutdownStarted) { listener.close(); return; }
+      lanWorkspace = listener;
+      void cloudNodeHeartbeat.sync();
+    }).catch(error => globalLogger.warn("LAN workspace listener unavailable", { error: error?.message }));
+  }
   const urls = [];
   for (const list of Object.values(os.networkInterfaces())) {
     for (const net of list || []) {
@@ -1790,6 +1488,6 @@ server.listen(port, process.env.HOST || "127.0.0.1", async () => {
   console.log(`▲ AgentRoam web gateway`);
   console.log(`   local    http://localhost:${port}/web`);
   for (const u of (process.env.HOST === "0.0.0.0" ? urls : [])) console.log(`   network  ${u}`);
-  console.log(`   auth     direct loopback web access; pair remote devices with agentroam pair`);
+  console.log(cloudMode ? "   auth     cloud account required" : "   auth     device pairing required (agentroam pair)");
   console.log(`   roots    ${roots.join(" : ")}`);
 });

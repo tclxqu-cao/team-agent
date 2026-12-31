@@ -2,19 +2,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const pageSource = readFileSync(new URL("../shell/WebConsole.tsx", import.meta.url), "utf8") + readFileSync(new URL("../../console/console-styles.ts", import.meta.url), "utf8");
+const fileHeaderStyles = readFileSync(new URL("../../file-workspace/FileTreeHeader.css", import.meta.url), "utf8");
 
 describe("web terminal surface styling", () => {
   it("prevents command and search input focus zoom while preserving compact row heights", () => {
     const mobileInputs = pageSource.match(/@media \(max-width:768px\), \(pointer:coarse\)\s*\{([\s\S]*?)\n  \}/)?.[1];
-    expect(mobileInputs).toContain(".pinned-command-editor input, .history-search input, .tree-filter input { font-size:16px; }");
-    const mobilePath = mobileInputs?.match(/\.tree-location input\s*\{([^}]+)\}/)?.[1];
-    expect(mobilePath).toContain("font-size: 16px;");
-    expect(mobilePath).toContain("--path-scale: .75;");
-    expect(mobilePath).toContain("transform: scale(var(--path-scale));");
-    expect(mobilePath).toContain("height: calc(30px / var(--path-scale));");
+    expect(mobileInputs).toContain(".pinned-command-editor input, .history-search input { font-size:16px; }");
+    expect(fileHeaderStyles).toMatch(/@media \(max-width: 768px\), \(pointer: coarse\)\s*\{[\s\S]*?\.file-tree-filter input \{[^}]*font-size: 16px;/);
     expect(mobileInputs).not.toContain("min-height");
-    expect(pageSource).toMatch(/\.tree-location input\s*\{[^}]*height: 28px;[^}]*font-size: 10\.5px;/);
-    expect(pageSource).toMatch(/\.tree-filter input\s*\{[^}]*height: 27px;[^}]*font-size: 11px;/);
     expect(pageSource).toMatch(/\.pinned-command-editor input\s*\{[^}]*height:27px;/);
     expect(pageSource).toContain(".terminal-screen .xterm-helper-textarea { font-size:16px !important; }");
     expect(pageSource).toMatch(/\.terminal-native-touch \.xterm-helper-textarea\s*\{[^}]*font-size:16px/);

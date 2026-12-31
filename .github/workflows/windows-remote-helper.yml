@@ -3,23 +3,23 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'packages/server/native/remote-helper-windows/**'
+      - 'packages/capabilities/remote-desktop/native/windows/**'
       - 'scripts/build-windows-remote-helper.mjs'
       - 'scripts/verify-windows-remote-helper.mjs'
       - 'scripts/verify-windows-remote-install.mjs'
       - 'scripts/windows-helper-install.test.mjs'
-      - 'packages/server/lib/remote-control/windows-helper*.mjs'
-      - 'packages/server/lib/remote-control/component-version.mjs'
+      - 'packages/capabilities/remote-desktop/infrastructure/helpers/windows-helper*.mjs'
+      - 'packages/capabilities/remote-desktop/infrastructure/helpers/component-version.mjs'
       - '.github/workflows/windows-remote-helper.yml'
   pull_request:
     paths:
-      - 'packages/server/native/remote-helper-windows/**'
+      - 'packages/capabilities/remote-desktop/native/windows/**'
       - 'scripts/build-windows-remote-helper.mjs'
       - 'scripts/verify-windows-remote-helper.mjs'
       - 'scripts/verify-windows-remote-install.mjs'
       - 'scripts/windows-helper-install.test.mjs'
-      - 'packages/server/lib/remote-control/windows-helper*.mjs'
-      - 'packages/server/lib/remote-control/component-version.mjs'
+      - 'packages/capabilities/remote-desktop/infrastructure/helpers/windows-helper*.mjs'
+      - 'packages/capabilities/remote-desktop/infrastructure/helpers/component-version.mjs'
       - '.github/workflows/windows-remote-helper.yml'
 jobs:
   native:
@@ -41,8 +41,8 @@ jobs:
         with:
           name: windows-remote-helper-${{ github.sha }}
           path: |
-            packages/server/native/.build-remote/windows/agentroam-remote-desktop.exe
-            packages/server/native/.build-remote/windows/agentroam-remote-unlock.exe
-            packages/server/native/.build-remote/windows/agentroam-remote-component.json
-            packages/server/native/.build-remote/windows/remote-helper-NOTICES.txt
+            packages/capabilities/remote-desktop/native/.build-remote/windows/agentroam-remote-desktop.exe
+            packages/capabilities/remote-desktop/native/.build-remote/windows/agentroam-remote-unlock.exe
+            packages/capabilities/remote-desktop/native/.build-remote/windows/agentroam-remote-component.json
+            packages/capabilities/remote-desktop/native/.build-remote/windows/remote-helper-NOTICES.txt
           if-no-files-found: error

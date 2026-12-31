@@ -6,7 +6,7 @@ export { connectionElapsedSeconds } from "../../console/WorkspaceBoot";
 export type WebAuthController = ReturnType<typeof useWebAuth>;
 
 interface AuthGateProps {
-  children: (auth: WebAuthController, onWorkspaceReady: () => void) => ReactNode;
+  children: (auth: WebAuthController, onWorkspaceReady: () => void, workspaceReady: boolean) => ReactNode;
 }
 
 /** Keep one boot surface mounted across gateway auth and WebApp hydration. */
@@ -17,7 +17,7 @@ export default function AuthGate({ children }: AuthGateProps) {
   const markWorkspaceReady = useCallback(() => setWorkspaceReady(true), []);
   useEffect(() => { if (!authenticated) setWorkspaceReady(false); }, [authenticated]);
   return <>
-    {authenticated ? children(auth, markWorkspaceReady) : null}
+    {authenticated ? children(auth, markWorkspaceReady, workspaceReady) : null}
     <WorkspaceBoot ready={authenticated && workspaceReady} error={auth.error} onRetry={() => void auth.refresh()} />
   </>;
 }

@@ -4,12 +4,12 @@ import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { WindowsRemoteHelper } from '../packages/server/lib/remote-control/windows-helper.mjs';
-import { acquireWindowsInstallLock, WindowsRemoteHelperApp, WINDOWS_HELPER_EXECUTABLE as exe, WINDOWS_HELPER_METADATA as metadata, windowsHelperProcesses } from '../packages/server/lib/remote-control/windows-helper-app.mjs';
+import { WindowsRemoteHelper } from '../packages/capabilities/remote-desktop/infrastructure/helpers/windows-helper.mjs';
+import { acquireWindowsInstallLock, WindowsRemoteHelperApp, WINDOWS_HELPER_EXECUTABLE as exe, WINDOWS_HELPER_METADATA as metadata, windowsHelperProcesses } from '../packages/capabilities/remote-desktop/infrastructure/helpers/windows-helper-app.mjs';
 
 if (process.platform !== 'win32') throw new Error('Run managed remote helper verification on Windows');
 const root = await mkdtemp(join(tmpdir(), 'agentroam-fixed-helper-'));
-const sourcePath = resolve('packages/server/native/.build-remote/windows', exe);
+const sourcePath = resolve('packages/capabilities/remote-desktop/native/.build-remote/windows', exe);
 const installDir = join(root, 'Local AppData/AgentRoam/RemoteDesktop');
 const oldPayload = join(root, 'old/runtime/native');
 const helpers = [];
@@ -25,7 +25,7 @@ try {
   const unlock = await acquireWindowsInstallLock(installDir, 0);
   try { await assert.rejects(acquireWindowsInstallLock(installDir.toUpperCase(), 0), /另一实例/); }
   finally { await unlock(); }
-  const module = new URL('../packages/server/lib/remote-control/windows-helper-app.mjs', import.meta.url).href;
+  const module = new URL('../packages/capabilities/remote-desktop/infrastructure/helpers/windows-helper-app.mjs', import.meta.url).href;
   const owner = spawn(process.execPath, ['--input-type=module', '-e', `import { acquireWindowsInstallLock } from ${JSON.stringify(module)}; const release = await acquireWindowsInstallLock(${JSON.stringify(installDir)}, 0); process.stdout.write('ready');`], { stdio: ['ignore', 'pipe', 'inherit'] });
   try {
     await Promise.race([once(owner.stdout, 'data'), once(owner, 'exit').then(() => { throw new Error('lock owner exited before readiness'); })]);

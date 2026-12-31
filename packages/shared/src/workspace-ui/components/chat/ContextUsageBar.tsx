@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type {
   ContextUsageCategory,
   ContextUsageSnapshot,
-} from "../../stores/agentStore";
+} from "@agent/core";
 
 type ContextUsageGroupKey = "system" | "messages" | "tools" | "images" | "overhead";
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { DEFAULT_WEB_CONSOLE_HOME, defaultPinnedCommands, isWebConsoleHome, readWebConsoleHome, validatePinnedCommands } from "@agent/core";
-import { anonymousPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
+import { requestPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
 
 const defaults = (userId: string) => ({
   userId,
@@ -16,15 +16,15 @@ const defaults = (userId: string) => ({
   updatedAt: new Date().toISOString(),
 });
 
-export async function GET() {
-  const { userId } = anonymousPrincipal();
+export async function GET(request: Request) {
+  const { userId } = requestPrincipal(request);
   return NextResponse.json({
     preferences: webConsoleStore.getPreferences(userId) ?? defaults(userId),
   });
 }
 
 export async function PATCH(request: Request) {
-  const { userId } = anonymousPrincipal();
+  const { userId } = requestPrincipal(request);
   const current = webConsoleStore.getPreferences(userId) ?? defaults(userId);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) {

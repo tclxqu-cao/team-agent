@@ -28,7 +28,10 @@ function enter(){
   saveComputers(rememberComputer(location.origin,handoff.name,computers));
   if(terminalEntry)location.reload();
   else if(location.pathname.startsWith('/app'))location.replace('/app/');
-  else location.replace(new URLSearchParams(location.search).get('view')==='agents'?'/web?view=agents':'/web');
+  else {
+   const view=new URLSearchParams(location.search).get('view');
+   location.replace(view==='agents'||view==='remote-desktop'?'/web?view='+view:'/web');
+  }
  }catch(e){showForm(e.message);}
 }
 function showForm(error=''){stop();document.getElementById('scan-controls').hidden=false;waiting.hidden=true;form.hidden=false;button.disabled=false;message.textContent=error;}

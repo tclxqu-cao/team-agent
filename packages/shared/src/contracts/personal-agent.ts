@@ -39,6 +39,7 @@ export interface PersonalAgentProfile {
   allowAgentManagement?: boolean;
   /** Account policy stored on the default Bot. */
   allowAgentBotCreation?: boolean;
+  deviceIds?: string[];
   agentTypes?: NativeAgentType[];
   dispatchPermissionMode?: "request-approval" | "full-access";
   /** Retained for compatibility with older Bot profiles. */
@@ -57,6 +58,7 @@ export interface PersonalAgentJob {
   projectId: string;
   task: string;
   sessionId?: string;
+  deviceId?: string;
   status: "pending" | "queued" | "running" | "waiting_for_human" | "completed" | "failed" | "cancelled" | "needs_review";
   result?: string;
 }
@@ -86,6 +88,7 @@ export interface PersonalAgentConversationPage {
 export interface PersonalAgentSettingsOptions {
   projects: { id: string; name: string; path: string }[];
   skills: string[];
+  devices?: { id: string; name: string; online: boolean }[];
 }
 
 export interface PersonalAgentDirectory extends PersonalAgentSettingsOptions {

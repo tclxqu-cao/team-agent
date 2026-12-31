@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const packageDirectories = {
   launcher: "packages/cli",
-  "runtime:darwin-arm64": "packages/runtime-darwin-arm64",
-  "runtime:windows-amd64": "packages/runtime-win32-x64",
-  "cloudflared:darwin-arm64": "packages/cloudflared-darwin-arm64",
-  "cloudflared:windows-amd64": "packages/cloudflared-win32-x64",
+  "runtime:darwin-arm64": "packages/distribution/runtime/darwin-arm64",
+  "runtime:windows-amd64": "packages/distribution/runtime/win32-x64",
+  "cloudflared:darwin-arm64": "packages/distribution/cloudflared/darwin-arm64",
+  "cloudflared:windows-amd64": "packages/distribution/cloudflared/win32-x64",
 };
 
 export function detectReleaseTarget(platform = process.platform, arch = process.arch) {

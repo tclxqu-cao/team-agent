@@ -3,7 +3,7 @@ import { DEFAULT_NAVIGATION_LAYOUT, NAVIGATION_LAYOUT_MESSAGE, isNavigationLayou
 
 describe("navigation layout", () => {
   it("cycles all sessions alongside the two existing layouts", () => {
-    expect(DEFAULT_NAVIGATION_LAYOUT).toBe("agent-rail");
+    expect(DEFAULT_NAVIGATION_LAYOUT).toBe("all-sessions");
     expect(nextNavigationLayout("agent-rail")).toBe("all-sessions");
     expect(nextNavigationLayout("all-sessions")).toBe("classic");
     expect(nextNavigationLayout("classic")).toBe("agent-rail");

@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import { defaultComputerSettings, validateComputerTools, validateSavedComputerPages } from "@agent/core";
-import { anonymousPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
+import { requestPrincipal, webConsoleStore } from "../../../../lib/web-auth/anonymous";
 
 export const dynamic = "force-dynamic";
 const respond = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-export async function GET() {
-  const { userId } = anonymousPrincipal();
+export async function GET(request: Request) {
+  const { userId } = requestPrincipal(request);
   return respond({ settings: webConsoleStore.getComputerSettings(userId) ?? defaultComputerSettings(userId) });
 }
 
 export async function PATCH(request: Request) {
-  const { userId } = anonymousPrincipal();
+  const { userId } = requestPrincipal(request);
   const stored = webConsoleStore.getComputerSettings(userId);
   const current = stored ?? defaultComputerSettings(userId);
   let next;

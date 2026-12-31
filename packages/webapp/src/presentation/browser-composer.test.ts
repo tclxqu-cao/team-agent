@@ -5,6 +5,8 @@ const css = readFileSync(
   new URL("../../../shared/src/workspace-ui/styles/composer.css", import.meta.url),
   "utf8",
 );
+const pendingAttachments = readFileSync(new URL("../../../shared/src/workspace-ui/components/chat/ComposerAttachments.tsx", import.meta.url), "utf8");
+const attachmentActions = readFileSync(new URL("../../../shared/src/workspace-ui/lib/composer/use-composer-attachments.ts", import.meta.url), "utf8");
 const chatView = readFileSync(
   new URL("../../../shared/src/workspace-ui/components/chat/ChatView.tsx", import.meta.url),
   "utf8",
@@ -80,17 +82,17 @@ describe("shared composer panel layout", () => {
   });
 
   it("routes picker images into the sent payload before enabling send", () => {
-    expect(chatView).toContain("blobToDataUrl(await normalizeComposerImage(file))");
-    expect(chatView).toContain("setPendingImages((previous) => [...previous, ...prepared.images])");
+    expect(attachmentActions).toContain("blobToDataUrl(await normalizeComposerImage(file))");
+    expect(attachmentActions).toContain("setPendingImages((previous) => [...previous, ...prepared.images])");
     expect(chatView).toContain("pendingImageReads > 0 || (!input.trim() && !pendingImages.length)");
     expect(chatView).toContain("images: imagesToSend");
   });
 
   it("opens pending image thumbnails in the shared image preview", () => {
-    expect(chatView).toContain('className="chat-message-image-button pending-image-preview-button"');
-    expect(chatView).toContain('aria-label={`预览待发送图片 ${i + 1}`}');
-    expect(chatView).toContain('setPreviewedMessageImage({ src, alt: `待发送图片 ${i + 1}` })');
-    expect(chatView).toContain('aria-label={`删除待发送图片 ${i + 1}`}');
+    expect(pendingAttachments).toContain('className="chat-message-image-button pending-image-preview-button"');
+    expect(pendingAttachments).toContain('aria-label={`预览待发送图片 ${i + 1}`}');
+    expect(pendingAttachments).toContain('setPreviewedMessageImage({ src, alt: `待发送图片 ${i + 1}` })');
+    expect(pendingAttachments).toContain('aria-label={`删除待发送图片 ${i + 1}`}');
     expect(chatView).toContain("<MessageImageLightbox");
   });
 

@@ -42,6 +42,7 @@ const runtime = superviseGateway(() => fork(join(serverDir, "ws-server.mjs"), ar
     ...process.env,
     ...boundPort && { PORT: String(boundPort) },
     AGENT_DATA_DIR: dataDir,
+    AGENTROAM_DEV_ACCOUNT_DATA_DIR: cli.dataDir,
     AGENTROAM_GATEWAY_SUPERVISED: "1",
     AGENTROAM_DISCOVERY_DIR: registry,
     AGENT_TRUST_TUNNEL_PROXY: process.env.AGENT_TRUST_TUNNEL_PROXY ?? "1",
@@ -75,8 +76,9 @@ try {
     onError: error => console.error("开发网关线路错误：", error.message),
   });
   detachTunnel = runtime.onProcess(child => attachTunnelControl(child, tunnel));
-  // The initial connect respects localOnly. A request from the desktop opens the tunnel.
-  await tunnel.connect(false);
+  // Reconnect an enrolled computer after a gateway restart.
+  const enrolled = await stat(join(cli.dataDir, "cloud", "account.json")).then(file => file.isFile(), () => false);
+  await tunnel.connect(enrolled);
 } catch (error) {
   if (!lifetime.signal.aborted) {
     console.error("开发网关线路初始化失败：", error.message);

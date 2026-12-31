@@ -74,7 +74,7 @@ describe("Agent navigation DDD boundaries", () => {
     "transport/native-cli-command", "transport/native-rpc-client", "transport/native-stdio-channel",
     "acp/acp-cli-client", "acp/acp-cli-runtime-adapter", "acp/acp-attachments", "acp/acp-questions", "acp/acp-session-projection",
   ])("keeps %s behind the native-runtime boundary", name => {
-    const path = `packages/native-runtime/src/agent-runtime/${name}.ts`;
+    const path = `packages/agents/native-runtime/src/agent-runtime/${name}.ts`;
     for (const dependency of dependencies(readFileSync(resolve(root, path), "utf8"))) {
       expect(dependency, path).not.toMatch(/(?:^react(?:-dom)?(?:\/|$)|@agent\/(?:desktop|server|webapp)|(?:^|\/)packages\/(?:desktop|server|webapp)(?:\/|$))/);
       if (dependency.startsWith(".")) {
@@ -88,16 +88,41 @@ describe("Agent navigation DDD boundaries", () => {
 });
 
 describe("Shared and Core dependency direction", () => {
-  it("keeps CA Agent application types and use cases independent of tool implementations", () => {
-    const application = resolve(root, "packages/ca-agent/src/application");
-    const infrastructure = resolve(application, "../infrastructure") + sep;
-    for (const file of readdirSync(application, { recursive: true, encoding: "utf8" })) {
-      if (!/\.tsx?$/.test(file) || file.includes(".test.")) continue;
-      const path = resolve(application, file);
-      for (const dependency of dependencies(readFileSync(path, "utf8"))) {
-        if (dependency.startsWith(".")) {
-          expect(resolve(path, "..", dependency).startsWith(infrastructure), `${file}: ${dependency}`).toBe(false);
+  it.each([
+    "packages/agents/ca-agent/src/application",
+    "packages/core/src/application",
+    "packages/capabilities/remote-desktop/application",
+    "packages/cloud/src",
+  ])("keeps use cases independent of concrete adapters in %s", directory => {
+    const base = resolve(root, directory);
+    for (const file of readdirSync(base, { recursive: true, encoding: "utf8" })) {
+      if (!/\.(?:tsx?|m?js)$/.test(file) || file.includes(".test.")) continue;
+      const path = resolve(base, file);
+      const layers = path.split(sep);
+      const cloudDomain = directory === "packages/cloud/src" && layers.includes("domain");
+      if (!cloudDomain && !layers.includes("application")) continue;
+      const source = readFileSync(path, "utf8");
+      if (cloudDomain) expect(source, file).not.toMatch(/\bprocess\s*\.\s*env\b/);
+      for (const dependency of dependencies(source)) {
+        if (cloudDomain) expect(dependency, file).not.toMatch(/^(?:node:)?(?:fs|os|child_process)(?:\/|$)/);
+        if (!dependency.startsWith(".")) continue;
+        const target = resolve(path, "..", dependency).split(sep);
+        expect(target, file).not.toContain("infrastructure");
+        if (cloudDomain) {
+          expect(target, file).not.toContain("application");
+          expect(target, file).not.toContain("interfaces");
         }
+      }
+    }
+  });
+
+  it("blocks concrete storage imports through the Core barrel in broker orchestration", () => {
+    const base = resolve(root, "packages/agents/native-runtime/src/agent-runtime/broker");
+    for (const file of ["runtime-coordinator.ts", "services.ts"]) {
+      const source = readFileSync(resolve(base, file), "utf8");
+      expect(source, file).not.toMatch(/\bSQLite\w+/);
+      for (const dependency of dependencies(source)) {
+        expect(dependency, file).not.toMatch(/^(?:@agent\/memory-providers|better-sqlite3)|(?:^|\/)infrastructure\//);
       }
     }
   });
@@ -109,7 +134,7 @@ describe("Shared and Core dependency direction", () => {
     "broker/state.ts",
     "broker/session-projection.ts",
   ])("keeps storage, socket and Codex compatibility implementations out of %s", file => {
-    const path = resolve(root, "packages/native-runtime/src/agent-runtime", file);
+    const path = resolve(root, "packages/agents/native-runtime/src/agent-runtime", file);
     for (const dependency of dependencies(readFileSync(path, "utf8"))) {
       expect(dependency, file).not.toMatch(
         /^(?:node:)?(?:fs(?:\/|$)|net$)|(?:sqlite-state|socket-server|codex-runtime-adapter|codex-workspace-sessions|codex-session-compatibility|codex-session-disk-catalog)/,

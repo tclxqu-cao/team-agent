@@ -65,6 +65,7 @@ export interface StreamEvent {
   nativeParentMessageId?: string;
   nativeTextOffset?: number;
   messagePhase?: "commentary" | "final_answer";
+  isAsyncNotice?: boolean;
   sectionIndex?: number;
   delta?: string;
   turnId?: string;

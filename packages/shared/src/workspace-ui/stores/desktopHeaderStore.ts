@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { workspaceHeaderActionIds, type WorkspaceHeaderActionId } from "../../workspace/WorkspaceHeaderAction";
+import { desktopWorkspaceStorageKey } from "../lib/messages/workspace-storage-key";
 
-const DEFAULT_PINNED: WorkspaceHeaderActionId[] = ["changes", "files", "desktop-live", "settings"];
+const DEFAULT_PINNED: WorkspaceHeaderActionId[] = ["changes"];
 
 export const useDesktopHeaderStore = create<{
   pinned: WorkspaceHeaderActionId[];
@@ -14,7 +15,7 @@ export const useDesktopHeaderStore = create<{
       pinned: pinned.includes(id) ? pinned.filter(item => item !== id) : [...pinned, id],
     })),
   }), {
-    name: "agentroam-desktop-header",
+    name: desktopWorkspaceStorageKey("agentroam-desktop-header"),
     version: 2,
     migrate: (saved, version) => {
       const pinned = (saved as { pinned?: unknown } | null)?.pinned;

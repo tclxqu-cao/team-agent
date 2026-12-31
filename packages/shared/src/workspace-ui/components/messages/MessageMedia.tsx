@@ -1,3 +1,4 @@
+import { useConversationApi } from "../../lib/connection/ConversationApiContext";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Maximize } from "lucide-react";
 import { isInlineImageDataUrl, resolveMessageMediaPath } from "../../lib/messages/message-media";
@@ -22,6 +23,7 @@ interface MessageMediaProps {
 }
 
 export default function MessageMedia({ path, label, kind, onOpenArtifact }: MessageMediaProps) {
+  const conversationApi = useConversationApi();
   const workspacePath = useContext(MessageMediaWorkspace);
   const inlineImage = kind === "image" && isInlineImageDataUrl(path);
   const remote = !inlineImage && isWebMediaUrl(path);
@@ -35,7 +37,7 @@ export default function MessageMedia({ path, label, kind, onOpenArtifact }: Mess
   const container = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const canPopOutVideo = kind === "video" && typeof window !== "undefined"
-    && Boolean(window.agentApi?.openVideoWindow);
+    && Boolean(conversationApi?.openVideoWindow);
   const src = directSource ? path : source?.path === path ? source.url : null;
   const name = label && label !== path ? label.replace(/^`|`$/g, "") : inlineImage ? "图片" : path.split(/[\\/]/).pop() || "媒体";
 
@@ -44,7 +46,7 @@ export default function MessageMedia({ path, label, kind, onOpenArtifact }: Mess
     setFailure(null);
     setVideoWindowError(null);
     if (directSource) return;
-    const api = window.agentApi;
+    const api = conversationApi;
     let disposed = false;
     let started = false;
     let ticketId: string | null = null;
@@ -76,7 +78,7 @@ export default function MessageMedia({ path, label, kind, onOpenArtifact }: Mess
     const playing = !player.paused && !player.ended;
     player.pause();
     try {
-      await window.agentApi.openVideoWindow!({
+      await conversationApi.openVideoWindow!({
         source: sourcePath,
         remote,
         title: name,

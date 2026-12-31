@@ -3,7 +3,7 @@ import { withCodexHistoryImageFallback } from "../../../infrastructure/http/code
 import { HttpClient } from "../../../infrastructure/http/http-client";
 import { LocalSettingsRepository } from "../../../infrastructure/local/local-settings-repository";
 import type { AgentApi } from "../../../contracts/agent-api";
-import type { MobilePairingInvitation } from "../../../contracts/desktop-connection";
+import type { CloudDesktopCredentials, CloudDesktopPhoneCodeRequest, MobilePairingInvitation } from "../../../contracts/desktop-connection";
 import type { ServiceSocketMode, TerminalSocketFrame } from "../../../contracts/desktop-connection";
 import type { PairingRoute, TunnelStatus } from "../../../contracts/tunnel-status";
 
@@ -12,6 +12,25 @@ export interface SharedServiceStatus {
   selected: { instanceId: string; dataDir: string; url: string } | null;
   choices: Array<{ instanceId: string; dataDir: string; url: string }>;
   preferredDataDir: string | null;
+}
+export interface CloudAccountStatus {
+  serviceConfigured: boolean;
+  loggedIn: boolean;
+  tokenPresent: boolean;
+  serverUrl?: string;
+  accountId?: string;
+  displayName?: string;
+  avatarUrl?: string;
+  deviceId?: string;
+  nodeId?: string;
+  deviceName?: string;
+  platform?: string;
+  loggedInAt?: string;
+  error?: string;
+  signupMethods?: { password: boolean; phone: boolean };
+  directory?: {
+    devices: Array<{ id: string; name: string; online: boolean; origin?: string; sessions: Array<{ id: string; title: string; agentType: string }> }>;
+  };
 }
 export interface SharedServiceApi {
   status(): Promise<SharedServiceStatus>;
@@ -22,6 +41,10 @@ export interface SharedServiceApi {
   bootstrapStatus(): Promise<{ phase: "idle" | "installing" | "ready" | "error"; message: string }>;
   prepareRuntime(): Promise<{ phase: "idle" | "installing" | "ready" | "error"; message: string }>;
   select(id: string): Promise<unknown>;
+  cloudAccountStatus(): Promise<CloudAccountStatus>;
+  cloudAccountLogin(credentials: CloudDesktopCredentials): Promise<CloudAccountStatus>;
+  cloudAccountSendPhoneCode(input: CloudDesktopPhoneCodeRequest): Promise<{ retryAfterSeconds: number }>;
+  cloudAccountLogout(): Promise<CloudAccountStatus>;
   request(path: string, method: string, body?: string | ArrayBuffer): Promise<{ status: number; body: string }>;
   stream(id: string, path: string, lastEventId: string): Promise<void>;
   stop(id: string): Promise<void>;
@@ -88,7 +111,7 @@ export class ServiceEventSource extends EventTarget {
   close() { this.readyState = 2; clearTimeout(this.retry); this.unsubscribe(); void this.api.stop(this.id).catch(() => undefined); }
 }
 
-export function createSharedAgentApi(api: SharedServiceApi, device: AgentApi): AgentApi {
+export function createSharedAgentApi(api: SharedServiceApi, device: AgentApi, remote = false): AgentApi {
   const transport: typeof fetch = async (path, init) => {
     try {
       const body = init?.body instanceof Blob ? await init.body.arrayBuffer() : init?.body == null ? undefined : String(init.body);
@@ -128,6 +151,11 @@ export function createSharedAgentApi(api: SharedServiceApi, device: AgentApi): A
     get(target, key) {
       if (typeof key !== "string") return Reflect.get(target, key);
       const local = localNames.has(key) || /^(hub|taskPage|desktopLive|wake|dictation|onWake|onDictation|onHub|onDesktop|onApp)/.test(key);
+      if (remote && /^(desktopUnlockSetEnabled|desktopUnlockSave|desktopUnlockRemove)$/.test(key)) return undefined;
+      if (remote && local && !["openExternal", "showLinkContextMenu", "hideWindow", "showWindow", "isWindowVisible", "onApp"].includes(key)) {
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : undefined;
+      }
       const owner = local ? device : target;
       const value = Reflect.get(owner, key);
       return typeof value === "function" ? value.bind(owner) : value;

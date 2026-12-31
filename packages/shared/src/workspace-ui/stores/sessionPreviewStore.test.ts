@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { confirmSentPreviews, reviseSentPreview, showSentPreview, useSessionPreviews } from "./sessionPreviewStore";
+import { showBotMainPreview, confirmSentPreviews, reviseSentPreview, showSentPreview, useSessionPreviews } from "./sessionPreviewStore";
 
 const preview = (id: string) => useSessionPreviews.getState().get(id)?.text;
 afterEach(() => useSessionPreviews.setState(new Map(), true));
@@ -28,6 +28,18 @@ describe("local session previews", () => {
     expect(preview("one")).toBe("修改后");
     reviseSentPreview("one", "queued");
     expect(preview("one")).toBeUndefined();
+  });
+
+  it("uses the Bot main session only and releases its temporary preview on confirmation", () => {
+    const main = "personal-agent:bot";
+    showBotMainPreview(main, "personal-agent:other", "private");
+    expect(useSessionPreviews.getState().size).toBe(0);
+    showBotMainPreview(main, main, "  已发出\n消息", "latest");
+    expect(preview(main)).toBe("已发出 消息");
+    confirmSentPreviews([{ id: main, lastUserMessage: "旧消息" }]);
+    expect(preview(main)).toBe("已发出 消息");
+    confirmSentPreviews([{ id: main, lastUserMessage: "已发出 消息" }]);
+    expect(preview(main)).toBeUndefined();
   });
 
   it("keeps only bounded, displayable inputs in memory", () => {

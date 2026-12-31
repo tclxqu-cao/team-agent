@@ -6,6 +6,10 @@ import { LATEST_SESSION_HISTORY_PAGE_SIZE } from "../../lib/session-history/sess
 import { renderAssistantText } from "./ChatView";
 import MessageLink from "../messages/MessageLink";
 
+const attachments = readFileSync(new URL("../messages/MessageAttachments.tsx", import.meta.url), "utf8");
+const assistantText = readFileSync(new URL("../messages/AssistantText.tsx", import.meta.url), "utf8");
+const historySync = readFileSync(new URL("../../lib/session-history/use-session-history-sync.ts", import.meta.url), "utf8");
+const historyWindow = readFileSync(new URL("../../lib/session-history/use-history-window.ts", import.meta.url), "utf8");
 const chatView = readFileSync(new URL("./ChatView.tsx", import.meta.url), "utf8");
 const executionTrace = readFileSync(new URL("../session-execution/ExecutionTrace.tsx", import.meta.url), "utf8");
 const app = readFileSync(new URL("../../App.tsx", import.meta.url), "utf8");
@@ -17,18 +21,18 @@ const pendingIndicator = chatView.slice(
   chatView.indexOf("<SessionRunActivity"),
   chatView.indexOf("{displayedError && ("),
 );
-const selectedSessionLoad = chatView.slice(
-  chatView.indexOf("const loadGeneration = ++sessionLoadGenerationRef.current;"),
-  chatView.indexOf("const loadSessionQueryIndex = useCallback"),
+const selectedSessionLoad = historySync.slice(
+  historySync.indexOf("const loadGeneration = ++sessionLoadGenerationRef.current;"),
+  historySync.indexOf("const scheduleCodexTraceRefresh = useCallback"),
 );
 const selectedSessionLoadDependencies = selectedSessionLoad.slice(selectedSessionLoad.lastIndexOf("}, ["));
 const abortHandler = chatView.slice(
   chatView.indexOf("const handleAbort = ("),
-  chatView.indexOf("const handleSteer = async"),
+  chatView.indexOf("const queue = useSessionQueue("),
 );
 const startRun = chatView.slice(
   chatView.indexOf("async function startRun("),
-  chatView.indexOf("const handleSend = async"),
+  chatView.indexOf("const handleSend = ()"),
 );
 const ordinarySend = chatView.slice(
   chatView.indexOf("// ── Normal send flow"),
@@ -54,12 +58,12 @@ describe("shared Codex-style message history", () => {
     expect(chatView).not.toContain("startDictation");
   });
   it("applies one presentation path to every runtime", () => {
-    expect(chatView).toMatch(/className=\{`chat-view chat-view--unified-history\$\{desktopTaskPane/);
+    expect(chatView).toMatch(/className=\{`chat-view chat-view--unified-history\$\{isolatedConversation/);
     expect(chatView).toContain("<SessionRunActivity");
     expect(chatView).not.toContain('className={webShell ? "chat-view');
     expect(chatView).not.toContain('className={isNativeRuntime ? "chat-view');
     const projection = chatView.slice(chatView.indexOf("const renderedMessages = useMemo"), chatView.indexOf("const codexTurnDurations"));
-    expect(projection).toContain("groupSessionExecutionMessages(ungroupedMessages, isRunning)");
+    expect(projection).toContain("groupSessionExecutionMessages(ungroupedMessages.map(separateMemoryReference), isRunning)");
     expect(projection).not.toMatch(/agentType|activeAgentType/);
     expect(executionTrace).not.toMatch(/AgentType|agentType|data-execution-agent/);
   });
@@ -129,7 +133,7 @@ describe("shared Codex-style message history", () => {
     expect(chatView).toMatch(/coalesceAdjacentToolCallMessages\(\s*presentQuestionAnswers\(\s*hideQueuedGoalMessages\(/);
     expect(chatView).toContain("latestExecutionSummary([chatMsg])");
     expect(chatView).not.toContain("renderToolCallsIndividually");
-    expect(executionTrace).toContain("executionActivityRows(messages, orderedReasoning)");
+    expect(executionTrace).toContain("executionActivityRows(messages, orderedReasoning, notices)");
     expect(executionTrace).toContain("<ExecutionActivityBlock");
     expect(chatView).toContain("<ExecutionActivityBlock");
     expect(toolCallCard).toContain('className="tool-call-group__summary"');
@@ -218,8 +222,8 @@ describe("shared Codex-style message history", () => {
   });
 
   it("throttles visible Codex trace refreshes independently from core pagination", () => {
-    expect(chatView).toContain("CODEX_TRACE_REFRESH_MIN_INTERVAL_MS = 5_000");
-    expect(chatView).toContain("scheduleCodexTraceRefresh(targetSid)");
+    expect(historySync).toContain("CODEX_TRACE_REFRESH_MIN_INTERVAL_MS = 5_000");
+    expect(historySync).toContain("scheduleCodexTraceRefresh(targetSid)");
     expect(chatView).toContain("refreshSignal={chatMsg.executionTrace.turnId === latestCodexExecutionTurnId");
     expect(chatView).toContain('autoLoad={historyWindowMode === "latest" && !chatMsg.executionTrace.turnId.startsWith("engine-frozen:") && chatMsg.executionTrace.turnId === latestCodexExecutionTurnId}');
   });
@@ -237,44 +241,44 @@ describe("shared Codex-style message history", () => {
     expect(globalCss).toMatch(/:root:not\(\[data-skin\]\),\s*\[data-skin="pearl"\]\s*\{[^}]*--chat-history-bg: #fdfdff;[^}]*--chat-history-text: #0b1220;/s);
     expect(globalCss).toContain("color: var(--chat-history-text)");
     expect(app).toContain('className="app-chat-surface"');
-    expect(app).toContain('background: "var(--chat-history-bg)"');
+    expect(app).toContain('background: visibleCompanion ? undefined : "var(--chat-history-bg)"');
     expect(chatView).toContain('color: "var(--chat-history-text)"');
   });
 
   it("shows the history scrollbar only while messages are moving", () => {
     expect(chatView).toContain('ref={messagesScrollRef} className="chat-messages" onScroll={handleHistoryScroll}');
-    expect(chatView).toContain('container.classList.add("is-scrolling")');
-    expect(chatView).toContain('container.classList.remove("is-scrolling")');
-    expect(chatView).toContain("}, 700)");
+    expect(historyWindow).toContain('container.classList.add("is-scrolling")');
+    expect(historyWindow).toContain('container.classList.remove("is-scrolling")');
+    expect(historyWindow).toContain("}, 700)");
     expect(globalCss).toContain(".chat-messages::-webkit-scrollbar-thumb");
     expect(globalCss).toContain("scrollbar-color: transparent transparent");
     expect(globalCss).toContain(".chat-messages.is-scrolling::-webkit-scrollbar-thumb");
   });
 
   it("stops streaming auto-follow after manual upward scrolling and resumes from the arrow", () => {
-    expect(chatView).toContain("autoFollowRef.current.onScroll(distanceFromBottom)");
-    expect(chatView).toContain("autoFollowRef.current.requestReturn()");
-    expect(chatView).toContain("autoFollowRef.current.shouldFollow(mode)");
-    expect(chatView).toContain("autoFollowRef.current.reset()");
-    expect(chatView).toContain('container?.scrollTo({ top: container.scrollHeight, behavior: "auto" })');
+    expect(historyWindow).toContain("autoFollowRef.current.onScroll(distanceFromBottom)");
+    expect(historyWindow).toContain("autoFollowRef.current.requestReturn()");
+    expect(historyWindow).toContain("autoFollowRef.current.shouldFollow(mode)");
+    expect(historyWindow).toContain("autoFollowRef.current.reset()");
+    expect(historyWindow).toContain('container?.scrollTo({ top: container.scrollHeight, behavior: "auto" })');
   });
 
   it("loads older history near the top without flashing a fast-request spinner", () => {
     const pageStatusCss = globalCss.match(/\.chat-history-page-status\s*\{([^}]*)\}/)?.[1] ?? "";
 
-    expect(chatView).toContain("shouldLoadOlderHistoryFromScroll(previousTop, container.scrollTop)");
-    expect(chatView).toContain('import { SinglePageHistoryPrefetch } from "../../lib/session-history/session-history-prefetch"');
-    expect(chatView).toContain(".prefetch(targetSid, cursor");
-    expect(chatView).toContain("historyPrefetchRef.current!.consume(");
-    expect(chatView).toContain("prefetchOlderHistory(targetSid, nextCursor)");
-    expect(chatView).toContain("const currentIds = new Set(currentMessages.map((message) => message.id))");
-    expect(chatView).toContain("const addedCount = olderMessages.filter((message) => !currentIds.has(message.id)).length");
-    expect(chatView).toContain("resolveOlderHistoryCursor(cursor, detail, addedCount)");
-    expect(chatView).toContain("before: cursor");
-    expect(chatView).toContain("scrollTop: container.scrollTop");
-    expect(chatView).toContain("container.scrollHeight - anchor.scrollHeight");
-    expect(chatView).toContain("const slowLoadingTimer = window.setTimeout");
-    expect(chatView).toContain("}, 500)");
+    expect(historyWindow).toContain("shouldLoadOlderHistoryFromScroll(previousTop, container.scrollTop)");
+    expect(historyWindow).toContain('import { SinglePageHistoryPrefetch } from "./session-history-prefetch"');
+    expect(historyWindow).toContain(".prefetch(targetSid, cursor");
+    expect(historyWindow).toContain("historyPrefetchRef.current!.consume(");
+    expect(historyWindow).toContain("prefetchOlderHistory(targetSid, nextCursor)");
+    expect(historyWindow).toContain("const currentIds = new Set(currentMessages.map((message) => message.id))");
+    expect(historyWindow).toContain("const addedCount = olderMessages.filter((message) => !currentIds.has(message.id)).length");
+    expect(historyWindow).toContain("resolveOlderHistoryCursor(cursor, detail, addedCount)");
+    expect(historyWindow).toContain("before: cursor");
+    expect(historyWindow).toContain("scrollTop: container.scrollTop");
+    expect(historyWindow).toContain("container.scrollHeight - anchor.scrollHeight");
+    expect(historyWindow).toContain("const slowLoadingTimer = window.setTimeout");
+    expect(historyWindow).toContain("}, 500)");
     expect(chatView).toContain('className="chat-history-page-status"');
     expect(pageStatusCss).toContain("display: flex;");
     expect(pageStatusCss).toContain("justify-content: center;");
@@ -294,14 +298,14 @@ describe("shared Codex-style message history", () => {
   });
 
   it("follows selected native history immediately and uses runtime-aware fallback polling", () => {
-    expect(chatView).toContain("shouldFollowNativeHistory(sessionSummary, targetSid, runningSessionId)");
-    expect(chatView).toContain("shouldRestoreLocalNativeRun(detail)");
-    expect(chatView).not.toContain('sessionSummary?.occupancy === "owned-externally"\n      && sessionSummary.status === "running"');
-    expect(chatView).toContain('window.agentApi?.sessionHistoryObservationMode !== "polling"');
-    expect(chatView).toContain('typeof window.agentApi?.observeSession === "function"');
-    expect(chatView).toContain("const shouldPollFallback = shouldPollNativeHistoryFallback(sessionSummary, observerAvailable)");
-    expect(chatView).toContain("prefersNativeHistoryPolling(sessionSummary) || !observerAvailable");
-    expect(chatView).toContain("if (shouldPollFallback) startPolling()");
+    expect(historySync).toContain("shouldFollowNativeHistory(sessionSummary, targetSid, runningSessionId)");
+    expect(historySync).toContain("shouldRestoreLocalNativeRun(detail)");
+    expect(historySync).not.toContain('sessionSummary?.occupancy === "owned-externally"\n      && sessionSummary.status === "running"');
+    expect(historySync).toContain('conversationApi?.sessionHistoryObservationMode !== "polling"');
+    expect(historySync).toContain('typeof conversationApi?.observeSession === "function"');
+    expect(historySync).toContain("const shouldPollFallback = shouldPollNativeHistoryFallback(sessionSummary, observerAvailable)");
+    expect(historySync).toContain("prefersNativeHistoryPolling(sessionSummary) || !observerAvailable");
+    expect(historySync).toContain("if (shouldPollFallback) startPolling()");
   });
 
   it("targets the visible run and leaves native stop controls to the run lifecycle", () => {
@@ -326,9 +330,10 @@ describe("shared Codex-style message history", () => {
 
   it("renders normalized Codex attachments and keeps raw source collapsed", () => {
     expect(chatView).toContain('className="chat-message-attachments"');
-    expect(chatView).toContain("<MessageImageAttachment");
-    expect(chatView).toContain('className="chat-message-attachment-unavailable"');
-    expect(chatView).toContain("图片已失效");
+    expect(chatView).toContain("<MessageAttachments attachments={chatMsg.presentation.attachments}");
+    expect(attachments).toContain("<MessageImageAttachment");
+    expect(attachments).toContain('className="chat-message-attachment-unavailable"');
+    expect(attachments).toContain("图片已失效");
     expect(chatView).toContain('className="chat-message-raw-content"');
     expect(chatView).toContain("<summary>查看原始内容</summary>");
     expect(globalCss).toContain(".chat-message-raw-content pre");
@@ -338,7 +343,7 @@ describe("shared Codex-style message history", () => {
 
   it("opens every usable message image in the shared lightbox", () => {
     expect(chatView).toContain('import MessageImageLightbox, { type MessageImagePreview } from "../messages/MessageImageLightbox"');
-    expect(chatView).toContain("attachment.imageId || attachment.dataUrl");
+    expect(attachments).toContain("attachment.imageId || attachment.dataUrl");
     expect(chatView).toContain("onPreview={setPreviewedMessageImage}");
     expect(chatView).toContain("<MessageImageLightbox");
     expect(chatView).not.toContain('window.open(src, "_blank")');
@@ -350,8 +355,8 @@ describe("shared Codex-style message history", () => {
     const href = "https://example.com/docs";
     const html = renderToStaticMarkup(createElement(MessageLink, { href, children: "查看中文文档" }));
 
-    expect(chatView).toContain("<MessageLink");
-    expect(chatView).toContain("href={token.href}");
+    expect(assistantText).toContain("<MessageLink");
+    expect(assistantText).toContain("href={token.href}");
     expect(html).toContain('class="chat-message-link"');
     expect(html).toContain(`href="${href}"`);
     expect(html).toContain('target="_blank"');
@@ -380,14 +385,14 @@ describe("shared Codex-style message history", () => {
   });
 
   it("renders local artifact links with a file icon when an opener is injected", () => {
-    expect(chatView).toContain("parseRichInlineTokens(text).map");
-    expect(chatView).toContain('token.type === "artifact"');
-    expect(chatView).toContain("if (!onOpenArtifact)");
-    expect(chatView).toContain("<MessageArtifactLink");
+    expect(assistantText).toContain("parseRichInlineTokens(text).map");
+    expect(assistantText).toContain('token.type === "artifact"');
+    expect(assistantText).toContain("if (!onOpenArtifact)");
+    expect(assistantText).toContain("<MessageArtifactLink");
     expect(artifactLink).toContain('className="chat-message-artifact-link"');
-    expect(chatView).toContain("<FileText");
-    expect(chatView).toContain("onOpen={onOpenArtifact}");
-    expect(chatView).toContain("renderInlineLabel(token.label");
+    expect(assistantText).toContain("<FileText");
+    expect(assistantText).toContain("onOpen={onOpenArtifact}");
+    expect(assistantText).toContain("renderInlineLabel(token.label");
     expect(artifactLink).toContain("打开交付物");
     expect(globalCss).toContain(".chat-message-artifact-link svg");
     expect(globalCss).toContain("overflow-wrap: anywhere");
@@ -399,7 +404,16 @@ describe("shared Codex-style message history", () => {
     expect(html).not.toContain("file://");
   });
 
-  it("limits message actions to user copy and completed assistant responses", () => {
+  it("keeps both quote actions next to copy and reveals controls on hover or keyboard focus", () => {
+    expect(chatView.match(/\{quoteButton\}/g)).toHaveLength(2);
+    expect(chatView).toContain("<SelectionQuote key={composerScope} history={messagesScrollRef}");
+    expect(globalCss).toMatch(/\.chat-message-content \.msg-completion-actions,[^{]*\{\s*opacity: 0;/);
+    expect(globalCss).toContain(".chat-message-content:hover .msg-completion-actions");
+    expect(globalCss).toContain(".msg-completion-actions:has(:focus-visible)");
+    expect(globalCss).toMatch(/@media \(hover: none\) \{\s*\.chat-message-content \.msg-completion-actions,[^{]*\{ opacity: 1;/);
+  });
+
+  it("limits copy to user messages and completed assistant responses", () => {
     expect(chatView).toContain("messageActionPolicy(renderedMessages, i, isRunning)");
     expect(chatView).toContain("(runResult || actionPolicy.showCompletion) && (");
     expect(chatView).toContain('actionPolicy.showCompletion && <span className="msg-completion-actions">');

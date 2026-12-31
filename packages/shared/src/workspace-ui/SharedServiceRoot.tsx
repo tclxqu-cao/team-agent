@@ -1,22 +1,46 @@
 import { DesktopServiceOrigin } from "../web-console/computers/ComputerManagementAction";
-import DesktopPermissionDialog from "./components/live-view/DesktopPermissionDialog";
+import DesktopPermissionDialog from "./components/live-view/desktop/DesktopPermissionDialog";
 import DesktopSessionPreviewBridge from "./components/workspaces/DesktopSessionPreviewBridge";
-import React, { useEffect, useRef, useState } from "react";
-import { createSharedAgentApi, type SharedServiceStatus } from "./lib/connection/shared-service";
-import { isDesktopLiveSetupPending } from "./lib/live-view/desktop-live-setup";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createSharedAgentApi, type CloudAccountStatus, type SharedServiceStatus } from "./lib/connection/shared-service";
+import { isDesktopLiveSetupPending } from "@agent/remote-desktop/ui/desktop-live-setup";
 import { readNewSessionWindow } from "./lib/sessions/new-session-window";
+import { openDesktopWorkspace, readDesktopWorkspaceScope, scopedSharedService } from "./lib/connection/desktop-workspace";
+import { setWorkspaceStorageScope } from "./lib/messages/workspace-storage-key";
 
-window.agentApi = createSharedAgentApi(window.sharedServiceApi, window.desktopDeviceApi);
 const sessionWindow = Boolean(readNewSessionWindow(window.location.search));
+const scope = readDesktopWorkspaceScope(window.location.search);
+
+export interface DesktopWorkspaceAccount {
+  account: CloudAccountStatus | null;
+  onAccountChange(account: CloudAccountStatus): void;
+}
 
 export function SharedServiceRoot() {
   const [status, setStatus] = useState<SharedServiceStatus | null>(null);
+  const [account, setAccount] = useState<CloudAccountStatus | null>(null);
+  const currentAccount = useRef<CloudAccountStatus | null>(null);
+  const [remote, setRemote] = useState(false);
+  const applyAccount = useCallback((next: CloudAccountStatus) => {
+    if (scope && (!next.loggedIn || next.accountId !== scope.accountId)) {
+      openDesktopWorkspace();
+      return false;
+    }
+    const previous = currentAccount.current;
+    if (previous && (previous.loggedIn !== next.loggedIn || previous.accountId !== next.accountId)) {
+      window.location.reload();
+      return false;
+    }
+    setAccount(next);
+    currentAccount.current = next;
+    return true;
+  }, []);
   const [bootstrap, setBootstrap] = useState({ phase: "idle", message: "" });
   const bootstrapStarted = useRef(false);
   const [showPermissions, setShowPermissions] = useState(false);
   const permissionsDismissedRef = useRef(false);
   useEffect(() => {
-    if (sessionWindow) return;
+    if (sessionWindow || remote || !status?.connected) return;
     if (permissionsDismissedRef.current) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -33,12 +57,14 @@ export function SharedServiceRoot() {
     };
     void check();
     return () => { active = false; if (timer) clearTimeout(timer); };
-  }, []);
+  }, [remote, status?.connected]);
   const [failure, setFailure] = useState("");
-  const [App, setApp] = useState<React.ComponentType | null>(null);
+  const [App, setApp] = useState<React.ComponentType<{ desktopAccount?: DesktopWorkspaceAccount }> | null>(null);
   useEffect(() => {
     let closed = false;
     let checking = false;
+    let transportReady = false;
+    let nextAccountCheck = 0;
     const refresh = async () => {
       if (checking) return;
       checking = true;
@@ -47,6 +73,33 @@ export function SharedServiceRoot() {
         if (!closed) setBootstrap(progress);
         if (progress.phase === "installing") return;
         const value = await window.sharedServiceApi.status();
+        if (closed) return;
+        if (value.connected && Date.now() >= nextAccountCheck) {
+          nextAccountCheck = Date.now() + 12_000;
+          try {
+            const next = await window.sharedServiceApi.cloudAccountStatus();
+            if (closed || !applyAccount(next)) return;
+            if (!transportReady) {
+              const remoteTarget = Boolean(scope && scope.target !== next.deviceId);
+              setRemote(remoteTarget);
+              if (scope && remoteTarget) setWorkspaceStorageScope(`desktop:${scope.accountId}:${scope.target}`);
+              const service = window.sharedServiceApi;
+              window.agentApi = createSharedAgentApi(scopedSharedService(service, scope), window.desktopDeviceApi, remoteTarget);
+              transportReady = true;
+            }
+          } catch (error) {
+            if (scope && !transportReady) {
+              nextAccountCheck = 0;
+              throw error;
+            }
+          }
+        }
+        if (closed) return;
+        if (value.connected && !transportReady) {
+          const service = window.sharedServiceApi;
+          window.agentApi = createSharedAgentApi(service, window.desktopDeviceApi);
+          transportReady = true;
+        }
         if (!closed) { setStatus(value); setFailure(""); }
       }
       catch (error) { if (!closed) setFailure(error instanceof Error ? error.message : "连接失败"); }
@@ -55,7 +108,7 @@ export function SharedServiceRoot() {
     void refresh(); const timer = setInterval(refresh, 3000);
     window.addEventListener("shared-service:offline", refresh);
     return () => { closed = true; clearInterval(timer); window.removeEventListener("shared-service:offline", refresh); };
-  }, []);
+  }, [applyAccount]);
   useEffect(() => {
     if (!status || status.connected || status.choices.length || status.preferredDataDir || bootstrapStarted.current) return;
     bootstrapStarted.current = true;
@@ -69,9 +122,11 @@ export function SharedServiceRoot() {
     catch (error) { setFailure(error instanceof Error ? error.message : "连接失败"); }
   };
   const connected = status?.connected && !failure;
-  const previewTransport = sessionWindow ? undefined : window.sharedServiceApi.terminalSocket;
-  const app = App && <DesktopServiceOrigin.Provider value={connected && status?.selected ? new URL(status.selected.url).origin : null}>
-    <App />
+  const previewTransport = sessionWindow || remote ? undefined : window.sharedServiceApi.terminalSocket;
+  const computerOrigin = remote ? account?.directory?.devices.find(device => device.id === scope?.target)?.origin
+    : connected && status?.selected ? new URL(status.selected.url).origin : null;
+  const app = App && <DesktopServiceOrigin.Provider value={computerOrigin ?? null}>
+    <App desktopAccount={{ account, onAccountChange: applyAccount }} />
   </DesktopServiceOrigin.Provider>;
   return <>
     {showPermissions && <DesktopPermissionDialog onClose={() => { permissionsDismissedRef.current = true; setShowPermissions(false); }} />}
@@ -88,6 +143,7 @@ export function SharedServiceRoot() {
           <small>{choice.dataDir}</small>
         </button>)}
         {failure && <p role="alert" className="service-gate-error">{failure}</p>}
+        {scope && <button type="button" className="service-gate-choice" onClick={() => openDesktopWorkspace()}>返回本机</button>}
       </section>
     </div>}
   </>;

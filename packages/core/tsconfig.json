@@ -3,9 +3,12 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
+    "baseUrl": ".",
     "paths": {
+      "@agent/remote-desktop": ["../capabilities/remote-desktop/dist/index.d.ts"],
+      "@agent/remote-desktop/producer": ["../capabilities/remote-desktop/dist/producer.d.ts"],
       "@agent/memory": [
-        "../memory/dist"
+        "../capabilities/memory/domain/dist"
       ]
     }
   },

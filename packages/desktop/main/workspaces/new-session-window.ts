@@ -28,10 +28,16 @@ export class DesktopRendererWindows {
     if (this.windows.has(contents)) return;
     const streams = new Map<string, string>();
     this.windows.set(contents, { window, streams });
-    window.once("closed", () => {
-      this.windows.delete(contents);
+    const closeStreams = () => {
       for (const id of streams.values()) this.stop(id);
       streams.clear();
+    };
+    contents.on("did-start-navigation", event => {
+      if (event.isMainFrame && !event.isSameDocument) closeStreams();
+    });
+    window.once("closed", () => {
+      this.windows.delete(contents);
+      closeStreams();
     });
   }
 

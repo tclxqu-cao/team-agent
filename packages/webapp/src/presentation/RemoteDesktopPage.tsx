@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import BrowserLivePanel from "@agent/shared/workspace-ui/components/live-view/BrowserLivePanel";
+import BrowserLivePanel from "@agent/remote-desktop/ui/BrowserLivePanel";
 import { useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
 import { readRemoteDesktopVisibility, REMOTE_DESKTOP_CLOSE_TYPE, REMOTE_DESKTOP_FULLSCREEN_TYPE, REMOTE_DESKTOP_CONTENT_READY_TYPE } from "@agent/core/browser";
 
@@ -34,7 +34,7 @@ export default function RemoteDesktopPage() {
   const onFullscreenChange = useCallback((fullscreen: boolean) => {
     window.parent.postMessage({ type: REMOTE_DESKTOP_FULLSCREEN_TYPE, fullscreen }, location.origin);
   }, []);
-  return <BrowserLivePanel showPlayoutExperiment onFullscreenChange={onFullscreenChange} open={opened} active={visible} onClose={() => {
+  return <BrowserLivePanel desktopOnly showPlayoutExperiment onFullscreenChange={onFullscreenChange} open={opened} active={visible} onClose={() => {
     setOpened(false);
     setVisible(false);
     window.parent.postMessage({ type: REMOTE_DESKTOP_CLOSE_TYPE }, location.origin);

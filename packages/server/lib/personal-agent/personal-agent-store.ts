@@ -1,3 +1,4 @@
+import { sessionPreviewText } from "@agent/core/browser";
 import { randomUUID } from "node:crypto";
 import { getDatabase, SQLiteProjectStore, SQLiteSessionStore, TodoError, type IProjectStore, type Session } from "@agent/core";
 import { COMPUTER_USE_SKILL_NAME } from "@agent/computer-use";
@@ -57,6 +58,7 @@ export const personalAgentProfileSchema = z.object({
   allowAgentDelegation: z.boolean().optional(),
   allowAgentManagement: z.boolean().optional(),
   allowAgentBotCreation: z.boolean().optional(),
+  deviceIds: z.array(z.string().uuid()).max(64).transform(ids => [...new Set(ids)]).optional(),
   agentTypes: z.array(z.custom<NativeAgentType>(isNativeAgentType)).max(20)
     .transform(types => [...new Set(types)]).optional(),
   dispatchPermissionMode: z.enum(["request-approval", "full-access"]).optional(),
@@ -80,7 +82,7 @@ export function personalAgentTypes(profile: PersonalAgentProfile): readonly Nati
 
 type BotRow = { id: string; main_session_id: string; payload: string };
 
-function personalAgentDatabase() {
+export function personalAgentDatabase() {
   const db = getDatabase(getServerBaseDir()).db;
   if (initialized.has(db)) return db;
   db.transaction(() => {
@@ -217,6 +219,18 @@ function personalAgentBotRows(): BotRow[] {
 
 export function listPersonalAgentBots(): PersonalAgentBot[] {
   return personalAgentBotRows().map(summary);
+}
+
+/** Read only the most recent user input of each live Bot's main session.
+ * The session index is ordered by rowid, so each lookup can stop at the last user row.
+ * Keep this separate from the shared search index and Bot management tools. */
+export function personalAgentMainPreviews(): Map<string, string> {
+  const rows = personalAgentDatabase().prepare(`SELECT b.main_session_id AS id, (
+    SELECT substr(m.content, 1, 8192) FROM messages m
+    WHERE m.session_id = b.main_session_id AND m.role = 'user'
+    ORDER BY m.rowid DESC LIMIT 1
+  ) AS input FROM personal_agent_bots b WHERE b.deleted_at IS NULL`).all() as { id: string; input: string | null }[];
+  return new Map(rows.map(row => [row.id, sessionPreviewText(row.input ?? "")]));
 }
 
 export function listPersonalAgentToolAccess() {
@@ -435,7 +449,7 @@ export function deletePersonalAgentConversation(botId: string, sessionId: string
   }).immediate();
 }
 
-export async function openPersonalAgentSession(botId = PERSONAL_AGENT_SESSION_ID, sessionId?: string, newTitle?: string) {
+export async function openPersonalAgentSession(botId = PERSONAL_AGENT_SESSION_ID, sessionId?: string, newTitle?: string, sourceDeviceId?: string) {
   const bot = readPersonalAgentBot(botId);
   const store = new SQLiteSessionStore(getServerBaseDir());
   const id = newTitle !== undefined ? PERSONAL_AGENT_SESSION_PREFIX + randomUUID() : sessionId ?? bot.mainSessionId;
@@ -447,7 +461,7 @@ export async function openPersonalAgentSession(botId = PERSONAL_AGENT_SESSION_ID
   if (newTitle === undefined && id !== bot.mainSessionId) throw new Error("Bot 会话不存在");
   const now = new Date().toISOString();
   const title = newTitle || bot.name;
-  const metadata = { personalAgentBotId: botId };
+  const metadata = { personalAgentBotId: botId, ...(sourceDeviceId && { cloudSourceDeviceId: sourceDeviceId }) };
   try {
     return await store.create({
       id, title, projectId: "", metadata: newTitle === undefined ? metadata : withPendingAutoTitle(title, metadata),

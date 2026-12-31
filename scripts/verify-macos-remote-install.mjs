@@ -4,9 +4,9 @@ import { once } from 'node:events';
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { RemoteHelper } from '../packages/server/lib/remote-control/helper-manager.mjs';
-import { bundledRemoteAppPath, macHelperProcesses, MacRemoteHelperApp, stopMacHelperProcesses } from '../packages/server/lib/remote-control/macos-helper-app.mjs';
-import { MacHelperPermissions } from '../packages/server/lib/remote-control/macos-helper-permissions.mjs';
+import { RemoteHelper } from '../packages/capabilities/remote-desktop/infrastructure/helpers/helper-manager.mjs';
+import { bundledRemoteAppPath, macHelperProcesses, MacRemoteHelperApp, stopMacHelperProcesses } from '../packages/capabilities/remote-desktop/infrastructure/helpers/macos-helper-app.mjs';
+import { MacHelperPermissions } from '../packages/capabilities/remote-desktop/infrastructure/helpers/macos-helper-permissions.mjs';
 
 if (process.platform !== 'darwin') throw new Error('Run managed remote helper verification on macOS');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'agentroam-mac-install-')));

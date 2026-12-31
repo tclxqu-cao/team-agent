@@ -1,6 +1,5 @@
+import { loadRemoteComponent } from "../runtime/remote-component.js";
 import { setTimeout as delay } from "node:timers/promises";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { CliOptions } from "../args.js";
 import { resolveApprovalInput, terminalText } from "./device-pairing.js";
 import { localServiceRequest } from "./local-service-request.js";
@@ -42,9 +41,8 @@ export interface DesktopAuthorizationContext {
 
 async function prepareInstalledMacComponent(permission?: Permission): Promise<void> {
   const { runtimeRoot } = resolvePlatformRuntime("darwin-arm64");
-  const module = await import(pathToFileURL(join(runtimeRoot, "lib/remote-control/helper-manager.mjs")).href);
-  // An independently versioned older runtime can still serve its normal wizard.
-  await module.prepareMacRemoteComponent?.(undefined, permission);
+  const module = await loadRemoteComponent(runtimeRoot);
+  await module.prepareMacRemoteComponent(undefined, permission);
 }
 
 async function requestAuthorization(dataDir: string, body?: AuthorizationBody, signal?: AbortSignal): Promise<DesktopAuthorizationStatus> {

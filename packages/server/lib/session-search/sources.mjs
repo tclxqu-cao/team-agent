@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
-import { sessionUserText, splitMemoryReference } from "@agent/core/browser";
+import { splitMemoryReference } from "@agent/core/browser";
+import { codexRolloutDialog, isCodexRolloutFile, isCompressedCodexRollout, openCodexRollout } from "@agent/native-runtime";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
@@ -66,14 +67,15 @@ export function sessionSearchRoots(env = process.env, home = homedir()) {
 }
 
 export function fileSearchSessionId(agent, path) {
-  const filename = basename(path, ".jsonl");
+  if (agent === "codex" ? !isCodexRolloutFile(path) : !path.endsWith(".jsonl")) return null;
+  const filename = basename(path, isCompressedCodexRollout(path) ? ".jsonl.zst" : ".jsonl");
   const nativeId = agent === "codex"
     ? /^rollout-.*-([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i.exec(filename)?.[1]
     : /^[a-zA-Z0-9_-]+$/.test(filename) && !filename.startsWith("agent-") ? filename : null;
   return nativeId ? encodeSessionId(agent, nativeId) : null;
 }
 
-export async function* transcriptPaths(root, depth) {
+export async function* transcriptPaths(root, depth, agent) {
   let entries;
   try { entries = await readdir(root, { withFileTypes: true }); }
   catch (error) {
@@ -82,28 +84,14 @@ export async function* transcriptPaths(root, depth) {
   }
   for (const entry of entries) {
     const path = join(root, entry.name);
-    if (entry.isFile() && entry.name.endsWith(".jsonl")) yield path;
-    else if (depth && entry.isDirectory()) yield* transcriptPaths(path, depth - 1);
+    if (entry.isFile() && fileSearchSessionId(agent, path)) yield path;
+    else if (depth && entry.isDirectory()) yield* transcriptPaths(path, depth - 1, agent);
   }
 }
 
 export function codexSearchMessages(row, locator) {
-  const item = row.payload ?? {};
-  if (row.type === "event_msg" && item.type === "user_message") {
-    return visibleSearchMessage(locator, "user", item.message, item.name);
-  }
-  // Current Codex records real prompts as completed items. Raw role=user
-  // response items can also contain injected instructions and environment data.
-  if (row.type === "event_msg" && item.type === "item_completed"
-      && ["UserMessage", "userMessage"].includes(item.item?.type)) {
-    const message = item.item;
-    return visibleSearchMessage(message.id ?? locator, "user", sessionUserText(textParts(message.content)), message.name);
-  }
-  if (row.type === "response_item" && item.type === "message" && item.role === "assistant"
-      && (!item.phase || item.phase === "final_answer")) {
-    return visibleSearchMessage(item.id ?? locator, "assistant", textParts(item.content), item.name);
-  }
-  return [];
+  const message = codexRolloutDialog(row, maxMessageChars);
+  return message ? visibleSearchMessage(message.id ?? locator, message.role, message.text, message.name) : [];
 }
 
 function claudeSearchMessages(row, locator) {
@@ -161,13 +149,21 @@ export async function* fileSearchUpdates(agent, path, progress) {
   if (!sessionId) return;
   const info = await lstat(path);
   if (!info.isFile()) return;
+  const compressed = agent === "codex" && isCompressedCodexRollout(path);
+  if (compressed) {
+    const plain = await lstat(path.slice(0, -".zst".length)).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (plain?.isFile()) return;
+  }
   const { fileId, stamp } = transcriptStamp(info, agent);
   if (progress?.stamp === stamp) return;
   const appendOnly = agent === "codex" || agent === "claude-code";
   const recordLimit = appendOnly ? maxRecordBytes : maxSnapshotRecordBytes;
   const partialStamp = `${stamp}:partial`;
   const previousSize = Number(progress?.stamp.slice(fileId.length + 1).split(":")[0]);
-  let append = appendOnly && progress?.file_id === fileId
+  let append = appendOnly && !compressed && progress?.file_id === fileId
     && (info.size > previousSize || progress.stamp === partialStamp);
   const start = append ? progress.position : 0;
   let position = start;
@@ -180,11 +176,13 @@ export async function* fileSearchUpdates(agent, path, progress) {
   let snapshotBytes = 0;
   const stillReadable = async () => {
     const after = await lstat(path);
+    if (compressed) return transcriptStamp(after, agent).stamp === stamp;
     return transcriptStamp(after, agent).fileId === fileId && after.size >= info.size;
   };
 
   if (info.size > start) {
-    for await (const bytes of createReadStream(path, { start, end: info.size - 1 })) {
+    const input = compressed ? openCodexRollout(path, info.size - 1) : createReadStream(path, { start, end: info.size - 1 });
+    for await (const bytes of input) {
       let cursor = 0;
       for (let newline = bytes.indexOf(10); newline !== -1; newline = bytes.indexOf(10, cursor)) {
         const bytesOfLine = bytes.subarray(cursor, newline);
@@ -246,6 +244,14 @@ export async function* fileSearchUpdates(agent, path, progress) {
     }
   }
   if (!(await stillReadable()) || (!appendOnly && (tail.length || skippingRecord))) return;
+  if (compressed && tail.length && !skippingRecord) {
+    // A completed compressed stream cannot receive the rest of an open line.
+    const row = json(tail.toString());
+    if (row && typeof row === "object") {
+      messages.push(...codexSearchMessages(row, `offset:${position}`));
+      completePosition = position + tail.length;
+    }
+  }
   yield {
     sessionId, scope: agent, stamp, fileId, position: completePosition, append,
     messages: appendOnly ? messages : snapshotFileMessages(agent, rows),

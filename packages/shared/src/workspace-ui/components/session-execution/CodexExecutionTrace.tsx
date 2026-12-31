@@ -12,13 +12,51 @@ import { executionActivityRows } from "../../lib/session-execution/execution-act
 import { CONTEXT_COMPACTION_PROGRESS_ID } from "../../lib/session-execution/native-runtime-progress";
 import {
   applyCodexExecutionToolResult,
+  CODEX_NOTICE_PREFIX,
   codexExecutionSegmentMessages,
   mergeCodexExecutionMessages,
 } from "../../lib/session-execution/codex-execution-trace";
 import ExecutionTrace, { ExecutionActivityPlaceholder, ExecutionTraceContent, useExecutionTraceDisclosure } from "./ExecutionTrace";
 import { BotCompactions } from "../agents/BotRunFeedback";
+import type { SessionExecutionMessage } from "../../lib/session-execution/session-execution-trace";
+
+type NoticeNodes = ReadonlyMap<string, ReactNode>;
+
+/** A notice keeps the normal chat bubble, actions and original transcript index.
+ * Only hand it to a trace that has actually reported its native position. */
+export function renderWithCodexNotices(
+  messages: readonly SessionExecutionMessage[],
+  inline: boolean,
+  render: (message: SessionExecutionMessage, index: number, notices?: NoticeNodes) => ReactNode,
+): ReactNode[] {
+  const owners = new Map<string, number>();
+  if (inline) messages.forEach(({ executionTrace }, index) => {
+    if (!executionTrace) return;
+    for (const key of executionTrace.historyItemKeys ?? []) {
+      if (key.startsWith(CODEX_NOTICE_PREFIX)) owners.set(key, index);
+    }
+    for (const row of executionTrace.liveMessages ?? []) {
+      if (row.id.startsWith(CODEX_NOTICE_PREFIX) && !owners.has(row.id)) owners.set(row.id, index);
+    }
+  });
+  if (!owners.size) return messages.map((message, index) => render(message, index));
+  const byTrace = new Map<number, Map<string, ReactNode>>();
+  const moved = new Set<number>();
+  messages.forEach((message, index) => {
+    if (message.role !== "assistant" || message.presentation?.agentMessagePhase || message.presentation?.forkPoint) return;
+    const key = CODEX_NOTICE_PREFIX + message.id;
+    const owner = owners.get(key);
+    if (owner === undefined) return;
+    const notices = byTrace.get(owner) ?? new Map<string, ReactNode>();
+    notices.set(key, render(message, index));
+    byTrace.set(owner, notices);
+    moved.add(index);
+  });
+  return messages.map((message, index) => moved.has(index) ? null : render(message, index, byTrace.get(index)));
+}
 
 interface CodexExecutionTraceProps {
+  notices?: NoticeNodes;
   botView?: "chat" | "execution";
   trace: NonNullable<ChatMessage["executionTrace"]>;
   loadTrace: (trace: NonNullable<ChatMessage["executionTrace"]>) => Promise<ChatMessage[] | null>;
@@ -41,6 +79,7 @@ interface CodexExecutionTraceProps {
 }
 
 export default function CodexExecutionTrace({
+  notices,
   botView,
   trace,
   loadTrace,
@@ -212,7 +251,12 @@ export default function CodexExecutionTrace({
   // reconciliation stays in the background, including a live turn's first revision.
   const loadingHistory = (needsHistory || loading) && !error && !hasMessages
     && !(isRunning && liveScopeRef.current === scope);
-  if (!isRunning && !hasActivity && !hasUnloadedHistory && !error) return compactions;
+  // A collapsed or still loading trace must never hide the core notice.
+  if (!isRunning && !hasActivity && !hasUnloadedHistory && !error) {
+    return <>{compactions}{notices && [...notices.values()]}</>;
+  }
+  const outside = notices && [...notices].filter(([key]) =>
+    !expanded || !displayMessages.some(row => row.id === key)).map(([, node]) => node);
 
   const execution = (
     <ExecutionTrace
@@ -241,6 +285,7 @@ export default function CodexExecutionTrace({
       {hasMessages ? (
         <ExecutionTraceContent
           messages={displayMessages}
+          notices={notices}
           active={active && isRunning}
           renderContent={renderContent}
           runtimeProgress={runtimeProgress}
@@ -273,5 +318,5 @@ export default function CodexExecutionTrace({
       )}
     </ExecutionTrace>
   );
-  return compactions ? <>{execution}{compactions}</> : execution;
+  return <>{execution}{compactions}{outside}</>;
 }

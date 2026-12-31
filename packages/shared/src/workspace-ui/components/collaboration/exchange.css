@@ -1,0 +1,17 @@
+.ar-exchange{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px;font-size:14px;line-height:1.5;overflow-wrap:anywhere;color:var(--text-primary,inherit)}
+.ar-exchange small,.ar-route{font-size:12px;opacity:.82}
+.ar-exchange label{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.ar-exchange input:not([type=checkbox]),.ar-exchange select,.ar-exchange button,.ar-route button,.ar-action{font:inherit;color:inherit;background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid color-mix(in srgb,currentColor 16%,transparent);padding:6px 10px;border-radius:8px;max-width:100%;min-width:0}
+.ar-exchange input:not([type=checkbox]){flex:1 1 160px}
+.ar-exchange button,.ar-route button,.ar-action{cursor:pointer}
+.ar-exchange button:hover,.ar-route button:hover,.ar-action:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.ar-exchange button:disabled{opacity:.45;cursor:default}
+.ar-row,.ar-route{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ar-row>span:first-child{flex:1}
+.ar-route{padding:4px 0 8px;overflow-wrap:anywhere}
+.ar-route button{padding:3px 7px}
+.ar-exchange fieldset{border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:10px;min-width:0;display:grid;gap:8px}
+.ar-exchange [role=alert]{color:#cb542e}
+.ar-pop{width:min(92vw,490px);max-height:85dvh;border:1px solid #8885;background:var(--bg-primary,Canvas);color:var(--text-primary,CanvasText);border-radius:16px;box-shadow:0 15px 45px #0002;padding:4px;overflow:auto;margin:auto}
+.ar-pop::backdrop{background:#10162355}
+.ar-action{font-size:13px;white-space:nowrap}

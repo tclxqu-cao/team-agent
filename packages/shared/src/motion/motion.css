@@ -125,11 +125,7 @@
   }
   .keybar [data-key]:not([data-dragging]) { transition: translate 90ms var(--motion-out); }
   .keybar [data-key]:not([data-dragging]):active { translate: 0 2px; }
-  .task-split-layout:not(:has(> .task-split-separator:active)) > :is(.task-split-pane, .task-split-separator) {
-    transition: left 240ms var(--motion-out), top 240ms var(--motion-out),
-                width 240ms var(--motion-out), height 240ms var(--motion-out);
-  }
-  .task-split-pane, .sidebar-project-sessions, .sidebar-session-children, .all-sessions-children { animation: ar-fade 190ms var(--motion-out); }
+  .sidebar-project-sessions, .sidebar-session-children, .all-sessions-children { animation: ar-fade 190ms var(--motion-out); }
   dialog.is-bottom-sheet[open] { animation: ar-sheet 260ms var(--motion-out); }
   :is(.desktop-file-drawer, .personal-agent-inspector, .agent-session-flyout) { animation: ar-drawer 240ms var(--motion-out); }
   .new-session-window { animation: ar-window 300ms var(--motion-out); }
@@ -138,7 +134,7 @@
       .queued-message-row, .composer-upload-progress, .app-action-notice, .notification-toast,
       .chat-pending-questions, .ask-user-skip-notice) { animation: ar-rise 180ms var(--motion-out); }
   :is(.web-native-stop-button, .queued-message-edit-input, .composer-prediction-actions,
-      .sidebar-search-field, .app-settings__content, .task-pane-surface,
+      .sidebar-search-field, .app-settings__content,
       .tool-call-activity__details, .tool-call-group__items, .runtime-progress-output[open] > :not(summary)) {
     animation: ar-fade 180ms var(--motion-out);
   }

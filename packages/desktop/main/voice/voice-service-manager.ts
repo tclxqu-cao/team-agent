@@ -12,7 +12,7 @@ export type VoiceProvider = { kind: "native" } | {
 
 export function findVoiceServiceEntry(appPath: string, resourcesPath: string): string | null {
   return [
-    join(appPath, "..", "voice-service", "dist", "main.js"),
+    join(appPath, "..", "capabilities", "voice", "dist", "main.js"),
     join(resourcesPath, "voice-service", "main.js"),
     join(resourcesPath, "app.asar.unpacked", "voice-service", "main.js"),
   ].find((candidate) => existsSync(candidate)) ?? null;

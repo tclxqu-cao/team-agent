@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Download, ExternalLink, FolderOpen } from "lucide-react";
 import {
   supportsArtifactBrowserPreview,
@@ -6,6 +6,7 @@ import {
 } from "@agent/core/browser";
 import { postWebArtifactOpen } from "../../../browser/artifact-links";
 import { isWebShell } from "../../web/webLayout";
+import { ConversationApiContext } from "../../lib/connection/ConversationApiContext";
 import "../../styles/artifact-file-actions.css";
 
 async function openWebArtifact(path: string, preview: boolean): Promise<void> {
@@ -42,11 +43,12 @@ async function openWebArtifact(path: string, preview: boolean): Promise<void> {
 }
 
 export default function ArtifactFileActions({ path, label }: { path: string; label: string }) {
+  const scoped = useContext(ConversationApiContext);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const desktop = typeof window !== "undefined" && window.agentApi?.artifactFileAction;
   const web = isWebShell() && window.parent !== window;
-  if ((!desktop && !web) || !/^(?:\/|~\/|[A-Za-z]:[\\/]|\\\\)/.test(path) || /[\0\r\n]/.test(path)) return null;
+  if (scoped || (!desktop && !web) || !/^(?:\/|~\/|[A-Za-z]:[\\/]|\\\\)/.test(path) || /[\0\r\n]/.test(path)) return null;
 
   const preview = supportsArtifactBrowserPreview(path)
     && !(web && /\.pdf$/i.test(path) && navigator.pdfViewerEnabled === false);

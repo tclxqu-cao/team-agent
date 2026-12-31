@@ -1,13 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { writeFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import type {
-  CollaborationDiscussionState,
-  CollaborationExecution,
-  CollaborationGroup,
-  CollaborationRuntime,
-} from "@agent/core";
+import type { CollaborationGroup } from "@agent/core";
+import type { CollaborationDiscussionState, CollaborationExecution, CollaborationRuntime } from "@agent/collaboration";
 
 // 受控的 agent 运行时替身：记录调用、按测试注入执行结果，避免 e2e 触碰真实 CLI。
 const runtimeState = vi.hoisted(() => ({
@@ -251,3 +248,65 @@ describe("协作群路由层端到端（真实 route → zod → service → SQL
     expect(emptyText.status).toBe(409);
   });
 });
+
+it("round trips a device discussion through the account server and admits a shared task once", async () => {
+  const {getDatabase,SQLiteAuthStore,WebAuthService} = await import("@agent/core");
+  const {createCloudAuthGateway} = await import("@agent/cloud");
+  const { SharedRooms, SQLiteSharedRoomRepository } = await import("@agent/collaboration");
+  const {sharingWorker,collaborationService} = await import("./service");
+  const serverDir = join(dataDir,"account-service");
+  mkdirSync(serverDir);
+  const service = new WebAuthService(new SQLiteAuthStore(serverDir));
+  const {user} = await service.setup("host-user","fixture-login-123",{ip:"127.0.0.1",userAgent:"fixture"});
+  const {device,token} = service.registerDevice(user.id,{name:"QA",installationId:"demo-fixture-device",platform:"macOS"});
+  const sharing = new SharedRooms(new SQLiteSharedRoomRepository(getDatabase(serverDir).db));
+  const gateway = createCloudAuthGateway({service,sharing,consoleStore:{},canAccessWorkspace:()=>false});
+  const server = createServer((req,res)=>{ void gateway.handle(req,res); });
+  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("missing address");
+  const cloud = join(dataDir,"cloud");
+  mkdirSync(cloud);
+  const serverUrl = "http://127.0.0.1:"+address.port;
+  writeFileSync(join(cloud,"account.json"),JSON.stringify({version:1,accountId:user.id,nodeId:device.id,serverUrl}));
+  writeFileSync(join(cloud,"device-token"),token,{mode:0o600});
+  vi.stubEnv("AGENTROAM_DEV_ACCOUNT_DATA_DIR",dataDir);
+  vi.stubEnv("AGENTROAM_CLOUD_MODE","0");
+  try {
+    runtimeState.calls.length=0;
+    runtimeState.executeImpl=async()=>({text:"已核验"});
+    const group=await (await post({action:"createGroup",group:{...groupPayload,ownerId:"",members:[groupPayload.members[1]],maxParallel:1}})).json();
+    const {id}=await (await post({action:"createDiscussion",groupId:group.id})).json();
+    const cmd=async(op:string,extra={})=>(await post({action:"sharing",input:{op,kind:"discussion",id,...extra}})).json();
+    await post({action:"send",discussionId:id,messageId:"local",text:"公开的上下文"});
+    collaborationService().receive(id,{id:"untrusted",content:"外部私有内容",kind:"user",createdAt:new Date().toISOString(),
+      source:{kind:"channel",label:"外部群",author:"成员",authorId:"x"}});
+    const preview=await cmd("preview");
+    expect(preview.messages.map(m=>m.text)).toEqual(["公开的上下文"]);
+    expect((await cmd("publish",{digest:"stale"})).error).toContain("重新预览");
+    const shared=await cmd("publish",{digest:preview.digest});
+    expect(shared.origin).toBe(serverUrl);
+    const visitor = {id:"member",name:"成员"};
+    sharing.write(shared.token,visitor,{op:"join"});
+    sharing.write(shared.token,visitor,{op:"send",id:"request",text:"@开发 请核验",target:"a:a"});
+    await sharingWorker().tick();
+    expect(collaborationService().discussion(id).messages.some(m=>m.source?.kind==="shared")).toBe(true);
+    expect(runtimeState.calls).toHaveLength(0);
+    const seq=sharing.read(shared.token).messages.at(-1)!.seq;
+    sharing.write(shared.token,{id:user.id,name:"owner"},{op:"decide",seq,allow:true});
+    await sharingWorker().tick();
+    await waitForDiscussion(id,state=>state.tasks.some(t=>t.status==="completed"));
+    await sharingWorker().tick();
+    expect(runtimeState.calls.map(c=>c.member)).toEqual(["a"]);
+    const messages = sharing.read(shared.token).messages;
+    expect(messages.map(m=>m.text)).toEqual(["公开的上下文","@开发 请核验","已核验"]);
+    expect(sharing.tasks(shared.token,visitor.id,0).tasks).toMatchObject([
+      {seq,from:visitor.id,status:"completed",resultSeq:messages.at(-1)!.seq},
+    ]);
+    await cmd("revoke");
+    expect(()=>sharing.read(shared.token)).toThrow("失效");
+  } finally {
+    vi.unstubAllEnvs();
+    await new Promise(resolve=>{server.close(resolve);server.closeAllConnections()});
+  }
+},15000);

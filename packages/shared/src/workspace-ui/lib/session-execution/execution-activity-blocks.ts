@@ -29,6 +29,7 @@ export function latestExecutionSummary(messages: readonly ChatMessage[]): string
 }
 
 export type ExecutionActivityRow =
+  | { kind: "notice"; id: string }
   | { kind: "commentary"; id: string; content: string }
   | { kind: "reasoning"; id: string; summary: string }
   | { kind: "computer-completed"; id: string; title: string }
@@ -45,7 +46,9 @@ function computerCompletionTitle(content: string): string | undefined {
 }
 
 /** Fold mixed operations between visible paragraphs without rewriting native history. */
-export function executionActivityRows(messages: readonly ChatMessage[], showLiveReasoning = false): ExecutionActivityRow[] {
+export function executionActivityRows(
+  messages: readonly ChatMessage[], showLiveReasoning = false, notices?: ReadonlyMap<string, unknown>,
+): ExecutionActivityRow[] {
   const rows: ExecutionActivityRow[] = [];
   let pending: Extract<ExecutionActivityRow, { kind: "activity" }> | undefined;
   let unshownReasoning: Extract<ExecutionActivityRow, { kind: "reasoning" }> | undefined;
@@ -57,6 +60,13 @@ export function executionActivityRows(messages: readonly ChatMessage[], showLive
     pending = undefined;
   };
   for (const message of messages) {
+    if (notices?.has(message.id)) {
+      flush();
+      summary = undefined;
+      unshownReasoning = undefined;
+      rows.push({ kind: "notice", id: message.id });
+      continue;
+    }
     const owner = message.presentation?.executionTrace;
     const nextScope = owner ? JSON.stringify([owner.turnId, owner.segmentIndex ?? 0]) : undefined;
     const boundary = message.role !== "assistant" || message.askUser || message.widget || message.isCompactionSummary

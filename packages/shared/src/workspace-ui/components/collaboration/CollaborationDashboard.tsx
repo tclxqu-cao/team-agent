@@ -25,7 +25,6 @@ import { useUIStore } from "../../stores/uiStore";
 import CollaborationCreateDialog from "./CollaborationCreateDialog";
 import { useCollaborationGroups } from "./useCollaborationGroups";
 import { AGENT_NAMES, collaborationRequest } from "./client";
-import { postDashboardIntent } from "../../../browser/session-dashboard-bridge";
 import "./collaboration.css";
 import "./dashboard.css";
 
@@ -33,13 +32,11 @@ export default function CollaborationDashboard({
   onOpen,
   onChanged,
   onClose,
-  onViewDashboard,
   cwd,
 }: {
   onOpen?: (group: CollaborationGroup) => void;
   onChanged?: (groupId: string, group?: CollaborationGroup) => void;
   onClose?: () => void;
-  onViewDashboard?: () => void;
   cwd?: string;
 }) {
   const { groups, loading, initialized, error, refresh } = useCollaborationGroups();
@@ -114,7 +111,6 @@ export default function CollaborationDashboard({
           <p className="collab-muted">找到你的群，继续上次的协作。</p>
         </div>
         <div className="collab-dashboard-tools">
-          <button onClick={() => onViewDashboard ? onViewDashboard() : postDashboardIntent({ kind: "dashboard" })}>Dashboard</button>
           <button
             aria-label="刷新群列表"
             title="刷新群列表"
@@ -204,7 +200,7 @@ export default function CollaborationDashboard({
                 </div>
                 <p className="collab-card-owner">
                   <Crown size={14} />
-                  <span>群主 · {owner?.name}</span>
+                  <span>{owner ? `群主 · ${owner.name}` : "未设群主 · 自由讨论"}</span>
                   <span className="collab-muted">
                     {owner && AGENT_NAMES[owner.agentType]}
                   </span>

@@ -27,6 +27,9 @@ permissions:
   issues: write
   actions: read
 
+env:
+  AGENTROAM_DEFAULT_CLOUD_ACCOUNT_URL: ${{ vars.AGENTROAM_DEFAULT_CLOUD_ACCOUNT_URL }}
+
 jobs:
   authorize:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'

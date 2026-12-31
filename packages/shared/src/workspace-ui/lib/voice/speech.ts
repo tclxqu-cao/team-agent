@@ -81,8 +81,8 @@ export function startDictation(opts: {
   const nativeApi = getNativeDictationApi();
   if (nativeApi) {
     let ended = false;
-    let removeResult = () => undefined;
-    let removeError = () => undefined;
+    let removeResult: () => void = () => undefined;
+    let removeError: () => void = () => undefined;
     const finish = () => {
       if (ended) return;
       ended = true;

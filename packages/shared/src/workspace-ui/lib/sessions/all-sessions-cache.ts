@@ -4,6 +4,7 @@ import {
   type SessionCatalogPage,
 } from "@agent/core/browser";
 import { includeSessionAncestors } from "./session-tree";
+import { workspaceStorageKey } from "../messages/workspace-storage-key";
 
 export const ALL_SESSIONS_CACHE_KEY = "agentroam.all-sessions.v2";
 const FIRST_PAGE_SIZE = 20;
@@ -13,7 +14,7 @@ export interface AllSessionsCache { data: CatalogSession[]; total: number }
 export function readAllSessionsCache(storage?: Pick<Storage, "getItem">): AllSessionsCache | null {
   try {
     const target = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
-    const value: unknown = JSON.parse(target?.getItem(ALL_SESSIONS_CACHE_KEY) ?? "null");
+    const value: unknown = JSON.parse(target?.getItem(workspaceStorageKey(ALL_SESSIONS_CACHE_KEY)) ?? "null");
     if (!isRecord(value) || value.version !== 2 || !Array.isArray(value.data)
       || !value.data.every(isCatalogSession) || typeof value.total !== "number"
       || !Number.isSafeInteger(value.total) || value.total < value.data.length) return null;
@@ -32,7 +33,7 @@ export function writeAllSessionsCache(page: SessionCatalogPage, storage?: Pick<S
 function writeCache(cache: AllSessionsCache, storage?: Pick<Storage, "setItem">): void {
   try {
     const target = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
-    target?.setItem(ALL_SESSIONS_CACHE_KEY, JSON.stringify({ version: 2, ...cache }));
+    target?.setItem(workspaceStorageKey(ALL_SESSIONS_CACHE_KEY), JSON.stringify({ version: 2, ...cache }));
   } catch {
     // Background refresh remains usable when browser storage is unavailable.
   }

@@ -2,6 +2,13 @@ export interface FileTreeRevealRequest {
   path: string;
   requestId: number;
   rootAtParent?: boolean;
+  sessionRoot?: string | null;
+}
+
+export function fileTreeRevealRoot({ path, rootAtParent, sessionRoot }: FileTreeRevealRequest, currentRoot: string | null): string {
+  if (sessionRoot) return normalizeFileTreePath(sessionRoot);
+  if (rootAtParent || !currentRoot || !isPathInsideRoot(path, currentRoot)) return parentDirectory(path);
+  return currentRoot;
 }
 
 export function normalizeFileTreePath(path: string): string {

@@ -17,6 +17,7 @@ import { sessionCompletedAt, getSidebarSessionVisualState, SIDEBAR_SESSION_STATU
 import { collaborationRequest } from "../collaboration/client";
 import SidebarSessionRow, { type SidebarDeleteAnchor } from "./SidebarSessionRow";
 import SidebarRefreshButton from "./SidebarRefreshButton";
+import SidebarScrollArea from "./SidebarScrollArea";
 import { useSessionActivity } from "../../lib/session-execution/use-session-activity";
 import { applySessionActivity } from "../../lib/session-execution/session-activity";
 import { buildSessionTree, includeSessionAncestors, type SessionTreeNode } from "../../lib/sessions/session-tree";
@@ -27,6 +28,7 @@ import { confirmSentPreviews, useSessionPreviews } from "../../stores/sessionPre
 import "../../styles/all-sessions.css";
 
 interface Props {
+  cloudSessions?: React.ReactNode;
   selectedSessionId: string | null;
   runningSessionId: string | null;
   needsInput: string[];
@@ -35,7 +37,10 @@ interface Props {
   pendingSession?: CatalogSessionReceipt | null;
   deletedSessionIds?: readonly string[];
   supersededSessionIds?: ReadonlySet<string>;
-  searchAction?: ReactNode;
+  searchOpen?: boolean;
+  onCloseSearch?(): void;
+  contentFilter?: ContentFilter;
+  onContentFilterChange?(filter: ContentFilter): void;
   /** 点击 Bot 分组里的某个 Bot，在当前主会话区打开其 Bot 会话，不新开工作区标签页 */
   onOpenBot?(bot: PersonalAgentBot): void;
   /** 点击群聊分组里的某个群，在当前主会话区打开群聊，不新开工作区标签页 */
@@ -43,7 +48,6 @@ interface Props {
   /** 点击 Bot / 群聊 / 会话 分组标题右侧的「+」 */
   onCreateBot?(): void;
   onCreateGroup?(): void;
-  onCreateSession?(): void;
   selectedBotId?: string | null;
   selectedGroupId?: string | null;
   onSelect(session: CatalogSession): void;
@@ -63,7 +67,9 @@ export default function AllSessionsSidebar(props: Props) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [filterActive, setFilterActive] = useState(false);
-  const [contentFilter, setContentFilter] = useState<ContentFilter>("all");
+  const [localContentFilter, setLocalContentFilter] = useState<ContentFilter>("all");
+  const contentFilter = props.contentFilter ?? localContentFilter;
+  const setContentFilter = props.onContentFilterChange ?? setLocalContentFilter;
   const [bots, setBots] = useState<PersonalAgentBot[]>([]);
   const [chatGroups, setChatGroups] = useState<CollaborationGroup[]>([]);
   const grouped = useUIStore(state => state.groupSessionsByDate);
@@ -260,15 +266,14 @@ export default function AllSessionsSidebar(props: Props) {
     ":scope > .sidebar-session-tree:nth-child(-n+40)");
   const sessionCount = filterActive ? activeMatches.length : search ? total : Math.max(total, merged.length);
   const pinned = useMemo(() => new Set(props.pinnedIds), [props.pinnedIds]);
-  const botUpdatedBySessionId = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const session of merged) if (isPersonalAgentSessionId(session.id)) map.set(session.id, session.updated);
-    return map;
-  }, [merged]);
+  // Bot sessions are excluded from the ordinary catalog. Keep them independent of its search and pagination.
+  const botSessions = useMemo(() => new Map(activity?.sessions
+    .filter(session => isPersonalAgentSessionId(session.id)).map(session => [session.id, session])), [activity]);
+  useEffect(() => confirmSentPreviews([...botSessions.values()]), [botSessions]);
   const visibleBots = useMemo(() => {
     const list = bots.filter(bot => !normalized || bot.name.toLocaleLowerCase().includes(normalized));
-    return [...list].sort((a, b) => (botUpdatedBySessionId.get(b.mainSessionId) ?? "").localeCompare(botUpdatedBySessionId.get(a.mainSessionId) ?? ""));
-  }, [bots, botUpdatedBySessionId, normalized]);
+    return [...list].sort((a, b) => (botSessions.get(b.mainSessionId)?.updated ?? "").localeCompare(botSessions.get(a.mainSessionId)?.updated ?? ""));
+  }, [bots, botSessions, normalized]);
   const visibleGroups = useMemo(() => {
     const list = chatGroups.filter(group => !normalized || group.name.toLocaleLowerCase().includes(normalized));
     return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -341,7 +346,7 @@ export default function AllSessionsSidebar(props: Props) {
     const child = Boolean(session.parentSessionId);
     const expanded = disclosure.expandedIds.has(session.id);
     return <div key={session.id} className="sidebar-session-tree">
-      <SidebarSessionRow session={{
+      <SidebarSessionRow showCompactAgent={false} session={{
         id: session.id, title: session.title, agentType: session.agentType, workspacePath: session.cwd,
         visualState, statusLabel: SIDEBAR_SESSION_STATUS_LABELS[visualState],
         completedAt: sessionCompletedAt(session),
@@ -363,21 +368,28 @@ export default function AllSessionsSidebar(props: Props) {
   };
 
   const renderBot = (bot: PersonalAgentBot) => {
-    const updated = botUpdatedBySessionId.get(bot.mainSessionId);
-    return <SidebarSessionRow key={`bot:${bot.id}`} session={{
-      id: bot.id, title: bot.name, visualState: "completed", statusLabel: "个人 Bot",
+    const session = botSessions.get(bot.mainSessionId);
+    const updated = session?.updated;
+    const visualState = getSidebarSessionVisualState(projectSessionActivity({
+      authoritativeStatus: session?.status ?? "idle",
+      locallyRunning: bot.mainSessionId === props.runningSessionId,
+      needsInput: needsInput.has(bot.mainSessionId), stale: false,
+    }));
+    return <SidebarSessionRow showCompactAgent={false} key={`bot:${bot.id}`} session={{
+      id: bot.mainSessionId, title: bot.name, visualState, statusLabel: SIDEBAR_SESSION_STATUS_LABELS[visualState],
       occupiedExternally: false, canDelete: false, active: props.selectedBotId === bot.id,
     }} preview={previews ? {
-      text: "个人 Bot · 点击打开会话",
+      text: sentPreviews?.get(bot.mainSessionId)?.text ?? session?.lastUserMessage,
       dateTime: updated ?? "", time: updated ? calendar.time(updated, grouped) : "",
     } : undefined}
-      previewAvatar={<span className="session-preview-avatar kind-bot">
+      previewAvatar={status => <span className="session-preview-avatar kind-bot">
         {bot.avatarDataUrl ? <img src={bot.avatarDataUrl} alt="" /> : <BotIcon size={18} aria-hidden="true" />}
+        {status}
       </span>}
       onSelect={() => props.onOpenBot?.(bot)} />;
   };
 
-  const renderGroup = (group: CollaborationGroup) => <SidebarSessionRow key={`group:${group.id}`} session={{
+  const renderGroup = (group: CollaborationGroup) => <SidebarSessionRow showCompactAgent={false} key={`group:${group.id}`} session={{
     id: group.id, title: group.name, visualState: "completed", statusLabel: "群聊",
     occupiedExternally: false, canDelete: false, active: props.selectedGroupId === group.id,
   }} preview={previews ? {
@@ -444,10 +456,10 @@ export default function AllSessionsSidebar(props: Props) {
         <span className={`unified-type-icon ${section.kind}`}>{sectionIcon}</span>
         <span>{section.label}</span>
       </button>
-      {section.createLabel ? <button type="button" className="unified-group-add"
+      {section.kind !== "session" && section.createLabel ? <button type="button" className="unified-group-add"
         aria-label={section.createLabel} title={section.createLabel}
         onClick={() => section.kind === "bot" ? props.onCreateBot?.()
-          : section.kind === "group" ? props.onCreateGroup?.() : props.onCreateSession?.()}>
+          : props.onCreateGroup?.()}>
         <Plus size={14} aria-hidden="true" />
       </button> : null}
     </div>;
@@ -465,7 +477,7 @@ export default function AllSessionsSidebar(props: Props) {
         data-sidebar-section={section.kind} style={shift ? { transform: `translateY(${shift}px)` } : undefined}>
         {renderTypeHeading(section)}
         {expanded && (section.kind === "bot"
-          ? renderDatedExtras("bot", visibleBots, bot => botUpdatedBySessionId.get(bot.mainSessionId), renderBot)
+          ? renderDatedExtras("bot", visibleBots, bot => botSessions.get(bot.mainSessionId)?.updated, renderBot)
           : section.kind === "group"
             ? renderDatedExtras("group", visibleGroups, group => group.createdAt, renderGroup)
             : renderSessionsBody(true))}
@@ -473,13 +485,20 @@ export default function AllSessionsSidebar(props: Props) {
     });
   };
 
+  const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (props.searchOpen) searchInput.current?.focus();
+    else setQuery("");
+  }, [props.searchOpen]);
+
   const searchField = <label className="sidebar-search-field all-sessions-search">
     <Search size={15} aria-hidden="true" />
-    <input aria-label="搜索所有 Agent 的会话" placeholder="搜索会话标题或正文" value={query}
-      onChange={event => setQuery(event.target.value)} />
+    <input ref={searchInput} aria-label="搜索所有 Agent 的会话" placeholder="搜索会话标题或正文" value={query}
+      onChange={event => setQuery(event.target.value)}
+      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); props.onCloseSearch?.(); } }} />
   </label>;
   return <>
-    {props.searchAction ? <div className="sidebar-search-row">{searchField}{props.searchAction}</div> : searchField}
+    {props.searchOpen && searchField}
     <div className="sidebar-project-toolbar">
       <div className="sidebar-project-heading"><span className="sidebar-project-title">工作区</span></div>
       <div className="sidebar-project-actions">
@@ -487,12 +506,12 @@ export default function AllSessionsSidebar(props: Props) {
           all: Math.max(sessionCount, tree.length) + visibleBots.length + visibleGroups.length,
           bot: visibleBots.length, group: visibleGroups.length, session: sessionCount,
         }} />
-        <button type="button" className="ui-icon-button" title={previews ? "切换为单行列表" : "显示双行预览"}
-          aria-label="双行预览" aria-pressed={previews} onClick={() => useUIStore.getState().setShowSessionPreviews(!previews)}>
+        <button type="button" className="ui-icon-button" title={previews ? "隐藏头像和预览" : "显示头像和预览"}
+          aria-label="紧凑列表" aria-pressed={!previews} onClick={() => useUIStore.getState().setShowSessionPreviews(!previews)}>
           <ListCollapse size={16} aria-hidden="true" />
         </button>
         <button type="button" className="ui-icon-button" title={grouped ? "取消日期分组" : "按日期分组"}
-          aria-label="按日期分组" aria-pressed={grouped} onClick={() => {
+          aria-label="取消日期分组" aria-pressed={!grouped} onClick={() => {
             expandDates();
             useUIStore.getState().setGroupSessionsByDate(!grouped);
           }}>
@@ -505,11 +524,12 @@ export default function AllSessionsSidebar(props: Props) {
         <SidebarRefreshButton loading={loading} error={error} subject="所有会话" onRefresh={() => void load(true)} />
       </div>
     </div>
-    <div ref={scroll} className={`app-sidebar-scroll all-sessions-list${sectionDragPreview ? " is-reordering" : ""}`} aria-label="所有 Agent 会话" aria-busy={(loading || discovering) && !showingCache && !hasVisibleItems}
+    <SidebarScrollArea ref={scroll} className={`all-sessions-list${sectionDragPreview ? " is-reordering" : ""}`} aria-label="所有 Agent 会话" aria-busy={(loading || discovering) && !showingCache && !hasVisibleItems}
       onScroll={event => {
         const node = event.currentTarget;
         if (canAppend && node.scrollTop > 0 && node.scrollHeight - node.scrollTop - node.clientHeight < 120) void load(false);
       }}>
+      {props.cloudSessions}
       {error && <div role="alert" className="sidebar-load-error"><span>{error}</span><button onClick={() => void load(true)}>重试</button></div>}
       {(loading || discovering) && !hasVisibleItems && !showingCache && <p className="all-sessions-empty" role="status">正在加载所有会话…</p>}
       {(!loading || showingCache) && !discovering && !error && !hasVisibleItems && <p className="all-sessions-empty">{
@@ -530,6 +550,6 @@ export default function AllSessionsSidebar(props: Props) {
       </div>}
       {discovering && hasVisibleItems ? <p className="sidebar-cache-state" role="status">正在后台同步会话…</p>
         : showingCache && <p className="sidebar-cache-state" role="status">{loading ? "显示缓存，正在后台更新…" : "当前显示缓存"}</p>}
-    </div>
+    </SidebarScrollArea>
   </>;
 }

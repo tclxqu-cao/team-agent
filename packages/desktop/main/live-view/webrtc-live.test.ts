@@ -17,8 +17,6 @@ const electron = vi.hoisted(() => {
   return { handlers, windows, BrowserWindow, ipcMain: { on: vi.fn((name: string, handler: any) => handlers.set(name, handler)) } };
 });
 
-vi.mock("@agent/core", async original => ({ ...await original<Record<string, unknown>>(), ...await import("../../../core/src/domain/live-view/index.js") }));
-
 vi.mock("electron", () => ({ BrowserWindow: electron.BrowserWindow, ipcMain: electron.ipcMain }));
 
 import { defaultWebrtcCapturePagePath, WebrtcLive } from "./webrtc-live.js";

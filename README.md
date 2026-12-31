@@ -176,15 +176,26 @@ bun run build  # 构建工作区依赖、WebApp、网关和桌面端
 
 | 目录 | 职责 |
 | --- | --- |
-| `packages/core` | Agent Loop、模型、工具、Skill、会话与远控领域协议 |
-| `packages/native-runtime` | Codex / Claude Code / OpenCode / DeepSeek Harness / Qoder / ZCode / WorkBuddy / VS Code Copilot / Grok CLI / Antigravity CLI 适配器、统一会话与 Broker |
-| `packages/server` | Next.js API、SSE、WebSocket PTY、配对、AIHub 中继与远程控制 |
-| `packages/desktop` | Electron 桌面端、AIHub 浏览器、语音和系统原生能力 |
-| `packages/webapp` | 会话 Web/PWA 客户端 |
-| `packages/shared` | 桌面端与 Web 共用的契约和 UI |
-| `packages/computer-use` | 电脑操作与原生能力适配 |
-| `packages/cli` | `agentroam` 安装器、后台服务、隧道与平台运行时管理 |
-| `packages/tui` | 终端 Agent UI |
+| `packages/server` | 本地网关、API、SSE、WebSocket 与设备配对 |
+| `packages/cloud` | 账号、设备、云工作区、管理后台与中继 |
+| `packages/desktop` | Electron 桌面客户端与系统集成 |
+| `packages/webapp` | 浏览器与 PWA 客户端 |
+| `packages/mobile` | Android 和 iOS 客户端，复用 WebApp |
+| `packages/cli` | 命令行、后台服务、配对与隧道 |
+| `packages/sdk` | AgentRoam 网页嵌入 SDK。新建会话默认使用 CA，可切换已有的其他引擎会话 |
+| `packages/website` | 独立静态官网 |
+| `packages/core` | 跨模块契约、平台策略、SQLite 连接和数据库升级 |
+| `packages/shared` | 跨端契约和公共 UI |
+| `packages/agents/ca-agent` | 自研 Agent 引擎、模型与工具、App Server、CLI、TUI 和本机专用 SDK（`ca-agent/sdk`） |
+| `packages/agents/native-runtime` | 原生 Agent 适配器、会话发现与 Broker |
+| `packages/capabilities/memory` | 记忆服务、关键词评分、SQLite 与外部引擎适配、本地运行时 |
+| `packages/capabilities/channels` | 渠道协议与渠道实现 |
+| `packages/capabilities/collaboration` | 群组、讨论、调度、协作数据存储、渠道绑定与会话分享 |
+| `packages/capabilities/remote-desktop` | 远程桌面、键鼠控制、音视频传输、跨端界面及 macOS 和 Windows 原生组件 |
+| `packages/capabilities/computer-use` | 电脑观察、操作与转发 |
+| `packages/capabilities/phone-use` | 手机操作 Agent |
+| `packages/capabilities/voice` | 语音识别与唤醒服务 |
+| `packages/distribution` | 按平台组织 runtime、cloudflared 与 tailscale 分发包 |
 
 ## 相关文档
 

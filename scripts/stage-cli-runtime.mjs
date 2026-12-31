@@ -5,14 +5,15 @@ import { fileURLToPath } from "node:url";
 import { assertNativeTarget, sha256File } from "./native-binary.mjs";
 import { MINIMUM_NODE_VERSION, assertSupportedNodeVersion } from "../packages/cli/bin/runtime-policy.mjs";
 import { RUNTIME_TARGETS } from "./runtime-native-files.mjs";
-import { stageRuntimeGateway } from "./runtime-server-files.mjs";
+import { stageRemoteDesktop, stageRuntimeGateway } from "./runtime-server-files.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const server = resolve(root, "packages/server");
+const remoteDesktop = resolve(root, "packages/capabilities/remote-desktop");
 const core = resolve(root, "packages/core");
-const caAgent = resolve(root, "packages/ca-agent");
-const computerUse = resolve(root, "packages/computer-use");
-const nativeRuntime = resolve(root, "packages/native-runtime");
+const caAgent = resolve(root, "packages/agents/ca-agent");
+const computerUse = resolve(root, "packages/capabilities/computer-use");
+const nativeRuntime = resolve(root, "packages/agents/native-runtime");
 const targetName = readRequiredOption("--target");
 const nodeVersion = process.versions.node;
 assertSupportedNodeVersion(nodeVersion);
@@ -39,26 +40,25 @@ await cp(resolve(buildRoot, "static"), resolve(target, ".next/static"), { recurs
 await stageRuntimeGateway({ server, shared: resolve(root, "packages/shared"), target });
 await cp(resolve(server, "lib/session-search"), resolve(target, "lib/session-search"), { recursive: true, filter: (source) => !source.endsWith(".test.mjs") });
 await cp(resolve(server, "lib/mesh"), resolve(target, "lib/mesh"), { recursive: true, filter: (source) => !source.endsWith(".test.ts") });
-await cp(resolve(server, "lib/remote-control"), resolve(target, "lib/remote-control"), { recursive: true, filter: (source) => !source.endsWith(".test.ts") });
 if (targetName === "darwin-arm64") {
   // Local builds on machines with a broken CLT Swift toolchain can reuse the
   // helper from the previous published runtime (sources unchanged) by setting
-  // AGENT_REUSE_REMOTE_HELPER=1 with the .app pre-placed in server/native/.
+  // AGENT_REUSE_REMOTE_HELPER=1 with the .app pre-placed in the remote-desktop workspace native directory.
   if (!process.env.AGENT_REUSE_REMOTE_HELPER) {
     execFileSync(process.execPath, [resolve(root, "scripts/build-cli-remote-helper.mjs")], { stdio: "inherit" });
   }
   // Payloads in versioned npm directories must not become another installed app.
   await mkdir(resolve(target, "native/Support.noindex"), { recursive: true });
-  await cp(resolve(server, "native/AgentRoam Remote Desktop.app"), resolve(target, "native/Support.noindex/AgentRoam Remote Desktop.app"), { recursive: true, dereference: true });
+  await cp(resolve(remoteDesktop, "native/AgentRoam Remote Desktop.app"), resolve(target, "native/Support.noindex/AgentRoam Remote Desktop.app"), { recursive: true, dereference: true });
 }
 if (targetName === "windows-amd64") {
   execFileSync(process.execPath, [resolve(root, "scripts/build-windows-remote-helper.mjs")], { stdio: "inherit" });
   await mkdir(resolve(target, "native"), { recursive: true });
-  const helper = resolve(process.env.AGENT_WINDOWS_REMOTE_HELPER_OUTPUT || resolve(server, "native/.build-remote/windows/agentroam-remote-desktop.exe"));
+  const helper = resolve(process.env.AGENT_WINDOWS_REMOTE_HELPER_OUTPUT || resolve(remoteDesktop, "native/.build-remote/windows/agentroam-remote-desktop.exe"));
   await cp(helper, resolve(target, "native/agentroam-remote-desktop.exe"));
   await cp(resolve(helper, "../agentroam-remote-unlock.exe"), resolve(target, "native/agentroam-remote-unlock.exe"));
   await cp(resolve(helper, "../agentroam-remote-component.json"), resolve(target, "native/agentroam-remote-component.json"));
-  await cp(resolve(server, "native/remote-helper-windows/THIRD-PARTY-NOTICES.txt"), resolve(target, "native/remote-helper-NOTICES.txt"));
+  await cp(resolve(remoteDesktop, "native/windows/THIRD-PARTY-NOTICES.txt"), resolve(target, "native/remote-helper-NOTICES.txt"));
 }
 
 const serverPkg = JSON.parse(await readFile(resolve(server, "package.json"), "utf8"));
@@ -129,21 +129,28 @@ for (const platform of await readdir(nodePtyPrebuilds)) {
 // @agent/* are workspace symlinks; the packaged runtime needs real copies.
 // Next keeps them external, so anything the server imports at runtime must be
 // shipped here — missing one only shows up after release, never in dev.
-for (const { dir, dist } of [
-  { dir: core, dist: resolve(core, "dist") },
-  ...["memory", "memory-providers", "memory-runtime"].map(name => ({ dir: resolve(root, "packages", name), dist: resolve(root, "packages", name, "dist") })),
-  { dir: computerUse, dist: resolve(computerUse, "dist") },
-  { dir: nativeRuntime, dist: resolve(nativeRuntime, "dist") },
+for (const dir of [
+  core, computerUse, nativeRuntime,
+  resolve(root, "packages/capabilities/memory/domain"),
+  resolve(root, "packages/capabilities/memory/providers"),
+  resolve(root, "packages/capabilities/memory/runtime"),
+  resolve(root, "packages/capabilities/channels/protocol"),
+  resolve(root, "packages/capabilities/channels/providers"),
+  resolve(root, "packages/capabilities/collaboration"),
+  resolve(root, "packages/cloud"),
 ]) {
-  const name = JSON.parse(await readFile(resolve(dir, "package.json"), "utf8")).name;
+  const dist = resolve(dir, "dist");
+  const { name, main = "./dist/index.js", exports: runtimeExports = main } = JSON.parse(await readFile(resolve(dir, "package.json"), "utf8"));
   const destination = resolve(target, "node_modules", name);
   await mkdir(destination, { recursive: true });
   await cp(dist, resolve(destination, "dist"), { recursive: true });
   await writeFile(
     resolve(destination, "package.json"),
-    `${JSON.stringify({ name, version: "0.2.0", type: "module", main: "./dist/index.js", exports: "./dist/index.js" }, null, 2)}\n`,
+    `${JSON.stringify({ name, version: "0.2.0", type: "module", main, exports: runtimeExports }, null, 2)}\n`,
   );
 }
+
+await stageRemoteDesktop({ remoteDesktop, target });
 
 const stagedCaAgent = resolve(target, "node_modules/ca-agent");
 for (const entry of ["cli.js", "host.js", "sdk.js", "terminal.js"]) await mustExist(resolve(caAgent, "dist", entry));
@@ -153,7 +160,7 @@ await cp(resolve(caAgent, "package.json"), resolve(stagedCaAgent, "package.json"
 
 // The @agent dist copies above land after the first cleanup pass, so their
 // emitted .map/.d.ts/.pdb files must be stripped here or they ship in the package.
-await removeMatchingFiles(resolve(target, "node_modules"), (name) => name.endsWith(".map") || name.endsWith(".d.ts") || name.endsWith(".pdb"));
+await removeMatchingFiles(resolve(target, "node_modules"), (name) => name.endsWith(".map") || name.endsWith(".d.ts") || name.endsWith(".d.mts") || name.endsWith(".pdb"));
 
 const webappDist = resolve(root, "packages/webapp/dist");
 await mustExist(resolve(webappDist, "index.html"));

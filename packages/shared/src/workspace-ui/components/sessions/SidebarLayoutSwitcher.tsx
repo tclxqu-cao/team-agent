@@ -7,7 +7,7 @@ import { useUIStore } from "../../stores/uiStore";
 import "../../styles/sidebar-layout-switcher.css";
 
 const OPTIONS: { value: NavigationLayout; description: string }[] = [
-  { value: "classic", description: "横向切换 Agent，按目录浏览" },
+  { value: "classic", description: "横向切换 Agent，按工作区浏览" },
   { value: "agent-rail", description: "竖向 Agent 栏，聚焦当前工作区" },
   { value: "all-sessions", description: "汇总所有 Agent 的会话" },
 ];
@@ -34,8 +34,9 @@ function LayoutPreview({ value }: { value: NavigationLayout }) {
   </svg>;
 }
 
-export default function SidebarLayoutSwitcher() {
-  const value = useUIStore(state => state.navigationLayout);
+export default function SidebarLayoutSwitcher({ layout, onSelect }: { layout?: NavigationLayout; onSelect?: () => void }) {
+  const preferredLayout = useUIStore(state => state.navigationLayout);
+  const value = layout ?? preferredLayout;
   const onChange = useUIStore(state => state.setNavigationLayout);
   const [open, setOpen] = useState(false);
   const popup = useMotionPresence(open);
@@ -114,6 +115,7 @@ export default function SidebarLayoutSwitcher() {
         className="sidebar-layout-option" onClick={() => {
           setOpen(false);
           onChange(option.value);
+          onSelect?.();
           requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".sidebar-layout-trigger")?.focus());
         }}>
         <LayoutPreview value={option.value} />

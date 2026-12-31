@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const appSource = readFileSync(new URL("../../App.tsx", import.meta.url), "utf8");
 const desktopStyles = readFileSync(new URL("../../styles/global.css", import.meta.url), "utf8");
+const treeHeaderStyles = readFileSync(new URL("../../../file-workspace/FileTreeHeader.css", import.meta.url), "utf8");
 const filePreviewSource = readFileSync(new URL("../../../file-workspace/FilePreview.tsx", import.meta.url), "utf8");
 
 describe("Electron file workspace layout", () => {
@@ -18,7 +19,7 @@ describe("Electron file workspace layout", () => {
 
   it("uses an adjacent dock column without overlay or chat spacing compensation", () => {
     const workspaceStyles = desktopStyles.match(/\.desktop-file-workspace \{([\s\S]*?)\n\}/)?.[1] ?? "";
-    const drawerHeaderStyles = desktopStyles.match(/\.desktop-file-drawer-header \{([\s\S]*?)\}/)?.[1] ?? "";
+    const drawerHeaderStyles = treeHeaderStyles.match(/\.file-tree-header \{([\s\S]*?)\}/)?.[1] ?? "";
     const dockStyles = desktopStyles.match(/\.app-main\.file-workspace-capable \{([\s\S]*?)\n\}/)?.[1] ?? "";
 
     expect(workspaceStyles).not.toMatch(/position:\s*absolute/);

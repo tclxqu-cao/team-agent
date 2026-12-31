@@ -20,6 +20,19 @@ describe("SidebarSessionRow", () => {
     expect(html).toContain("删除会话：当前标题");
   });
 
+  it("draws the running dot on custom Bot avatars alongside the latest input", () => {
+    const html = renderToStaticMarkup(createElement(SidebarSessionRow, {
+      session: { id: "personal-agent:sample", title: "巡检员", visualState: "running", statusLabel: "运行中",
+        active: true, occupiedExternally: false, canDelete: false },
+      preview: { text: "检查今天的任务", dateTime: "", time: "" },
+      previewAvatar: status => createElement("span", { className: "kind-bot" }, "Bot", status),
+      onSelect: () => {},
+    }));
+    expect(html).toContain('kind-bot">Bot<span class="sidebar-status-dot is-running');
+    expect(html).toContain('aria-label="运行中"');
+    expect(html).toContain("检查今天的任务");
+  });
+
   it("uses the unread color only for an unviewed completion", () => {
     const session = {
       id: "new-result", title: "New result", visualState: "completed" as const, statusLabel: "执行完成",

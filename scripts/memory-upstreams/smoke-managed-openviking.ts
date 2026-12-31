@@ -4,8 +4,8 @@ import { access, mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { startMemoryRuntime } from "../../packages/memory-runtime/src/index.ts";
-import { configuredMemoryService, configuredExtractionQueue, DocumentMemory } from "../../packages/memory-providers/src/index.ts";
+import { startMemoryRuntime } from "../../packages/capabilities/memory/runtime/src/index.ts";
+import { configuredMemoryService, configuredExtractionQueue, DocumentMemory } from "../../packages/capabilities/memory/providers/src/index.ts";
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);

@@ -8,8 +8,8 @@ export interface RepairProposal { reason: string; edits: SourceEdit[]; reproduct
 const protectedPath = /(?:^|\/)(?:__tests__|node_modules|\.git)(?:\/|$)|\.(?:test|spec)\.|run-checkpoint|RunCheckpointStore|\/permissions\.ts$/;
 
 export function validateEditablePath(file: string): void {
-  const caLoop = file === 'packages/ca-agent/src/application/run/AgentLoop.ts' ||
-    file === 'packages/ca-agent/src/application/run/ContextCompactor.ts';
+  const caLoop = file === 'packages/agents/ca-agent/src/application/run/AgentLoop.ts' ||
+    file === 'packages/agents/ca-agent/src/application/run/ContextCompactor.ts';
   if ((!file.startsWith('packages/core/src/') && !caLoop) || !file.endsWith('.ts') ||
       file.includes('\\') || file.split('/').some(part => part === '..' || part === '.') ||
       protectedPath.test(file)) throw new Error(`Protected or invalid repair path: ${file}`);
@@ -31,7 +31,7 @@ export async function snapshotSource(repo: string, destination: string): Promise
     await git(repo, ['read-tree', '--empty'], env);
     // Include new source modules used by the current dirty Harness, not output/runtime files.
     const caSources = [
-      'packages/ca-agent/src', 'packages/ca-agent/package.json',
+      'packages/agents/ca-agent/src', 'packages/agents/ca-agent/package.json',
     ];
     const presentCaSources = await Promise.all(caSources.map(async file => (await lstat(join(repo, file)).catch(() => null)) ? file : null));
     await git(repo, ['add', '--', 'packages/core/src', 'packages/core/package.json', 'packages/core/tsconfig.json',
@@ -51,7 +51,7 @@ export async function forkVersion(repo: string, base: string, destination: strin
 
 /** Dependencies stay read-only during verification; no candidate-controlled install scripts. */
 export async function linkDependencies(source: string, candidate: string): Promise<void> {
-  for (const folder of ['node_modules', 'packages/core/node_modules', 'packages/ca-agent/node_modules']) {
+  for (const folder of ['node_modules', 'packages/core/node_modules', 'packages/agents/ca-agent/node_modules']) {
     const original = join(source, folder);
     try { await lstat(original); } catch { continue; }
     await mkdir(dirname(join(candidate, folder)), { recursive: true });

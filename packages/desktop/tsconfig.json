@@ -2,14 +2,15 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "outDir": "./dist",
+    "baseUrl": ".",
     "noEmit": true,
     "allowJs": true,
     "jsx": "react-jsx",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "paths": {
-      "@agent/computer-use": ["../computer-use/src"],
-      "@agent/computer-use/*": ["../computer-use/src/*"],
+      "@agent/computer-use": ["../capabilities/computer-use/src"],
+      "@agent/computer-use/*": ["../capabilities/computer-use/src/*"],
       "@agent/core": ["../core/src"],
       "@agent/core/*": ["../core/src/*"]
     }

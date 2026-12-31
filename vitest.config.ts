@@ -2,10 +2,12 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  resolve: { alias: {
-    "@agent/core/browser": fileURLToPath(new URL("./packages/core/src/browser.ts", import.meta.url)),
-    "ca-agent/host": fileURLToPath(new URL("./packages/ca-agent/src/interfaces/host/index.ts", import.meta.url)),
-  } },
+  resolve: { alias: [
+    { find: "@agent/core/browser", replacement: fileURLToPath(new URL("./packages/core/src/browser.ts", import.meta.url)) },
+    { find: /^@agent\/remote-desktop$/, replacement: fileURLToPath(new URL("./packages/capabilities/remote-desktop/index.ts", import.meta.url)) },
+    { find: /^@agent\/remote-desktop\/producer$/, replacement: fileURLToPath(new URL("./packages/capabilities/remote-desktop/producer.ts", import.meta.url)) },
+    { find: "ca-agent/host", replacement: fileURLToPath(new URL("./packages/agents/ca-agent/src/interfaces/host/index.ts", import.meta.url)) },
+  ] },
   test: {
     globals: true,
     environment: "node",

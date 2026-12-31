@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+const sessionOutput = readFileSync(new URL("../../lib/session-execution/apply-session-output.ts", import.meta.url), "utf8");
+const queueActions = readFileSync(new URL("../../lib/chat/use-session-queue.ts", import.meta.url), "utf8");
+const historySync = readFileSync(new URL("../../lib/session-history/use-session-history-sync.ts", import.meta.url), "utf8");
+const attachments = readFileSync(new URL("../../lib/composer/use-composer-attachments.ts", import.meta.url), "utf8");
+const permissions = readFileSync(new URL("../../lib/composer/session-permissions.ts", import.meta.url), "utf8");
+const queue = readFileSync(new URL("./QueuedMessages.tsx", import.meta.url), "utf8");
 const chatView = readFileSync(new URL("./ChatView.tsx", import.meta.url), "utf8");
 const desktopMain = readFileSync(new URL("../../../../../desktop/renderer/main.tsx", import.meta.url), "utf8");
 const webMain = readFileSync(
@@ -11,15 +17,18 @@ const css = readFileSync(new URL("../../styles/composer.css", import.meta.url), 
 const globalCss = readFileSync(new URL("../../styles/global.css", import.meta.url), "utf8");
 
 describe("shared Electron and Web composer", () => {
-  it("allows sending recognized text while recording and cancels late dictation before submission", () => {
-    const send = chatView.slice(chatView.indexOf("  const handleSend = async"), chatView.indexOf("  const handleSuggestionSend"));
-    expect(send).toContain("dictationGenerationRef.current += 1");
-    expect(send).toContain("if (handle?.cancel) handle.cancel()");
-    expect(send.indexOf("dictationGenerationRef.current += 1")).toBeLessThan(send.indexOf("handle.cancel()"));
-    expect(send.indexOf("handle.cancel()")).toBeLessThan(send.indexOf("submitChatMessage"));
-    const button = chatView.slice(chatView.indexOf("onClick={handleSend}"), chatView.indexOf("onClick={handleSend}") + 300);
-    expect(button).not.toContain("disabled={isRecording");
-    expect(button).toContain("!input.trim()");
+  it("ignores late uploads after cancellation, a conversation switch or a draft edit", () => {
+    const send = attachments.slice(attachments.indexOf("  const handleSend = async"));
+    const upload = send.indexOf("await encodePromptAttachments");
+    const guard = send.indexOf("controller.signal.aborted || composerScopeRef.current !== scope");
+    const draft = send.indexOf("composerDraftRef.current.text !== input");
+    expect(upload).toBeGreaterThanOrEqual(0);
+    expect(guard).toBeGreaterThan(upload);
+    expect(draft).toBeGreaterThan(guard);
+    expect(send.indexOf("submitLatest.current(createComposerSubmission")).toBeGreaterThan(draft);
+    const button = chatView.slice(chatView.indexOf("onClick={handleSend}"), chatView.indexOf('className="web-native-send-button"'));
+    expect(button).toContain("disabled={uploadPercent !== null");
+    expect(button).toContain("!input.trim() && !pendingImages.length && !attachedFiles.length");
   });
   it("renders one multiline structure without a runtime branch", () => {
     expect(chatView).toContain('className="composer-text-input web-native-composer-textarea"');
@@ -100,31 +109,31 @@ describe("shared Electron and Web composer", () => {
   });
 
   it("preserves every composer capability in the shared toolbar", () => {
-    expect(chatView).toContain("附件 / 图片");
-    expect(chatView).toContain("语音输入");
+    expect(chatView).toContain('aria-label="添加附件或图片"');
+    expect(chatView).not.toContain("startDictation");
     expect(chatView).not.toContain("粘贴截图");
-    expect(chatView).toContain('window.addEventListener("paste", handlePaste)');
+    expect(chatView).toContain('onPaste={handleChatPaste}');
     expect(chatView).toContain('type="file"');
     expect(chatView).toContain("fileInputRef.current?.click()");
     expect(chatView).toContain('className="web-native-context-control"');
     expect(chatView).toContain("web-native-model-control");
     expect(chatView).toContain('className="web-native-stop-button"');
-    expect(chatView).toContain('aria-label={shouldQueueMessage ? "排队发送" : "发送"}');
+    expect(chatView).toContain('aria-label={creatingSession ? "正在创建会话" : !isParallelComposer && shouldQueueMessage ? "排队发送" : "发送"}');
   });
 
   it("turns files dropped on the composer into attachments instead of navigation", () => {
-    expect(chatView).toContain("const handleFiles = async (files: readonly File[])");
-    expect(chatView).toContain('types.includes("text/uri-list")');
+    expect(attachments).toContain("const handleFiles = async (files: readonly File[])");
+    expect(attachments).toContain('types.includes("text/uri-list")');
     expect(chatView).toContain("onDragOverCapture={handleComposerDragOver}");
     expect(chatView).toContain("onDropCapture={handleComposerDrop}");
-    expect(chatView).toContain("event.dataTransfer.dropEffect = canSubmitComposer ? \"copy\" : \"none\"");
-    expect(chatView).toContain("void handleFiles(Array.from(event.dataTransfer.files))");
+    expect(attachments).toContain("event.dataTransfer.dropEffect = canSubmitComposer ? \"copy\" : \"none\"");
+    expect(attachments).toContain("void handleFiles(Array.from(event.dataTransfer.files))");
   });
 
   it("groups queued messages and keeps drag, copy, edit, delete, and steer icon actions", () => {
-    const start = chatView.indexOf("{/* Queued messages — shown above input when agent is running */}");
-    const end = chatView.indexOf("{/* Input box */}", start);
-    const queue = chatView.slice(start, end);
+    const start = chatView.indexOf("<QueuedMessages ");
+    const end = chatView.indexOf("{/* Input box */}");
+    expect(end).toBeGreaterThan(start);
     const sortable = readFileSync(new URL("./QueuedMessageList.tsx", import.meta.url), "utf8");
 
     expect(start).toBeGreaterThan(-1);
@@ -175,30 +184,30 @@ describe("shared Electron and Web composer", () => {
 
     expect(chatView).toContain("scheduleQueuedMessageAfterTerminal(eventSid)");
     expect(chatView).toContain("managedRunSessionsRef.current.has(eventSid)");
-    expect(chatView).toContain("await window.agentApi?.getSessionGoals(targetSessionId)");
+    expect(chatView).toContain("await conversationApi?.getSessionGoals(targetSessionId)");
     expect(chatView).toContain("if (state?.active)");
     expect(chatView).toContain("void startRun(nextQueued, targetSessionId)");
     expect(chatView).toContain("message.isQueued && !message.isGoal && !message.queueItemId");
     expect(chatView).toContain("enqueueSessionMessage");
     expect(chatView).toContain("sessionSummary?.messageQueueVersion === 1");
     expect(chatView).toContain("reconcileDurableQueuedMessages(current, state)");
-    expect(chatView).toContain("reconcileDurableQueuedMessages(baseMessages, detail.goalState)");
-    expect(chatView).toContain("reconcileDurableQueuedMessages(mergedHistory, detail.goalState)");
+    // Both the initial load and a later refresh reconcile the restored history window.
+    expect(historySync.match(/reconcileDurableQueuedMessages\(restoredWindow.messages, detail.goalState\)/g)).toHaveLength(2);
     expect(chatView).not.toContain("reconcileDurableQueuedMessages(current, queuedSessionMessages(state))");
     expect(chatView).not.toContain("state.active?.sourceMessageId === sourceMessageId");
-    expect(chatView).toContain('event.messagePhase === "commentary"');
-    expect(chatView).toContain("applyCodexExecutionEvent(event.turnId");
-    expect(chatView).toContain("steerSessionMessage(targetSessionId, msg.queueItemId)");
+    expect(sessionOutput).toContain('event.messagePhase === "commentary"');
+    expect(sessionOutput).toContain("applyCodexExecutionEvent(event.turnId");
+    expect(queueActions).toContain("steerQueuedMessage(msg, targetSessionId, hasDurableMessageQueue, conversationApi)");
     expect(drain).toMatch(
       /if \(state\?\.active\) \{[\s\S]*?abortRef\.current = false;[\s\S]*?setError\(null\);[\s\S]*?if \(abortRef\.current\) return;/,
     );
   });
 
   it("promotes an accepted durable steer before reconciling the emptied queue", () => {
-    const steerStart = chatView.indexOf("const handleSteer = async");
-    const steerEnd = chatView.indexOf("const handleAbort", steerStart);
-    const steer = chatView.slice(steerStart, steerEnd);
-    const requestIndex = steer.indexOf("await window.agentApi.steerSessionMessage");
+    const steerStart = queueActions.indexOf("const handleSteer = async");
+    const steerEnd = queueActions.indexOf("const beginQueuedMessageEdit", steerStart);
+    const steer = queueActions.slice(steerStart, steerEnd);
+    const requestIndex = steer.indexOf("await steerQueuedMessage(msg, targetSessionId, hasDurableMessageQueue, conversationApi)");
     const promotionIndex = steer.indexOf("markDurableMessageSteered");
     const reconciliationIndex = steer.indexOf("applySessionQueueState");
 
@@ -207,14 +216,14 @@ describe("shared Electron and Web composer", () => {
     expect(promotionIndex).toBeLessThan(reconciliationIndex);
     expect(steer).toContain("steeringQueuedMessageIdsRef.current.has(msgId)");
     expect(steer).toContain("getMessagesForSession(targetSessionId)");
-    expect(chatView).toContain("disabled={steeringQueuedMessageIds.has(msg.id)}");
+    expect(chatView).toContain("disabled={steeringQueuedMessageIds.has(msg.id) || !canSteerQueuedMessage(chatMsg, hasDurableMessageQueue)}");
   });
 
   it("keeps waiting goals out of chat history until they become active", () => {
     expect(chatView).toContain("hideQueuedGoalMessages(");
     expect(chatView).toContain("goalState.queued,");
-    expect(chatView).toContain("const queuedGoal = goalState.queued.find");
-    expect(chatView).toContain("message.id !== queuedGoal.sourceMessageId");
+    expect(queueActions).toContain("const queuedGoal = goalState.queued.find");
+    expect(queueActions).toContain("message.id !== queuedGoal.sourceMessageId");
     expect(chatView).toContain("let optimisticSessionId: string | null = null");
     expect(chatView).toContain("getMessagesForSession(optimisticSessionId)");
     expect(chatView).toContain("message.id !== sourceMessageId");
@@ -222,11 +231,11 @@ describe("shared Electron and Web composer", () => {
   });
 
   it("edits only queued content in place and supports keyboard save or cancel", () => {
-    expect(chatView).toContain("item.isQueued ? { ...item, content } : item");
-    expect(chatView).toContain('event.key === "Enter" && !event.nativeEvent.isComposing');
-    expect(chatView).toContain('event.key === "Escape"');
-    expect(chatView).toContain("currentMessages.filter((item) => item.id !== msgId)");
-    expect(chatView).toContain("copyTextToClipboard(message.content)");
+    expect(queueActions).toContain("item.isQueued ? { ...item, content } : item");
+    expect(queue).toContain('event.key === "Enter" && !event.nativeEvent.isComposing');
+    expect(queue).toContain('event.key === "Escape"');
+    expect(queueActions).toContain("currentMessages.filter((item) => item.id !== msgId)");
+    expect(queueActions).toContain("copyTextToClipboard(message.content)");
     expect(globalCss).toContain(".queued-message-actions");
     expect(globalCss).toContain("flex-shrink: 0");
     expect(globalCss).toContain(".queued-message-edit-input");
@@ -235,8 +244,8 @@ describe("shared Electron and Web composer", () => {
   it("uses the existing shield as the three-mode Customer Agent permission control", () => {
     expect(chatView).toContain("web-native-permission-button");
     expect(chatView).toContain('aria-label="会话权限模式"');
-    expect(chatView).toContain("请求批准");
-    expect(chatView).toContain("帮我批准");
+    expect(permissions).toContain("请求批准");
+    expect(permissions).toContain("帮我批准");
     expect(chatView).toContain("完全访问权限");
     expect(chatView).toContain("isNativeRuntime ? (");
     expect(css).toContain(".web-native-permission-menu");
@@ -244,8 +253,8 @@ describe("shared Electron and Web composer", () => {
   });
 
   it("allows a fresh session to choose permission before its first message", () => {
-    expect(chatView).toContain("if (!viewSessionId || !window.agentApi?.setSessionPermissionMode) return;");
-    expect(chatView).toContain("window.agentApi.setSessionPermissionMode(created.id, permissionMode)");
+    expect(chatView).toContain("if (!viewSessionId || !conversationApi?.setSessionPermissionMode) return;");
+    expect(chatView).toContain("conversationApi.setSessionPermissionMode(created.id, permissionMode)");
     expect(chatView).toContain("disabled={isSavingPermission || (usesNativePermissions && (!viewSessionId");
   });
 

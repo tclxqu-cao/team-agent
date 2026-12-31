@@ -1,7 +1,7 @@
 import { useMotionPresence } from "../../../motion/presence";
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { modelQuotaSummary } from "../settings/ModelQuota";
+import { modelQuotaSummary } from "../settings/models/ModelQuota";
 import { useModelQuotas } from "../../lib/settings/use-model-quotas";
 
 export interface ComposerModelPickerHandle {

@@ -25,10 +25,12 @@ import { DesktopComputerRuntime } from "./computer-use/desktop-computer-runtime.
 import { DesktopInputAdapter } from "./computer-use/desktop-input-adapter.js";
 import { displayForComputerCapture, ElectronScreenCaptureAdapter } from "./computer-use/electron-screen-capture-adapter.js";
 import { MacAccessibilityAdapter } from "./computer-use/mac-accessibility-adapter.js";
-import { readDesktopLiveState, writeDesktopLiveState } from "./live-view/desktop-live-state.js";
+import { DesktopCloudAccount } from "./cloud-account.js";
+import type { CloudDesktopCredentials, CloudDesktopPhoneCodeRequest } from "@agent/shared/contracts/desktop-connection";
+import { readDesktopLiveState, writeDesktopLiveState } from "@agent/remote-desktop/producer";
 import { DesktopLiveCliProxy } from "./live-view/desktop-live-cli-proxy.js";
 import { MeshStatusProxy } from "./service/mesh-status-proxy.js";
-import { SharedServiceConnection } from "./service/shared-service.js";
+import { readRemoteDesktopTarget, SharedServiceConnection } from "./service/shared-service.js";
 import { DesktopRendererWindows, newSessionWindowQuery } from "./workspaces/new-session-window.js";
 import { openVideoWindow } from "./live-view/video-window.js";
 import { DesktopCodexSharingSetup } from "./runtime/codex-sharing-setup.js";
@@ -48,7 +50,6 @@ import { artifactApplicationPicker, artifactOpenChoices, launchArtifactApplicati
 import { httpLink, installMessageLinkPopups, listInstalledBrowsers } from "./file-workspace/message-link-browser.js";
 import { supportsArtifactBrowserPreview } from "../shared/artifact-preview-types.js";
 import { AIHubManager, type HubPaneRect } from "./ai-hub/manager.js";
-import { registerTaskPanePageIpc } from "./workspaces/task-pane-pages.js";
 import { normalizeRelayImages, startAiHubRelay, type AiHubRelay } from "./ai-hub/relay.js";
 import { BrowserProfileImporter, HUB_PROFILE_DIR_NAME } from "./ai-hub/browser-profile-importer.js";
 import { ProfileImportStateStore } from "./ai-hub/import-state.js";
@@ -152,7 +153,6 @@ const aiHubManager = new AIHubManager({
   chromeBridge: chromeHubBridge,
   requestBrowserLogin: (siteId) => { void openAiHubInChrome(siteId).catch(() => {}); },
 });
-registerTaskPanePageIpc(ipcMain, aiHubManager, () => mainWindow);
 aiHubManager.subscribe((event) => {
   mainWindow?.webContents.send("hub:event", event);
 });
@@ -177,6 +177,30 @@ const appIconPath = [
   join(process.resourcesPath, "app.asar.unpacked", "assets", "app-icon.png"),
 ].find((candidate) => existsSync(candidate));
 const sharedService = new SharedServiceConnection(join(app.getPath("userData"), "shared-service.json"));
+const cloudAccount = new DesktopCloudAccount(() => sharedService.serviceDataDir(), {
+  devService: app.isPackaged ? undefined : {
+    nodePath: process.execPath,
+    cliPath: resolve(app.getAppPath(), "../cli/bin/agentroam.mjs"),
+    async resolveDataDir(selectedDataDir) {
+      const response = await sharedService.json("/api/desktop/identity", "GET");
+      if (response.status !== 200) return;
+      const identity = JSON.parse(response.body) as { dataDir?: string; devAccountDataDir?: string };
+      if (identity.dataDir === selectedDataDir && typeof identity.devAccountDataDir === "string") return identity.devAccountDataDir;
+    },
+  },
+});
+async function cloudAccountRequest(method: "GET" | "POST" | "DELETE", credentials?: CloudDesktopCredentials | (CloudDesktopPhoneCodeRequest & { operation: "send-phone-code" })) {
+  const response = await sharedService.json("/api/desktop/cloud-account", method,
+    method === "POST" ? JSON.stringify(credentials) : undefined);
+  if (response.status === 404 || response.status === 501) {
+    if (method === "GET") return cloudAccount.status();
+    if (method === "DELETE") return cloudAccount.logout();
+    throw new Error("本地网关或账号服务器还不支持桌面直接登录，请检查版本。");
+  }
+  const body = JSON.parse(response.body);
+  if (response.status !== 200) throw new Error(body.message || "服务器账号操作失败");
+  return body;
+}
 const rendererWindows = new DesktopRendererWindows(id => sharedService.stop(id));
 const notificationSubscription = new DesktopNotificationSubscription(sharedService, join(app.getPath("userData"), "notification-cursors.json"), (n, prefs, serviceId, onRead) => taskCompletionNotifier.notifyPersistent(n, prefs, serviceId, onRead), error => globalLogger.warn("Notification subscription failed", error));
 const runtimeBootstrap = new DesktopRuntimeBootstrap(app.isPackaged, process.resourcesPath);
@@ -242,6 +266,22 @@ ipcMain.handle("service:select", async (event, id: string) => {
   await desktopLiveProxy.refresh().catch(() => undefined);
   return selected;
 });
+ipcMain.handle("service:cloud-account-status", (event) => {
+  trustedServiceSender(event);
+  return cloudAccountRequest("GET");
+});
+ipcMain.handle("service:cloud-account-login", (event, credentials: CloudDesktopCredentials) => {
+  trustedServiceSender(event);
+  return cloudAccountRequest("POST", credentials);
+});
+ipcMain.handle("service:cloud-account-send-phone-code", (event, input: CloudDesktopPhoneCodeRequest) => {
+  trustedServiceSender(event);
+  return cloudAccountRequest("POST", { operation: "send-phone-code", phone: input.phone, purpose: input.purpose });
+});
+ipcMain.handle("service:cloud-account-logout", (event) => {
+  trustedServiceSender(event);
+  return cloudAccountRequest("DELETE");
+});
 ipcMain.handle("service:request", (event, path: string, method: string, body?: string | ArrayBuffer) => { trustedServiceSender(event); return sharedService.json(path, method, body); });
 ipcMain.handle("notification:visible", (event, target: { sessionId?: string; taskId?: string }) => { trustedServiceSender(event); taskCompletionNotifier.setVisible({ sessionId: typeof target?.sessionId === "string" ? target.sessionId.slice(0, 400) : undefined, taskId: typeof target?.taskId === "string" ? target.taskId.slice(0, 200) : undefined }); });
 ipcMain.handle("notification:read", (event, id: string, scope: import("./service/shared-service.js").NotificationReadScope) => { trustedServiceSender(event); return sharedService.readNotification(id, scope); });
@@ -256,7 +296,8 @@ ipcMain.handle("service:terminal-open", (event, id: string, mode?: unknown) => {
   const internalId = rendererWindows.streamId(event, id);
   return sharedService.openTerminal(internalId, frame => {
     if (!event.sender.isDestroyed()) event.sender.send("service:terminal-frame", { ...frame, id });
-  }, mode === "desktop-preview" ? mode : "terminal");
+  }, mode === "desktop-preview" || mode === "remote-desktop" || mode === "local-remote-desktop" ? mode : "terminal",
+  mode === "remote-desktop" ? readRemoteDesktopTarget(event.senderFrame!.url) : undefined);
 });
 ipcMain.handle("service:terminal-send", (event, id: string, data: unknown) => {
   sharedService.sendTerminal(rendererWindows.streamId(event, id), data);
@@ -330,7 +371,13 @@ function setupRendererLinkPopups(window: import("electron").BrowserWindow): void
   browserSession.setPermissionCheckHandler(() => false);
   browserSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   installMessageLinkPopups(window, BrowserWindow, browserSession);
-  window.webContents.on("will-navigate", event => event.preventDefault());
+  window.webContents.on("will-navigate", event => {
+    const target = new URL(event.url);
+    target.search = "";
+    target.hash = "";
+    const entry = rendererDevUrl ? new URL(rendererDevUrl) : pathToFileURL(rendererEntryFile);
+    if (window !== mainWindow || target.href !== entry.href) event.preventDefault();
+  });
   window.webContents.on("will-redirect", event => event.preventDefault());
 }
 

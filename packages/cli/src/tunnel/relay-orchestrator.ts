@@ -3,7 +3,7 @@ import type { PlatformTarget } from "../platform.js";
 import { ensureCloudflared } from "../cloudflared/installer.js";
 import { CloudflareTunnelProvider } from "./cloudflare-provider.js";
 import { CustomCommandTunnelProvider } from "./custom-command-provider.js";
-import { readDefaultRelayUrl, SelfHostedTunnelProvider } from "./self-hosted-provider.js";
+import { hasCloudRelayAccount, readDefaultRelayUrl, RelayAccountError, SelfHostedTunnelProvider } from "./self-hosted-provider.js";
 import { PinggyTunnelProvider } from "./pinggy-provider.js";
 import { waitForPublicReadiness } from "./public-readiness.js";
 import type { TunnelHandle, TunnelProvider } from "./tunnel-provider.js";
@@ -17,7 +17,7 @@ export interface RelaySelection {
   tunnel: TunnelHandle | null;
   publicUrl: string;
   provider: PublicProviderName | "lan";
-  failures: Array<{ provider: PublicProviderName; message: string }>;
+  failures: Array<{ provider: PublicProviderName; message: string; retryable?: boolean }>;
 }
 
 export interface RelayOrchestratorOptions {
@@ -36,19 +36,25 @@ export interface RelayOrchestratorOptions {
   readiness?: typeof waitForPublicReadiness;
 }
 
-export function resolveRelayProvider(cli: Pick<CliOptions, "relay" | "relayUrl">, relayUrl?: string | null): PublicProviderName {
-  if (cli.relay !== "auto") return cli.relay;
-  const url = relayUrl === undefined ? cli.relayUrl ?? readDefaultRelayUrl() : relayUrl;
-  return url ? "self-hosted" : "cloudflare";
+function resolveRelay(cli: Pick<CliOptions, "relay" | "relayUrl" | "dataDir">) {
+  const { relay, relayUrl: configuredUrl } = cli;
+  const allowsAccountRelay = relay === "auto" || relay === "self-hosted";
+  const relayUrl = configuredUrl ?? (allowsAccountRelay ? readDefaultRelayUrl() : null);
+  const useAccountRelay = !configuredUrl && allowsAccountRelay && hasCloudRelayAccount(cli.dataDir);
+  const defaultProvider = relayUrl || useAccountRelay ? "self-hosted" : "cloudflare";
+  const providerName = relay === "auto" ? defaultProvider : relay;
+  return { providerName, relayUrl, useAccountRelay };
+}
+
+export function resolveRelayProvider(cli: Pick<CliOptions, "relay" | "relayUrl" | "dataDir">): PublicProviderName {
+  return resolveRelay(cli).providerName;
 }
 
 export async function selectRelay(options: RelayOrchestratorOptions): Promise<RelaySelection> {
   options.signal.throwIfAborted();
   if (options.cli.localOnly) return { tunnel: null, publicUrl: options.lanUrl, provider: "lan", failures: [] };
 
-  const { relay, relayUrl: configuredUrl } = options.cli;
-  const relayUrl = configuredUrl ?? (relay === "auto" || relay === "self-hosted" ? readDefaultRelayUrl() : null);
-  const providerName = resolveRelayProvider(options.cli, relayUrl);
+  const { providerName, relayUrl, useAccountRelay } = resolveRelay(options.cli);
   const failures: RelaySelection["failures"] = [];
   const readiness = options.readiness ?? waitForPublicReadiness;
 
@@ -61,7 +67,7 @@ export async function selectRelay(options: RelayOrchestratorOptions): Promise<Re
   const signal = AbortSignal.any([options.signal, deadline.signal]);
   try {
     return await withAbortSignal(async () => {
-      const provider = await createProvider(providerName, options, relayUrl);
+      const provider = await createProvider(providerName, options, relayUrl, useAccountRelay);
       signal.throwIfAborted();
       const handle = await provider.start({ localUrl: options.localUrl, signal, log: options.log });
       if (signal.aborted) {
@@ -79,7 +85,7 @@ export async function selectRelay(options: RelayOrchestratorOptions): Promise<Re
     if (attempt.tunnel) await withAbortSignal(() => attempt.tunnel!.close(), AbortSignal.timeout(3_000)).catch(() => {});
     options.signal.throwIfAborted();
     const message = error instanceof Error ? error.message : String(error);
-    failures.push({ provider: providerName, message });
+    failures.push({ provider: providerName, message, ...(error instanceof RelayAccountError && { retryable: false }) });
     options.onFailure?.(providerName, message);
   } finally {
     clearTimeout(timer);
@@ -88,12 +94,12 @@ export async function selectRelay(options: RelayOrchestratorOptions): Promise<Re
   return { tunnel: null, publicUrl: options.lanUrl, provider: "lan", failures };
 }
 
-async function createProvider(name: PublicProviderName, options: RelayOrchestratorOptions, relayUrl: string | null): Promise<TunnelProvider> {
+async function createProvider(name: PublicProviderName, options: RelayOrchestratorOptions, relayUrl: string | null, useAccountRelay: boolean): Promise<TunnelProvider> {
   const override = options.providerFactories?.[name];
   if (override) return await override();
   if (name === "self-hosted") {
-    if (!relayUrl) throw new Error("自建 HTTPS 入口地址未配置");
-    return new SelfHostedTunnelProvider(relayUrl, options.cli.dataDir);
+    if (!relayUrl && !useAccountRelay) throw new Error("自建 HTTPS 入口地址未配置");
+    return new SelfHostedTunnelProvider(relayUrl, options.cli.dataDir, undefined, useAccountRelay);
   }
   if (name === "cloudflare") {
     const executable = await ensureCloudflared(options.target, options.cli.dataDir);

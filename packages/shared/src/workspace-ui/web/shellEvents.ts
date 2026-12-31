@@ -11,6 +11,23 @@ export const OPEN_BROWSER_LIVE_EVENT = "agentroam:open-browser-live";
 
 /** Open the shared settings dialog from the browser shell's permanent menu. */
 export const OPEN_SETTINGS_EVENT = "agentroam:open-settings";
+export const CLOSE_SETTINGS_EVENT = "agentroam:close-settings";
+
+/** Open the current computer in the same tab strip as the conversation. */
+export const OPEN_REMOTE_DESKTOP_TAB_EVENT = "agentroam:open-remote-desktop-tab";
+
+/** Open the browser shell's file manager from the embedded conversation. */
+export const OPEN_FILE_MANAGER_EVENT = "agentroam:open-file-manager";
+
+export const WEB_SETTINGS_PANE_EVENT = "agentroam:web-settings-pane";
+export const embeddedWebSettings = ["computers", "codex-check", "install", "update"] as const;
+export type EmbeddedWebSetting = typeof embeddedWebSettings[number];
+
+export function isEmbeddedWebSetting(value: unknown): value is EmbeddedWebSetting {
+  return typeof value === "string" && embeddedWebSettings.some(key => key === value);
+}
+
+export const WEB_SETTINGS_ACTION_EVENT = "agentroam:web-settings-action";
 
 /** Ask the outer web shell to hide its tab bar while a phone settings dialog fills an embedded frame. */
 export const SETTINGS_FULLSCREEN_EVENT = "agentroam:settings-fullscreen";

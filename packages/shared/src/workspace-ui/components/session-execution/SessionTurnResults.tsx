@@ -91,7 +91,13 @@ function TurnFileRow({ file, onLoadResult, onOpenArtifact, trailing }: {
   const name = turnFileName(file.path);
   const { artifactLabel } = file;
   const latestChange = file.changes?.at(-1);
-  const line = latestChange?.operation !== "delete" && latestChange?.patch ? firstChangedFileLine(latestChange.patch) : undefined;
+  const openFile = latestChange?.operation === "delete" ? undefined : onOpenArtifact;
+  const line = latestChange?.patch && openFile ? firstChangedFileLine(latestChange.patch) : undefined;
+  const Icon = artifactLabel ? FileText : FileDiff;
+  const fileTitle = <>
+    <Icon size={14} aria-hidden="true" /><span className="turn-results__label">{name}</span>
+    {!artifactLabel && file.changes && <TurnChangeStats changes={file.changes} />}
+  </>;
   const changeAction = {
     "aria-expanded": showChanges,
     "aria-controls": changeId,
@@ -100,26 +106,23 @@ function TurnFileRow({ file, onLoadResult, onOpenArtifact, trailing }: {
   };
   return <div className="turn-results__file">
     <div className="turn-results__file-row">
-      {artifactLabel && onOpenArtifact ? <MessageArtifactLink path={file.path} label={artifactLabel} line={line} onOpen={onOpenArtifact}>
-        <FileText size={14} aria-hidden="true" /><span className="turn-results__label">{name}</span>
+      {openFile ? <MessageArtifactLink path={file.path} label={artifactLabel || name} line={line}
+        purpose={artifactLabel ? undefined : "source"} onOpen={openFile}>
+        {fileTitle}
       </MessageArtifactLink> : file.changes && <button className="turn-results__file-title" type="button" title={file.path} {...changeAction}>
-        <FileDiff size={14} aria-hidden="true" /><span className="turn-results__label">{name}</span>
-        <TurnChangeStats changes={file.changes} />
+        {fileTitle}
       </button>}
       <div className="turn-results__file-controls">
-        {!artifactLabel && line && onOpenArtifact && <button type="button" className="turn-results__source-line"
-          aria-label={`预览 ${name}，第 ${line} 行`} title={`预览第 ${line} 行`}
-          onClick={() => onOpenArtifact(file.path, line)}>L{line}</button>}
-        {onOpenArtifact && latestChange?.operation !== "delete" && (artifactLabel || latestChange) && (
+        {openFile && (
           <ArtifactFileActions key={file.path} path={file.path} label={artifactLabel || name} />
         )}
-        {artifactLabel && onOpenArtifact && file.changes && <button className="turn-results__file-action" type="button"
+        {openFile && file.changes && <button className="turn-results__file-action" type="button"
           title={changeAction["aria-label"]} {...changeAction}><FileDiff size={14} aria-hidden="true" /></button>}
         {trailing}
       </div>
     </div>
     {file.changes && <div id={changeId} hidden={!showChanges}>
-      {showChanges && <TurnChangeDetails changes={file.changes} onLoadResult={onLoadResult} onOpenArtifact={onOpenArtifact} />}
+      {showChanges && <TurnChangeDetails changes={file.changes} onLoadResult={onLoadResult} />}
     </div>}
   </div>;
 }

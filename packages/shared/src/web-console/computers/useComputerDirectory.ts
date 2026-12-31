@@ -27,7 +27,7 @@ async function requestDirectory(csrfToken: string, desktopRequest: DirectoryRequ
 }
 
 /** SQLite owns the directory; browser storage only imports old connections and carries legacy pages. */
-export function useComputerDirectory(csrfToken: string, desktopOrigin?: string, desktopRequest?: DirectoryRequest) {
+export function useComputerDirectory(csrfToken: string, desktopOrigin?: string, desktopRequest?: DirectoryRequest, enabled = true) {
   const [computers, setComputers] = useState<SavedComputerConnection[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -52,7 +52,7 @@ export function useComputerDirectory(csrfToken: string, desktopOrigin?: string, 
   }, [desktopOrigin]);
 
   const reload = useCallback(async () => {
-    if (busy.current) return;
+    if (!enabled || busy.current) return;
     const attempt = ++generation.current;
     try {
       const legacy = !imported.current
@@ -66,10 +66,20 @@ export function useComputerDirectory(csrfToken: string, desktopOrigin?: string, 
     } catch (cause) {
       if (mounted.current && attempt === generation.current) setError(cause instanceof Error ? cause.message : "无法读取电脑列表。");
     }
-  }, [apply, csrfToken, desktopOrigin, desktopRequest]);
+  }, [apply, csrfToken, desktopOrigin, desktopRequest, enabled]);
 
   useEffect(() => {
     mounted.current = true;
+    if (!enabled) {
+      setComputers([]);
+      setLoaded(false);
+      setSaving(false);
+      setError("");
+      return () => {
+        mounted.current = false;
+        generation.current++;
+      };
+    }
     void reload();
     const refresh = () => { if (!document.hidden) void reload(); };
     window.addEventListener("focus", refresh);
@@ -80,10 +90,10 @@ export function useComputerDirectory(csrfToken: string, desktopOrigin?: string, 
       window.removeEventListener("focus", refresh); window.removeEventListener("pageshow", refresh);
       window.clearInterval(timer);
     };
-  }, [reload]);
+  }, [enabled, reload]);
 
   const mutate = useCallback(async (method: string, body: unknown) => {
-    if (!loaded || busy.current) throw new Error("电脑列表尚未就绪，请稍后重试。");
+    if (!enabled || !loaded || busy.current) throw new Error("电脑列表尚未就绪，请稍后重试。");
     busy.current = true; generation.current++;
     setSaving(true); setError("");
     try { apply(await requestDirectory(csrfToken, desktopRequest, method, body)); }
@@ -95,7 +105,7 @@ export function useComputerDirectory(csrfToken: string, desktopOrigin?: string, 
       busy.current = false;
       if (mounted.current) setSaving(false);
     }
-  }, [apply, csrfToken, desktopRequest, loaded]);
+  }, [apply, csrfToken, desktopRequest, enabled, loaded]);
 
   const rename = useCallback((origin: string, name: string) => mutate("PATCH", validateComputerConnections([{ origin, name }])[0]), [mutate]);
   const remove = useCallback(async (origin: string) => {

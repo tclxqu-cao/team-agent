@@ -1,8 +1,8 @@
+import { useSettingsScope } from "../settings/layout/SettingsScope";
 import { Plus } from "lucide-react";
 import { SyncButton, useSettingsFilter } from "../settings/NativeSettings";
 import { useState, useEffect } from "react";
 import type { AgentDefinition, ContextPlaceholder, AgentCapabilities } from "../../../contracts/agent-api.d.ts";
-import { useSettingsStore } from "../../stores/settingsStore";
 
 const BUILTIN_TOOLS = [
   { name: "read_file",  label: "读取文件" },
@@ -35,7 +35,7 @@ const btnSmall: React.CSSProperties = {
   border: "1px solid var(--border-default)",
   background: "var(--bg-deep)",
   color: "var(--text-secondary)",
-  fontSize: 12,
+  fontSize: "var(--settings-text-size, 13px)",
   fontWeight: 500,
   cursor: "pointer",
 };
@@ -45,7 +45,7 @@ const btnXs: React.CSSProperties = {
   border: "1px solid var(--border-default)",
   background: "transparent",
   color: "var(--text-muted)",
-  fontSize: 11,
+  fontSize: "var(--settings-text-size, 13px)",
   cursor: "pointer",
 };
 const inputStyle: React.CSSProperties = {
@@ -55,13 +55,13 @@ const inputStyle: React.CSSProperties = {
   border: "1px solid var(--border-default)",
   background: "var(--settings-control, var(--bg-surface))",
   color: "var(--text-primary)",
-  fontSize: 13,
+  fontSize: "var(--settings-text-size, 13px)",
   outline: "none",
   boxSizing: "border-box",
 };
 const labelStyle: React.CSSProperties = {
-  fontSize: 11,
-  fontWeight: 600,
+  fontSize: "var(--settings-text-size, 13px)",
+  fontWeight: 550,
   color: "var(--text-muted)",
   textTransform: "uppercase",
   letterSpacing: "0.06em",
@@ -114,7 +114,9 @@ function AgentForm({
   onSave: (data: Omit<AgentDefinition, "id" | "created" | "updated">) => Promise<void>;
   onCancel: () => void;
 }) {
-  const { profiles } = useSettingsStore();
+  const { api, store: useScopedSettings } = useSettingsScope();
+  const { profiles, loadFromSystem } = useScopedSettings();
+  useEffect(() => { void loadFromSystem(); }, [loadFromSystem]);
   const [skills, setSkills] = useState<Array<{ name: string; description: string }>>([]);
   const [mcpServers, setMcpServers] = useState<Array<{ id: string; name: string }>>([]);
 
@@ -127,11 +129,11 @@ function AgentForm({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!window.agentApi) return;
-    window.agentApi.listSkills().then((list) => {
+    if (!api) return;
+    api.listSkills().then((list) => {
       setSkills((list as Array<{ name: string; description: string }>).filter((s) => s.name));
     }).catch(() => setError("技能列表读取失败，请重新打开编辑器"));
-    window.agentApi.mcpList().then(list => setMcpServers(list.filter(m => m.enabled !== false)))
+    api.mcpList().then(list => setMcpServers(list.filter(m => m.enabled !== false)))
       .catch(() => setError("MCP 列表读取失败，请重新打开编辑器"));
   }, []);
 
@@ -182,8 +184,8 @@ function AgentForm({
     !draft.capabilities.disableTools && (draft.capabilities.enabledTools.length === 0 || draft.capabilities.enabledTools.includes(name));
 
   const sectionHead: React.CSSProperties = {
-    fontSize: 11,
-    fontWeight: 700,
+    fontSize: "var(--settings-section-title-size, 15px)",
+    fontWeight: 650,
     color: "var(--text-muted)",
     textTransform: "uppercase",
     letterSpacing: "0.07em",
@@ -203,7 +205,7 @@ function AgentForm({
           background: "color-mix(in srgb, var(--danger) 8%, var(--settings-card, var(--bg-surface)))",
           border: "1px solid color-mix(in srgb, var(--danger) 25%, var(--border-subtle))",
           color: "var(--danger)",
-          fontSize: 12,
+          fontSize: "var(--settings-detail-size, 12px)",
         }}>{error}</div>
       )}
 
@@ -223,7 +225,7 @@ function AgentForm({
       <div style={{ marginTop: 14 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 5 }}>
           <label style={{ ...labelStyle, marginBottom: 0 }}>角色设定 / 工作指令</label>
-          <span style={{ fontSize: 11, color: "var(--text-muted)", opacity: 0.6 }}>支持 {"{{变量名}}"} 占位符</span>
+          <span style={{ fontSize: "var(--settings-meta-size, 11px)", color: "var(--text-muted)", opacity: 0.6 }}>支持 {"{{变量名}}"} 占位符</span>
         </div>
         <textarea
           value={draft.systemPrompt}
@@ -234,7 +236,7 @@ function AgentForm({
             ...inputStyle,
             resize: "vertical",
             fontFamily: "var(--font-mono)",
-            fontSize: 12,
+            fontSize: "var(--settings-detail-size, 12px)",
             lineHeight: 1.6,
           }}
         />
@@ -246,7 +248,7 @@ function AgentForm({
         <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 8 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr 1fr auto", gap: 6 }}>
             {["变量名", "说明", "默认值", ""].map((h) => (
-              <span key={h} style={{ fontSize: 10, color: "var(--text-muted)", letterSpacing: "0.05em" }}>{h}</span>
+              <span key={h} style={{ fontSize: "var(--settings-meta-size, 11px)", color: "var(--text-muted)", letterSpacing: "0.05em" }}>{h}</span>
             ))}
           </div>
           {draft.contextPlaceholders.map((ph, i) => (
@@ -278,7 +280,7 @@ function AgentForm({
 
       {/* Tools */}
       <div style={{ marginBottom: 14 }}>
-        <p style={{ fontSize: 12, color: "var(--text-secondary)" }}>原生引擎按模型 ID 匹配，使用引擎自己的账号。技能和 MCP 限制适用于 AgentRoam 提供的能力。原生内置工具和轮数限制以角色指令传达。</p>
+        <p style={{ fontSize: "var(--settings-detail-size, 12px)", color: "var(--text-secondary)" }}>原生引擎按模型 ID 匹配，使用引擎自己的账号。技能和 MCP 限制适用于 AgentRoam 提供的能力。原生内置工具和轮数限制以角色指令传达。</p>
         <label style={labelStyle}>内置工具 {draft.capabilities.disableTools ? "（不启用）" : draft.capabilities.enabledTools.length === 0 ? "（全部启用）" : `（${draft.capabilities.enabledTools.length}/${BUILTIN_TOOLS.length}）`}</label>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {BUILTIN_TOOLS.map((t) => {
@@ -293,7 +295,7 @@ function AgentForm({
                   border: on ? "1px solid var(--accent)" : "1px solid var(--border-subtle)",
                   background: on ? "var(--accent-dim)" : "transparent",
                   color: on ? "var(--accent)" : "var(--text-muted)",
-                  fontSize: 12,
+                  fontSize: "var(--settings-detail-size, 12px)",
                   cursor: "pointer",
                   transition: "all 0.12s",
                 }}
@@ -303,7 +305,7 @@ function AgentForm({
             );
           })}
         </div>
-        <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 5, opacity: 0.7 }}>
+        <p style={{ fontSize: "var(--settings-meta-size, 11px)", color: "var(--text-muted)", marginTop: 5, opacity: 0.7 }}>
           点击切换；全选时恢复为"全部启用"
         </p>
       </div>
@@ -326,7 +328,7 @@ function AgentForm({
                     border: on ? "1px solid var(--accent)" : "1px solid var(--border-subtle)",
                     background: on ? "var(--accent-dim)" : "transparent",
                     color: on ? "var(--accent)" : "var(--text-muted)",
-                    fontSize: 12,
+                    fontSize: "var(--settings-detail-size, 12px)",
                     cursor: "pointer",
                     transition: "all 0.12s",
                   }}
@@ -356,7 +358,7 @@ function AgentForm({
                     border: on ? "1px solid var(--accent)" : "1px solid var(--border-subtle)",
                     background: on ? "var(--accent-dim)" : "transparent",
                     color: on ? "var(--accent)" : "var(--text-muted)",
-                    fontSize: 12,
+                    fontSize: "var(--settings-detail-size, 12px)",
                     cursor: "pointer",
                     transition: "all 0.12s",
                   }}
@@ -372,7 +374,7 @@ function AgentForm({
       {/* Advanced */}
       <div style={{ marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: 2 }}>
-          <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: "var(--text-secondary)" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "var(--settings-text-size, 13px)", color: "var(--text-secondary)" }}>
             <input
               type="checkbox"
               checked={draft.isDefault}
@@ -408,6 +410,7 @@ function AgentForm({
 
 // ── Main AgentManager component ──────────────────────────────────────────────
 export default function AgentManager() {
+  const { api } = useSettingsScope();
   const matches = useSettingsFilter();
   const [agents, setAgents] = useState<AgentDefinition[]>([]);
   const [activeAgentIds, setActiveAgentIds] = useState<string[]>([]);
@@ -423,54 +426,54 @@ export default function AgentManager() {
   };
 
   const load = async () => {
-    if (!window.agentApi) return;
-    const list = await window.agentApi.listAgentDefs();
+    if (!api) return;
+    const list = await api.listAgentDefs();
     setAgents(list);
-    const s = await window.agentApi.getSettings();
+    const s = await api.getSettings();
     setActiveAgentIds((s as Record<string, unknown>).activeAgentIds as string[] ?? []);
   };
 
   useEffect(() => { void load(); }, []);
 
   const handleCreate = async (data: Omit<AgentDefinition, "id" | "created" | "updated">) => {
-    await window.agentApi.createAgentDef(data as Record<string, unknown>);
+    await api.createAgentDef(data as Record<string, unknown>);
     setIsNew(false);
     showNotice("智能体已创建");
     await load();
   };
 
   const handleUpdate = async (id: string, data: Omit<AgentDefinition, "id" | "created" | "updated">) => {
-    await window.agentApi.updateAgentDef(id, data as Record<string, unknown>);
+    await api.updateAgentDef(id, data as Record<string, unknown>);
     setEditingId(null);
     showNotice("保存成功");
     await load();
   };
 
   const handleDelete = async (id: string) => {
-    await window.agentApi.deleteAgentDef(id);
+    await api.deleteAgentDef(id);
     if (editingId === id) setEditingId(null);
     showNotice("已删除");
     await load();
   };
 
   const handleSetActive = async (id: string) => {
-    const result = await window.agentApi.setActiveAgentDef(id);
+    const result = await api.setActiveAgentDef(id);
     const newIds = (result as Record<string, unknown>).activeAgentIds as string[] ?? [];
     setActiveAgentIds(newIds);
     showNotice(newIds.includes(id) ? "输入框可选" : "已从输入框隐藏");
   };
 
   return (
-    <div className="settings-page">
+    <div className="settings-page settings-page--stacked">
       {notice && (
         <div style={{
-          marginBottom: 16,
+          marginBottom: "var(--settings-block-margin, 16px)",
           padding: "8px 14px",
           borderRadius: 8,
           border: noticeType === "success" ? "1px solid color-mix(in srgb, var(--success) 35%, var(--border-subtle))" : "1px solid color-mix(in srgb, var(--danger) 35%, var(--border-subtle))",
           background: noticeType === "success" ? "color-mix(in srgb, var(--success) 8%, var(--settings-card, var(--bg-surface)))" : "color-mix(in srgb, var(--danger) 8%, var(--settings-card, var(--bg-surface)))",
           color: noticeType === "success" ? "var(--success)" : "var(--danger)",
-          fontSize: 13,
+          fontSize: "var(--settings-text-size, 13px)",
         }}>{notice}</div>
       )}
 
@@ -487,10 +490,10 @@ export default function AgentManager() {
           borderRadius: "var(--radius-sm)",
           border: "1px solid var(--border-default)",
           overflow: "hidden",
-          marginBottom: 16,
+          marginBottom: "var(--settings-block-margin, 16px)",
         }}>
           <div style={{ padding: "10px 16px", background: "var(--settings-card, var(--bg-surface))", display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)" }}>新建智能体</span>
+            <span style={{ fontSize: "var(--settings-text-size, 13px)", fontWeight: 600, color: "var(--text-secondary)" }}>新建智能体</span>
           </div>
           <AgentForm
             initial={{}}
@@ -502,7 +505,7 @@ export default function AgentManager() {
       )}
 
       {/* Agent list */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--settings-section-gap, 10px)" }}>
         {agents.length === 0 && !isNew && (
           <div style={{
             padding: "28px 20px",
@@ -510,7 +513,7 @@ export default function AgentManager() {
             border: "1px dashed var(--border-subtle)",
             textAlign: "center",
             color: "var(--text-muted)",
-            fontSize: 13,
+            fontSize: "var(--settings-text-size, 13px)",
           }}>
             暂无智能体配置，点击「新建智能体」开始创建
           </div>
@@ -550,34 +553,34 @@ export default function AgentManager() {
 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>{agent.name}</span>
-                    {isActive && <span style={{ fontSize: 10, fontWeight: 700, color: "var(--accent)", background: "var(--settings-selected, var(--accent-dim))", padding: "1px 6px", borderRadius: 4, letterSpacing: "0.05em" }}>可选</span>}
-                    {agent.isDefault && <span style={{ fontSize: 10, color: "var(--text-muted)", background: "var(--bg-deep)", padding: "1px 6px", borderRadius: 4 }}>默认</span>}
+                    <span style={{ fontSize: "var(--settings-text-size, 13px)", fontWeight: 600, color: "var(--text-primary)" }}>{agent.name}</span>
+                    {isActive && <span style={{ fontSize: "var(--settings-meta-size, 11px)", fontWeight: 700, color: "var(--accent)", background: "var(--settings-selected, var(--accent-dim))", padding: "1px 6px", borderRadius: 4, letterSpacing: "0.05em" }}>可选</span>}
+                    {agent.isDefault && <span style={{ fontSize: "var(--settings-meta-size, 11px)", color: "var(--text-muted)", background: "var(--bg-deep)", padding: "1px 6px", borderRadius: 4 }}>默认</span>}
                   </div>
                   {agent.description && (
-                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <div style={{ fontSize: "var(--settings-detail-size, 12px)", color: "var(--text-muted)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {agent.description}
                     </div>
                   )}
                   {/* Capability badges */}
                   <div style={{ display: "flex", gap: 5, marginTop: 5, flexWrap: "wrap" }}>
                     {agent.capabilities.profileId && (
-                      <span style={{ fontSize: 10, padding: "1px 7px", borderRadius: 10, background: "var(--settings-selected, var(--accent-dim))", color: "var(--accent)", border: "1px solid color-mix(in srgb, var(--accent) 15%, var(--border-subtle))" }}>
+                      <span style={{ fontSize: "var(--settings-meta-size, 11px)", padding: "1px 7px", borderRadius: 10, background: "var(--settings-selected, var(--accent-dim))", color: "var(--accent)", border: "1px solid color-mix(in srgb, var(--accent) 15%, var(--border-subtle))" }}>
                         自定义模型
                       </span>
                     )}
                     {agent.capabilities.enabledTools.length > 0 && (
-                      <span style={{ fontSize: 10, padding: "1px 7px", borderRadius: 10, background: "var(--bg-deep)", color: "var(--text-muted)", border: "1px solid var(--border-subtle)" }}>
+                      <span style={{ fontSize: "var(--settings-meta-size, 11px)", padding: "1px 7px", borderRadius: 10, background: "var(--bg-deep)", color: "var(--text-muted)", border: "1px solid var(--border-subtle)" }}>
                         {agent.capabilities.enabledTools.length} 工具
                       </span>
                     )}
                     {agent.capabilities.enabledSkills.length > 0 && (
-                      <span style={{ fontSize: 10, padding: "1px 7px", borderRadius: 10, background: "var(--bg-deep)", color: "var(--text-muted)", border: "1px solid var(--border-subtle)" }}>
+                      <span style={{ fontSize: "var(--settings-meta-size, 11px)", padding: "1px 7px", borderRadius: 10, background: "var(--bg-deep)", color: "var(--text-muted)", border: "1px solid var(--border-subtle)" }}>
                         {agent.capabilities.enabledSkills.length} 技能
                       </span>
                     )}
                     {agent.contextPlaceholders.length > 0 && (
-                      <span style={{ fontSize: 10, padding: "1px 7px", borderRadius: 10, background: "var(--bg-deep)", color: "var(--text-muted)", border: "1px solid var(--border-subtle)" }}>
+                      <span style={{ fontSize: "var(--settings-meta-size, 11px)", padding: "1px 7px", borderRadius: 10, background: "var(--bg-deep)", color: "var(--text-muted)", border: "1px solid var(--border-subtle)" }}>
                         {agent.contextPlaceholders.length} 变量
                       </span>
                     )}

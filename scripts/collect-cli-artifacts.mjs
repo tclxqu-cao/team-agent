@@ -8,10 +8,10 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const output = resolve(root, "dist/cli-release");
 const packageDirectories = [
   "packages/cli",
-  "packages/runtime-darwin-arm64",
-  "packages/runtime-win32-x64",
-  "packages/cloudflared-darwin-arm64",
-  "packages/cloudflared-win32-x64",
+  "packages/distribution/runtime/darwin-arm64",
+  "packages/distribution/runtime/win32-x64",
+  "packages/distribution/cloudflared/darwin-arm64",
+  "packages/distribution/cloudflared/win32-x64",
 ];
 
 await rm(output, { recursive: true, force: true });

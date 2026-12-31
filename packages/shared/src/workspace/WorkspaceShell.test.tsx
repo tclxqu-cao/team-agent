@@ -25,4 +25,14 @@ describe("shared workspace shell", () => {
     expect(activeTab).toContain('aria-label="关闭我的 Bot"');
     expect(html).toMatch(/<nav[^>]*>.*<button>更多功能<\/button><\/nav>/);
   });
+
+  it("puts current session actions beside its title without a second header row", () => {
+    const tabs = <WorkspaceTabs conversation activeId="draft" onSelect={() => {}} onClose={() => {}}
+      tabs={[{ id: "assistant", title: "原会话" }, { id: "draft", title: "新会话", closable: true }]}
+      activeTabActions={<div className="conversation-title-actions">变更与计划</div>} />;
+    const html = renderToStaticMarkup(<WorkspaceShell {...layout}><main>{tabs}</main></WorkspaceShell>);
+    expect(html).not.toContain("has-workspace-tabs");
+    expect(html).toContain('aria-label="会话标签"');
+    expect(html).toMatch(/aria-current="page"[^>]*><span>新会话<\/span><\/button><div class="conversation-title-actions">变更与计划<\/div><button[^>]*aria-label="关闭新会话"/);
+  });
 });

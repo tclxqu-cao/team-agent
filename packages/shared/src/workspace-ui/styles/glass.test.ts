@@ -30,8 +30,8 @@ describe("shared glass stylesheet", () => {
   });
 
   it("carries the current skin through desktop workspace pages and panels", () => {
-    expect(css).toContain("[data-desktop-workspace] :is(.collab-desktop-overlay, .task-pane-surface-body, .cal-root, .aihub-workspace) {\n  background: var(--glass-workspace-bg)");
-    expect(css).toContain(":is(.personal-agent-workspace--desktop, .collab-page, .collab-dashboard, .session-dashboard) {\n  background: transparent");
+    expect(css).toContain("[data-desktop-workspace] :is(.collab-desktop-overlay, .cal-root, .aihub-workspace) {\n  background: var(--glass-workspace-bg)");
+    expect(css).toContain(":is(.personal-agent-workspace--desktop, .collab-page, .collab-dashboard) {\n  background: transparent");
     const panels = css.slice(css.indexOf(":is(.personal-agent-workspace-sidebar,")).split("}")[0];
     expect(panels).toContain(".personal-agent-inspector");
     expect(panels).toContain("background: var(--glass-surface)");

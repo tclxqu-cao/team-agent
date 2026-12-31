@@ -54,22 +54,12 @@ interface AIHubManagerDeps {
 
 interface PoolEntry {
   view: WebContentsView;
-  scope: "hub" | "embedded";
   siteId: string;
   url: string;
   host: "none" | "main" | "background";
   loaded: boolean;
   sentTexts: string[];
 }
-
-interface EmbeddedPageRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-const embeddedPageKey = (pageId: string) => `embedded-page::${pageId}`;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const poolKey = (siteId: string, conversationId?: string) => conversationId ? `${siteId}::${conversationId}` : siteId;
@@ -140,7 +130,7 @@ export class AIHubManager {
     this.store.saveSync(this.config);
     const validIds = new Set(this.config.sites.map((site) => site.id));
     for (const [key, entry] of this.pool) {
-      if (entry.scope === "hub" && !validIds.has(entry.siteId)) this.destroyEntry(key, entry);
+      if (!validIds.has(entry.siteId)) this.destroyEntry(key, entry);
     }
     return this.config;
   }
@@ -151,7 +141,7 @@ export class AIHubManager {
     if (!site) return;
     if (this.usesChrome(siteId)) return;
     const key = poolKey(site.id, options.conversationId);
-    const entry = this.ensureView(key, site.id, site.url, { scope: "hub" });
+    const entry = this.ensureView(key, site.id, site.url);
     if (options.applySavedLayout === false) await this.parkInBackground(entry);
     const pane = options.applySavedLayout === false ? undefined : this.layout.get(siteId);
     if (pane) this.applyBounds(entry, pane);
@@ -194,7 +184,7 @@ export class AIHubManager {
     }
     // 不在本次布局中的已 attach 视图 → detach（隐藏不销毁）
     for (const [key, entry] of this.pool) {
-      if (entry.scope === "hub" && entry.host === "main" && !listed.has(key)) this.detach(entry);
+      if (entry.host === "main" && !listed.has(key)) this.detach(entry);
     }
   }
 
@@ -203,52 +193,6 @@ export class AIHubManager {
     const entry = this.pool.get(poolKey(siteId, conversationId));
     if (!entry) return;
     entry.view.webContents.reload();
-  }
-
-  // AI Hub 外的桌面内嵌页复用同一个 WebContentsView 池，但不进入站点配置、布局或广播。
-  async openEmbeddedPage(pageId: string, rawUrl: string, options: { allowMedia?: boolean } = {}): Promise<void> {
-    const url = new URL(rawUrl);
-    if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("invalid-embedded-page-url");
-    const normalizedUrl = url.toString();
-    const key = embeddedPageKey(pageId);
-    const entry = this.ensureView(key, pageId, normalizedUrl, {
-      scope: "embedded",
-      partition: `persist:embedded-${pageId}`,
-      allowMedia: options.allowMedia,
-    });
-    const shouldLoad = !entry.loaded || entry.url !== normalizedUrl;
-    entry.url = normalizedUrl;
-    if (!shouldLoad) return;
-    entry.loaded = true;
-    try {
-      await entry.view.webContents.loadURL(normalizedUrl);
-    } catch (error) {
-      entry.loaded = false;
-      console.warn("[embedded-page] loadURL failed:", pageId, error);
-      throw error;
-    }
-  }
-
-  setEmbeddedPageBounds(pageId: string, rect: EmbeddedPageRect | null): void {
-    const entry = this.pool.get(embeddedPageKey(pageId));
-    if (!entry) return;
-    if (!rect) {
-      this.detach(entry);
-      return;
-    }
-    this.applyBounds(entry, { siteId: pageId, ...rect });
-  }
-
-  reloadEmbeddedPage(pageId: string): void {
-    const entry = this.pool.get(embeddedPageKey(pageId));
-    if (!entry) return;
-    entry.view.webContents.reload();
-  }
-
-  closeEmbeddedPage(pageId: string): void {
-    const key = embeddedPageKey(pageId);
-    const entry = this.pool.get(key);
-    if (entry) this.destroyEntry(key, entry);
   }
 
   // 中继触发（web 控制台转发）：显示窗口、打开目标站点并平铺视图，再注入。
@@ -723,14 +667,11 @@ export class AIHubManager {
     key: string,
     siteId: string,
     url: string,
-    options: { scope: "hub" | "embedded"; partition?: string; allowMedia?: boolean },
   ): PoolEntry {
     const existing = this.pool.get(key);
     if (existing) return existing;
     // 已导入 Profile：全部窗格共享同一 Session（一个浏览器身份）；否则保持每站点持久分区
-    const plan = options.partition
-      ? { kind: "partition" as const, partition: options.partition }
-      : resolveHubSessionPlan(siteId, this.getImportedProfilePath?.() ?? null);
+    const plan = resolveHubSessionPlan(siteId, this.getImportedProfilePath?.() ?? null);
     const view = new electron.WebContentsView({
       webPreferences: {
         ...(plan.kind === "shared-imported"
@@ -749,11 +690,10 @@ export class AIHubManager {
     // WebContentsView defaults to visible. Keep newly created provider views
     // hidden until an explicit AI Hub layout attaches and reveals them.
     view.setVisible(false);
-    this.hardenSession(view, options.allowMedia !== false);
-    this.wireEvents(key, siteId, url, view, options.scope);
+    this.hardenSession(view);
+    this.wireEvents(key, siteId, url, view);
     const entry: PoolEntry = {
       view,
-      scope: options.scope,
       siteId,
       url,
       host: "none",
@@ -764,9 +704,9 @@ export class AIHubManager {
     return entry;
   }
 
-  private hardenSession(view: WebContentsView, allowMedia: boolean): void {
+  private hardenSession(view: WebContentsView): void {
     view.webContents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
-      callback(allowMedia && permission === "media");
+      callback(permission === "media");
     });
   }
 
@@ -775,7 +715,6 @@ export class AIHubManager {
     siteId: string,
     siteUrl: string,
     view: WebContentsView,
-    scope: "hub" | "embedded",
   ): void {
     const webContents = view.webContents;
     const openGoogleAuthExternally = () => {
@@ -796,14 +735,14 @@ export class AIHubManager {
       target.on("will-navigate", handleNavigation);
       target.on("will-redirect", handleNavigation);
     };
-    if (scope === "hub") protectNavigation(webContents);
+    protectNavigation(webContents);
     webContents.setWindowOpenHandler(({ url }) => {
-      if (scope !== "hub" || !isGoogleAuthUrl(url)) return { action: "allow" };
+      if (!isGoogleAuthUrl(url)) return { action: "allow" };
       openGoogleAuthExternally();
       return { action: "deny" };
     });
     webContents.on("did-create-window", (window) => {
-      if (scope === "hub") protectNavigation(window.webContents, () => window.close());
+      protectNavigation(window.webContents, () => window.close());
     });
     webContents.on("did-start-loading", () => this.emit({ type: "loading", siteId }));
     webContents.on("focus", () => this.emit({ type: "focused", siteId }));

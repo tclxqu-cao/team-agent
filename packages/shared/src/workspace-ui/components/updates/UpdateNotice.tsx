@@ -10,7 +10,7 @@ const ACTIVE_PHASES = new Set<UpdateStatus["phase"]>(["downloading", "installing
 const POLL_PHASES = new Set<UpdateStatus["phase"]>(["checking", ...ACTIVE_PHASES]);
 const AVAILABLE_PHASES = new Set<UpdateStatus["phase"]>(["available", "failed"]);
 const OFFER_PHASES = new Set<UpdateStatus["phase"]>(["available", "failed", "complete"]);
-const UpdateCheckContext = createContext<{ checking: boolean; disabled: boolean; available: boolean; check(): void } | null>(null);
+const UpdateCheckContext = createContext<{ checking: boolean; disabled: boolean; available: boolean; check(): void; setInline(open: boolean): void; details: ReactNode } | null>(null);
 
 export type UpdateNoticeApi = Pick<AgentApi, "getUpdateStatus" | "checkForUpdate" | "installUpdate" | "onUpdateStatus">;
 
@@ -36,6 +36,20 @@ export function UpdateCheckButton({
   </button>;
 }
 
+export function SettingsUpdateControl() {
+  const update = useUpdateCheck();
+  const setInline = update?.setInline;
+  useEffect(() => {
+    setInline?.(true);
+    return () => setInline?.(false);
+  }, [setInline]);
+  if (!update) return null;
+  return <div className="settings-update-control">
+    <UpdateCheckButton iconOnly className="ui-icon-button" />
+    {update.details}
+  </div>;
+}
+
 export default function UpdateNotice({
   api,
   product = "AgentRoam",
@@ -53,6 +67,8 @@ export default function UpdateNotice({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [inline, setInline] = useState(false);
+  const [inlineCheck, setInlineCheck] = useState(false);
   const receive = useCallback((next: UpdateStatus) => {
     setRefreshing(next.phase === "checking");
     setStatus(current => {
@@ -133,6 +149,7 @@ export default function UpdateNotice({
 
   const check = async () => {
     setFeedback(null);
+    setInlineCheck(inline);
     setManual("requesting");
     try {
       const next = await api.checkForUpdate();
@@ -172,27 +189,37 @@ export default function UpdateNotice({
   const available = Boolean(status?.targetVersion && AVAILABLE_PHASES.has(status.phase));
   const offer = status?.targetVersion && OFFER_PHASES.has(status.phase) && status.targetVersion !== dismissedVersion ? status : null;
   const canInstall = !feedback && offer && AVAILABLE_PHASES.has(offer.phase);
+  const title = feedback ? "检查更新" : offer?.phase === "failed" ? "更新失败" : offer?.phase === "complete" ? "更新已就绪" : `发现 ${product} 新版本`;
+  const message = feedback ?? (offer?.phase === "available" ? `${offer.currentVersion} → ${offer.targetVersion}` : offer?.message);
+  const detail = !feedback && offer?.phase === "available" ? offer.message : undefined;
+  const installHint = !feedback && offer?.phase === "available" ? hint : undefined;
+  const action = canInstall && <button type="button" className="update-dialog__primary" disabled={installing || refreshing || manual !== null} onClick={() => void install()}>
+    <Download size={16} aria-hidden="true" />{offer.phase === "failed" ? "重试更新" : installLabel}
+  </button>;
+  const progress = active && status && (
+    status.message ?? (status.phase === "downloading" ? `正在下载${status.progress === undefined ? "" : ` ${status.progress}%`}`
+      : status.phase === "installing" ? "正在安装" : "正在重连")
+  );
+  const details = (feedback || offer || progress) && <div className="settings-update-control__details" role="status">
+    <span>{progress || message || title}{detail && <> · {detail}</>}{installHint && <> · {installHint}</>}</span>
+    {action}
+  </div>;
   return (
     <UpdateCheckContext.Provider value={enabled ? {
-      checking: manual !== null, disabled: manual !== null || Boolean(active) || installing, available, check: () => void check(),
+      checking: manual !== null, disabled: manual !== null || Boolean(active) || installing, available,
+      check: () => void check(), setInline, details,
     } : inheritedUpdateCheck}>
       {children}
-      {enabled && active && status && <aside className="update-notice" role="status">
-        {status.message ?? (status.phase === "downloading" ? `正在下载${status.progress === undefined ? "" : ` ${status.progress}%`}` : status.phase === "installing" ? "正在安装" : "正在重连")}
-      </aside>}
-      {enabled && (feedback || offer) && <UpdateDialog
-        title={feedback ? "检查更新" : offer?.phase === "failed" ? "更新失败" : offer?.phase === "complete" ? "更新已就绪" : `发现 ${product} 新版本`}
-        message={feedback ?? (offer?.phase === "available" ? `${offer.currentVersion} → ${offer.targetVersion}` : offer?.message)}
-        detail={!feedback && offer?.phase === "available" ? offer.message : undefined}
-        hint={!feedback && offer?.phase === "available" ? hint : undefined}
+      {enabled && !inline && progress && <aside className="update-notice" role="status">{progress}</aside>}
+      {enabled && !inline && !inlineCheck && (feedback || offer) && <UpdateDialog
+        title={title} message={message} detail={detail} hint={installHint}
         onDismiss={dismiss}
         dismissLabel={!feedback && offer?.phase === "available" ? "稍后" : "关闭"}
-        action={canInstall && <button type="button" className="update-dialog__primary" disabled={installing || refreshing || manual !== null} onClick={() => void install()}>
-          <Download size={16} aria-hidden="true" />{offer.phase === "failed" ? "重试更新" : installLabel}
-        </button>}
+        action={action}
       />}
     </UpdateCheckContext.Provider>
   );
+
 }
 
 function UpdateDialog({ title, message, detail, hint, action, onDismiss, dismissLabel }: {

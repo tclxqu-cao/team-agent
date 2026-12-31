@@ -1,6 +1,7 @@
 import { isPageActive } from "@agent/shared/workspace-ui/lib/connection/page-activity";
+import { setWorkspaceStorageScope } from "@agent/shared/workspace-ui/lib/messages/workspace-storage-key";
 import { installBrowserCompatibility } from "./infrastructure/browser-compatibility";
-import { BrowserLiveHeaderContext, WebAppHeaderActionsContext, WebRemoteDesktopContext } from "@agent/shared/workspace-ui/components/live-view/browser-live-header-context";
+import { BrowserLiveHeaderContext, WebAppHeaderActionsContext, WebRemoteDesktopContext } from "@agent/remote-desktop/ui/browser-live-header-context";
 import { SKINS, useUIStore } from "@agent/shared/workspace-ui/stores/uiStore";
 import RemoteDesktopReminder from "./presentation/RemoteDesktopReminder";
 import { localRemoteDesktopClient } from "./infrastructure/remote-authorization";
@@ -12,7 +13,7 @@ import { installClientErrorReporter } from "./infrastructure/client-error-report
 import { AgentHttpGateway } from "@agent/shared/http/agent-gateway";
 import { withCodexHistoryImageFallback } from "@agent/shared/http/codex-history-image-fallback";
 import { browserRunStreamPool, prepareNativeRunStreamUrl } from "./infrastructure/http/bounded-event-source";
-import { supportsWebTaskSplit } from "@agent/shared/workspace-ui/web/webTaskSplit";
+import { supportsWideWorkspace } from "@agent/shared/workspace-ui/web/wideWorkspace";
 import { BrowserDictation } from "./infrastructure/voice/browser-dictation";
 import { LocalSettingsRepository } from "@agent/shared/workspace/local-settings";
 import { installBrowserCryptoCompatibility } from "./infrastructure/browser-crypto";
@@ -98,6 +99,18 @@ const nativePairing = nativeEnvironment.isNativeApp() && !frameBridge ? new Nati
 const authorizedFetch = frameBridge ? nativeFrameFetch(frameBridge) : nativePairing?.fetch;
 if (frameBridge && authorizedFetch) globalThis.fetch = createNativeConsoleFetch(frameBridge.origin, location.href, { fetch: authorizedFetch }, nativeTransport);
 const http = new HttpClient(authorizedFetch);
+if (!authorizedFetch) {
+  const csrf = /(?:^|;\s*)customer_agent_csrf=([A-Za-z0-9_-]+)/.exec(document.cookie)?.[1];
+  if (csrf) http.setCsrfToken(csrf);
+}
+if (window.parent !== window) {
+  window.addEventListener("message", event => {
+    if (event.origin !== location.origin || event.source !== window.parent && !(wideWorkspace && event.source === window)) return;
+    if (event.data?.type === "agent-cloud:csrf:v1" && typeof event.data.csrfToken === "string") {
+      http.setCsrfToken(event.data.csrfToken);
+    }
+  });
+}
 const mobileViewer = nativeWorkspace || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const remoteDesktop = localRemoteDesktopClient(http, location.hostname, mobileViewer);
 const consoleHost = wideWorkspace ? window : window.parent;
@@ -105,7 +118,7 @@ const projectBridge = window.parent === window ? undefined : new WebShellProject
 const browserBridge = window.parent === window ? undefined : new WebShellBrowserBridge(window, undefined, consoleHost);
 // Transport follows device eligibility, not the current window width: a
 // desktop window can start narrow and later expand into the split workspace.
-const desktopWebStreams = supportsWebTaskSplit({
+const desktopWebStreams = supportsWideWorkspace({
   width: 900,
   userAgent: navigator.userAgent,
   coarsePointer: window.matchMedia("(pointer: coarse)").matches,
@@ -211,29 +224,21 @@ async function boot(endpoint: ServerEndpoint | null): Promise<void> {
       return;
     }
     window.agentApi = gateway as unknown as AgentApi;
-    const view = new URLSearchParams(location.search).get("view");
-    const sessionWindow = new URLSearchParams(location.search).get("newSessionWindow") === "1";
+    const query = new URLSearchParams(location.search);
+    const view = query.get("view");
+    const sessionWindow = query.get("newSessionWindow") === "1";
     const appModule = wideWorkspace ? import("./presentation/WideWebWorkspace") : sessionWindow
       ? import("@agent/shared/workspace-ui/NewSessionWindow")
-      : view === "collaboration"
-      ? import("@agent/shared/workspace-ui/components/collaboration/CollaborationPage")
-      : view === "collaboration-dashboard"
-      ? import("@agent/shared/workspace-ui/components/collaboration/CollaborationDashboard")
-      : view === "session-dashboard"
-      ? import("@agent/shared/workspace-ui/components/collaboration/SessionDashboard")
       : view === "remote-desktop"
       ? import("./presentation/RemoteDesktopPage")
       : view === "calendar"
       ? import("./presentation/CalendarPage")
-      : view === "model-quotas"
-      ? import("@agent/shared/workspace-ui/components/settings/ModelQuotasPage")
-      : view === "bots"
-      ? import("@agent/shared/workspace-ui/components/agents/PersonalAgentWorkspace")
       : view === "todo"
       ? import("./presentation/TodoPage")
       : import("@agent/shared/workspace-ui/App");
     // Download the UI while settings/migration runs; mount only after both succeed.
-    const [, { default: App }] = await Promise.all([gateway.refreshServerModel(), appModule]);
+    const [storageScope, { default: App }] = await Promise.all([gateway.refreshServerModel(), appModule]);
+    setWorkspaceStorageScope(storageScope);
     // 浏览器（同源、https/localhost）才启用 Web Push：原生壳 WebView 不支持。
     if (!sessionWindow && !nativeWorkspace && window.parent === window) startPushNotifications(http);
     root.render(

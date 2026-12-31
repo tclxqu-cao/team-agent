@@ -1,8 +1,6 @@
 import {
   type CatalogSession,
   type SessionActivitySnapshot,
-  type SessionDashboardSnapshot,
-  AGENT_TYPES,
   isAgentType,
 } from "@agent/core/browser";
 import { mergeCatalogSessions } from "../sessions/all-sessions";
@@ -32,13 +30,6 @@ export function applySessionActivity(rows: readonly CatalogSession[], activity: 
   const matches = merged.filter(session => matchesFromCatalog?.has(session.id)
     || (preserveSearchMatches ? session.title : `${session.title} ${session.cwd} ${session.agentType}`).toLocaleLowerCase().includes(search));
   return includeSessionAncestors(matches, merged);
-}
-
-export function applyDashboardActivity(snapshot: SessionDashboardSnapshot | null, activity: SessionActivitySnapshot | null): SessionDashboardSnapshot | null {
-  if (!activity) return snapshot;
-  const sessions = applySessionActivity(snapshot?.agents.flatMap(agent => agent.sessions) ?? [], activity).filter(session => session.status === "running");
-  return { ...(snapshot ?? { groups: [], groupTotal: 0 }), updatedAt: activity.updatedAt,
-    agents: AGENT_TYPES.map(agentType => ({ agentType, sessions: sessions.filter(session => session.agentType === agentType) })) };
 }
 
 /** One poll and event subscription per frame, shared by all visible consumers. */

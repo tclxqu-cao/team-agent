@@ -34,12 +34,13 @@ describe("directory refresh feedback", () => {
   });
 
   it("keeps directory and session feedback separate and uses skeletons for first load", () => {
+    const directory = readFileSync(new URL("../workspaces/WorkspaceDirectoryList.tsx", import.meta.url), "utf8");
     const app = readFileSync(new URL("../../App.tsx", import.meta.url), "utf8");
     expect(app).toContain("loading={workspaceLoading}");
     expect(app).not.toContain("workspaceLoading || loadingProjectIds.size");
     expect(app).not.toContain("正在同步目录...");
     expect(app).not.toContain("正在加载目录...");
-    expect(app).toContain("sidebar-directory-skeleton");
-    expect(app).toContain("正在加载会话...");
+    expect(directory).toContain("sidebar-directory-skeleton");
+    expect(directory).toContain("正在加载会话...");
   });
 });

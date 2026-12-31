@@ -8,7 +8,7 @@ const REPAIR_EVIDENCE_LIMIT = 96_000;
 
 export function sourceVersion(root: string): string {
   try {
-    const paths = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '--', 'packages/core/src', 'packages/ca-agent/src',
+    const paths = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '--', 'packages/core/src', 'packages/agents/ca-agent/src',
       'packages/desktop/main/ai-hub', 'packages/desktop/chrome-extension',
       'packages/server/app/api/agent-host.ts', 'scripts/harness'],
     { cwd: root, encoding: 'utf8', maxBuffer: 2_000_000 }).split('\n').filter(Boolean);

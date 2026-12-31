@@ -465,6 +465,67 @@ describe("reconcileDurableQueuedMessages", () => {
       .toHaveLength(3);
   });
 
+  const completedTurn = (turnId: string) => restoreSessionHistoryPage({
+    history: coreHistory,
+    messages: [
+      {
+        historyId: `history-message.v1.${turnId}`, role: "user", content: "deploy",
+        presentation: { executionTrace: { turnId, segmentIndex: 0 } },
+      },
+      {
+        historyId: `answer-${turnId}`, role: "assistant", content: "done",
+        presentation: { forkPoint: { turnId }, agentMessagePhase: "final_answer" },
+      },
+    ],
+  });
+
+  it.each(["active-first", "history-first", "completed-first"])(
+    "keeps one queued image input before its answer across %s delivery",
+    (order) => {
+      const images = ["data:image/png;base64,AAAA"];
+      const active = { ...activeMessageState.active, messagePayload: { images } };
+      const state = { ...activeMessageState, active };
+      const empty = { active: null, queued: [], history: [] };
+      const earlier = completedTurn("earlier");
+      const current = completedTurn("turn-active");
+      const merge = (rows: typeof earlier, tail: typeof current) =>
+        mergeProgressiveSessionHistoryPage(rows, [...earlier, ...tail], "core", coreHistory);
+      let rows = reconcileDurableQueuedMessages(earlier, { ...empty, queued: [active] });
+      if (order === "active-first") rows = reconcileDurableQueuedMessages(rows, state);
+      if (order !== "completed-first") {
+        rows = reconcileDurableQueuedMessages(merge(rows, steeringTurn([])), state);
+        expect(rows.filter(row => row.role === "user")).toHaveLength(2);
+      }
+      rows = reconcileDurableQueuedMessages(merge(rows, current), state);
+      rows = reconcileDurableQueuedMessages(merge(rows, current), empty);
+      expect(rows.map(row => row.id)).toEqual([...earlier, ...current].map(row => row.id));
+      expect(rows[earlier.length]).toMatchObject({ images, sourceMessageId: active.sourceMessageId });
+      expect(rows[earlier.length].sendState).toBeUndefined();
+      expect(rows[0].images).toBeUndefined();
+    },
+  );
+
+  it("ignores a stale waiting snapshot for the recorded source but keeps another equal send", () => {
+    const item = activeMessageState.active;
+    const next = { ...item, id: "next", sourceMessageId: "source-next" };
+    const initial = reconcileDurableQueuedMessages(steeringTurn([]), activeMessageState);
+    const rows = reconcileDurableQueuedMessages(initial, { active: null, queued: [item, next], history: [] });
+    expect(rows.map(row => row.id)).toEqual([...initial.map(row => row.id), next.sourceMessageId]);
+  });
+
+  it("keeps a second equal queued input separate until its own turn arrives", () => {
+    const running = steeringTurn([]);
+    const waiting = { active: null, queued: [activeMessageState.active], history: [] };
+    let rows = reconcileDurableQueuedMessages(running, waiting);
+    rows = reconcileDurableQueuedMessages(rows, activeMessageState);
+    rows = reconcileDurableQueuedMessages(rows, activeMessageState);
+    expect(rows.map(row => row.id)).toEqual([...running.map(row => row.id), "source-active"]);
+    const both = [...completedTurn("turn-active"), ...completedTurn("next")];
+    rows = mergeProgressiveSessionHistoryPage(rows, both, "core", coreHistory);
+    rows = reconcileDurableQueuedMessages(rows, activeMessageState);
+    expect(rows.map(row => row.id)).toEqual(both.map(row => row.id));
+  });
+
   it("does not confuse a completed turn with a new equal active input", () => {
     const current = steeringTurn();
     const completed = [...current, {

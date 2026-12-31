@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { NavigationLayout } from "@agent/core/browser";
 import type { WebThemeId } from "../console/themes";
-import type { SessionDashboardIntent } from "../contracts/session-dashboard-navigation";
 import type { SessionDirectory } from "../browser/session-directory-bridge";
 import type { WorkspaceTab } from "./WorkspaceTabs";
 import type { WorkspaceHeaderAction } from "./WorkspaceHeaderAction";
@@ -10,14 +9,17 @@ export interface BrowserWorkspace {
   tabs: WorkspaceTab[];
   activeId: string;
   assistantId: string;
-  botsVisible: boolean;
-  botsActive: boolean;
-  dashboardActive: boolean;
-  groupsActive: boolean;
-  group?: { id: string; discussionId?: string; revision: number };
+  accountName?: string;
+  accountAvatarUrl?: string;
+  accountId?: string;
+  accountOrigin?: string;
+  workspaceDeviceName?: string;
+  onLogout?(): Promise<void>;
+  onOpenDevices?(): void;
   fullscreen: boolean;
   headerActions: WorkspaceHeaderAction[];
   headerAccessory?: ReactNode;
+  computersSettings?: ReactNode;
   panes: ReactNode;
   skin: WebThemeId;
   navigationLayout?: NavigationLayout;
@@ -27,9 +29,7 @@ export interface BrowserWorkspace {
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onReorder: (source: string, target: string) => void;
-  onNavigate: (intent: SessionDashboardIntent) => void;
-  onGroupChanged: (id: string, title?: string) => void;
   onSessionDirectory: (directory: SessionDirectory | null) => void;
+  onOpenFileManager: () => void;
   onOpenArtifact: (path: string, line?: number) => void;
-  onToggleFiles: () => void;
 }

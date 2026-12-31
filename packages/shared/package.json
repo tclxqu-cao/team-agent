@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@agent/collaboration": "*",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "react": "^18.3.0",
@@ -14,7 +15,8 @@
     "react-dom": "^18.3.0",
     "mermaid": "^11.17.2",
     "zustand": "^4.5.0",
-    "@agent/core": "*"
+    "@agent/core": "*",
+    "@agent/remote-desktop": "*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",
@@ -30,8 +32,6 @@
     "./workspace-ui/NewSessionWindow": "./src/workspace-ui/NewSessionWindow.tsx",
     "./workspace-ui/SharedServiceRoot": "./src/workspace-ui/SharedServiceRoot.tsx",
     "./workspace-ui/stores/uiStore": "./src/workspace-ui/stores/uiStore.ts",
-    "./workspace-ui/components/live-view/BrowserLivePanel": "./src/workspace-ui/components/live-view/BrowserLivePanel.tsx",
-    "./workspace-ui/components/live-view/browser-live-header-context": "./src/workspace-ui/components/live-view/browser-live-header-context.ts",
     "./workspace-ui/styles/*": "./src/workspace-ui/styles/*",
     "./contracts/codex-sharing": {
       "types": "./src/contracts/codex-sharing.d.ts"
@@ -44,13 +44,12 @@
     },
     "./browser/computer-directory": "./src/browser/computer-directory.js",
     "./browser/pairing-scan": "./src/browser/pairing-scan.js",
+    "./workspace-ui/lib/messages/workspace-storage-key": "./src/workspace-ui/lib/messages/workspace-storage-key.ts",
     "./workspace-ui/lib/connection/page-activity": "./src/workspace-ui/lib/connection/page-activity.ts",
-    "./workspace-ui/web/webTaskSplit": "./src/workspace-ui/web/webTaskSplit.ts",
+    "./workspace-ui/web/wideWorkspace": "./src/workspace-ui/web/wideWorkspace.ts",
     "./workspace-ui/web/mobileSessionReload": "./src/workspace-ui/web/mobileSessionReload.ts",
     "./workspace-ui/components/collaboration/CollaborationPage": "./src/workspace-ui/components/collaboration/CollaborationPage.tsx",
     "./workspace-ui/components/collaboration/CollaborationDashboard": "./src/workspace-ui/components/collaboration/CollaborationDashboard.tsx",
-    "./workspace-ui/components/collaboration/SessionDashboard": "./src/workspace-ui/components/collaboration/SessionDashboard.tsx",
-    "./workspace-ui/components/settings/ModelQuotasPage": "./src/workspace-ui/components/settings/ModelQuotasPage.tsx",
     "./workspace-ui/components/agents/PersonalAgentWorkspace": "./src/workspace-ui/components/agents/PersonalAgentWorkspace.tsx",
     "./workspace-ui/components/calendar/CalendarView": "./src/workspace-ui/components/calendar/CalendarView.tsx",
     "./workspace-ui/web/shellEvents": "./src/workspace-ui/web/shellEvents.ts",

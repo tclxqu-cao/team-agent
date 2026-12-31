@@ -14,15 +14,15 @@ const shared = ["package.json", "bun.lock", "package-lock.json", "tsconfig.json"
 
 // Include workspace sources consumed by the packaged gateway or its frontend. Unknown build
 // helpers conservatively invalidate bundles; generated output is git-ignored.
-// packages/computer-use and packages/native-runtime are bundled into the
-// standalone runtime artifacts by stage-cli-runtime.mjs, so either invalidates
+// Computer use, native runtime and cloud are staged in the
+// standalone runtime artifacts by stage-cli-runtime.mjs. Changes invalidate
 // both platform runtimes (the launcher follows automatically in planRelease).
 export function affectedPackages(path) {
   if (/(?:^|\/)(?:node_modules|dist|release|\.next|\.build-remote)(?:\/|$)/.test(path)
     || /\.(?:tgz|app)(?:\/|$)/.test(path)
-    || /^packages\/(?:runtime-[^/]+\/runtime|cloudflared-[^/]+\/vendor)(?:\/|$)/.test(path)) return [];
-  if (path.startsWith("packages/server/native/remote-helper-windows/") || path === "scripts/build-windows-remote-helper.mjs") return [names[1]];
-  if (path.startsWith("packages/server/native/remote-helper/") || path === "packages/desktop/native/desktop-input.swift") return [names[0]];
+    || /^packages\/distribution\/(?:runtime\/[^/]+\/runtime|cloudflared\/[^/]+\/vendor)(?:\/|$)/.test(path)) return [];
+  if (path.startsWith("packages/capabilities/remote-desktop/native/windows/") || path === "scripts/build-windows-remote-helper.mjs") return [names[1]];
+  if (path.startsWith("packages/capabilities/remote-desktop/native/macos/") || path === "packages/desktop/native/desktop-input.swift") return [names[0]];
   // The mesh harness ships nowhere, and the Tailscale builder only affects its own binary packages.
   if (["scripts/e2e-mesh.mjs", "scripts/build-tailscale-platform-package.mjs"].includes(path)) return [];
   // Publication orchestration and audits do not enter npm runtime contents.
@@ -32,11 +32,12 @@ export function affectedPackages(path) {
   if (own >= 0) return [names[own]];
   if (shared.some((prefix) => path === prefix || (prefix.endsWith("/") && path.startsWith(prefix)))) return names.slice();
   if (/^packages\/tui(?:\/|-)/.test(path)) return names.slice(0, 2);
-  if (["packages/ca-agent/", "packages/core/", "packages/desktop/", "packages/sdk/"].some((prefix) => path.startsWith(prefix))) return names.slice(0, 2);
-  if (path.startsWith("packages/memory/") || path.startsWith("packages/memory-providers/") || path.startsWith("packages/memory-runtime/")) return names.slice(0, 2);
-  if (path.startsWith("packages/computer-use/")) return [names[0], names[1]];
-  if (path.startsWith("packages/native-runtime/")) return [names[0], names[1]];
-  if (["packages/server/", "packages/webapp/", "packages/shared/"].some((prefix) => path.startsWith(prefix))) return names.slice(0, 2);
+  if ([
+    "packages/agents/", "packages/core/", "packages/desktop/", "packages/sdk/",
+    "packages/capabilities/memory/", "packages/capabilities/computer-use/",
+    "packages/capabilities/remote-desktop/", "packages/capabilities/channels/", "packages/capabilities/collaboration/",
+    "packages/cloud/", "packages/server/", "packages/webapp/", "packages/shared/",
+  ].some(prefix => path.startsWith(prefix))) return names.slice(0, 2);
   if (path === "scripts/build-cli-remote-helper.mjs") return [names[0]];
   if (["scripts/stage-cli-runtime.mjs", "scripts/runtime-server-files.mjs"].includes(path)) return names.slice(0, 2);
   if (path === "scripts/build-tui-package.mjs") return names.slice(0, 2);
@@ -94,7 +95,14 @@ export async function readReleasePlan(cwd, base, version) {
   };
   // Resolve first to reject option-like refs and use immutable object IDs below.
   const commit = git(["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`]).trim();
-  const baselinePackages = directories.map((directory) => JSON.parse(git(["show", `${commit}:${directory}/package.json`])));
+  // A release baseline can predate the distribution/ grouping.
+  const baselinePackages = directories.map((directory, index) => {
+    const manifest = `${directory}/package.json`;
+    const legacy = `packages/${names[index].replace(/^agentroam-/, "")}/package.json`;
+    const path = directory !== "packages/cli" && !git(["ls-tree", "--name-only", commit, "--", manifest]).trim()
+      ? legacy : manifest;
+    return JSON.parse(git(["show", `${commit}:${path}`]));
+  });
   const paths = new Set([
     ...git(["diff", "--name-only", "--no-renames", "-z", commit, "--"]).split("\0"),
     ...git(["ls-files", "--others", "--exclude-standard", "-z"]).split("\0"),
@@ -120,15 +128,20 @@ export function buildCommands(plan) {
   const changed = new Set(plan.packages.filter((item) => item.changed).map((item) => item.name));
   const runtime = names.slice(0, 2).some((name) => changed.has(name));
   if (runtime) commands.push(
-    ["bun", ["run", "--cwd", "packages/webapp", "build"]],
     // Workspace packages type-check against built declarations in dependency order.
-    ["bun", ["run", "--cwd", "packages/memory", "build"]],
-    ["bun", ["run", "--cwd", "packages/memory-providers", "build"]],
-    ["bun", ["run", "--cwd", "packages/memory-runtime", "build"]],
+    ["bun", ["run", "--cwd", "packages/capabilities/memory/domain", "build"]],
+    ["bun", ["run", "--cwd", "packages/capabilities/memory/runtime", "build"]],
+    ["bun", ["run", "--cwd", "packages/capabilities/remote-desktop", "build"]],
     ["bun", ["run", "--cwd", "packages/core", "build"]],
-    ["bun", ["run", "--cwd", "packages/ca-agent", "build"]],
-    ["bun", ["run", "--cwd", "packages/computer-use", "build"]],
-    ["bun", ["run", "--cwd", "packages/native-runtime", "build"]],
+    ["bun", ["run", "--cwd", "packages/capabilities/memory/providers", "build"]],
+    ["bun", ["run", "--cwd", "packages/agents/ca-agent", "build"]],
+    ["bun", ["run", "--cwd", "packages/capabilities/computer-use", "build"]],
+    ["bun", ["run", "--cwd", "packages/agents/native-runtime", "build"]],
+    ["bun", ["run", "--cwd", "packages/capabilities/channels/protocol", "build"]],
+    ["bun", ["run", "--cwd", "packages/capabilities/channels/providers", "build"]],
+    ["bun", ["run", "--cwd", "packages/capabilities/collaboration", "build"]],
+    ["bun", ["run", "--cwd", "packages/cloud", "build"]],
+    ["bun", ["run", "--cwd", "packages/webapp", "build"]],
     ["bun", ["run", "--cwd", "packages/server", "build"], { NEXT_STANDALONE: "1" }],
   );
   if (changed.has("agentroam")) commands.push(["bun", ["run", "--cwd", "packages/cli", "build"]]);
