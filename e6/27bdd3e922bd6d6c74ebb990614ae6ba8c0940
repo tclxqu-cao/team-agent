@@ -1,0 +1,2633 @@
+packages/core/src/domain/engine-switch/handoff-renderer.test.ts
+  s_0af4e2cb8ba33e::t_e617d4e6aed39f 170-171
+  s_0af4e2cb8ba33e::t_958ddc596432d5 177-198
+  s_0af4e2cb8ba33e::t_f2349813d8d029 3
+  s_0af4e2cb8ba33e::t_9bf518ec5a65cb 135-169,172-176
+packages/shared/src/workspace/WorkspaceTabs.tsx
+  s_9eaa7d5da6c3c2::t_28674f1d0278e2 25-27,33,38-50,75,77,79,84-85,87-88
+  s_843f4bc15d0f3a::t_705f518a9e3dc1 20,30,55-60,63-64,66
+  s_95192ca152dd26::t_157d3adb552ac7 22,91
+packages/desktop/main/workspaces/new-session-window.test.ts
+  s_cf44d57f92ae0c::t_e28ed3fdcf48ef 7
+packages/capabilities/remote-desktop/application/remote-video-session.mjs
+  s_578c0f1fc3c2d0::t_7212ccea0ad4e9 9,12-13,79-82,84-88,90,95,101,234,237-240,242-248,254-255,274,277,283-286,297-298,304-309,313,355,365,368-369,380-383,395,404,407,419,442,450,454-457,544-547,572-579,594
+  s_234b4ce9c52411::t_bb49537cf243ae 1
+packages/shared/src/workspace-ui/lib/composer/message-quote.test.ts
+  s_c72af2b72868db::t_d9d6594b475156 1-44
+packages/cli/src/args.test.ts
+  s_95192ca152dd26::t_788a197f6d9b8f 134
+  s_95192ca152dd26::t_c3749df814287b 135
+  s_95192ca152dd26::t_7c6ead4105c9e2 90,97
+packages/shared/src/workspace-ui/lib/composer/message-quote.ts
+  s_c72af2b72868db::t_fb9c9297142ff3 1-31
+packages/core/src/infrastructure/persistence/access/SQLiteAuthStore.ts
+  s_1bc290860fc3e9::t_52ddc2beac8afa 2,41-58
+  s_1bc290860fc3e9::t_9e68d86dfe66cd 59
+packages/shared/src/workspace-ui/stores/agentStore.ts
+  s_e801c3e2cc58de::t_d6b8d8f96d74a9 68
+packages/shared/src/web-console/terminal/terminalSurfaceStyle.test.ts
+  s_843f4bc15d0f3a::t_383087ae3c4f25 5,10-11
+.github/workflows/agent-runtime-candidate-check.yml
+  s_95192ca152dd26::t_67f0b35510e88c 14-16
+  s_234b4ce9c52411::t_38506e7fb49040 86-88
+packages/cli/src/tunnel/relay-orchestrator.ts
+  s_95192ca152dd26::t_1ec9fda14b009e 70,97,101-102
+  s_c72af2b72868db::t_5f07ef0b1a90be 6,20,88
+  s_9eaa7d5da6c3c2::t_05aa10be767b58 39-43,46-50,57
+  s_9eaa7d5da6c3c2::t_66ac67f4abe1bf 44-45
+packages/agents/native-runtime/src/index.ts
+  s_202165e07ee43b::t_31213dd2234e6c 20
+  s_202165e07ee43b::t_54110cea984e40 19
+packages/server/lib/collaboration/sharing.ts
+  s_3512730e70e463::t_00b4f5f35c1556 1-182
+  s_3512730e70e463::t_e8660c32d0b85d 183-185
+  s_b298213d27bfba::t_2972d7c2085980 186-309
+packages/shared/src/web-console/tabs/console-tabs.ts
+  s_95192ca152dd26::t_992c73d38d9235 4,18,26,32
+packages/cloud/src/accounts/interfaces/configuration-activity.mjs
+  s_1bc290860fc3e9::t_d92f41c75b8fb5 1-103
+packages/shared/src/browser/workspace-window.test.ts
+  s_9eaa7d5da6c3c2::t_27d84d2fb7f6fd 17-25
+  s_9eaa7d5da6c3c2::t_c383596d739fa4 2,6-16,28-36
+packages/shared/src/console/welcome-portrait-dialog.css
+  s_cf44d57f92ae0c::t_995851088871ce 181
+  s_cf44d57f92ae0c::t_a3751261846a63 45,140
+  s_cf44d57f92ae0c::t_97b6d814056be4 1-2,6-16,102,136,166,169,178-180,182-188
+packages/shared/src/browser/session-dashboard-bridge.ts
+  s_0af4e2cb8ba33e::t_5bd176163a8d8a 18
+packages/shared/src/workspace-ui/components/collaboration/collaboration-settings.css
+  s_843f4bc15d0f3a::t_def18e8c5d3343 6-11,21
+  s_843f4bc15d0f3a::t_fdec7154d11f77 179
+  s_843f4bc15d0f3a::t_bd806be13173f1 1-5,12-20,22-178,180-230
+packages/shared/src/file-workspace/FileTreeHeader.css
+  s_843f4bc15d0f3a::t_ef7eceb3733095 1,3-28,30-37,47-49,51-66,69-94,97-102,111
+  s_95192ca152dd26::t_747c390996ab69 29,38-46
+  s_843f4bc15d0f3a::t_fc2abb7aec196d 50,67,110
+  s_843f4bc15d0f3a::t_ed84b6229a9301 2,103-109
+  s_cf44d57f92ae0c::t_5a653ef711fe65 68,95
+  s_843f4bc15d0f3a::t_383087ae3c4f25 96
+packages/cloud/src/accounts/interfaces/auth-gateway.mjs
+  s_cf44d57f92ae0c::t_4c107a650f509a 493-496,498-501
+  s_c72af2b72868db::t_6d470ad60a2505 796
+  s_1bc290860fc3e9::t_f7a577901f62b1 829-849,851
+  s_cf44d57f92ae0c::t_ac5fa876f6b195 6,550-567
+  s_02038c8c987d69::t_d1045665fb8c8a 445
+  s_020578c7dba020::t_164d3d0c8293d1 1,5,7,34,731-773,859,952-953,957-959
+  s_9eaa7d5da6c3c2::t_4952583df83f22 805,807-809
+  s_1bc290860fc3e9::t_a7262c921096a9 9,154,159-161,163-165,173-178,180,182,184,371-373,409,425,441-442,466,608-626,976
+  s_02038c8c987d69::t_fd440f1271443a 2,11-14,16-17,32,35,38,48,53,75,81,124-125,129-130,135-136,140,143-145,155,185,330,346-349,361,374,380,397,403-408,410-423,426-427,429-431,433-440,443-444,446-449,467,473,481,502,507-508,521,538,541,545-549,568-576,578-584,586-590,592-602,627,641,657,673,784-788,790-793,799,810-820,850,852-858,860-887,924-925,929,950,967-975,991-993
+  s_c72af2b72868db::t_456114d1d15f6c 47,794,797-798
+  s_cf44d57f92ae0c::t_8885ff5910f41e 497
+  s_1bc290860fc3e9::t_e58ab424c2c206 29-31,774-783
+  s_02038c8c987d69::t_f6251efc0a527d 539-540,542,544
+  s_1bc290860fc3e9::t_e9f002bd25fc02 128,179,585,591,977
+  s_95192ca152dd26::t_2a25866c0b8449 15,139,323-329,662-672,951,954-956,960
+  s_c72af2b72868db::t_af83d3e8ffe5e1 795,800-803,806
+  s_1bc290860fc3e9::t_f236b536bfeb02 10,821-828
+  s_02038c8c987d69::t_33f8056a626ebc 4,577
+  s_1bc290860fc3e9::t_7cd92defdcdc36 8
+  s_cf44d57f92ae0c::t_b11a82fefbad20 789,804
+  s_1bc290860fc3e9::t_ec3d97db64de83 162,166-172,181,183,424,428,432
+  s_cf44d57f92ae0c::t_5bca45b090bbbb 543
+packages/webapp/src/presentation/web-shell-skin.test.ts
+  s_c73654079e1e78::t_d0d5e30aee54a3 9-10
+  s_cf44d57f92ae0c::t_7c054d98f7faf0 90
+deploy/cloud/standalone.test.mjs
+  s_1bc290860fc3e9::t_3a5264ba632d9e 111-127
+  s_1bc290860fc3e9::t_cd34c2f365b7d9 128-134,169-176
+  s_1bc290860fc3e9::t_d1e378eebf750b 1-77,89-91,97-110,140-168,177-188,195-196,202-212,219-224
+  s_1bc290860fc3e9::t_074286216b66b0 78-88,92-96
+  s_1bc290860fc3e9::t_518f3a8d51fd9c 135-139
+  s_c72af2b72868db::t_8e0934266e3abc 192,213-218
+  s_c72af2b72868db::t_6d470ad60a2505 189-191,193-194,197-201
+packages/shared/src/workspace-ui/components/messages/AssistantMarkdown.css
+  s_c73654079e1e78::t_cb790397bf3aa4 51
+packages/shared/src/web-console/computers/BrowserWorkspaceDevices.tsx
+  s_9eaa7d5da6c3c2::t_81103cd2365b24 2
+  s_9eaa7d5da6c3c2::t_4952583df83f22 5,60
+  s_9eaa7d5da6c3c2::t_783cb15cf55a78 1,3-4,6-25,27-28,34-39,41-45,47-59,61-91,93-97
+  s_9eaa7d5da6c3c2::t_0aa827f73d93fa 26,29-33,40,46,92
+packages/server/ws-server.mjs
+  s_cf44d57f92ae0c::t_9c2bb00405566f 163,534,1194-1206,1243,1475,1481
+  s_95192ca152dd26::t_0a3355b7a6f68c 1042
+  s_95192ca152dd26::t_f5f7df637d239b 973,976
+  s_95192ca152dd26::t_733ce2f043e7a2 1025
+  s_9eaa7d5da6c3c2::t_c53cbada504803 23,25,1153-1155
+  s_cf44d57f92ae0c::t_fed64f5250c166 982-986
+  s_02038c8c987d69::t_3d711d9483cc39 487
+  s_95192ca152dd26::t_9f6b72f0736451 1007-1010
+  s_95192ca152dd26::t_f0c57c99f377f7 1041,1045
+  s_cf44d57f92ae0c::t_93c1e18195a716 31,1020,1100-1102,1104-1105
+  s_95192ca152dd26::t_54dd075855c4c2 1075-1076
+  s_02038c8c987d69::t_1d57ec3bcf01e2 5,9-10,12-13,15-22,24,26,29-30,66,69,763-765,1013-1019,1035-1040,1043,1059-1060,1278
+  s_cf44d57f92ae0c::t_d26a45f5712177 14,979,988-1006,1156-1163
+  s_cf44d57f92ae0c::t_5bca45b090bbbb 27-28,1021-1022,1026,1099,1103,1188-1193,1207-1212,1381,1469-1474,1476-1477
+  s_95192ca152dd26::t_09987e0c57db06 974-975,977
+  s_95192ca152dd26::t_719caa629587aa 1044,1107,1166
+  s_02038c8c987d69::t_ab4a94a52adde3 2-4
+  s_02038c8c987d69::t_363c10bca6f1d7 6-8
+  s_cf44d57f92ae0c::t_4199fa48923667 160-162
+  s_cf44d57f92ae0c::t_5f05f27a78586d 164-166
+  s_cf44d57f92ae0c::t_e8b13ff96806e1 535-536
+  s_02038c8c987d69::t_ebc072eb79376f 1012
+  s_02038c8c987d69::t_07ad5fa0c41b19 1061-1063
+  s_95192ca152dd26::t_95c156b9a9b144 1077-1079
+  s_95192ca152dd26::t_481428ad0cdb03 1108-1109
+  s_95192ca152dd26::t_d2b790dcad55ed 1167
+  s_02038c8c987d69::t_b64a42778e950b 1279-1280
+  s_cf44d57f92ae0c::t_a5a82c91edd5ec 1478-1480
+  s_234b4ce9c52411::t_2b3877d72ccae3 155-159,167-169,792,1064-1065,1080,1106,1164-1165,1216-1219,1282
+packages/shared/src/web-console/computers/ComputerSwitcher.tsx
+  s_cf44d57f92ae0c::t_a3751261846a63 656
+  s_95192ca152dd26::t_a6de20afe150d9 668-681,700,703-705
+  s_cf44d57f92ae0c::t_995851088871ce 693-699,706
+  s_9eaa7d5da6c3c2::t_00d12b90d82203 26-28,55,101,315-316,318-327,410-411,414
+  s_cf44d57f92ae0c::t_97b6d814056be4 60,73-74,78,155,179,182,188,378-379,381-382,386-387,489,495-496,498-524,529,531,563,575,579,586-588,635-637,641-655,657-658,666,682-692,707
+  s_02038c8c987d69::t_df46b81d48d5c9 70,263
+  s_9eaa7d5da6c3c2::t_53ba5f30ea85f0 21-22,69,109-113,225-226,228,230,234-236,242-257,259-262,264,272,357,375,450,454-462
+  s_95192ca152dd26::t_455359130672c5 376-377,380,389,497,659-663
+  s_9eaa7d5da6c3c2::t_9116acd476e409 16,57,238-239,265-269,274,279,284-285,288,308,354,413,442,448
+  s_9eaa7d5da6c3c2::t_342d823fe19a44 355-356
+  s_95192ca152dd26::t_d64f26e5feefd4 490,494,525,580-584,589-592,595,630-633
+  s_9eaa7d5da6c3c2::t_d839fe94561b02 99,231-233,240,258,434-436,487
+  s_95192ca152dd26::t_e6ad7cdde9248c 664-665,667,701-702
+  s_9eaa7d5da6c3c2::t_ef3cbda466e09f 237
+  s_9eaa7d5da6c3c2::t_29741e5ffcaf58 358
+packages/cloud/package.json
+  s_cf44d57f92ae0c::t_3c39ad4d5c86a3 29
+  s_95192ca152dd26::t_d9e01955461f88 23-24
+  s_e9ad43cd1fc415::t_0bbb8aa2fe78e4 1-22,25-28,30-39
+packages/shared/src/workspace-ui/components/session-execution/ExecutionTrace.tsx
+  s_e801c3e2cc58de::t_e16c0d53b9a6a7 151,202,216,237,252
+packages/shared/src/workspace-ui/components/settings/SettingsDialog.test.tsx
+  s_9eaa7d5da6c3c2::t_63bd3f8db83a3b 12,52
+  s_95192ca152dd26::t_ee0bdb5ae0ba0a 13,31,34-35
+  s_9eaa7d5da6c3c2::t_ea3913329424e5 7,9-10,14,16,55-57,89-106,116-117
+  s_cf44d57f92ae0c::t_6f16c33e780aa1 32,36
+  s_c72af2b72868db::t_6fa3e34047ce86 6,8,33,44,51,58-88,124
+  s_843f4bc15d0f3a::t_ea28c2320b130d 37-38,42,46-50,53-54
+  s_c72af2b72868db::t_5575c2eb9be830 4-5
+  s_9eaa7d5da6c3c2::t_b13a255c6aab49 107-109,113-115
+  s_c72af2b72868db::t_bd83b1fab53cf3 125-127
+  s_c72af2b72868db::t_581092ce6acec9 110-112,118-123,128
+packages/core/src/domain/auth/index.ts
+  s_1bc290860fc3e9::t_52ddc2beac8afa 12
+packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-compatibility.test.ts
+  s_202165e07ee43b::t_7a5a1ab389e36a 5-7,15-17,89-102,106-120
+  s_202165e07ee43b::t_3f3532efbc74ae 104-105
+  s_202165e07ee43b::t_82ba376144d5c5 103
+  s_202165e07ee43b::t_24789854fedfe2 121
+packages/cloud/src/relay/infrastructure/http-relay.mjs
+  s_95192ca152dd26::t_b2bbf8c2624e3f 223,228,240,259,265,267-291,295
+  s_95192ca152dd26::t_cd0c0b6befcead 220-222
+  s_95192ca152dd26::t_6fc6e70eaac183 224-227
+  s_95192ca152dd26::t_a62f9b40f4ae68 229-231,237-239
+  s_95192ca152dd26::t_512e4ce17da358 241-243,256-258
+  s_95192ca152dd26::t_e3a0ee9c198450 260-264
+  s_95192ca152dd26::t_f4c0d9ea056229 266
+  s_95192ca152dd26::t_9d03f3a0525d2f 292-294
+  s_95192ca152dd26::t_888e502c87a842 1-219,232-236,244-255
+packages/shared/src/web-console/tabs/AiHubPane.test.tsx
+  s_9eaa7d5da6c3c2::t_ea0c50d33d7402 195-197
+packages/server/lib/tunnel/tunnel-control.mjs
+  s_95192ca152dd26::t_733ce2f043e7a2 57
+  s_95192ca152dd26::t_0a3355b7a6f68c 45-55,58,68
+packages/shared/src/workspace-ui/lib/workspaces/dashboard-session-navigation.test.ts
+  s_cf44d57f92ae0c::t_f50e11714b887b 144-157
+packages/shared/src/workspace-ui/components/messages/MessageImageAttachment.tsx
+  s_9eaa7d5da6c3c2::t_547013c7eb86a7 6,13,29-30,42,46-47
+packages/shared/src/web-console/computers/workspace-device-route.ts
+  s_9eaa7d5da6c3c2::t_783cb15cf55a78 1-12,19-32
+  s_9eaa7d5da6c3c2::t_4952583df83f22 13-18
+packages/shared/src/workspace-ui/lib/connection/shared-service.ts
+  s_cf44d57f92ae0c::t_809f01c0a2253a 6,30,46
+  s_02038c8c987d69::t_fd440f1271443a 22,32,114,154-155
+  s_95192ca152dd26::t_3a6f0b37de5130 45
+  s_95192ca152dd26::t_18c35b7bcfb88e 31,33
+  s_cf44d57f92ae0c::t_e2cabaaa4eef6e 156-158
+  s_95192ca152dd26::t_172edac3f0355a 23
+packages/core/src/domain/engine-switch/handoff-renderer.ts
+  s_0af4e2cb8ba33e::t_2e9cc1f1332105 139-140,151,153-176,182,185-190
+  s_0af4e2cb8ba33e::t_d0e113b07c3fac 70-110
+  s_0af4e2cb8ba33e::t_ab32792d9f23c4 42-51,56,59,61-62,67-69,111-126
+  s_0af4e2cb8ba33e::t_f4b3370e3bd011 10-13,17-30
+  s_0af4e2cb8ba33e::t_647a6414e91b69 31
+packages/shared/src/workspace-ui/components/settings/layout/SettingsScope.ts
+  s_c72af2b72868db::t_eb0a1ad62f85e5 1-28
+packages/server/lib/cloud-node-directory.test.ts
+  s_cf44d57f92ae0c::t_9e33b38ea3c83b 40-63
+  s_cf44d57f92ae0c::t_af4d8ce57e059b 6
+packages/shared/src/workspace-ui/components/settings/NativeSettings.tsx
+  s_95192ca152dd26::t_8d1f04db994d64 118,161,163,166,177-178
+  s_9eaa7d5da6c3c2::t_4deac032d7c9ff 7,36,39,68,83,87,92,119,130,138,140,142,146,151-152,162,167
+  s_cf44d57f92ae0c::t_be82181b77b014 78,98
+  s_58a41ade2b4076::t_717a31aec0f4a1 1
+packages/cloud/src/accounts/interfaces/auth-form.mjs
+  s_1bc290860fc3e9::t_5d5651491e8619 145-148,159-165
+  s_1bc290860fc3e9::t_ed3229b111ac02 1-68,72-144,149-158,166-177
+  s_1bc290860fc3e9::t_5f5dda9ecdfcfe 69-71
+  s_e9ad43cd1fc415::t_0a6b0b1c30fdf9 178-180
+packages/shared/src/web-console/shell/WebConsole.tsx
+  s_95192ca152dd26::t_0a54e127dd29dc 12,17,44,114-115,118,140,146,228,240,503-504,961-963,968-975,980,989,1020-1021,1023-1030,1035-1037,1088,1090-1091,1160
+  s_95192ca152dd26::t_9f6e6937e37664 56,1089
+  s_578c0f1fc3c2d0::t_a2c539de38fa28 815,819
+  s_578c0f1fc3c2d0::t_635e8e50c11f22 992,998
+  s_cf44d57f92ae0c::t_74eaea0b610398 352-353
+  s_0af4e2cb8ba33e::t_5bd176163a8d8a 385,393,403,437-439,497,499,575,616,950,988,1081,1121,1147
+  s_9eaa7d5da6c3c2::t_44dd5dfcd0eb1f 734,747-748,751
+  s_9eaa7d5da6c3c2::t_27d84d2fb7f6fd 1128
+  s_843f4bc15d0f3a::t_daa2ce1091bab8 1200
+  s_95192ca152dd26::t_9f6b72f0736451 1134-1135
+  s_578c0f1fc3c2d0::t_e97001e14f083f 68,71,182,262-265,269-272,548,569-572,622,764-767,770,813-814,979,987,993,1109
+  s_843f4bc15d0f3a::t_977c7754684258 50,1155-1156,1196,1198-1199,1215-1218
+  s_9eaa7d5da6c3c2::t_0aa827f73d93fa 74-75,149-150,163-167,485,1138,1140,1164
+  s_9eaa7d5da6c3c2::t_00b62be8b1f1f4 544,731-733,870
+  s_9eaa7d5da6c3c2::t_eee746ed14cde7 15,241,253,486-489,743-744,1022,1142
+  s_2bb1377976b8cb::t_1c220599f134f0 1044
+  s_cf44d57f92ae0c::t_0b5d053c2473df 1136-1137,1139
+  s_578c0f1fc3c2d0::t_ce436fdc9fa874 817,820-821
+  s_9eaa7d5da6c3c2::t_c2914c959636ec 151,160,266-268,493,735,1012-1016
+  s_cf44d57f92ae0c::t_4cabe772ea6662 960,964-967,984-985,1149
+  s_9eaa7d5da6c3c2::t_b1349edf5edfd1 76
+  s_95192ca152dd26::t_20730bc14efc79 227
+  s_95192ca152dd26::t_9d9f9a88193c2b 229
+  s_cf44d57f92ae0c::t_cae132aacadc07 958-959
+  s_578c0f1fc3c2d0::t_946abd46af170f 994-997
+  s_9eaa7d5da6c3c2::t_1d0502f462e9de 1162-1163
+  s_578c0f1fc3c2d0::t_9546139d4fc5a9 58,109,976-978,981-983,986,990-991,999-1011,1017-1019,1123
+packages/core/src/application/engine-switch/SwitchEngineUseCase.ts
+  s_0af4e2cb8ba33e::t_a04e0d5f7780d8 172
+  s_0af4e2cb8ba33e::t_03a0b38a39122f 20
+packages/shared/src/workspace/BrowserWorkspace.ts
+  s_cf44d57f92ae0c::t_dceedcad59ab6a 33
+  s_02038c8c987d69::t_fae05845863d06 18
+  s_95192ca152dd26::t_9f6b72f0736451 13
+  s_9eaa7d5da6c3c2::t_0aa827f73d93fa 16
+  s_cf44d57f92ae0c::t_0b5d053c2473df 14-15,17
+  s_95192ca152dd26::t_f953110b372159 12
+  s_578c0f1fc3c2d0::t_cea2a6b2fd2ab0 22
+packages/shared/src/workspace-ui/components/file-workspace/DesktopFileWorkspaceLayout.test.ts
+  s_843f4bc15d0f3a::t_383087ae3c4f25 6,22
+packages/shared/src/workspace-ui/components/agents/PersonalAgentWorkspace.tsx
+  s_95192ca152dd26::t_16b62705a4f9fa 51-52,55,57,473,593-595,598
+  s_843f4bc15d0f3a::t_b030afee2e7b26 23,517,572
+  s_e9ad43cd1fc415::t_53e46bfcdae19f 11,580-582
+packages/shared/src/workspace-ui/components/chat/ChatView.tsx
+  s_c72af2b72868db::t_ffedb9136390ad 1230,1237,3407-3408,3411
+  s_9eaa7d5da6c3c2::t_1bab504bff18b2 240,349,2999-3000,3014-3015,3023-3025,3113
+  s_cf44d57f92ae0c::t_20413703b420bf 1929
+  s_95192ca152dd26::t_5dfc5e77ecceae 804,2988-2989,3002,3004-3005,3013
+  s_9eaa7d5da6c3c2::t_03db96a1459b9d 994
+  s_95192ca152dd26::t_d36de4b601ee34 3111
+  s_95192ca152dd26::t_4d60308925db46 3016-3017
+  s_cf44d57f92ae0c::t_182cba223f7455 236,345,507-508,1036,2061
+  s_c72af2b72868db::t_03c95861c0742b 1-15,17-18,22,24-36,38-41,53-55,60,68-77,79,97-98,101,104-105,119,128,149,154,156,158-160,162,172,175-182,192,197,212-221,224-226,228-229,627-629,848-852,874,941-958,1005-1018,1229,1231-1236,1238,1422,1439-1447,1459,1540,1555,1629-1632,1638,1661,1663-1664,1666-1667,1671-1674,1677-1683,2161,2372-2376,2418-2419,2435,2468-2469,2502,2507,2516-2517,2571-2585,2587-2595,2598-2601,2632-2634,3409-3410,3412
+  s_e9ad43cd1fc415::t_c89634ab38f56f 230,237,239,241,346,348,350,398,509,528,538,542,550,554,630-631,759,805-806,844-845,959-960,993,996-997,1019-1020,1038,1090,1095,1106,1139-1140,1172,1224,1239-1241,1298-1299,1397-1398,1433-1434,1684-1685,1930-1931,2063,2158,2171,2177,2191,2198,2217,2226,2238,2245,2304-2305,2312,2320,2347,2635-2636,2641,2721,2775,2778,2890,2900,2911,2970,2990-2991,2996,3001,3018-3022,3026-3039,3058,3062,3066-3069,3091-3092,3097,3112,3114-3116,3236,3316,3413-3414,3568,3573,3585,3589,3705,3710,3731,3872-3876,4009-4012,4014,4022-4024,4040-4045,4205,4261
+packages/shared/src/workspace-ui/components/workspaces/workspace-conversation.css
+  s_9eaa7d5da6c3c2::t_2f34c655329ef5 2
+  s_0281a4020357e6::t_352d044ffcb4dd 1,3-5
+packages/shared/src/workspace-ui/stores/uiStore.ts
+  s_cf44d57f92ae0c::t_7c054d98f7faf0 17,30
+  s_c73654079e1e78::t_d0d5e30aee54a3 29
+  s_02038c8c987d69::t_30a0366b84c41b 15,160
+  s_e9ad43cd1fc415::t_b9728249a6f1ff 1,12,14,16,41-42,83,86,90-93,115-118,122-123
+packages/desktop/main/service/shared-service.test.ts
+  s_cf44d57f92ae0c::t_2f448e9175b9d1 6,36-42,44-81
+  s_cf44d57f92ae0c::t_43822f2c989bc3 8
+  s_02038c8c987d69::t_04e31fd0755ab8 11-12,82-97
+  s_02038c8c987d69::t_55ddbb3544f955 206,263-274
+  s_cf44d57f92ae0c::t_734176f6e7a201 43
+packages/shared/src/workspace-ui/styles/desktop-chat-header.css
+  s_3512730e70e463::t_91de8a8425d051 154-163
+  s_95192ca152dd26::t_7dd3dd2ef1e951 164,166-168,177
+  s_95192ca152dd26::t_213490202812f1 165,169-176
+  s_9eaa7d5da6c3c2::t_25300c783d7578 11,134,138,143-144,178-180,182-194,197-199,202-203
+  s_843f4bc15d0f3a::t_ac2821bd2472c3 133
+  s_95192ca152dd26::t_39af78a852e743 152-153,181,195-196
+scripts/audit-cli-tarball.mjs
+  s_95192ca152dd26::t_788a197f6d9b8f 96-111
+packages/shared/src/workspace-ui/components/settings/MacDesktopUnlockSettings.tsx
+  s_02038c8c987d69::t_134ed2ba9fcf23 24
+  s_58a41ade2b4076::t_7765e0a084e80e 1,10
+packages/webapp/src/presentation/web-shell-skin.ts
+  s_c73654079e1e78::t_d0d5e30aee54a3 1,17-18,20
+packages/server/lib/session-search/sources.mjs
+  s_202165e07ee43b::t_31213dd2234e6c 2-3,70-71,78,87-88,93-94,152-159,166,179,184-185
+  s_202165e07ee43b::t_ba663cb2ca8e11 247-254
+packages/server/lib/computer-use/computer-directory.test.ts
+  s_9eaa7d5da6c3c2::t_ea0c50d33d7402 18,22,24
+packages/core/src/infrastructure/persistence/session/SQLiteEngineSwitchRepository.test.ts
+  s_0af4e2cb8ba33e::t_bd224fac0c730d 57,63-64
+  s_0af4e2cb8ba33e::t_cb954698f1258c 56,58-62,65-66
+packages/shared/src/web-console/computers/useWebAuth.ts
+  s_95192ca152dd26::t_9f6b72f0736451 5,47-48,50-64,81,86,101,103,123-124
+  s_cf44d57f92ae0c::t_65cbe5b602b9b8 38,46,88,112-115,122
+packages/shared/src/workspace-ui/components/settings/BotSettingsPanel.tsx
+  s_cf44d57f92ae0c::t_7a7bd91689f437 1
+  s_58a41ade2b4076::t_0df3e3974d187b 5,22,28,32,53,65
+packages/core/src/application/engine-switch/EngineSwitchDelivery.ts
+  s_0af4e2cb8ba33e::t_fe69a104419928 14,19,23-35
+packages/core/src/infrastructure/persistence/sqlite/SQLiteDatabase.ts
+  s_1bc290860fc3e9::t_52ddc2beac8afa 242-252,254
+  s_1bc290860fc3e9::t_f72e9f93aae634 253
+packages/shared/src/workspace-ui/components/workspaces/DesktopRemoteDesktopTab.tsx
+  s_02038c8c987d69::t_f2c91446601318 31
+  s_02038c8c987d69::t_df46b81d48d5c9 6,12,14,17,32,61,66
+  s_02038c8c987d69::t_6750d440e3a164 1-3,5,7-8,10,13,18-30,33-36,38-43,45-57,59-60,62-65,67-68
+  s_02038c8c987d69::t_c6b1dc3a69c1c3 69
+packages/capabilities/remote-desktop/interfaces/remote-authorization.mjs
+  s_578c0f1fc3c2d0::t_76220247e9d45a 16-17,57,59-62,79-84,141,236,245,267,278-291,304,318,320-321,326-330,384-385,412,432-437,470,487-494,497-498,549,590-591,600-601,634-635,640,646-647,651
+  s_578c0f1fc3c2d0::t_869c08f3636fa8 386-388
+  s_578c0f1fc3c2d0::t_6330154365950e 641-645
+  s_578c0f1fc3c2d0::t_350044d50e9532 648-650
+  s_578c0f1fc3c2d0::t_9a03349a072098 652
+  s_234b4ce9c52411::t_7aa55f20b9d427 1-4,7-11,662-664,675-676,691-692,699-711
+packages/cloud/src/accounts/interfaces/password-dialog.mjs
+  s_020578c7dba020::t_2fc66ea97b5ed1 1-2,4,6-31,33-117
+packages/cloud/src/devices/domain/relay-address.mjs
+  s_95192ca152dd26::t_733ce2f043e7a2 21-22
+  s_95192ca152dd26::t_c8f2f073662720 23
+packages/shared/src/workspace-ui/web/shellEvents.ts
+  s_9eaa7d5da6c3c2::t_baac9d38f06f32 14
+  s_578c0f1fc3c2d0::t_5169eb9494ce4b 16-18
+  s_95192ca152dd26::t_4488c43dd83e69 30
+  s_9eaa7d5da6c3c2::t_816396962b3cb8 23
+  s_cf44d57f92ae0c::t_83d81cffca89fa 19-21
+  s_578c0f1fc3c2d0::t_8aa968be7fb9ba 15,22,24-29
+packages/cloud/src/devices/infrastructure/sqlite-node-directory.mjs
+  s_cf44d57f92ae0c::t_ac5fa876f6b195 11-12,18-19,29-33,38-40,42,44-49
+  s_cf44d57f92ae0c::t_4c107a650f509a 66,69
+  s_cf44d57f92ae0c::t_8885ff5910f41e 67-68
+  s_cf44d57f92ae0c::t_ef7044aaff9e0e 3
+packages/shared/src/workspace-ui/components/connection/MobilePairingButton.tsx
+  s_9eaa7d5da6c3c2::t_bc536b608e9dd4 8,42,46,95
+  s_95192ca152dd26::t_1cf923f4a68c0b 10,12-35,37-39
+packages/shared/src/workspace-ui/components/messages/ArtifactFileActions.tsx
+  s_9eaa7d5da6c3c2::t_547013c7eb86a7 1,9,46,51
+packages/cloud/src/accounts/interfaces/rooms-client.mjs
+  s_3512730e70e463::t_d18b62782ce07a 1-7,9-35,37-42,44,46-56,59-75,77-136,139,148-160,172,193-195,199-200,214-232,239-242,249-259,261-263,276,281-296,298-324
+  s_3512730e70e463::t_00d13ca625b600 8,43,45,233-238,243-248,264-275,277-279
+  s_3512730e70e463::t_5b43e4f6deb173 36,57-58,76,137-138,140-147,161-171,173-182,184-192,196-198,201-213,260,297
+  s_3512730e70e463::t_c6b34f8684fc98 183
+  s_3512730e70e463::t_473bb030926fd7 280
+  s_3512730e70e463::t_3b9e31f10f43d9 325-327
+  s_b298213d27bfba::t_0639c7a4b65878 328-409
+packages/shared/src/workspace-ui/lib/workspaces/dashboard-session-navigation.ts
+  s_cf44d57f92ae0c::t_f50e11714b887b 58-59,61,82,84
+packages/server/lib/cloud-account/workspace-transport.test.ts
+  s_02038c8c987d69::t_04e31fd0755ab8 8,16,142-143,149,306-314,349,354,356-357,366-370
+  s_cf44d57f92ae0c::t_43822f2c989bc3 211-212
+  s_cf44d57f92ae0c::t_7a5ec5a2d1d311 174,184,224,364
+  s_9eaa7d5da6c3c2::t_27d84d2fb7f6fd 338-344
+  s_cf44d57f92ae0c::t_5e1bfbaf68a833 46,63-69,105,279-281,283-294,296-300,362-363
+  s_cf44d57f92ae0c::t_5e18dcedd76ac0 88,111,244
+  s_cf44d57f92ae0c::t_e698ef9b2a0625 5,15,22,24,124,129,144,151-153,158,175-183,185-196,209-210,213-223,225-229
+  s_02038c8c987d69::t_fb5fd32834404e 9-10,45,47,61-62,70-75,82,252-268,305,351,353,361
+  s_cf44d57f92ae0c::t_a079b6054cd364 1-4,6-7,19-21,23,25-44,48-60,83-87,89-96,99-104,106-110,112-123,125-128,130-141,145-148,150,154-157,159-165,169-173,230-243,245-251,315-320,347-348,350,352,355,358-360,365
+  s_cf44d57f92ae0c::t_b8127e3d7ad246 197-202
+  s_cf44d57f92ae0c::t_14e3444a64e5ab 17-18,277,282
+  s_9eaa7d5da6c3c2::t_00f58aeb36744a 11-14,321-337,345-346
+  s_cf44d57f92ae0c::t_bec72f63302e49 203-208
+  s_cf44d57f92ae0c::t_1f92cb04d8db5c 167,371
+  s_cf44d57f92ae0c::t_ebd7b7a276fae3 295
+  s_cf44d57f92ae0c::t_c8e136892eeb5c 166,168
+  s_cf44d57f92ae0c::t_cee0c4a0b6ff95 76-81,269-276,303-304
+  s_cf44d57f92ae0c::t_55385ca151fd36 97-98,301-302
+  s_cf44d57f92ae0c::t_a7c815b89ba70c 278
+packages/cloud/src/devices/infrastructure/lan-workspace.mjs
+  s_cf44d57f92ae0c::t_3c39ad4d5c86a3 2-16,18-21,23-42,44-46,52-55,57-63,66-81,83-92
+  s_cf44d57f92ae0c::t_463d6f64f64dfc 1,17,22,43,47-51,56,64-65,82
+  s_cf44d57f92ae0c::t_18ae1b8ce75b31 93-95
+  s_58a41ade2b4076::t_108b68a4e1c4f0 96-97
+packages/capabilities/collaboration/src/bindings/service.ts
+  s_020578c7dba020::t_c263b39056ed53 1-404
+packages/cloud/src/accounts/interfaces/rooms-mentions.mjs
+  s_3512730e70e463::t_c6b34f8684fc98 59,62-67
+  s_3512730e70e463::t_d36cadd872932a 1-58,60-61,68-111
+packages/shared/src/workspace-ui/components/collaboration/CollaborationCreateDialog.tsx
+  s_843f4bc15d0f3a::t_46f143f158daa7 1,14,16-17,19,21
+  s_9eaa7d5da6c3c2::t_f1a256e65b62de 2,347-349
+  s_843f4bc15d0f3a::t_def18e8c5d3343 253-257,266,273,279,297-346,350-360,362-381,384,391,409,411-413,425-429,436,443-447,452,460,463,489,502,513-514,517,525,528
+  s_cf44d57f92ae0c::t_7bf61a6766bd4e 12
+  s_9eaa7d5da6c3c2::t_0b1b875c6310e1 3-4
+  s_843f4bc15d0f3a::t_776697cd7461f8 22-23
+  s_a1e26e4b5e9f6f::t_3369322c4c174e 98,109,117,125,154,538
+packages/shared/src/workspace-ui/components/sessions/SidebarReferenceStyle.test.ts
+  s_9eaa7d5da6c3c2::t_a081302c2c566c 30-32
+  s_9eaa7d5da6c3c2::t_ac29d73209ce94 33-34
+  s_58a41ade2b4076::t_a4c26223792c52 4-8,24,41,49,64-74,76,87-88,109,122,125,166-168,172-173,180,183-184,186-193,199-210,214,229,238,258-263,266-272,285-287,299,306-308,335-337,364-366,394,396-398
+packages/capabilities/remote-desktop/domain/video/remote-video-policy.ts
+  s_578c0f1fc3c2d0::t_b4edb696de9092 42,276
+  s_578c0f1fc3c2d0::t_de0a98cd375920 78-81,86,95,97-99,102-106,128,130-131,173,176,212-218,223-232,243-257,266,270,273-275,278,284-286
+  s_578c0f1fc3c2d0::t_f345e7ef47e761 279-280
+  s_578c0f1fc3c2d0::t_7077128a2d44bf 287-289
+  s_58a41ade2b4076::t_9197e51415e7b2 1
+packages/cloud/src/deployment/cloud-gateway.mjs
+  s_95192ca152dd26::t_c177cd999a0d37 11-12,19,45,52-53,64-65
+  s_95192ca152dd26::t_883794a359d6de 1-10,13-18,20-32,35-44,47-49,54-63,67-70,72-74
+  s_cf44d57f92ae0c::t_33d85328fdaa21 33-34,46,50-51,71
+  s_1bc290860fc3e9::t_e9f002bd25fc02 66
+  s_95192ca152dd26::t_89686ab0f52f32 75-76
+packages/shared/src/browser/workspace-window.ts
+  s_9eaa7d5da6c3c2::t_0aa827f73d93fa 5
+  s_9eaa7d5da6c3c2::t_00d12b90d82203 2-4,6-10
+packages/shared/src/workspace-ui/lib/chat/queued-message-order.ts
+  s_020578c7dba020::t_4cc11ed6055e81 303-311
+  s_020578c7dba020::t_9651a305b176ce 36,138,140-148,182,250,259,302,314
+  s_020578c7dba020::t_95853a86798e03 37,153,155,160-162,169,249,272,331
+packages/shared/src/workspace/WorkspaceShell.test.tsx
+  s_9eaa7d5da6c3c2::t_baea1482b95872 28-37
+packages/cloud/src/accounts/interfaces/rooms-tasks.mjs
+  s_b298213d27bfba::t_528ba496608246 1-431
+packages/core/src/domain/agent/entities.ts
+  s_e801c3e2cc58de::t_f21496ab355eaa 93-94
+  s_234b4ce9c52411::t_f1e2176110cb2f 209,211
+packages/core/src/domain/supervision/types.ts
+  s_0af4e2cb8ba33e::t_5bd176163a8d8a 2
+  s_0af4e2cb8ba33e::t_f77e0edfa8d6cb 3
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.test.ts
+  s_95192ca152dd26::t_a59d5d5d500a91 95-102,104
+  s_cf44d57f92ae0c::t_a2c4e1ce6daeda 43
+  s_3512730e70e463::t_91de8a8425d051 25-26,28-30
+  s_3512730e70e463::t_470bf6f695e510 1,27,31-32
+  s_cf44d57f92ae0c::t_24c3a5c00daf5b 37,44-45,68,76,81,84,103
+  s_cf44d57f92ae0c::t_b44608ab24b2f8 75,85
+packages/shared/src/workspace-ui/components/collaboration/DesktopWorkspaceTabs.tsx
+  s_9eaa7d5da6c3c2::t_ba2e283276bf51 12-14,22-23,27-28,33,36
+  s_95192ca152dd26::t_157d3adb552ac7 11
+  s_95192ca152dd26::t_68b55161c6b125 1,4,10,24-25
+packages/capabilities/remote-desktop/native/macos/main.swift
+  s_a1e26e4b5e9f6f::t_ac4b1b0bbfb78e 103-105,109,125-128,152-158,175-192,253-263,277,297,344,444,555,589-591,593,595-597,600-622,737,749-750
+packages/shared/src/workspace-ui/styles/global.css
+  s_cf44d57f92ae0c::t_5a653ef711fe65 4633
+  s_cf44d57f92ae0c::t_7c054d98f7faf0 108-141,154
+  s_95192ca152dd26::t_3a6f0b37de5130 4822
+  s_cf44d57f92ae0c::t_bf5f512a67c48c 4810-4815,4817-4819
+  s_843f4bc15d0f3a::t_fc2abb7aec196d 4674
+  s_cf44d57f92ae0c::t_21b3198c3b76e4 4809
+  s_02038c8c987d69::t_344aa4e0a293ea 4816
+  s_cf44d57f92ae0c::t_5ce010ac6df263 4634-4637
+  s_cf44d57f92ae0c::t_255a56a95665db 4820
+  s_cf44d57f92ae0c::t_da832ea1461877 4836-4846
+  s_cf44d57f92ae0c::t_5100cf58c971d6 1648-1651
+  s_9eaa7d5da6c3c2::t_69d7246b30cd24 834,852
+  s_843f4bc15d0f3a::t_b030afee2e7b26 4960-4967
+  s_c72af2b72868db::t_ffedb9136390ad 1983,1988-1989,1991,1995
+  s_c73654079e1e78::t_cb790397bf3aa4 76-107,142-153,155-158,2205,2213
+packages/cli/src/tunnel/tunnel-controller.ts
+  s_95192ca152dd26::t_1ec9fda14b009e 6,42,75
+  s_c72af2b72868db::t_ab29acab0d70de 9,18-19,104,110,119,133,135,150,158-163,177-178,180-181,189-208,211-216,238
+  s_c72af2b72868db::t_a2b33ec0980a97 139-142,151-152
+packages/server/app/api/personal-agent/route.ts
+  s_95192ca152dd26::t_98f51eb24fdd53 6,61-63,65-66
+packages/server/lib/pairing/device-pairing-store.mjs
+  s_95192ca152dd26::t_1cf923f4a68c0b 171-180
+packages/server/lib/collaboration/share-delta.test.ts
+  s_3512730e70e463::t_fd9d21b0c27669 1-53
+deploy/cloud/start.mjs
+  s_95192ca152dd26::t_d9e01955461f88 1
+packages/core/src/domain/auth/AuthStore.ts
+  s_1bc290860fc3e9::t_52ddc2beac8afa 9-19,28-29
+packages/cloud/src/admin/interfaces/invites.mjs
+  s_1bc290860fc3e9::t_74b102820f7dce 1-67,69-92,211
+  s_1bc290860fc3e9::t_ca6800b7a47a16 68,93-210
+packages/cli/src/account/cloud-account.ts
+  s_cf44d57f92ae0c::t_da832ea1461877 82-83
+  s_95192ca152dd26::t_f96891aa261069 145-155
+  s_02038c8c987d69::t_d1045665fb8c8a 21,48,70,111-112
+  s_95192ca152dd26::t_a23bf676748d9b 54-69,71-76,84,86-92,122,124-125,137,189-190,270
+  s_cf44d57f92ae0c::t_a5812f92926ad1 77-81,85,93-110,113-121,123
+packages/server/lib/session-search/session-search.test.mjs
+  s_202165e07ee43b::t_ba663cb2ca8e11 268
+  s_202165e07ee43b::t_7a5a1ab389e36a 8,267,307
+  s_202165e07ee43b::t_69399a5692c9b9 266
+packages/server/lib/personal-agent/personal-agent-store.ts
+  s_95192ca152dd26::t_98f51eb24fdd53 452,464
+  s_e9ad43cd1fc415::t_49ce613b55612f 1,224-235
+packages/shared/src/console/console-environment.ts
+  s_9eaa7d5da6c3c2::t_baac9d38f06f32 2-3,9
+packages/server/lib/cloud-account/desktop-registration.test.ts
+  s_cf44d57f92ae0c::t_ea49d4f44015e4 83-87
+  s_cf44d57f92ae0c::t_3ddf55695fd749 1-8,11-82,88-96
+  s_9eaa7d5da6c3c2::t_9981b61f648034 9-10
+deploy/cloud/Dockerfile.dockerignore
+  s_9eaa7d5da6c3c2::t_56f3cb4b3115bc 8
+packages/shared/src/workspace-ui/lib/session-history/session-history.test.ts
+  s_cf44d57f92ae0c::t_20413703b420bf 21,523-546
+  s_cf44d57f92ae0c::t_5cb5aaee5850d5 547-548
+packages/shared/src/workspace-ui/components/chat/ChatHistoryStyle.test.ts
+  s_c72af2b72868db::t_d9d6594b475156 9-12,24-26,31,35,61,66,136,225-226,244,250-252,259-263,269-281,301-308,333-336,346,358-359,388-391,393-395,407-416
+packages/agents/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.ts
+  s_202165e07ee43b::t_3f3532efbc74ae 603-604
+  s_e801c3e2cc58de::t_f21496ab355eaa 762,775,2172
+  s_202165e07ee43b::t_1d4f7f88ff862b 639-640
+  s_a1e26e4b5e9f6f::t_5ac1525544b96c 4,6,31-39,41,50-51,72-127
+packages/shared/src/workspace/workspace-tabs.css
+  s_9eaa7d5da6c3c2::t_2f34c655329ef5 143,153-161,180-183,199
+  s_9eaa7d5da6c3c2::t_d88962a223c0ad 123-128,132-137,141-142,144,149-150,152,162-164,166-175,177-179,184-185,201,207
+  s_95192ca152dd26::t_2e8fe8be31b7d2 54,139-140,147-148,151,186-198,200,202-206
+  s_95192ca152dd26::t_9d99ec0327331c 145,165,176
+  s_95192ca152dd26::t_c32ee05352a000 129-131,138,146
+packages/shared/src/workspace-ui/lib/connection/desktop-gateway-socket.ts
+  s_02038c8c987d69::t_6750d440e3a164 7,36-40
+packages/core/src/domain/web-console/WebBrowserBridge.ts
+  s_02038c8c987d69::t_33f8056a626ebc 1-2,25-41
+  s_02038c8c987d69::t_8a4a1e170888c0 42
+packages/shared/src/web-console/computers/useCloudDevices.ts
+  s_9eaa7d5da6c3c2::t_621d6f0ca78e8e 53,79,90
+packages/shared/src/web-console/shell/wide-header-actions.test.ts
+  s_9eaa7d5da6c3c2::t_ea0c50d33d7402 6,22-25
+  s_9eaa7d5da6c3c2::t_85e5892dcd8f73 28,30
+packages/shared/src/workspace-ui/components/workspaces/conversation-tab-layout.ts
+  s_843f4bc15d0f3a::t_ff3836a6417e63 1-25,29,37-43
+  s_843f4bc15d0f3a::t_921dd3f922d74a 26-28,32-33
+  s_843f4bc15d0f3a::t_872f6df4232ced 30-31,34-36
+packages/cli/src/tunnel/tunnel-controller.test.ts
+  s_9eaa7d5da6c3c2::t_66ac67f4abe1bf 1-3,235-269
+  s_c72af2b72868db::t_e539d0352a6087 7,110-111,116-117,120-195,270
+packages/shared/src/console/console-styles.ts
+  s_95192ca152dd26::t_4488c43dd83e69 2-3
+  s_2bb1377976b8cb::t_ccee9df81fe0fe 81
+  s_843f4bc15d0f3a::t_cc44687325d77a 157
+packages/shared/src/workspace-ui/lib/settings/use-model-quotas.ts
+  s_95192ca152dd26::t_1fac33906dc447 1,26-33,43,50
+packages/shared/src/console/ResponsiveToolbar.tsx
+  s_0af4e2cb8ba33e::t_5bd176163a8d8a 13
+packages/cloud/src/devices/domain/phone-connection.ts
+  s_c72af2b72868db::t_af83d3e8ffe5e1 1-17
+packages/cloud/src/sessions/interfaces/workspace-transport.mjs
+  s_02038c8c987d69::t_fd440f1271443a 1-2,4,7-8,10-21,23-26,28-29,31-72,96-101,136-137,162,175-187,189-205,210-214
+  s_9eaa7d5da6c3c2::t_c53cbada504803 9,135,138-148,151-157,159-161
+  s_02038c8c987d69::t_33f8056a626ebc 3,27,188,206-209
+  s_02038c8c987d69::t_f6251efc0a527d 22,30
+  s_9eaa7d5da6c3c2::t_5bccd2d400f51c 149-150,158,163-174
+  s_cf44d57f92ae0c::t_d89c189d56830b 5-6,73-95,102-134
+packages/shared/src/workspace-ui/styles/glass.css
+  s_95192ca152dd26::t_28a0e30f00cc05 92
+  s_95192ca152dd26::t_0758eccdb01ab9 55,70,101
+  s_16fbb8b52f6785::t_f8238a8f49e9b5 50,84,97
+.github/workflows/agent-runtime-publish.yml
+  s_95192ca152dd26::t_67f0b35510e88c 30-32
+packages/core/src/domain/engine-switch/EngineSwitchRepository.ts
+  s_0af4e2cb8ba33e::t_363fcc8f8cca51 47-48
+packages/webapp/src/presentation/web.css
+  s_c72af2b72868db::t_1670555ea1930b 387-396
+  s_9eaa7d5da6c3c2::t_84471b5b9dcb0e 330-332
+  s_95192ca152dd26::t_df8f0c6d81862a 326-329
+  s_578c0f1fc3c2d0::t_44cd1469dd575d 333,365-377,397
+  s_9eaa7d5da6c3c2::t_c55fa8ef4653de 340-343
+  s_9eaa7d5da6c3c2::t_cafa251acfec8b 335-339
+  s_578c0f1fc3c2d0::t_da08f67d7458f5 398
+  s_c72af2b72868db::t_bbdb125446c4d0 334
+packages/shared/src/console/themes.ts
+  s_c73654079e1e78::t_5bfcff7f9eab23 31-47,96-149
+  s_cf44d57f92ae0c::t_7c054d98f7faf0 6,150-198,200-203
+packages/webapp/src/presentation/RemoteDesktopPage.tsx
+  s_9eaa7d5da6c3c2::t_8859ad7a4958ab 37
+  s_234b4ce9c52411::t_87d740260d16fa 2
+packages/shared/src/workspace-ui/components/agents/AgentManager.tsx
+  s_cf44d57f92ae0c::t_bf4de058dcb78f 38,48,58,63-64,117-119,132-133,136,187-188,208,228,239,251,283,298,308,331,361,377,476,496,516,556-558,561,568,573,578,583
+  s_cf44d57f92ae0c::t_a3751261846a63 467,470,493,508
+  s_a1e26e4b5e9f6f::t_cd2a92359165a7 1,413,429-430,432,439,446,453,460
+packages/shared/src/workspace-ui/components/collaboration/collaboration.css
+  s_843f4bc15d0f3a::t_bd806be13173f1 1,33,37,68,619
+packages/shared/src/web-console/tabs/WebappTabFrame.tsx
+  s_95192ca152dd26::t_0a54e127dd29dc 8-9,14,17,37-40,50
+packages/cli/install/write-relay-default.mjs
+  s_95192ca152dd26::t_f96891aa261069 3,5-6,9-13
+  s_95192ca152dd26::t_5947d323409db8 14
+  s_38a4703e5bb580::t_1a78615198e030 16
+packages/core/src/domain/auth/WebAuthService.ts
+  s_1bc290860fc3e9::t_52ddc2beac8afa 3,81-106,161
+  s_95192ca152dd26::t_e42daccb8cfbe6 78-80,107-111,151,156,162,165-166
+  s_cf44d57f92ae0c::t_e36763d3c59599 32-33,112-150,153
+  s_02038c8c987d69::t_fd440f1271443a 278-281
+packages/shared/src/workspace-ui/web/webLayout.ts
+  s_9eaa7d5da6c3c2::t_a9388eda797c0a 1,3,30-40
+  s_9eaa7d5da6c3c2::t_2e14b1bad17679 41
+packages/shared/src/web-console/computers/workspace-device-route.test.ts
+  s_9eaa7d5da6c3c2::t_4952583df83f22 2,36-38
+  s_9eaa7d5da6c3c2::t_27d84d2fb7f6fd 4-21,24-27,30-33
+packages/server/lib/cloud-account/desktop-gateway.test.ts
+  s_cf44d57f92ae0c::t_70ce257e33feaf 38
+  s_cf44d57f92ae0c::t_8b9a344fb0c3f6 4,18,21,26-27,35,37,44-45,51-52,56-58
+  s_95192ca152dd26::t_719caa629587aa 1-2,5-17,19-20,22-25,28-34,36,39-43,46-50,53-55
+  s_9eaa7d5da6c3c2::t_35fb8972a99484 3
+packages/webapp/src/types.d.ts
+  s_cf44d57f92ae0c::t_7c054d98f7faf0 15
+packages/cloud/src/devices/domain/lan-route.mjs
+  s_cf44d57f92ae0c::t_3c39ad4d5c86a3 1-44
+packages/server/lib/pairing/pairing-page.mjs
+  s_9eaa7d5da6c3c2::t_baac9d38f06f32 31-34
+packages/desktop/main/preload.ts
+  s_02038c8c987d69::t_3d711d9483cc39 311
+  s_cf44d57f92ae0c::t_809f01c0a2253a 2,305
+  s_95192ca152dd26::t_3a6f0b37de5130 304
+packages/capabilities/remote-desktop/native/macos/service/VideoEncoder.swift
+  s_a1e26e4b5e9f6f::t_f10bdc68f50fd2 47-49,142,174,261-280,287,350-366,412-415
+packages/server/lib/session-search/worker.mjs
+  s_202165e07ee43b::t_31213dd2234e6c 102,229
+packages/server/lib/cloud-auth-gateway.test.ts
+  s_c72af2b72868db::t_8e0934266e3abc 484-485,501,512,532-552,555
+  s_95192ca152dd26::t_1611e850fbddc6 12-15,30-31,33-35,51,452-454,468-473,505-506,509-511,513-517
+  s_020578c7dba020::t_dab34f45bef806 1,283-318,345-346,1003-1084
+  s_cf44d57f92ae0c::t_63564c31276a4c 415-416
+  s_95192ca152dd26::t_a9ae8339e81444 11,45,455-464,466,518-522,530-531,553
+  s_1bc290860fc3e9::t_ec3d97db64de83 373-375
+  s_9eaa7d5da6c3c2::t_2b9d26eb485f08 418-425
+  s_95192ca152dd26::t_ee4907f1580fea 435-451
+  s_c72af2b72868db::t_6d470ad60a2505 475,479-483,486-495,499-500,502-503,507-508,523-529
+  s_1bc290860fc3e9::t_760b6461a6a06f 372,377-378,380,382-383,390-391,397
+  s_1bc290860fc3e9::t_76ee3e3609d7c6 141-207
+  s_cf44d57f92ae0c::t_0d1cc4407a4b3c 401-410,426-434
+  s_1bc290860fc3e9::t_391a9a5450da01 32,63,65-70,319-332,338-344,347-371,376,379,381,384-389,392-396,398-400
+  s_020578c7dba020::t_2fc66ea97b5ed1 333-337
+  s_1bc290860fc3e9::t_97ec0a01966f0d 208-235,237-240,246-282
+  s_1bc290860fc3e9::t_cd34c2f365b7d9 236,241-245
+  s_cf44d57f92ae0c::t_7489731f9d24fd 417
+  s_cf44d57f92ae0c::t_b44e5aca0c33d5 411-414
+  s_95192ca152dd26::t_81f204169d6017 465,467,474,476-478,496-498,504
+  s_95192ca152dd26::t_feaeb184a87076 46
+  s_95192ca152dd26::t_2274b201165fa2 52-53
+  s_1bc290860fc3e9::t_a7ba079531aa89 71-72
+  s_c72af2b72868db::t_826a86cbcd1255 556
+  s_020578c7dba020::t_10db77962067f6 1085-1087
+  s_b298213d27bfba::t_7d85441d89a67c 48,57-58,91,554,784,786,985,990,1088-1159
+packages/shared/src/workspace-ui/styles/native-settings.css
+  s_cf44d57f92ae0c::t_be82181b77b014 47
+  s_cf44d57f92ae0c::t_047ef76712bea0 46
+  s_cf44d57f92ae0c::t_5c5e35c029d311 14,27,34,38,42,51,60,80,88
+packages/shared/src/workspace-ui/components/settings/memory/MemoryViewer.tsx
+  s_02038c8c987d69::t_344aa4e0a293ea 17-19,29-34,37-46,49,64,81,95-100,148,180,198,200
+  s_cf44d57f92ae0c::t_a3751261846a63 77,113-114,123,139,150,156,158,165,190,192,199,210,217,222
+  s_9eaa7d5da6c3c2::t_5ad43f24f02c01 1,14,47,52,54,175,177
+  s_9eaa7d5da6c3c2::t_b4cfe1265d2745 35-36
+  s_02038c8c987d69::t_6e822c627693dc 101
+  s_58a41ade2b4076::t_f60f838078df52 48
+packages/shared/src/workspace-ui/components/sessions/SidebarLayoutSwitcher.tsx
+  s_9eaa7d5da6c3c2::t_a081302c2c566c 10
+  s_95192ca152dd26::t_b6b0eaf0b1092e 37-39,118
+packages/cloud/src/admin/domain/admin-store.ts
+  s_1bc290860fc3e9::t_4400d2da56b0f9 15,20,22-23,26-34,47,66-69
+  s_c72af2b72868db::t_af83d3e8ffe5e1 1-12,62
+  s_1bc290860fc3e9::t_5b3e993021f7a6 16,24,35,37-45,52,58,75
+  s_1bc290860fc3e9::t_f72e9f93aae634 36,72-73
+  s_1bc290860fc3e9::t_7d49c62b62ffa7 17-19
+  s_1bc290860fc3e9::t_8d3fb8e0ecce7e 21
+  s_1bc290860fc3e9::t_3628f005a195f0 25
+  s_1bc290860fc3e9::t_298b141d58aaab 46
+  s_1bc290860fc3e9::t_33716e62c28d2d 48-51
+  s_1bc290860fc3e9::t_69fb739dd124a8 53-57
+  s_1bc290860fc3e9::t_cabeb41fa98607 70-71
+  s_1bc290860fc3e9::t_ed61f7d19b372c 74
+  s_c72af2b72868db::t_c5d06f02e5198d 13-14,59-61,63-65
+packages/cloud/src/admin/infrastructure/sqlite-store.mjs
+  s_c72af2b72868db::t_af83d3e8ffe5e1 2-4,21-24,58-59
+  s_1bc290860fc3e9::t_4400d2da56b0f9 40-56
+  s_c72af2b72868db::t_456114d1d15f6c 25
+  s_1bc290860fc3e9::t_5b3e993021f7a6 20,29,32,35,39,60,64,67,70,75,81,90
+  s_1bc290860fc3e9::t_f72e9f93aae634 8-15,61-63,65-66,68-69
+  s_c72af2b72868db::t_03985bda71c45d 1
+  s_1bc290860fc3e9::t_bfc8fa68ea2893 16-19
+  s_1bc290860fc3e9::t_d9ed4de460ba2a 30-31
+  s_1bc290860fc3e9::t_80424474e25f98 33-34
+  s_1bc290860fc3e9::t_8d6abe5d58bd84 36-38
+  s_1bc290860fc3e9::t_65f5b368fc0878 71-74
+  s_1bc290860fc3e9::t_3d9b45902b0a68 76-80
+  s_1bc290860fc3e9::t_9c744a9ca3156e 82-84,87-89
+  s_1bc290860fc3e9::t_e957d1009139ab 91-92
+  s_c72af2b72868db::t_d63f88a31c8711 5-7,26-28,57,85-86
+packages/cloud/src/deployment/start.mjs
+  s_cf44d57f92ae0c::t_33d85328fdaa21 1-111
+packages/shared/src/workspace-ui/lib/composer/use-composer-attachments.ts
+  s_c72af2b72868db::t_ffedb9136390ad 44,46-49,54,64,200-201
+  s_c72af2b72868db::t_03c95861c0742b 1-43,45,50-53,55-63,65-199,202-205
+packages/desktop/main/cloud-account.test.ts
+  s_95192ca152dd26::t_ee4907f1580fea 162
+  s_95192ca152dd26::t_94230f86173b62 83,160
+  s_95192ca152dd26::t_e743f8cfa5f89d 119-139
+packages/shared/src/workspace-ui/styles/settings-dialog.css
+  s_cf44d57f92ae0c::t_a3751261846a63 684,741-748,878
+  s_cf44d57f92ae0c::t_bf4de058dcb78f 263-264
+  s_cf44d57f92ae0c::t_97b6d814056be4 354-357,369,642,651,1033,1040-1041
+  s_9eaa7d5da6c3c2::t_2917cc908141b5 571,575-576
+  s_cf44d57f92ae0c::t_712e33bed7b6a3 371-397
+  s_95192ca152dd26::t_39af78a852e743 621-624
+  s_95192ca152dd26::t_605d38b0102aeb 697
+  s_cf44d57f92ae0c::t_1468259b1d5f2a 132-134,139-140,1035,1042
+  s_843f4bc15d0f3a::t_ea28c2320b130d 766-767
+  s_843f4bc15d0f3a::t_3756b5f85da376 614-615,618,644-645
+  s_9eaa7d5da6c3c2::t_91c5ab6aa950ce 572-574
+  s_1bc290860fc3e9::t_53ee7a9d90c36f 124,243-244
+  s_95192ca152dd26::t_deb147194dcfa1 220-221,648,653-654
+  s_9eaa7d5da6c3c2::t_f95c63558f4b83 98-101,113,116,119,121,123,126-129
+  s_c72af2b72868db::t_ba682ddd3411df 628,630,640-641,672-673
+  s_c72af2b72868db::t_eb0a1ad62f85e5 102-112,114-115,117-118,120,122,125,631-638,670-671,674-675,1036,1045
+  s_cf44d57f92ae0c::t_5451551ec440e4 17-23,91,178,184,197,324,342,364,431,445,451,493,499,516,524,526,557,586,609,649,681,706,717,908,934,950,960,962,997
+  s_cf44d57f92ae0c::t_36e3df911a4c28 130-131,135-138,1043-1044
+  s_95192ca152dd26::t_251811dab2dd73 168-174,177,179-183,187,189-192,194-195,198,201-202,204,611-613,616-617,619-620,625-627,629,639,643,646-647,650,652,655-669,1032,1038
+  s_cf44d57f92ae0c::t_4e7566ecfe1a7d 175-176
+  s_cf44d57f92ae0c::t_7417d6e19bc350 370
+  s_95192ca152dd26::t_5c569399d03a4f 1030-1031
+  s_cf44d57f92ae0c::t_7350f7c929b8ae 1034
+  s_c72af2b72868db::t_cfa86e6698fb27 1046
+  s_c72af2b72868db::t_083ef0fdeec16b 1037,1039
+packages/desktop/main/workspaces/new-session-window.ts
+  s_cf44d57f92ae0c::t_bb3ea6a02cd4f6 31,34,37-40
+  s_cf44d57f92ae0c::t_e28ed3fdcf48ef 35-36
+packages/server/package.json
+  s_9eaa7d5da6c3c2::t_4f297d2c418305 11-12,14,19
+  s_234b4ce9c52411::t_4ddf0725ac247e 21-23,52-53
+packages/shared/src/workspace-ui/components/settings/integrations/MCPServerList.tsx
+  s_cf44d57f92ae0c::t_712e33bed7b6a3 17,38,46,64-65,113,116,184,202,218,236-237,406,408,418-421,425-426,429
+  s_cf44d57f92ae0c::t_96681834635f51 409-410
+  s_58a41ade2b4076::t_9cdb6a91540571 1-2,5-6,14,447
+packages/server/lib/collaboration/websocket-e2e.test.ts
+  s_020578c7dba020::t_ea9fed23b578d6 1-275
+packages/capabilities/collaboration/src/sharing/tasks.test.ts
+  s_b298213d27bfba::t_528ba496608246 1-151
+packages/shared/src/web-console/computers/AuthGate.test.ts
+  s_95192ca152dd26::t_c30621602b89ff 14
+packages/cli/src/tunnel/self-hosted-provider.ts
+  s_95192ca152dd26::t_0a3355b7a6f68c 128
+  s_c72af2b72868db::t_955c2b37dba09b 40-64,110,119-121,132-135,137-138,185
+  s_95192ca152dd26::t_1ec9fda14b009e 2,36-39,94,97,101,108,124-127,129-130,139-141,143
+packages/shared/src/workspace-ui/stores/settingsStore.test.ts
+  s_9eaa7d5da6c3c2::t_3da270627c0b3f 3-4,22-38
+  s_9eaa7d5da6c3c2::t_ea3913329424e5 39-49
+packages/shared/src/workspace-ui/lib/session-execution/execution-activity-blocks.ts
+  s_e801c3e2cc58de::t_e16c0d53b9a6a7 32,49-51,63-69
+deploy/cloud/cloud.env.example
+  s_95192ca152dd26::t_84ca8d245c61f2 2-5
+  s_cf44d57f92ae0c::t_5e09bdf3f57640 11-15
+  s_95192ca152dd26::t_990b73b723359e 1
+  s_95192ca152dd26::t_72d1cd2d71e9f5 6-10
+packages/cloud/src/index.ts
+  s_9eaa7d5da6c3c2::t_c53cbada504803 11-15
+  s_cf44d57f92ae0c::t_d89c189d56830b 16
+  s_9eaa7d5da6c3c2::t_79162c51fa212f 8-10
+  s_cf44d57f92ae0c::t_fe2e7677948e05 17-19
+  s_58a41ade2b4076::t_24b428b606be88 1-7,20-30
+packages/shared/src/workspace-ui/components/session-execution/CodexExecutionTrace.test.tsx
+  s_e801c3e2cc58de::t_ada74abe78094c 6,73-92
+  s_e801c3e2cc58de::t_7b6dcb6f75da6b 5,8-9,15-72,93-94
+packages/shared/src/file-workspace/FileTreeHeader.tsx
+  s_843f4bc15d0f3a::t_ef7eceb3733095 1-4,6-12,15-29,31-32
+packages/shared/src/browser/computer-directory.js
+  s_9eaa7d5da6c3c2::t_baac9d38f06f32 135
+packages/shared/src/workspace-ui/components/workspaces/HeaderActionMenu.tsx
+  s_9eaa7d5da6c3c2::t_753e6849f05ba6 6-7,15-16,85,93-100
+  s_95192ca152dd26::t_4ddfa91b1cf394 8-12,17,107
+  s_95192ca152dd26::t_157d3adb552ac7 13-14,31-34
+packages/shared/src/workspace-ui/components/agents/BotGlobalSettings.tsx
+  s_cf44d57f92ae0c::t_b98bdb0cb401eb 25-26,103-104,128
+  s_95192ca152dd26::t_3f4c83cfe89935 105
+  s_a1e26e4b5e9f6f::t_41745cdc787cff 6,18
+packages/shared/src/workspace-ui/styles/bot-settings.css
+  s_843f4bc15d0f3a::t_def18e8c5d3343 93-94
+  s_cf44d57f92ae0c::t_a15ea477f64c47 207
+  s_cf44d57f92ae0c::t_a3751261846a63 8,44-45,64,72,118,129,136,139,143,147,151,173,212,253,259-260
+  s_cf44d57f92ae0c::t_b98bdb0cb401eb 11-13
+  s_cf44d57f92ae0c::t_15546d57a1977f 9-10
+packages/server/lib/collaboration/share-delta.ts
+  s_3512730e70e463::t_00b4f5f35c1556 1-39
+packages/shared/src/workspace-ui/components/workspaces/WorkspaceTabContent.tsx
+  s_9eaa7d5da6c3c2::t_9ea9f3e808101a 2,44-45
+  s_95192ca152dd26::t_157d3adb552ac7 42
+  s_9eaa7d5da6c3c2::t_506283aad9f6ac 43,46-55,66,125
+  s_95192ca152dd26::t_4ddfa91b1cf394 11,56-57
+  s_578c0f1fc3c2d0::t_1e4627ea5fdcaf 121
+  s_95192ca152dd26::t_68b55161c6b125 1,3,5-7,9-10,13-18,20-30,32,34,36-38,40-41,58-60,62-63,65,68,70-72,74-75,78-79,98-102,104-109,116-117,124,135-136,139-140
+  s_843f4bc15d0f3a::t_aec955b4cbb3c6 61,67,118,128
+  s_95192ca152dd26::t_1fffcc07b64561 69,111
+  s_95192ca152dd26::t_3f4c83cfe89935 31,110,112
+  s_9eaa7d5da6c3c2::t_0cd5ffa71c170c 4,8,35,39,76-77,80-97,103,113-115,122-123,126-127,129-134,137-138
+  s_02038c8c987d69::t_df46b81d48d5c9 12,64,73,119-120
+  s_02038c8c987d69::t_6750d440e3a164 19,33
+packages/desktop/main/index.ts
+  s_cf44d57f92ae0c::t_809f01c0a2253a 29,192,277,279
+  s_95192ca152dd26::t_09987e0c57db06 180-191,272
+  s_02038c8c987d69::t_6750d440e3a164 33
+  s_cf44d57f92ae0c::t_bb3ea6a02cd4f6 376-380
+  s_cf44d57f92ae0c::t_e28ed3fdcf48ef 374-375
+  s_95192ca152dd26::t_f96891aa261069 194
+  s_95192ca152dd26::t_3a6f0b37de5130 198,273-275
+  s_02038c8c987d69::t_df46b81d48d5c9 299
+  s_02038c8c987d69::t_3d711d9483cc39 300
+  s_95192ca152dd26::t_c67a8dd9ecde2a 193,195-197,199-203,271,283
+  s_cf44d57f92ae0c::t_faef78acf40629 30
+packages/shared/src/workspace-ui/components/settings/integrations/ChannelSettings.tsx
+  s_020578c7dba020::t_4b5e54d7418563 1-177
+packages/shared/src/workspace-ui/components/settings/integrations/SkillManager.tsx
+  s_9eaa7d5da6c3c2::t_5ad43f24f02c01 1-2,6-8,23,34,38,41,92,107,116,127
+  s_cf44d57f92ae0c::t_a3751261846a63 149
+packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-disk-catalog.ts
+  s_202165e07ee43b::t_1d4f7f88ff862b 10,20,127-132,134,220-230,238,340,353-357,439,444-445,461-475
+  s_202165e07ee43b::t_b07eeb35ae297d 7-9
+packages/shared/src/workspace-ui/components/collaboration/CollaborationCreateDialog.test.tsx
+  s_843f4bc15d0f3a::t_def18e8c5d3343 23-24
+  s_cf44d57f92ae0c::t_8b8485ff6dd00a 50
+  s_843f4bc15d0f3a::t_bd806be13173f1 15,28,39-49,51-56
+  s_843f4bc15d0f3a::t_d6f63d1c92eb86 57
+  s_234b4ce9c52411::t_b44c6f83cf5ea3 4
+packages/cloud/src/sessions/infrastructure/docker-workspaces.mjs
+  s_95192ca152dd26::t_84ca8d245c61f2 5,9,15,80-81,86,105-106
+  s_1bc290860fc3e9::t_ec3d97db64de83 201,203-206,208,220-222
+  s_1bc290860fc3e9::t_e9f002bd25fc02 202,207,209-219,223,229-231,235,238
+  s_95192ca152dd26::t_8ecbc65cf55238 15,80-81,86,105-106,140,201-238
+packages/capabilities/remote-desktop/application/remote-video-session.test.ts
+  s_578c0f1fc3c2d0::t_e3dc10169d131a 77-97,148-189,429
+  s_578c0f1fc3c2d0::t_98939dccacd46c 430
+  s_234b4ce9c52411::t_d848625bcd87d0 2
+packages/desktop/main/service/shared-service.ts
+  s_02038c8c987d69::t_3d711d9483cc39 5,13,15-24,43-44,46,347-352,354-358,365-367,369-370,372-385,391,452
+  s_cf44d57f92ae0c::t_bec72f63302e49 6,371,427,429-430
+  s_02038c8c987d69::t_df46b81d48d5c9 45
+  s_02038c8c987d69::t_d26848c0dc5c42 196-197,199
+  s_cf44d57f92ae0c::t_0b933eb47b2491 14,345-346,353,359-364,368,392,394-404,407,411-412,416,424-426,428,431-451
+  s_02038c8c987d69::t_f2c91446601318 393,410
+  s_cf44d57f92ae0c::t_e2cabaaa4eef6e 12,193,321-322
+  s_cf44d57f92ae0c::t_94a2cb4c1ffdd1 323
+  s_cf44d57f92ae0c::t_82a05158a3a941 405
+  s_02038c8c987d69::t_be0ff7c18e6d85 453-454
+packages/shared/src/workspace-ui/components/session-execution/CodexExecutionTrace.tsx
+  s_e801c3e2cc58de::t_e16c0d53b9a6a7 15,21-56,59,82,254-259,288,321
+deploy/cloud/Dockerfile
+  s_9eaa7d5da6c3c2::t_a58ee48563524b 22-23
+  s_9eaa7d5da6c3c2::t_56f3cb4b3115bc 13
+  s_cf44d57f92ae0c::t_1b65c92f5a69c9 21,24
+packages/cloud/src/devices/infrastructure/node-heartbeat.mjs
+  s_95192ca152dd26::t_733ce2f043e7a2 62,77,96-97,102-118,120
+  s_cf44d57f92ae0c::t_ac5fa876f6b195 64,141
+  s_95192ca152dd26::t_9f6b72f0736451 43
+  s_95192ca152dd26::t_f5f7df637d239b 2-3,6-11
+  s_95192ca152dd26::t_38c82e9f82fc5e 19
+  s_95192ca152dd26::t_95997a1ae6ca7e 12
+packages/shared/src/workspace-ui/styles/session-turn-results.css
+  s_fce46fb0afba04::t_2e0a9e716c8a9b 51
+packages/shared/src/workspace-ui/components/workspaces/HostProjectPicker.tsx
+  s_843f4bc15d0f3a::t_aadbe2e0c8679b 36,101,157-160,164,283
+  s_843f4bc15d0f3a::t_39163d2820dd6a 199-200
+packages/desktop/tsconfig.preload.json
+  s_9eaa7d5da6c3c2::t_14fac5208613c7 6-8
+packages/shared/src/workspace-ui/components/session-execution/SessionTurnResults.tsx
+  s_fce46fb0afba04::t_652a5ce6a58d3b 94-100,109-111,113,116,119,125
+packages/capabilities/remote-desktop/ui/desktop/DesktopLiveSettings.tsx
+  s_9eaa7d5da6c3c2::t_b4cfe1265d2745 17-19
+  s_020578c7dba020::t_1d1e4b028c15dc 5-6,15
+packages/cloud/src/admin/interfaces/page.mjs
+  s_1bc290860fc3e9::t_305a8bc1e064c4 48-91,98,105
+  s_1bc290860fc3e9::t_1c067a1e43d32c 103-104,106-107,121-124,133-136
+  s_95192ca152dd26::t_883794a359d6de 1-2,4-13,15-29,36-37,39-40,46-47,93-94,96-97,99,108-116,118-119,125-128,130-131,137-139,141-163
+  s_c72af2b72868db::t_456114d1d15f6c 38,41-45,92
+  s_c72af2b72868db::t_af83d3e8ffe5e1 14,30-35,117,120
+  s_1bc290860fc3e9::t_ca0204bae92de4 3,95,100-102,129,132,140
+  s_95192ca152dd26::t_b25f7ed58f1e67 164-166
+packages/server/app/api/agent/run/route.ts
+  s_95192ca152dd26::t_b17dae8af82741 63
+packages/capabilities/collaboration/src/sharing/tasks.ts
+  s_b298213d27bfba::t_528ba496608246 1-155
+packages/cli/src/cli.ts
+  s_95192ca152dd26::t_67f0b35510e88c 169
+  s_95192ca152dd26::t_788a197f6d9b8f 42-46,170-172
+  s_95192ca152dd26::t_e57f54e38def13 180-187
+  s_95192ca152dd26::t_ea32a2250ecfb6 37,85-87,154-156,160,162,168,173-174
+packages/shared/src/web-console/shell/webappLoading.test.ts
+  s_95192ca152dd26::t_c30621602b89ff 21,26,34-37
+  s_95192ca152dd26::t_fdf0b460a6cbc1 38-39
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.tsx
+  s_cf44d57f92ae0c::t_4c2e7f4b8f5c27 4,57
+  s_cf44d57f92ae0c::t_8738a3297f799c 21,32-33,48,51-53,55,85
+  s_cf44d57f92ae0c::t_3d90d09df8191b 3
+  s_234b4ce9c52411::t_f28fdbf2420554 1,76,82
+packages/capabilities/remote-desktop/ui/BrowserLivePanel.tsx
+  s_2bb1377976b8cb::t_e01631ba3272a5 1410-1414,1420
+  s_2bb1377976b8cb::t_f24c3a46217657 1929-1930
+  s_02038c8c987d69::t_6d41add6878d9a 334-335,1442-1443,1449,1478-1479,1483-1484,1500,2009-2010,2021-2022
+  s_578c0f1fc3c2d0::t_f5e1ee3fae25d7 1729
+  s_9eaa7d5da6c3c2::t_8859ad7a4958ab 83,95,768,779,787,809
+  s_a1e26e4b5e9f6f::t_ca35b934271e1a 2,5-10,13-40,49-63,204-206,290-291,338,380-381,629-631,641-676,739,741,756,777,793,824-825,842,903-904,961,967,980,986,990,998,1024-1025,1049,1053-1055,1070,1087,1093,1159-1164,1181-1182,1217-1263,1368-1371,1407,1454-1461,1560-1561,1714-1719,1892,1940-1941,1947-1950,1995
+  s_2bb1377976b8cb::t_2679fd5f2a16b5 236,251
+  s_2bb1377976b8cb::t_aaa3a92a58bcbd 224-235
+  s_02038c8c987d69::t_6750d440e3a164 84,91,93
+  s_2bb1377976b8cb::t_c69ce5158f9491 237-250
+  s_02038c8c987d69::t_e55815b60c4e78 4
+  s_2bb1377976b8cb::t_d8b67b29280244 1784-1785
+  s_a1e26e4b5e9f6f::t_6975f250e9ff91 1408
+  s_2bb1377976b8cb::t_fd90bfcb5ff093 1421
+  s_02038c8c987d69::t_5ad7e35fc81bec 1450
+  s_a1e26e4b5e9f6f::t_538fe82a37291b 1462
+  s_02038c8c987d69::t_b9a1e16688d84a 1501
+  s_a1e26e4b5e9f6f::t_455ff5997f64df 1720
+  s_578c0f1fc3c2d0::t_c391bfa5233aca 1730
+  s_2bb1377976b8cb::t_6e60e6cd4a4add 1786
+  s_a1e26e4b5e9f6f::t_31e2d706e8e78e 1893
+  s_2bb1377976b8cb::t_58479d20f7c0e0 1931
+  s_a1e26e4b5e9f6f::t_2cbed5fa23fdbf 1996
+  s_02038c8c987d69::t_e9cfd1f311f224 2023
+packages/shared/src/workspace-ui/components/agents/PersonalAgentSettings.test.tsx
+  s_cf44d57f92ae0c::t_5b74491be3fc12 17-18,26,28
+packages/agents/native-runtime/src/agent-runtime/codex/codex-runtime-adapter.test.ts
+  s_e801c3e2cc58de::t_6a541af30a5fa6 1098
+  s_a1e26e4b5e9f6f::t_f667ad6a03f7a7 1,19,22
+packages/shared/src/workspace-ui/styles/controls.css
+  s_95192ca152dd26::t_747c390996ab69 275-276,283
+  s_9eaa7d5da6c3c2::t_a081302c2c566c 26
+  s_cf44d57f92ae0c::t_995851088871ce 44,65,70
+  s_16fbb8b52f6785::t_8f9cc3664ab2ec 74,211
+packages/shared/src/web-console/shell/ThemePicker.tsx
+  s_cf44d57f92ae0c::t_bf4de058dcb78f 109
+  s_843f4bc15d0f3a::t_33d1b140a67fda 71-74,78-108,110-135
+packages/server/lib/pairing/desktop-discovery.mjs
+  s_95192ca152dd26::t_09987e0c57db06 9,57
+packages/desktop/electron-builder-lite.yml
+  s_95192ca152dd26::t_c145a716ca69c8 27-29,40-46,56-61
+packages/shared/src/web-console/files/fileTreeReveal.test.ts
+  s_cf44d57f92ae0c::t_74eaea0b610398 4,10-26
+packages/server/lib/supervision/runtime.ts
+  s_0af4e2cb8ba33e::t_5bd176163a8d8a 217
+  s_020578c7dba020::t_d63190607cc839 196-197
+packages/shared/src/workspace-ui/components/chat/ChatHeaderActions.test.tsx
+  s_95192ca152dd26::t_446d38024d238c 19
+  s_95192ca152dd26::t_858a28a3fed709 18
+  s_9eaa7d5da6c3c2::t_4bd4a5d7fc2d71 3,6-7,11,13-16,21-24
+packages/cloud/src/admin/application/service.ts
+  s_95192ca152dd26::t_883794a359d6de 3-5,8-14,23-24,46-56,70-90,92-102
+  s_c72af2b72868db::t_456114d1d15f6c 26,29
+  s_c72af2b72868db::t_af83d3e8ffe5e1 2,25,27-28,91
+  s_1bc290860fc3e9::t_f72e9f93aae634 1,15-22,43-45,66-69
+  s_1bc290860fc3e9::t_4400d2da56b0f9 6-7,30-42,57-65
+packages/shared/src/workspace-ui/components/agents/PersonalAgentPanel.tsx
+  s_9eaa7d5da6c3c2::t_d00529da0092b3 152
+  s_9eaa7d5da6c3c2::t_f1a256e65b62de 10
+  s_95192ca152dd26::t_3f4c83cfe89935 153
+  s_a1e26e4b5e9f6f::t_e667a6960ec934 13
+deploy/cloud/README.md
+  s_95192ca152dd26::t_67f0b35510e88c 33-34,37
+  s_95192ca152dd26::t_88926653b465f4 4,6,10-11,28,30,39-40
+  s_95192ca152dd26::t_719caa629587aa 35
+  s_95192ca152dd26::t_7c6ead4105c9e2 38
+  s_95192ca152dd26::t_84ca8d245c61f2 3,5,7,12-24,27,29,31-32,41-44,47,51
+packages/shared/src/file-workspace/FileWorkspaceDrawer.tsx
+  s_cf44d57f92ae0c::t_5ce010ac6df263 65
+  s_843f4bc15d0f3a::t_18bc27ec684908 1,5,9-22,56-61,103,123-126
+  s_843f4bc15d0f3a::t_ed84b6229a9301 104-108,115-122
+  s_843f4bc15d0f3a::t_fc2abb7aec196d 109-114
+  s_95192ca152dd26::t_a7a07bddd491dc 76
+packages/cloud/src/devices/interfaces/desktop-gateway.mjs
+  s_02038c8c987d69::t_fd440f1271443a 1-41,44-50,52-132
+  s_02038c8c987d69::t_d1045665fb8c8a 42-43,51
+packages/shared/src/web-console/computers/AuthGate.tsx
+  s_95192ca152dd26::t_0a54e127dd29dc 9,20
+packages/server/lib/pairing/device-pairing.test.ts
+  s_cf44d57f92ae0c::t_0d1cc4407a4b3c 124-130,133-139,142-143,151-157
+  s_95192ca152dd26::t_c7036393421904 76,131-132,144-150
+  s_cf44d57f92ae0c::t_6337049a08d3d8 140-141
+  s_cf44d57f92ae0c::t_fbe21e7a640b7a 81
+  s_95192ca152dd26::t_7d4dd3783a6723 304,344,347,353,357,361-374,385
+packages/shared/src/file-workspace/fileTreeReveal.ts
+  s_cf44d57f92ae0c::t_74eaea0b610398 5-11
+packages/desktop/main/cloud-account.ts
+  s_95192ca152dd26::t_09987e0c57db06 2,28,61-65,92,101,120-127,208,212,215
+packages/shared/src/file-workspace/FileTree.tsx
+  s_843f4bc15d0f3a::t_daa2ce1091bab8 53,102,122-125,162,167,170,173,177,183,269,274
+  s_843f4bc15d0f3a::t_fc2abb7aec196d 55,165,172,358-372,374-384,386-394,396-421,423
+  s_cf44d57f92ae0c::t_74eaea0b610398 42,237-238,240-245,250-253
+  s_9eaa7d5da6c3c2::t_f656e7d66cb297 6,301
+  s_843f4bc15d0f3a::t_8f8cd0b9f604fd 7-8,48,54,105,107-110,152,156,178-180,182,200
+packages/shared/src/workspace-ui/components/agents/PersonalAgentSettings.tsx
+  s_9eaa7d5da6c3c2::t_f1a256e65b62de 2,15-18,32-33,95,97
+packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-compatibility.ts
+  s_202165e07ee43b::t_82ba376144d5c5 43-44
+  s_202165e07ee43b::t_1d4f7f88ff862b 8,67-68,70-71,87-91
+  s_202165e07ee43b::t_e7ff205ff42ee5 45-49,52
+  s_202165e07ee43b::t_3f3532efbc74ae 50-51,53-55,69,75,79,86,92-97
+  s_a1e26e4b5e9f6f::t_34f6285ad6fda7 1-3
+packages/cloud/src/accounts/interfaces/artwork/inline.mjs
+  s_1bc290860fc3e9::t_7cd92defdcdc36 1-6
+packages/shared/src/workspace-ui/components/settings/integrations/LSPServerList.tsx
+  s_cf44d57f92ae0c::t_d12ca7f93b66c9 23,30,32,34-36,66,95,104,106,111-112,118-124
+  s_cf44d57f92ae0c::t_bf4de058dcb78f 137,176-177,182,191,200,217,254,271,360,385,400,420,427,429
+  s_cf44d57f92ae0c::t_a3751261846a63 127,142-145
+  s_cf44d57f92ae0c::t_937efd2729202b 125
+  s_58a41ade2b4076::t_946de352a5b6b5 1-2,5,20
+packages/shared/src/workspace-ui/lib/composer/composer-keyboard.ts
+  s_cf44d57f92ae0c::t_182cba223f7455 15,26
+  s_cf44d57f92ae0c::t_1d2a0c7c2b9444 51
+packages/capabilities/remote-desktop/domain/video/receiver/remote-video-receiver.ts
+  s_578c0f1fc3c2d0::t_89fec7c71a4f84 20-21,25,36,42,45,53-56,71-72,75-83,89,93,98-101
+  s_578c0f1fc3c2d0::t_6b982dfc48d362 47-50,64,97
+  s_578c0f1fc3c2d0::t_210be7118e36a8 94
+  s_578c0f1fc3c2d0::t_a9019129ac7b1b 102-104
+  s_58a41ade2b4076::t_82580de5600d3e 1,60-62,105-110,121
+packages/shared/src/workspace-ui/stores/settingsStore.ts
+  s_9eaa7d5da6c3c2::t_f95c63558f4b83 34,56,62-63,163-169
+  s_9eaa7d5da6c3c2::t_bba6e39a0af7b1 2,54,90-145,147-162,170-244,246-250
+packages/shared/src/contracts/desktop-connection.d.ts
+  s_02038c8c987d69::t_df46b81d48d5c9 13-14
+  s_cf44d57f92ae0c::t_809f01c0a2253a 15-21
+  s_95192ca152dd26::t_3a6f0b37de5130 22
+packages/shared/src/workspace-ui/lib/chat/queued-message-order.test.ts
+  s_020578c7dba020::t_f8feb404f5d8c3 468-507,516-528
+  s_020578c7dba020::t_45cfed97368b2c 508-515
+packages/cloud/src/accounts/interfaces/auth-pages.mjs
+  s_1bc290860fc3e9::t_ed3229b111ac02 168
+  s_1bc290860fc3e9::t_f7a577901f62b1 179-182
+  s_1bc290860fc3e9::t_f2b7ac94ffb8cd 83
+  s_9eaa7d5da6c3c2::t_4952583df83f22 131
+  s_cf44d57f92ae0c::t_b11a82fefbad20 107,115-130,132,142,207
+  s_1bc290860fc3e9::t_f236b536bfeb02 81-82,139-140,146
+  s_95192ca152dd26::t_b2bbf8c2624e3f 79-80,84-86
+  s_1bc290860fc3e9::t_786ac99a7bb6dd 145,188-193
+  s_c72af2b72868db::t_af83d3e8ffe5e1 87-89,93,100-102,106,110,223
+  s_1bc290860fc3e9::t_745f98e53242f7 2,147,149,151-153,156-157,162,164-165,169-177,186,195-204
+  s_c72af2b72868db::t_456114d1d15f6c 90-92,94-99,103-105
+  s_e9ad43cd1fc415::t_7c1ee1c313772b 1,3-4,46,108-109,111-114,133-138,178,210,213,216,224
+packages/shared/src/workspace-ui/components/settings/SettingsPanel.tsx
+  s_9eaa7d5da6c3c2::t_19b86e7f4b8a19 5,52,58,61,75,142,144,158,170,202,307-308
+  s_95192ca152dd26::t_8d1f04db994d64 300
+  s_02038c8c987d69::t_fae05845863d06 46,50
+  s_e9ad43cd1fc415::t_779458f5b1145c 10-11,13,309,311,345,373,379,386,473
+deploy/cloud/package.json
+  s_95192ca152dd26::t_88926653b465f4 1-6,10-11
+  s_95192ca152dd26::t_d9e01955461f88 7-9
+packages/shared/src/workspace-ui/components/file-workspace/FileWorkspaceDrawer.test.tsx
+  s_cf44d57f92ae0c::t_5a653ef711fe65 64
+  s_843f4bc15d0f3a::t_383087ae3c4f25 60,72,74-85
+  s_843f4bc15d0f3a::t_fc2abb7aec196d 61
+packages/shared/src/workspace-ui/lib/messages/workspace-storage-key.ts
+  s_02038c8c987d69::t_30a0366b84c41b 11-14
+packages/shared/src/workspace-ui/components/updates/UpdateNotice.tsx
+  s_95192ca152dd26::t_38c57abe1b2019 13,39-52,70-71,152,192-206,209-210,213-215,218,222
+packages/shared/src/workspace-ui/components/workspaces/workspace-tab-content.css
+  s_95192ca152dd26::t_00ee181ae2f33a 71
+  s_02038c8c987d69::t_6750d440e3a164 72
+  s_95192ca152dd26::t_68e4c9722e164c 60
+  s_95192ca152dd26::t_157d3adb552ac7 57-59,61-64,66,75-90
+  s_843f4bc15d0f3a::t_76cdef1f351ab6 1-27,31-56,67-68
+  s_9eaa7d5da6c3c2::t_4149c56abf85b0 28-30,65,69-70
+  s_9eaa7d5da6c3c2::t_594e6b06930101 73-74,91
+packages/server/lib/cloud-auth-page.test.ts
+  s_1bc290860fc3e9::t_074286216b66b0 5-44
+  s_e9ad43cd1fc415::t_8f4bf08312d7df 2
+packages/shared/src/workspace-ui/App.tsx
+  s_9eaa7d5da6c3c2::t_109779bfb0f98a 1279-1285,2007
+  s_843f4bc15d0f3a::t_13ce3899c3b5fc 1586,1719,1783-1784,1913-1918,1927,1931-1941,1949-1956
+  s_9eaa7d5da6c3c2::t_bd1713bcd6e465 1959
+  s_95192ca152dd26::t_47a556e5654f3c 1567
+  s_0af4e2cb8ba33e::t_5bd176163a8d8a 1439
+  s_02038c8c987d69::t_797044752688bb 1237-1238,1241,1248,1254,1339,1367-1368
+  s_cf44d57f92ae0c::t_77ceec9d3a9146 2008
+  s_9eaa7d5da6c3c2::t_a417a4f76a6e95 60,173-174,234,1577,1580-1584,1709,2011
+  s_95192ca152dd26::t_96e485b73d166d 42,53,289
+  s_843f4bc15d0f3a::t_921dd3f922d74a 1930,1942-1948
+  s_9eaa7d5da6c3c2::t_403faac3a861c2 638,640
+  s_578c0f1fc3c2d0::t_359f2d693f7ca6 1337
+  s_cf44d57f92ae0c::t_0b5d053c2473df 59,168-169,172,973
+  s_cf44d57f92ae0c::t_5017c7cbf17848 56,177-178,229,1587-1590
+  s_95192ca152dd26::t_a4dacfda61f228 1920-1921,1926,1928-1929,1958
+  s_9eaa7d5da6c3c2::t_bc536b608e9dd4 114,1710-1712
+  s_95192ca152dd26::t_d09b85965ebc70 1585
+  s_95192ca152dd26::t_af67c8ed765f54 176,1708
+  s_95192ca152dd26::t_96c90994676076 1201-1205,1212-1226,1704-1705,1713-1717
+  s_c72af2b72868db::t_f70bf505f9167a 247-252,255-256
+  s_578c0f1fc3c2d0::t_e97001e14f083f 527-528
+  s_9eaa7d5da6c3c2::t_0aa827f73d93fa 232-233
+  s_cf44d57f92ae0c::t_558a6779e8aa84 2009-2010
+  s_9eaa7d5da6c3c2::t_4b0b6de6fdaeff 57-58,235-246,253-254,257-261
+  s_578c0f1fc3c2d0::t_5169eb9494ce4b 1236,1249-1253,1258,1264,1267-1278,1356-1359
+  s_cf44d57f92ae0c::t_3fb20d43bd8e2d 685-686,1187-1188,1384-1386,1769
+  s_cf44d57f92ae0c::t_74eaea0b610398 553
+  s_9eaa7d5da6c3c2::t_2a561f3bbdfe58 227-228,283,285,290-297,496,506,520-521,529,534,555,1293,1304-1321,1323-1326,1391,1403,1922-1925
+  s_95192ca152dd26::t_9f6b72f0736451 170-171
+  s_95192ca152dd26::t_c7e6c4f13fb046 495,497,1242-1247,1255,1287,1322,1330,1335,1379,1381-1383,1387-1390,1392,1394,1795,1797
+  s_9eaa7d5da6c3c2::t_816396962b3cb8 642
+  s_95192ca152dd26::t_9bfe35df54b991 136
+  s_c72af2b72868db::t_eb0a1ad62f85e5 1-8,12-23,25-38,45-52,73-74,78-84,87-92,143,181-182,184-222,677-679,1689-1701
+  s_95192ca152dd26::t_a45ef05f1e020e 498
+  s_843f4bc15d0f3a::t_340c495bbcdd09 44,284,286-288,298-302,522,1286,1288-1292,1294-1303,1340-1342,1344-1355,1360-1366,1369-1378,1380
+  s_02038c8c987d69::t_fae05845863d06 61,175,179-180,223,230-231,2006
+  s_95192ca152dd26::t_992c73d38d9235 492,1770
+  s_02038c8c987d69::t_dbbd98a35d4e6c 43,225-226,1240,1257,1259-1263,1265-1266,1338,1919,2012
+  s_9eaa7d5da6c3c2::t_5e087e4ed22c31 494,789,1402,1973,1975-1977,1992,1999,2004-2005,2013
+  s_95192ca152dd26::t_0c56383199a4d5 1256,1327-1329,1331-1334,1336,1343
+  s_e9ad43cd1fc415::t_ec35dc157d4607 39,54,62,66,68,70,93,96,104-105,115-116,124,130-131,138,145,262-263,303-304,379,393,407,491,499-500,503,523-524,530,554,561,566,632,637,641,645,649,680-681,687-688,692-693,697-698,701,793,818,830,851,923,933,976,1006,1179,1189-1190,1206-1211,1227-1235,1393,1395-1401,1404-1406,1415-1416,1431-1432,1442-1443,1468,1471,1478,1481,1522,1533,1551,1553-1554,1561,1569-1572,1575-1576,1578-1579,1591,1594,1597,1603,1625,1702-1703,1718,1720-1721,1767,1771-1774,1785-1788,1794,1799-1801,1836,1844,1861,1960,1963,1972,2014-2017,2032,2071,2104
+packages/server/lib/cloud-node-heartbeat.test.ts
+  s_95192ca152dd26::t_d09b85965ebc70 64-90
+  s_95192ca152dd26::t_04c6068e61d08a 5
+packages/shared/src/workspace-ui/lib/session-execution/codex-execution-trace.ts
+  s_e801c3e2cc58de::t_d6b8d8f96d74a9 9-14,228-229,277-281,367-377,524-525,573,587-588,604,610-612,791
+packages/shared/src/workspace-ui/components/live-view/desktop/DesktopLiveSettings.test.tsx
+  s_9eaa7d5da6c3c2::t_164a230e9595e7 18,21
+  s_234b4ce9c52411::t_34e1dea31f2c3e 3-7
+packages/shared/src/workspace-ui/components/sessions/SidebarScrollArea.tsx
+  s_843f4bc15d0f3a::t_b030afee2e7b26 1-21
+packages/shared/src/workspace-ui/lib/connection/ConversationApiContext.tsx
+  s_9eaa7d5da6c3c2::t_073ebc65e76f14 1-9
+packages/agents/native-runtime/src/agent-runtime/broker/session-projection.ts
+  s_202165e07ee43b::t_e7ff205ff42ee5 685
+  s_a1e26e4b5e9f6f::t_a3eecf90d08e39 20
+packages/capabilities/remote-desktop/domain/video/receiver/remote-video-receiver.test.ts
+  s_578c0f1fc3c2d0::t_a8edc9e4670b5e 7-74,125,128,130,133,136,140,145,147,149,152,155,160
+  s_578c0f1fc3c2d0::t_4e3f6f3dede84b 161
+  s_58a41ade2b4076::t_7f9bc44376927b 3,168,170-171
+packages/shared/src/workspace-ui/styles/sidebar-navigation.css
+  s_95192ca152dd26::t_a84d921daf88f4 426,442,444-446,448-449,451-454,457-458,474-494
+  s_95192ca152dd26::t_cb7e34baed9ef9 392-403
+  s_95192ca152dd26::t_aaf5f076aa1d3f 4-10,42-43
+  s_9eaa7d5da6c3c2::t_69d7246b30cd24 50
+  s_cf44d57f92ae0c::t_e11cbe8d6fd91a 287,289,321
+  s_95192ca152dd26::t_172edac3f0355a 378-391,416-425,436
+  s_95192ca152dd26::t_f57182313af30e 359-360,375,404,414-415,428,472
+  s_95192ca152dd26::t_0758eccdb01ab9 279-283,357,367,374,413,437
+  s_9eaa7d5da6c3c2::t_7fc622ae5d1713 431-432
+  s_cf44d57f92ae0c::t_609b6e8d9bd3d3 288
+  s_9eaa7d5da6c3c2::t_e3a40f2aec94e2 362-365
+  s_95192ca152dd26::t_d09b85965ebc70 461
+  s_cf44d57f92ae0c::t_628a4158666caf 315-318,322-331,339-349
+  s_95192ca152dd26::t_deb147194dcfa1 207,215-233
+  s_95192ca152dd26::t_af67c8ed765f54 462-470
+  s_95192ca152dd26::t_60abca3a7bbad5 16,203-206,208-214,234-272
+  s_95192ca152dd26::t_8ff398dc423e43 273-274,277-278,284,314,351-353,356,358,427,430
+  s_9eaa7d5da6c3c2::t_493746f7142af8 319-320,332-338,350,361,366
+  s_02038c8c987d69::t_344aa4e0a293ea 368,370-373,376-377
+  s_95192ca152dd26::t_8d1f04db994d64 276,285-286,290-313,456
+  s_578c0f1fc3c2d0::t_f858bbd52d9392 275,354-355,369,429
+  s_95192ca152dd26::t_1cf923f4a68c0b 405-412
+  s_95192ca152dd26::t_c6488a600f39db 438-441
+  s_95192ca152dd26::t_699b50ecc7cb4d 443
+  s_95192ca152dd26::t_c19b599763404f 447
+  s_95192ca152dd26::t_c46deb65cef126 450
+  s_95192ca152dd26::t_9727d5ccea9706 455
+  s_95192ca152dd26::t_1d00ddf28b1261 459-460
+  s_95192ca152dd26::t_5c25a6b6aa4f97 471
+  s_95192ca152dd26::t_3a16ddfda2c65f 473
+  s_578c0f1fc3c2d0::t_7eb7d54b6d86e7 433-435
+packages/shared/src/web-console/tabs/WebappTabFrame.test.tsx
+  s_95192ca152dd26::t_c30621602b89ff 7,9,14,26-30
+  s_95192ca152dd26::t_08bef26ff53a7f 32
+packages/desktop/electron-builder.yml
+  s_95192ca152dd26::t_c145a716ca69c8 23-25,60,75
+  s_234b4ce9c52411::t_5227094ee4b067 18
+packages/shared/src/workspace-ui/components/settings/SettingsDialog.tsx
+  s_c72af2b72868db::t_eb0a1ad62f85e5 10,18,21-22,26-29,32,53,57,101-120,130,249-254,264
+  s_9eaa7d5da6c3c2::t_162630582fe1e0 17,59,65,70,132-135,146-147,154-160,169-172,226-227,258,261,265
+  s_9eaa7d5da6c3c2::t_816396962b3cb8 5,13,54,184
+  s_843f4bc15d0f3a::t_ea28c2320b130d 55,81-85
+  s_9eaa7d5da6c3c2::t_403faac3a861c2 14
+  s_02038c8c987d69::t_df46b81d48d5c9 145
+  s_95192ca152dd26::t_deb147194dcfa1 163,268-270
+  s_cf44d57f92ae0c::t_d67be40cf3071f 64,88
+  s_95192ca152dd26::t_3f4c83cfe89935 232
+  s_95192ca152dd26::t_605d38b0102aeb 272-273
+  s_9eaa7d5da6c3c2::t_109779bfb0f98a 16,143,176-177
+  s_02038c8c987d69::t_fae05845863d06 142
+  s_95192ca152dd26::t_5a5ac1f88fc2cb 7-9,31,35-40,43-48,50-52,56,63,67-69,71-72,74,77,89-97,139,161,166,190-191,259
+  s_95192ca152dd26::t_d66930cce9e8c9 140
+  s_9eaa7d5da6c3c2::t_77db89db596333 185-189
+  s_9eaa7d5da6c3c2::t_5ad43f24f02c01 262-263
+  s_02038c8c987d69::t_f6251efc0a527d 3,15,167-168,174
+  s_cf44d57f92ae0c::t_03f0c5bf4cf4e5 144
+  s_e9ad43cd1fc415::t_96809d8ace6964 12,33-34,121-129,131,141,162,164-165,173,175,178-183,271
+packages/shared/src/workspace-ui/components/workspaces/conversation-tab-layout.test.ts
+  s_843f4bc15d0f3a::t_872f6df4232ced 1-14,18-50
+  s_843f4bc15d0f3a::t_921dd3f922d74a 15-17
+packages/shared/src/workspace/WorkspaceHeaderAction.ts
+  s_9eaa7d5da6c3c2::t_816396962b3cb8 7
+  s_9eaa7d5da6c3c2::t_fc19ab8214717d 5-6
+packages/shared/src/workspace-ui/components/sessions/CloudWorkspaceSessions.tsx
+  s_cf44d57f92ae0c::t_4db00260ae1fbd 13,76-78,89-91,130
+  s_9eaa7d5da6c3c2::t_0cd5ffa71c170c 16
+  s_9eaa7d5da6c3c2::t_56b84b23078fbf 6,30-31
+  s_cf44d57f92ae0c::t_5017c7cbf17848 4,15,32-34,36,42-44,46-51,53-55,58-60,65-73,75,115,132-133
+  s_9eaa7d5da6c3c2::t_073ebc65e76f14 23,25-29,74,96,102,113
+  s_95192ca152dd26::t_af67c8ed765f54 37,56,61-64,105
+  s_cf44d57f92ae0c::t_6c9fb14948025c 1-3,8-12,18-22,35,38-41,52,57,79,81-85,87-88,92-95,97-101,103-104,106-112,114,116,118-128,131
+  s_f1d5fb0fe9772f::t_1d73b83805db45 134-145
+packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-disk-catalog.test.ts
+  s_202165e07ee43b::t_7a5a1ab389e36a 4,14,70-89
+packages/cli/src/tunnel/self-hosted-relay.integration.test.ts
+  s_c72af2b72868db::t_453e46fa4b11c6 2,7,11,96-141
+packages/core/src/infrastructure/persistence/session/SQLiteEngineSwitchRepository.ts
+  s_0af4e2cb8ba33e::t_fc59d088b6128a 299-302
+packages/shared/src/workspace-ui/SharedServiceRoot.tsx
+  s_cf44d57f92ae0c::t_43a788dffefb00 22,35,86,99
+  s_cf44d57f92ae0c::t_58a04341ef28f5 95-96
+  s_cf44d57f92ae0c::t_e2cabaaa4eef6e 9,12
+  s_cf44d57f92ae0c::t_4f9cb8f30335c9 29-33
+  s_02038c8c987d69::t_49e23eb254032e 4-5,14-17,21,23-28,34,36-37,43,60,62,66-67,76,78-85,88-94,97-98,101-102,111,125
+  s_cf44d57f92ae0c::t_2d46f177970b9f 77
+  s_02038c8c987d69::t_f6251efc0a527d 126-128
+  s_95192ca152dd26::t_af67c8ed765f54 8,146
+  s_cf44d57f92ae0c::t_7583717e686800 87,100,129
+  s_02038c8c987d69::t_c846a3886a90ca 6
+  s_234b4ce9c52411::t_dc6728f739ab71 2,13
+packages/capabilities/remote-desktop/interfaces/remote-authorization.test.ts
+  s_578c0f1fc3c2d0::t_c09a76675b0577 263,265,274,362-375,896,939
+  s_578c0f1fc3c2d0::t_217d2b4eeb11fd 89,121,127,249,256,259,261-262,268,376-389,876-877
+  s_578c0f1fc3c2d0::t_e190555de64962 86-88
+  s_578c0f1fc3c2d0::t_b7a064e6504729 90-92
+  s_578c0f1fc3c2d0::t_4aeb7fa3328b77 122-126
+  s_578c0f1fc3c2d0::t_566a17ad9c5219 128-130
+  s_578c0f1fc3c2d0::t_ff54bb9bfb08d3 248
+  s_578c0f1fc3c2d0::t_a10076d7b3230d 250-255
+  s_578c0f1fc3c2d0::t_7f162d2c394a3b 257-258
+  s_578c0f1fc3c2d0::t_dc67ddedc29308 260
+  s_578c0f1fc3c2d0::t_e090959cf7378b 264
+  s_578c0f1fc3c2d0::t_7581290b484551 266-267
+  s_578c0f1fc3c2d0::t_f743c383de37ff 269-273
+  s_578c0f1fc3c2d0::t_6275dc00d64b00 875
+  s_578c0f1fc3c2d0::t_f2cc0cd5325fe8 878-880,893-895
+  s_578c0f1fc3c2d0::t_184dd7d84828e2 897-899
+  s_234b4ce9c52411::t_5dc81b9b2eb3ad 6-9,60-85,93-96,107,117,131,216,221,492-493,497-499,512,527,553-554,556-557,881-892,900-902,936
+scripts/prepare-source-remote-helper.mjs
+  s_9eaa7d5da6c3c2::t_4f297d2c418305 1-34
+packages/shared/src/workspace-ui/styles/skill-settings.css
+  s_cf44d57f92ae0c::t_a3751261846a63 2,7,20,40,47,53,109-110
+packages/core/src/application/engine-switch/SwitchEngineUseCase.test.ts
+  s_0af4e2cb8ba33e::t_d09669806224bc 76-80
+  s_0af4e2cb8ba33e::t_c151c47920efd8 15
+  s_0af4e2cb8ba33e::t_47077d2630755e 219-236
+  s_0af4e2cb8ba33e::t_566c0791b71882 173-217
+packages/cloud/src/accounts/interfaces/rooms-page.mjs
+  s_3512730e70e463::t_d18b62782ce07a 1-65,67-87,96-103
+  s_3512730e70e463::t_ac0c3ce7f032dc 66,88-95
+  s_3512730e70e463::t_a508a33cc81a57 104-106
+  s_b298213d27bfba::t_dba1c98f1e316d 107-118
+packages/shared/src/workspace-ui/components/chat/MessageQuote.tsx
+  s_c72af2b72868db::t_76aee8d77331af 33-42
+  s_c72af2b72868db::t_fb9c9297142ff3 1-4,6-11,13-22,24-32,43-44,46-81,83-94
+packages/capabilities/collaboration/src/infrastructure/SQLiteSharedRoomRepository.ts
+  s_3512730e70e463::t_bfdae634ec1614 1-187
+  s_b6e7cf0a7f6536::t_ea6495a9052eaa 188-191
+packages/shared/src/workspace-ui/stores/desktopHeaderStore.ts
+  s_02038c8c987d69::t_30a0366b84c41b 4,6,18
+packages/shared/src/workspace-ui/lib/agents/use-parallel-sessions.test.tsx
+  s_9eaa7d5da6c3c2::t_80655c4db9a2d7 4-5,13,19,33-47
+packages/server/run-dev-gateway.mjs
+  s_95192ca152dd26::t_733ce2f043e7a2 79-81
+  s_95192ca152dd26::t_f5f7df637d239b 45
+packages/shared/src/workspace-ui/components/session-execution/SessionTurnResults.test.tsx
+  s_fce46fb0afba04::t_5dd1d3ea3fdc16 55,145,158-159,175-176
+packages/shared/src/workspace-ui/lib/composer/composer-keyboard.test.ts
+  s_cf44d57f92ae0c::t_182cba223f7455 25-34
+packages/cloud/src/accounts/interfaces/rooms-style.mjs
+  s_3512730e70e463::t_ac0c3ce7f032dc 21,43,96-109,166-171
+  s_3512730e70e463::t_d18b62782ce07a 1-20,22-42,44-95,110-165,172-217
+packages/shared/src/console/welcome-portraits.ts
+  s_02038c8c987d69::t_30a0366b84c41b 3,42,48,63,69
+packages/shared/src/workspace-ui/components/sessions/AllSessionsSidebar.tsx
+  s_cf44d57f92ae0c::t_5017c7cbf17848 31
+  s_843f4bc15d0f3a::t_b030afee2e7b26 20
+  s_e9ad43cd1fc415::t_cbf729e885bf6d 40-41,269-272,275-276,349,371-379,382,385,387,392,459,462,480,488-493,496-498,501,509-510,514,527,532,553
+packages/cli/src/args.ts
+  s_95192ca152dd26::t_e57f54e38def13 175
+packages/server/lib/pairing/device-pairing-gateway.mjs
+  s_cf44d57f92ae0c::t_7917e145f71dde 72-73,170,211-220,291,296,337-338,340
+  s_cf44d57f92ae0c::t_d26a45f5712177 159-161,171
+  s_cf44d57f92ae0c::t_2d46f177970b9f 210
+  s_95192ca152dd26::t_9f6b72f0736451 49,305-313
+  s_95192ca152dd26::t_1cf923f4a68c0b 198-201
+packages/shared/src/workspace-ui/styles/personal-agent.css
+  s_95192ca152dd26::t_58416d26e2f970 263-264,330,493
+packages/shared/src/workspace-ui/lib/connection/desktop-workspace.ts
+  s_cf44d57f92ae0c::t_e2cabaaa4eef6e 3-18,35-36,39-41,43-49,51-52
+  s_9eaa7d5da6c3c2::t_109779bfb0f98a 42,50
+  s_02038c8c987d69::t_e6400f8afc7e01 1,19-22,31-32,53
+  s_9eaa7d5da6c3c2::t_53ba5f30ea85f0 2,23-30
+  s_cf44d57f92ae0c::t_e1ceb05850cdde 33-34,37-38
+packages/shared/src/workspace-ui/lib/connection/cloud-workspace.ts
+  s_9eaa7d5da6c3c2::t_56b84b23078fbf 1-4,6-7,10-13,15-16,18-19
+  s_9eaa7d5da6c3c2::t_c53cbada504803 5,8-9,14,17
+packages/core/src/browser.ts
+  s_0af4e2cb8ba33e::t_5bd176163a8d8a 34
+  s_02038c8c987d69::t_33f8056a626ebc 49
+  s_234b4ce9c52411::t_2876a46fbb0f6c 15,20-26,52-54
+packages/server/lib/collaboration/message-hub.test.ts
+  s_020578c7dba020::t_de2f943e33c8b7 95,109-122
+  s_020578c7dba020::t_c07010a6ed4052 1-27,29-32,34-94,96,98-108,123-194,196-213
+deploy/https-relay/README.md
+  s_9eaa7d5da6c3c2::t_5f21c87c35cc4e 8
+deploy/https-relay/relay.mjs
+  s_9eaa7d5da6c3c2::t_41e2b63605cc3b 3,5,7-8,12
+packages/capabilities/collaboration/src/sharing/ports.ts
+  s_b6e7cf0a7f6536::t_6678cdc679d39e 1-63
+packages/capabilities/remote-desktop/application/paced-video-sender.mjs
+  s_1bc290860fc3e9::t_2e04f6193e44b0 8,11,50-54
+packages/cloud/src/accounts/application/phone-verification.mjs
+  s_9eaa7d5da6c3c2::t_d6f3ed13cb7104 1-46
+packages/cloud/src/accounts/domain/phone-number.mjs
+  s_9eaa7d5da6c3c2::t_a84b9aa18e5d80 1-6
+packages/cloud/src/accounts/infrastructure/sms-sender.mjs
+  s_9eaa7d5da6c3c2::t_ab7f3f53947535 1-16
+packages/cloud/src/accounts/infrastructure/sqlite-accounts.ts
+  s_9eaa7d5da6c3c2::t_bc5d0608cd0eb4 1-5
+packages/cloud/src/accounts/interfaces/rooms-message.mjs
+  s_e9ad43cd1fc415::t_e01d83b5af8b5e 1-54
+packages/cloud/src/accounts/interfaces/rooms-theme.mjs
+  s_e9ad43cd1fc415::t_41c9d4120a9014 1-17
+packages/cloud/src/devices/application/device-runtime.ts
+  s_9eaa7d5da6c3c2::t_39888540908cde 1-35
+packages/cloud/src/devices/domain/node-catalog.ts
+  s_9eaa7d5da6c3c2::t_c06642a74b838f 1-19
+packages/cloud/src/devices/interfaces/browser-access.mjs
+  s_9eaa7d5da6c3c2::t_1a9d0bb1bcdf16 1
+packages/cloud/src/devices/interfaces/cloud-device-http.ts
+  s_9eaa7d5da6c3c2::t_0501c6124d793e 1-108
+packages/cloud/src/shared/html.mjs
+  s_9eaa7d5da6c3c2::t_1205c47f955201 1-9
+packages/core/src/infrastructure/mcp/MCPClient.ts
+  s_e9ad43cd1fc415::t_d52ce2de5568e8 44-45,81-86,426-430,455,479-485
+packages/core/src/infrastructure/mcp/MCPManager.ts
+  s_e9ad43cd1fc415::t_18590a85519c6c 8,14-24,31-33,66,85
+packages/server/app/api/collaboration/route.ts
+  s_e9ad43cd1fc415::t_e5a3c17a525310 10,13,16-17,27,119-166,169-172,175-178,209-216
+packages/server/lib/cloud-auth-service.ts
+  s_9eaa7d5da6c3c2::t_2843fe2082ca8d 1,4
+packages/server/lib/cloud-workspaces.test.ts
+  s_9eaa7d5da6c3c2::t_76ff3e834f38eb 9-10
+packages/server/lib/personal-agent/personal-agent.test.ts
+  s_e9ad43cd1fc415::t_3072b9ffe29e6c 22,399-415
+packages/server/lib/sessions/hosted-ca/execution.ts
+  s_e9ad43cd1fc415::t_55160fce44c1d3 279-286
+packages/server/lib/sessions/session-activity.test.ts
+  s_e9ad43cd1fc415::t_f28f0cb0e8ef4c 18-29
+packages/server/lib/sessions/session-activity.ts
+  s_e9ad43cd1fc415::t_c374b9fd4e8eeb 34,44,48
+packages/server/lib/settings/run-mcp.test.ts
+  s_e9ad43cd1fc415::t_bb6eac4df4f66c 1-59
+packages/server/lib/settings/shared-run-config.ts
+  s_e9ad43cd1fc415::t_cc85d0f347bd89 5,141-159,236,238-239,253
+packages/shared/src/console/WorkspaceTabLoading.tsx
+  s_0281a4020357e6::t_b1f44ae3f49a0d 3
+packages/shared/src/motion/motion.css
+  s_0281a4020357e6::t_a112d7360ce52f 128,137
+packages/shared/src/web-console/tabs/console-tabs.test.ts
+  s_fce46fb0afba04::t_3ac5c1c639e5c1 2,17
+packages/shared/src/workspace-ui/components/chat/HarnessModeControl.tsx
+  s_4addca105b38b2::t_ae9216ffee8374 1,15,60,64,76
+packages/shared/src/workspace-ui/components/chat/MessageFind.tsx
+  s_e9ad43cd1fc415::t_7c64cc22d93587 1-5,7-12,15-30,32-36,38-45,48-63,65-68,70-76,78-98,100-104,106-125,127-131
+packages/shared/src/workspace-ui/components/chat/message-find-ranges.ts
+  s_e9ad43cd1fc415::t_8413a5944aaee9 1-36
+packages/shared/src/workspace-ui/components/chat/message-find.css
+  s_e9ad43cd1fc415::t_1dd7e7a9225db4 1-43
+packages/shared/src/workspace-ui/components/collaboration/ShareConversation.tsx
+  s_e9ad43cd1fc415::t_87a2fc06bde552 1-128
+packages/shared/src/workspace-ui/components/collaboration/share-conversation.css
+  s_e9ad43cd1fc415::t_d90f34e7691ec8 1-16,18-40,42-46,48-52,54-67,69-82
+packages/shared/src/workspace-ui/components/collaboration/supervision/SupervisionDecision.tsx
+  s_fce46fb0afba04::t_130ef53409ff49 3,23,25,27,37
+packages/shared/src/workspace-ui/components/collaboration/supervision/supervision-notice.css
+  s_fce46fb0afba04::t_02ab1ef4cb026c 1-14,21
+packages/shared/src/workspace-ui/components/messages/MessageArtifactLink.tsx
+  s_4addca105b38b2::t_ef683cba154de7 1,17,34
+packages/shared/src/workspace-ui/components/messages/MessageMedia.tsx
+  s_4addca105b38b2::t_56580b94fc7a4e 1,26,40,49,81
+packages/shared/src/workspace-ui/components/session-execution/SessionBackgroundJobs.tsx
+  s_4addca105b38b2::t_acaec020f03598 1,14,24
+packages/shared/src/workspace-ui/components/sessions/SidebarSessionRow.test.tsx
+  s_e9ad43cd1fc415::t_b2067a599b479d 23-35
+packages/shared/src/workspace-ui/components/sessions/SidebarSessionRow.tsx
+  s_e9ad43cd1fc415::t_2d3365ca0a1bf9 40-41,53,79,92
+packages/shared/src/workspace-ui/components/settings/SearchShortcutSettings.tsx
+  s_e9ad43cd1fc415::t_1ecd61fb982a46 1-48
+packages/shared/src/workspace-ui/components/settings/account/SidebarAccountDialog.tsx
+  s_0281a4020357e6::t_f2153eb275ec4c 1-31
+packages/shared/src/workspace-ui/components/workspaces/DesktopHeaderActions.tsx
+  s_95192ca152dd26::t_bc0f3e388af1d0 10-20,27,31,48,64,70
+packages/shared/src/workspace-ui/components/workspaces/TaskSessionPicker.tsx
+  s_0281a4020357e6::t_7e9de660dccb02 1,75,181,195,219
+packages/shared/src/workspace-ui/components/workspaces/task-session-picker.css
+  s_0281a4020357e6::t_741dafe1553d9d 42-44
+packages/shared/src/workspace-ui/lib/agents/use-parallel-sessions.ts
+  s_4addca105b38b2::t_80d5a2624a11bd 1,21,76-77,95,117,132,142,173,177
+packages/shared/src/workspace-ui/lib/chat/question-closures.ts
+  s_4addca105b38b2::t_eae4c9bcabf025 1,47,50
+packages/shared/src/workspace-ui/lib/chat/use-native-session-goal.ts
+  s_4addca105b38b2::t_55b3fadd368465 1,8,17,19,47,54
+packages/shared/src/workspace-ui/lib/composer/use-codex-composer-catalog.ts
+  s_4addca105b38b2::t_37fe23fbfb8968 1,8,14
+packages/shared/src/workspace-ui/lib/composer/use-composer-prediction.ts
+  s_4addca105b38b2::t_0c609306f79993 1,13,31
+packages/shared/src/workspace-ui/lib/session-execution/session-activity.test.ts
+  s_fce46fb0afba04::t_38b663fce306a0 4,46
+packages/shared/src/workspace-ui/lib/session-history/use-history-window.ts
+  s_e9ad43cd1fc415::t_07404d0de13a1b 1-36,39-163,165-170,172-174,176-249,252-267,269-270,272-284,286-294,297-318,320-377,379-390,392-416,418-459,461-463,465,468-523,525-574,576-592,594-649,652-671,673,675-693
+packages/shared/src/workspace-ui/lib/workspaces/search-shortcuts.test.ts
+  s_e9ad43cd1fc415::t_9b6918c0d2e6f9 2,4-5,7-11,14-20,23-27
+packages/shared/src/workspace-ui/lib/workspaces/search-shortcuts.ts
+  s_e9ad43cd1fc415::t_29ed4cf3bf3e90 1-15
+packages/shared/src/workspace-ui/lib/workspaces/use-search-shortcuts.ts
+  s_e9ad43cd1fc415::t_dd83be5e47480f 1-52
+packages/shared/src/workspace-ui/stores/sessionPreviewStore.test.ts
+  s_e9ad43cd1fc415::t_4b7ff8709598b7 2,33-44
+packages/shared/src/workspace-ui/stores/sessionPreviewStore.ts
+  s_e9ad43cd1fc415::t_c429117ccae4a0 12-20,33
+packages/shared/src/workspace-ui/stores/uiStore.test.ts
+  s_e9ad43cd1fc415::t_a6aa47417b0e11 152-159,171,187-199
+packages/shared/src/workspace-ui/styles/glass.test.ts
+  s_0281a4020357e6::t_c9ed22e2d37546 33-34
+.github/workflows/agent-runtime-repair.yml
+  s_234b4ce9c52411::t_0d2cb311e7100c 332-334
+.github/workflows/cli-release-verify.yml
+  s_234b4ce9c52411::t_dc1f9641c25c54 8-12,42-43
+.github/workflows/cli-release.yml
+  s_234b4ce9c52411::t_aa225fa392df77 7-11
+.github/workflows/windows-remote-helper.yml
+  s_020578c7dba020::t_325aaa949f83ac 6,11-12,16,21-22,44-47
+.gitignore
+  s_234b4ce9c52411::t_3da55dd74bdaf2 20,23-28,33-34,56,61-65,77,81-85,88-89
+CLAUDE.md
+  s_234b4ce9c52411::t_90e4d00e6b93d3 7,9-17,19-30,34
+README.en.md
+  s_234b4ce9c52411::t_3bdfe30b66ca0e 104-123
+README.md
+  s_234b4ce9c52411::t_d80403931f76f7 179-198
+bun.lock
+  s_234b4ce9c52411::t_5ae7cb472a1733 16,33,38-138,141,168-169,172-173,175-176,179-183,190,201,206,225,234-236,238-240,242-248,280-283,286-288,290,321,328,330,354,385-389,391-395,401,403,405-407,409,411,419,425,427,429,431,433,435,437,439,441,443,445,447,449,451,453,455,457,459,461,463,465,467,469,471,473,475,477,479,481,483,485,487,489,491,493,495,497,499,501,503,505,507,509,511,513,515,517,519,521,523,525,527,529,531,533,535,537,539,541,543,545,547,549,551,553,555,557,559,561,563,565,567,569,571,573,575,577,579,581,583,585,587,589,591,593,595,597,599,601,603,605,607,609,611,613,615,617,619,621,623,625,627,629,631,633,635,637,639,641,643,645,647,649,651,653,655,657,659,661,663,665,667,669,671,673,675,677,679,681,683,685,687,689,691,693,695,697,699,701,703,705,707,709,711,713,715,717,719,721,723,725,727,729,731,733,735,737,739,741,743,745,747,749,751,753,755,757,759,761,763,765,767,769,771,773,775,777,779,781,783,785,787,789,791,793,795,797,799,801,803,805,807,809,811,813,815,817,819,821,823,825,827,829,831,833,835,837,839,841,843,845,847,849,851,853,855,857,859,861,863,865,867,869,871,873,875,877,879,881,883,885,887,889,891,893,895,897,899,901,903,907,909,911,913,919,921,923,925,927,929,931,933,935,937,939,941,943,945,947,949,951,953,955,957,959,961,963,965,967,969,971,973,975,977,979,981,983,985,987,989,991,993,995,997,999,1001,1003,1005,1007,1009,1011,1013,1015,1017,1019,1021,1023,1025,1027,1029,1031,1033,1035,1037,1039,1041,1043,1045,1047,1049,1051,1053,1055,1057,1059,1061,1063,1065,1067,1069,1071,1073,1075,1077,1079,1081,1083,1085,1087,1089,1091,1093,1095,1097,1099,1101,1103,1105,1107,1109,1111,1113,1115,1117,1119,1121,1123,1125,1127,1129,1131,1133,1135,1137,1139,1141,1143,1145,1147,1149,1151,1153,1155,1157,1159,1161,1163,1165,1167,1169,1171,1173,1175,1177,1179,1181,1183,1185,1187,1189,1191,1193,1195,1197,1199,1201,1203,1205,1207,1209,1211,1213,1215,1217,1219,1221,1223,1225,1227,1229,1231,1233,1235,1237,1239,1241,1243,1245,1247,1249,1251,1253,1255,1257,1259,1261,1263,1265,1267,1269,1271,1273,1275,1277,1279,1281,1283,1285,1287,1289,1291,1293,1295,1297,1299,1301,1303,1305,1307,1309,1311,1313,1315,1317,1319,1321,1323,1325,1327,1329,1331,1333,1335,1337,1339,1341,1343,1345,1347,1349,1351,1353,1355,1357,1359,1361,1363,1365,1367,1369,1371,1373,1375,1377,1379,1381,1383,1385,1387,1389,1391,1393,1395,1397,1399,1401,1403,1405,1407,1409,1411,1413,1415,1417,1419,1421,1423,1425,1427,1429,1431,1433,1435,1437,1439,1441,1443,1445,1447,1449,1451,1453,1455,1457,1459,1461,1463,1465,1467,1469,1471,1473,1475,1477,1479,1481,1483,1485,1487,1489,1491,1493,1495,1497,1499,1501,1503,1505,1507,1509,1511,1513,1515,1517,1519,1521,1523,1525,1527,1529,1531,1533,1535,1537,1539,1541,1543,1545,1547,1549,1551,1553,1555,1557,1559,1561,1563,1565,1567,1569,1571,1573,1575,1577,1579,1581,1583,1585,1587,1589,1591,1593,1595,1597,1599,1601,1603,1605,1607,1609,1611,1613,1615,1617,1619,1621,1623,1625,1627,1629,1631,1633,1635,1637,1639,1641,1643,1645,1647,1649,1651,1653,1655,1657,1659,1661,1663,1665,1667,1669,1671,1673,1675,1677,1679,1681,1683,1685,1687,1689,1691,1693,1695,1697,1699,1701,1703,1705,1707,1709,1711,1713,1715,1717,1719,1721,1723,1725,1727,1729,1731,1733,1735,1737,1739,1741,1743,1745,1747,1749,1751,1753,1755,1757,1759,1761,1763,1765,1767,1769,1771,1773,1775,1777,1779,1781,1783,1785,1787,1789,1791,1793,1795,1797,1799,1801,1803,1805,1807,1809,1811,1813,1815,1817,1819,1821,1823,1825,1827,1829,1831,1833,1835,1837,1839,1841,1843,1845,1847,1849,1851,1853,1855,1857,1859,1861,1863,1865,1867,1869,1871,1873,1875,1877,1879,1881,1883,1885,1887,1889,1891,1893,1895,1897,1899,1901,1903,1905,1907,1909,1911,1913,1915,1917,1919,1921,1923,1925,1927,1929,1931,1933,1935,1937,1939,1941,1943,1945,1947,1949,1951,1953,1955,1957,1959,1961,1963,1965,1967,1969,1971,1973,1975,1977,1979,1981,1983,1985,1987,1989,1991,1993,1995,1997,1999,2001,2003,2005,2007,2009,2011,2013,2015,2017,2019,2021,2023,2025,2027,2029,2031,2033,2035,2037,2039,2041,2043,2045,2047,2049,2051,2053,2055,2057,2059,2061,2063,2065,2067,2069,2071,2073,2075,2077,2079,2081,2083,2085,2087,2089,2091,2093,2097,2099,2101,2103,2105,2107,2109,2111,2113,2115,2117,2119,2121,2123,2125,2127,2129,2131,2133,2135,2137,2139,2141,2143,2145,2147,2149,2151,2153,2155,2157,2159,2161,2163,2165,2167,2169,2171,2173,2175,2177,2179,2181,2183,2185,2187,2189,2191,2193,2195,2197,2199,2201,2203,2205,2207,2209,2211,2213,2215,2217,2219,2221,2223,2225,2227,2229,2231,2233,2235,2237,2239,2241,2243,2245,2247,2249,2251,2253,2255,2257,2259,2261,2263,2265,2267,2269,2271,2273,2275,2277,2279,2281,2283,2285,2287,2289,2291,2293,2295,2297,2299,2301,2303,2305,2307,2309,2311,2313,2315,2317,2319,2321,2323,2325,2327,2329,2331,2333,2335,2337,2339,2341,2343,2345,2347,2349,2351,2353,2355,2357,2359,2361,2363,2365,2367,2369,2371,2373,2375,2377,2379,2381,2383,2385,2387,2389,2391,2393,2395,2397,2399,2401,2403,2405,2407,2409,2411,2413,2415,2417,2419,2421,2423,2425,2427,2429,2431,2433,2435,2437,2439,2441,2443,2445,2447,2449,2451,2453,2455,2457,2459,2461,2463,2465,2467,2469,2471,2473,2475,2477,2479,2481,2483,2485,2487,2489,2491,2493,2495
+deploy/cloud/service-runtime/package-lock.json
+  s_38a4703e5bb580::t_f7cecf11d29aa9 1-61
+deploy/cloud/service-runtime/package.json
+  s_38a4703e5bb580::t_fe83dcb33ea19a 1-15
+deploy/cloud/service.Dockerfile
+  s_95192ca152dd26::t_d1b20768b513a4 1-25
+deploy/cloud/service.Dockerfile.dockerignore
+  s_95192ca152dd26::t_847bdcdcf0575a 1-24
+deploy/cloud/stage-service.mjs
+  s_95192ca152dd26::t_38f4b2992e73b2 1,3-8
+package.json
+  s_234b4ce9c52411::t_0d2bf10098912a 10-13,15-21,28,30-33,47-49,55-56,64-69
+packages/agents/ca-agent/package.json
+  s_234b4ce9c52411::t_7598276a29fede 13,17,42
+packages/agents/ca-agent/src/bootstrap/AgentBuilder.ts
+  s_a1e26e4b5e9f6f::t_47756e216cb91d 33,35
+packages/agents/ca-agent/src/bootstrap/MemoryInjection.test.ts
+  s_234b4ce9c52411::t_0422b13c924563 11,13
+packages/agents/ca-agent/src/bootstrap/runtime.ts
+  s_a1e26e4b5e9f6f::t_a0343779f9f702 6
+packages/agents/ca-agent/src/domain/tool/__tests__/ToolRegistry.test.ts
+  s_a1e26e4b5e9f6f::t_d5dcd0b0393fc9 3-7
+packages/agents/ca-agent/src/domain/tool/__tests__/WebSearchTool.test.ts
+  s_a1e26e4b5e9f6f::t_cfc795f1ecdcc3 2
+packages/agents/ca-agent/src/engine.ts
+  s_a1e26e4b5e9f6f::t_bf59cf82b3b8a2 21
+packages/agents/ca-agent/src/infrastructure/filesystem/search-files.test.ts
+  s_a1e26e4b5e9f6f::t_1d7da665f553af 6-7
+packages/agents/ca-agent/src/infrastructure/models/AnthropicProvider.test.ts
+  s_a1e26e4b5e9f6f::t_a875d38901aa52 3
+packages/agents/ca-agent/src/infrastructure/tools/builtin/__tests__/RemoteProjectActionTool.test.ts
+  s_a1e26e4b5e9f6f::t_17a88e214d2e6a 2
+packages/agents/ca-agent/src/infrastructure/tools/builtin/agents/AskUserTool.ts
+  s_a1e26e4b5e9f6f::t_e898ec4897e989 4-5
+packages/agents/ca-agent/src/infrastructure/tools/builtin/context/MemoryTool.test.ts
+  s_234b4ce9c52411::t_8af9c8a71b4a9d 5-6
+packages/agents/ca-agent/src/infrastructure/tools/builtin/context/MemoryTool.ts
+  s_a1e26e4b5e9f6f::t_3e451d04744d8f 13
+packages/agents/ca-agent/src/infrastructure/tools/builtin/context/SessionHistoryTool.ts
+  s_a1e26e4b5e9f6f::t_f45f60167ad779 3
+packages/agents/ca-agent/src/infrastructure/tools/builtin/context/SkillTools.test.ts
+  s_a1e26e4b5e9f6f::t_a7b5caebcd94e9 2
+packages/agents/ca-agent/src/infrastructure/tools/builtin/context/SkillTools.ts
+  s_a1e26e4b5e9f6f::t_a48253ee80f149 2
+packages/agents/ca-agent/src/infrastructure/tools/builtin/execution/BashTool.ts
+  s_a1e26e4b5e9f6f::t_36f9ac223a42e0 4
+packages/agents/ca-agent/src/infrastructure/tools/builtin/execution/ReadToolOutput.ts
+  s_a1e26e4b5e9f6f::t_4ead24a3b8de26 3
+packages/agents/ca-agent/src/infrastructure/tools/builtin/files/GlobTool.test.ts
+  s_a1e26e4b5e9f6f::t_b60e6d4f7e5797 5
+packages/agents/ca-agent/src/infrastructure/tools/builtin/files/GlobTool.ts
+  s_a1e26e4b5e9f6f::t_efa28057b7a835 4-5
+packages/agents/ca-agent/src/infrastructure/tools/builtin/files/GrepTool.ts
+  s_a1e26e4b5e9f6f::t_37016988e8d556 7-8
+packages/agents/ca-agent/src/infrastructure/tools/builtin/files/ReadFileTool.ts
+  s_a1e26e4b5e9f6f::t_6d28b50adf5ebd 4
+packages/agents/ca-agent/src/infrastructure/tools/builtin/index.ts
+  s_a1e26e4b5e9f6f::t_0a1fedf86d1214 1-16,18-19,21-30
+packages/agents/ca-agent/src/infrastructure/tools/builtin/tool-failure-recovery.test.ts
+  s_a1e26e4b5e9f6f::t_567a1b0a09cf07 6-9
+packages/agents/ca-agent/src/interfaces/app-server/http.test.ts
+  s_a1e26e4b5e9f6f::t_b46dbf6b190487 16
+packages/agents/ca-agent/src/interfaces/host/index.ts
+  s_a1e26e4b5e9f6f::t_68ad37321cdc81 9-15,19
+packages/agents/ca-agent/src/interfaces/host/run-plan.ts
+  s_a1e26e4b5e9f6f::t_eda19330062f0a 7
+packages/agents/ca-agent/src/interfaces/tui/legacy/App.tsx
+  s_58a41ade2b4076::t_0f19637b7c6e80 20,35-38
+packages/agents/ca-agent/src/interfaces/tui/legacy/components/Composer.tsx
+  s_58a41ade2b4076::t_e897161337dbd8 5-9
+packages/agents/ca-agent/src/interfaces/tui/legacy/components/MarkdownText.tsx
+  s_58a41ade2b4076::t_84d4ebc2934516 4
+packages/agents/ca-agent/src/interfaces/tui/legacy/components/ModelWizard.tsx
+  s_58a41ade2b4076::t_40765798dadc77 3-4
+packages/agents/ca-agent/src/interfaces/tui/legacy/desktop-data.ts
+  s_58a41ade2b4076::t_6ee6f8632b0320 4
+packages/agents/ca-agent/src/interfaces/tui/legacy/main.tsx
+  s_234b4ce9c52411::t_1dedd8547c0ad4 10-11,13,56
+packages/agents/ca-agent/src/interfaces/tui/legacy/models/model-config.ts
+  s_58a41ade2b4076::t_80c33e8535f813 5
+packages/agents/ca-agent/src/interfaces/tui/legacy/output/syntax-highlight.test.ts
+  s_58a41ade2b4076::t_d428902547b8ca 3
+packages/agents/ca-agent/src/interfaces/tui/legacy/output/syntax-highlight.ts
+  s_58a41ade2b4076::t_c427eec76b4113 1
+packages/agents/ca-agent/src/interfaces/tui/legacy/runtime.test.ts
+  s_58a41ade2b4076::t_c096c84c107a4c 6
+packages/agents/ca-agent/src/interfaces/tui/legacy/runtime.ts
+  s_58a41ade2b4076::t_4be343162223f6 40
+packages/agents/ca-agent/tsconfig.json
+  s_234b4ce9c52411::t_c6cdae0d3c7c3c 2,5,7
+packages/agents/native-runtime/src/agent-runtime/broker/infrastructure/broker-memory.ts
+  s_234b4ce9c52411::t_a08392f673a531 1-65
+packages/agents/native-runtime/src/agent-runtime/broker/native-runtime-broker.test.ts
+  s_58a41ade2b4076::t_5c9ed638c2df57 13,35,37,243,247,3165-3193,4400-4404,4408,4416-4419,4423
+packages/agents/native-runtime/src/agent-runtime/broker/native-runtime-broker.ts
+  s_a1e26e4b5e9f6f::t_78323717c12d94 40-41,47,49,151-155
+packages/agents/native-runtime/src/agent-runtime/broker/runtime-coordinator.ts
+  s_58a41ade2b4076::t_5bb5f902b30d10 2,34,133,141,166,565,586,650-652,654,671,703-705,710,1062,1115,1123,1125-1126,1156-1157,1260-1262,1270,1288-1289
+packages/agents/native-runtime/src/agent-runtime/broker/services.ts
+  s_58a41ade2b4076::t_8b4e9a5eff516f 1-15
+packages/agents/native-runtime/src/agent-runtime/broker/sqlite-state.ts
+  s_a1e26e4b5e9f6f::t_85558ac7466af8 33
+packages/agents/native-runtime/src/agent-runtime/claude-code/claude-events.ts
+  s_a1e26e4b5e9f6f::t_fba1dc79915a27 1-297
+packages/agents/native-runtime/src/agent-runtime/claude-code/claude-messages.ts
+  s_a1e26e4b5e9f6f::t_9ea2f77bab30b3 1-180
+packages/agents/native-runtime/src/agent-runtime/claude-code/claude-permissions.ts
+  s_a1e26e4b5e9f6f::t_696f485cb53d95 1,3-46,48-52
+packages/agents/native-runtime/src/agent-runtime/claude-code/claude-runtime-adapter.ts
+  s_a1e26e4b5e9f6f::t_8bbacc7498452f 43,46,62-84
+packages/agents/native-runtime/src/agent-runtime/claude-code/claude-subagent-tracker.ts
+  s_a1e26e4b5e9f6f::t_a850ff3bebcf14 1-183
+packages/agents/native-runtime/src/agent-runtime/claude-code/claude-transcript.ts
+  s_a1e26e4b5e9f6f::t_ec87c04a910743 1-89
+packages/agents/native-runtime/src/agent-runtime/claude-code/claude-value.ts
+  s_a1e26e4b5e9f6f::t_22fc91873cbae9 1-7
+packages/agents/native-runtime/src/agent-runtime/codex/codex-question-history.test.ts
+  s_a1e26e4b5e9f6f::t_342db49df2036b 6-7,118-138
+packages/agents/native-runtime/src/agent-runtime/codex/codex-subagent-activity.test.ts
+  s_a1e26e4b5e9f6f::t_dc1c4ec8a7cc53 3
+packages/agents/native-runtime/src/agent-runtime/codex/desktop/codex-desktop-continuation.ts
+  s_a1e26e4b5e9f6f::t_c7f703ab53b277 4
+packages/agents/native-runtime/src/agent-runtime/codex/execution/codex-account-limits.ts
+  s_a1e26e4b5e9f6f::t_8d5d6140291a89 1,7-8
+packages/agents/native-runtime/src/agent-runtime/codex/execution/codex-attachments.ts
+  s_a1e26e4b5e9f6f::t_c5e4d976a7df58 1-67
+packages/agents/native-runtime/src/agent-runtime/codex/execution/codex-composer.ts
+  s_a1e26e4b5e9f6f::t_0d6eb1fbc7b61a 3-5
+packages/agents/native-runtime/src/agent-runtime/codex/execution/codex-events.ts
+  s_a1e26e4b5e9f6f::t_427be3fb764d82 1-248
+packages/agents/native-runtime/src/agent-runtime/codex/execution/codex-goals.ts
+  s_a1e26e4b5e9f6f::t_be70692c33e9af 1-29
+packages/agents/native-runtime/src/agent-runtime/codex/execution/codex-permissions.ts
+  s_a1e26e4b5e9f6f::t_d7d6bcdc9f1337 1-75
+packages/agents/native-runtime/src/agent-runtime/codex/execution/codex-todo-mcp.test.ts
+  s_a1e26e4b5e9f6f::t_d583c9f8ab59e9 3,5-8,10
+packages/agents/native-runtime/src/agent-runtime/codex/execution/codex-todo-mcp.ts
+  s_a1e26e4b5e9f6f::t_2b565d89f0a424 2-3
+packages/agents/native-runtime/src/agent-runtime/codex/history/codex-cursor.ts
+  s_a1e26e4b5e9f6f::t_b70289e29c6d61 3-7,9-11,14-15,18-23
+packages/agents/native-runtime/src/agent-runtime/codex/history/codex-images.ts
+  s_a1e26e4b5e9f6f::t_a89acadd7d287b 1-49
+packages/agents/native-runtime/src/agent-runtime/codex/history/codex-messages.ts
+  s_a1e26e4b5e9f6f::t_f925dca3a05676 1-562
+packages/agents/native-runtime/src/agent-runtime/codex/history/codex-rollout-file.ts
+  s_202165e07ee43b::t_cfa44029c8ee83 1-100
+packages/agents/native-runtime/src/agent-runtime/codex/history/codex-user-text.ts
+  s_a1e26e4b5e9f6f::t_27c544207f0154 1-41
+packages/agents/native-runtime/src/agent-runtime/codex/session/codex-session-disk-catalog.bench.test.ts
+  s_a1e26e4b5e9f6f::t_1c22496c73ed33 11
+packages/agents/native-runtime/src/agent-runtime/codex/session/codex-thread.ts
+  s_a1e26e4b5e9f6f::t_061de1af55d2dd 1-74
+packages/agents/native-runtime/src/agent-runtime/codex/session/codex-workspace-sessions.ts
+  s_a1e26e4b5e9f6f::t_ca67af223d3e7d 2-4
+packages/agents/native-runtime/src/agent-runtime/codex/transport/codex-app-server-client.ts
+  s_a1e26e4b5e9f6f::t_bc592bc48a9012 14-15
+packages/agents/native-runtime/src/agent-runtime/codex/transport/codex-app-server-launcher.ts
+  s_a1e26e4b5e9f6f::t_826d83e7f66bf9 7
+packages/agents/native-runtime/src/agent-runtime/codex/transport/codex-errors.ts
+  s_a1e26e4b5e9f6f::t_2ae734735ccd67 1-32
+packages/agents/native-runtime/src/agent-runtime/index.ts
+  s_a1e26e4b5e9f6f::t_e6688fc6a5acc0 8
+packages/agents/native-runtime/src/agent-runtime/workspace/agent-workspace-index.test.ts
+  s_a1e26e4b5e9f6f::t_f0876ad5ae2e61 7
+packages/agents/native-runtime/src/sub-agent-dispatcher.test.ts
+  s_234b4ce9c52411::t_c352c19a1c56b4 15
+packages/agents/native-runtime/src/todo-mcp/session-tools.test.ts
+  s_234b4ce9c52411::t_3b67d0442f928e 45-46
+packages/agents/native-runtime/src/todo-mcp/session-tools.ts
+  s_234b4ce9c52411::t_dc99a96fa8e369 1,5-17,133
+packages/agents/native-runtime/tsconfig.json
+  s_234b4ce9c52411::t_0c2f64107f8160 2,11-12
+packages/capabilities/channels/protocol/package.json
+  s_020578c7dba020::t_6e781df9698ff5 1-21
+packages/capabilities/channels/protocol/src/index.ts
+  s_020578c7dba020::t_5d6e43cc8055f5 1-97
+packages/capabilities/channels/protocol/tsconfig.json
+  s_234b4ce9c52411::t_dc122a47ecb11e 1-13
+packages/capabilities/channels/providers/examples/http-adapter.mjs
+  s_020578c7dba020::t_4991db69a2f9a4 1-197
+packages/capabilities/channels/providers/examples/http-adapter.test.mjs
+  s_020578c7dba020::t_9fc0a8d10f30d1 1-30
+packages/capabilities/channels/providers/examples/websocket-adapter.test.mjs
+  s_020578c7dba020::t_28650986023dae 1-78
+packages/capabilities/channels/providers/package.json
+  s_020578c7dba020::t_c983fc4c828b2a 1-28
+packages/capabilities/channels/providers/src/index.ts
+  s_020578c7dba020::t_3146543f2068f1 1-24
+packages/capabilities/channels/providers/src/providers/http/index.ts
+  s_020578c7dba020::t_1d407d88e7292c 1-36
+packages/capabilities/channels/providers/src/providers/message-hub/client.ts
+  s_020578c7dba020::t_776568731a0822 1-79
+packages/capabilities/channels/providers/src/providers/message-hub/index.ts
+  s_020578c7dba020::t_c85f718d46c571 1-201
+packages/capabilities/channels/providers/src/providers/v1.ts
+  s_020578c7dba020::t_072d4f53369627 1-53
+packages/capabilities/channels/providers/src/providers/websocket/index.ts
+  s_020578c7dba020::t_2b8c249799abca 1-191
+packages/capabilities/channels/providers/tsconfig.json
+  s_234b4ce9c52411::t_8c4aa6311d35eb 1-19
+packages/capabilities/collaboration/package.json
+  s_234b4ce9c52411::t_e35e5f8dd8c4d7 1-32
+packages/capabilities/collaboration/src/application/CollaborationService.test.ts
+  s_234b4ce9c52411::t_5434af270584f2 6-8
+packages/capabilities/collaboration/src/application/CollaborationService.ts
+  s_3512730e70e463::t_24ffdbc6fa3c06 5-9,20,102,321-342,648-650
+packages/capabilities/collaboration/src/application/architecture.test.ts
+  s_020578c7dba020::t_be63a36f218cd6 7-9,15-16,23,29-35,41
+packages/capabilities/collaboration/src/application/ports.ts
+  s_3512730e70e463::t_d64e093d2f610e 7,11-12,50
+packages/capabilities/collaboration/src/application/prompts.test.ts
+  s_234b4ce9c52411::t_6b68ad18c98858 5-8
+packages/capabilities/collaboration/src/application/prompts.ts
+  s_234b4ce9c52411::t_2491477e501b61 5,62,84
+packages/capabilities/collaboration/src/application/storage-ports.test.ts
+  s_234b4ce9c52411::t_98ba8d7488ef51 1-40
+packages/capabilities/collaboration/src/bindings/domain.ts
+  s_020578c7dba020::t_4f9e5aa2a8c69f 1-28
+packages/capabilities/collaboration/src/bindings/ports.ts
+  s_020578c7dba020::t_c9759359a99f9d 1-35
+packages/capabilities/collaboration/src/browser.ts
+  s_234b4ce9c52411::t_ed6af7fbb938fc 1-6
+packages/capabilities/collaboration/src/domain/CollaborationDiscussion.test.ts
+  s_b298213d27bfba::t_8dc090cee32676 340-356
+packages/capabilities/collaboration/src/domain/CollaborationDiscussion.ts
+  s_b298213d27bfba::t_ecb2ca36a85594 23,27,45-47,173-178,236,252,261,293,317-326,328,343
+packages/capabilities/collaboration/src/domain/CollaborationGroup.test.ts
+  s_020578c7dba020::t_bd02c590cc5bee 63-74
+packages/capabilities/collaboration/src/domain/CollaborationGroup.ts
+  s_234b4ce9c52411::t_8d54baa854aa6e 1,13-14,16,34,105-122
+packages/capabilities/collaboration/src/domain/__tests__/fixtures.ts
+  s_234b4ce9c52411::t_13dd3ce9933878 1-20
+packages/capabilities/collaboration/src/domain/image-validation.ts
+  s_234b4ce9c52411::t_b1ec0cdd7766c5 1-16
+packages/capabilities/collaboration/src/domain/images.ts
+  s_234b4ce9c52411::t_365076b46845ef 3-4,7
+packages/capabilities/collaboration/src/domain/types.ts
+  s_b298213d27bfba::t_309725d5b6e935 1-3,18-33,49,137
+packages/capabilities/collaboration/src/index.ts
+  s_234b4ce9c52411::t_7073e7f4c7e49a 1-14
+packages/capabilities/collaboration/src/infrastructure/SQLiteChannelRepository.ts
+  s_234b4ce9c52411::t_a4834db937918f 1-127
+packages/capabilities/collaboration/src/infrastructure/SQLiteCollaborationRepository.test.ts
+  s_234b4ce9c52411::t_ed86557bf1b64e 6,10
+packages/capabilities/collaboration/src/infrastructure/SQLiteCollaborationRepository.ts
+  s_234b4ce9c52411::t_3bc21a4238fb7e 1,7-8
+packages/capabilities/collaboration/src/infrastructure/SQLiteRoomTasks.ts
+  s_b298213d27bfba::t_b11e30df707234 1-94
+packages/capabilities/collaboration/src/infrastructure/SQLiteShareSyncRepository.ts
+  s_234b4ce9c52411::t_9b3207c386a841 1-39
+packages/capabilities/collaboration/src/sharing/service.ts
+  s_b298213d27bfba::t_157fe020f7ed43 1-5,7-24,26-39,41-58,60-219
+packages/capabilities/collaboration/tsconfig.json
+  s_234b4ce9c52411::t_d2f768ef565bdd 1-21
+packages/capabilities/computer-use/tsconfig.json
+  s_234b4ce9c52411::t_c844ccf0411296 2,6,8
+packages/capabilities/memory/domain/package.json
+  s_234b4ce9c52411::t_3f635775f769f2 15
+packages/capabilities/memory/domain/src/application/architecture.test.ts
+  s_234b4ce9c52411::t_9f9b5a4e6d0000 1-15
+packages/capabilities/memory/domain/src/domain/scoring.test.ts
+  s_234b4ce9c52411::t_0a170c8c6285c8 2-3
+packages/capabilities/memory/domain/src/domain/scoring.ts
+  s_234b4ce9c52411::t_b221e204e14609 1
+packages/capabilities/memory/domain/src/index.ts
+  s_234b4ce9c52411::t_55566305d84c7c 4
+packages/capabilities/memory/domain/tsconfig.json
+  s_234b4ce9c52411::t_b9f16cd3a24529 2
+packages/capabilities/memory/providers/package.json
+  s_234b4ce9c52411::t_3086dd69d0b0c9 15,18
+packages/capabilities/memory/providers/src/configuration.ts
+  s_234b4ce9c52411::t_a9f044e2494b17 4,28-32
+packages/capabilities/memory/providers/src/index.ts
+  s_234b4ce9c52411::t_692cbfdd4d5d76 7
+packages/capabilities/memory/providers/src/infrastructure/SQLiteMemoryStore.test.ts
+  s_234b4ce9c52411::t_7b1f7ee42f3367 6
+packages/capabilities/memory/providers/src/infrastructure/SQLiteMemoryStore.ts
+  s_234b4ce9c52411::t_35b2079542601f 9-12
+packages/capabilities/memory/providers/tsconfig.json
+  s_234b4ce9c52411::t_23fe97137198a7 2,6,8,10
+packages/capabilities/memory/runtime/tsconfig.json
+  s_234b4ce9c52411::t_4eee778b0f0905 2,5
+packages/capabilities/phone-use/README.md
+  s_234b4ce9c52411::t_f360397b5e60a3 43,52,67,72-73,85,93,141-142,145
+packages/capabilities/phone-use/src/voice/gateway.ts
+  s_234b4ce9c52411::t_57178e589113e3 29
+packages/capabilities/remote-desktop/application/compound-video-session.mjs
+  s_234b4ce9c52411::t_aa0b1cecf9feb5 1,7,9,40,50,174-181,188-199,208-212,214,216,277-279,322,326,362,365,371
+packages/capabilities/remote-desktop/application/compound-video-session.test.ts
+  s_234b4ce9c52411::t_4006e09a9b877c 4,33-45
+packages/capabilities/remote-desktop/application/paced-video-sender.test.ts
+  s_234b4ce9c52411::t_4a020e64c70323 2,25-41
+packages/capabilities/remote-desktop/application/remote-hover-dispatch.mjs
+  s_234b4ce9c52411::t_fdfa48ad966a25 1
+packages/capabilities/remote-desktop/application/remote-video-browser-policy.ts
+  s_234b4ce9c52411::t_a568b7d50760aa 7
+packages/capabilities/remote-desktop/domain/compound/remote-compound-budget.test.ts
+  s_a1e26e4b5e9f6f::t_4ba2b43a489649 3
+packages/capabilities/remote-desktop/domain/compound/remote-compound-budget.ts
+  s_a1e26e4b5e9f6f::t_3ef9d9ac8702a6 1
+packages/capabilities/remote-desktop/domain/compound/remote-compound-quality.ts
+  s_578c0f1fc3c2d0::t_67f92d9d4e6f4b 47
+packages/capabilities/remote-desktop/domain/compound/remote-compound-video.ts
+  s_578c0f1fc3c2d0::t_40f4548269e911 46-50,125,187-188
+packages/capabilities/remote-desktop/domain/index.ts
+  s_58a41ade2b4076::t_b77403baf09863 14,16-23,25-26,31,33-38,40
+packages/capabilities/remote-desktop/domain/live-view-registry.ts
+  s_a1e26e4b5e9f6f::t_a554a1280e786e 13-14
+packages/capabilities/remote-desktop/domain/remote-network-optimization.test.ts
+  s_58a41ade2b4076::t_432e516804ff58 2-8
+packages/capabilities/remote-desktop/domain/video/frame-pacing.test.ts
+  s_a1e26e4b5e9f6f::t_9df9fafe384af9 2
+packages/capabilities/remote-desktop/domain/video/receiver/remote-video-playout.ts
+  s_58a41ade2b4076::t_773baea2c819e6 1
+packages/capabilities/remote-desktop/domain/video/remote-video-optimization.test.ts
+  s_a1e26e4b5e9f6f::t_639e573e86762e 2-3
+packages/capabilities/remote-desktop/domain/video/remote-video-pacing.ts
+  s_578c0f1fc3c2d0::t_62b2ec9ebe52b6 84-89
+packages/capabilities/remote-desktop/domain/video/remote-video-policy.test.ts
+  s_578c0f1fc3c2d0::t_d262eae7c6f025 11-49
+packages/capabilities/remote-desktop/index.ts
+  s_234b4ce9c52411::t_91ad4077c546f8 1-5
+packages/capabilities/remote-desktop/infrastructure/helpers/helper-manager.mjs
+  s_234b4ce9c52411::t_66798efc4d39ea 33-68,72,86-88,153-160,180-181,196-198,201
+packages/capabilities/remote-desktop/infrastructure/helpers/helper-manager.test.ts
+  s_234b4ce9c52411::t_95ebfa88cd3c71 3,102-119,159-163,181-199,205-206
+packages/capabilities/remote-desktop/infrastructure/helpers/log.mjs
+  s_020578c7dba020::t_a35d631c5525cb 1-5
+packages/capabilities/remote-desktop/infrastructure/helpers/macos-helper-app.mjs
+  s_234b4ce9c52411::t_90aef089e70a95 1,18
+packages/capabilities/remote-desktop/infrastructure/helpers/native-payload.mjs
+  s_020578c7dba020::t_9e5614fae0bce6 1-8
+packages/capabilities/remote-desktop/infrastructure/helpers/windows-helper-app.mjs
+  s_234b4ce9c52411::t_46b3813d226cc6 1,22
+packages/capabilities/remote-desktop/infrastructure/media/compound-compression.test.ts
+  s_234b4ce9c52411::t_d0b405dddcb1b0 4
+packages/capabilities/remote-desktop/infrastructure/media/native-compound-video.mjs
+  s_020578c7dba020::t_8f384c319d72b5 1
+packages/capabilities/remote-desktop/infrastructure/media/native-video-encoder.mjs
+  s_234b4ce9c52411::t_78d697dfe793c5 2
+packages/capabilities/remote-desktop/infrastructure/media/native-video-encoder.test.ts
+  s_234b4ce9c52411::t_3bd5e66735e12a 5
+packages/capabilities/remote-desktop/infrastructure/media/trackpad-system-gestures.mjs
+  s_234b4ce9c52411::t_cce18e5c5d12a2 3
+packages/capabilities/remote-desktop/infrastructure/media/webrtc-video.mjs
+  s_234b4ce9c52411::t_512041134c81e8 1-2,4-5,14-18,32,39
+packages/capabilities/remote-desktop/infrastructure/media/webrtc-video.test.ts
+  s_234b4ce9c52411::t_2c2d22be3d2674 5
+packages/capabilities/remote-desktop/infrastructure/media/werift-video-feedback.mjs
+  s_234b4ce9c52411::t_621e82773bb58b 1
+packages/capabilities/remote-desktop/infrastructure/media/werift-video-recovery.test.ts
+  s_234b4ce9c52411::t_4596fa678acd5b 4-5,7
+packages/capabilities/remote-desktop/infrastructure/media/werift-video-transport.mjs
+  s_234b4ce9c52411::t_c147527ad3c1d6 3,6-7,44,48-51,76,113-120,133-134,136,217-241,247,303,357-367,449
+packages/capabilities/remote-desktop/infrastructure/media/werift-video-transport.test.ts
+  s_234b4ce9c52411::t_f9415f90d885f9 4-5,9-21,24-61,155,268,311
+packages/capabilities/remote-desktop/infrastructure/storage/authorization-store.mjs
+  s_234b4ce9c52411::t_c40a60fee0e703 1-23
+packages/capabilities/remote-desktop/infrastructure/transport/compound-video-wire.ts
+  s_234b4ce9c52411::t_d38964cfb2c636 1
+packages/capabilities/remote-desktop/infrastructure/transport/producer.ts
+  s_234b4ce9c52411::t_40f7d2695b6afc 1
+packages/capabilities/remote-desktop/interfaces/desktop-viewer-access.mjs
+  s_58a41ade2b4076::t_6619117c298ce3 1,3-4,6-58
+packages/capabilities/remote-desktop/native/macos/service/CompoundVideo.swift
+  s_578c0f1fc3c2d0::t_de70d62615a4bc 63-64,66,81,85-89
+packages/capabilities/remote-desktop/native/windows/README.md
+  s_16fbb8b52f6785::t_ebb2cca9d0705c 10
+packages/capabilities/remote-desktop/package.json
+  s_234b4ce9c52411::t_ee7ca857b03d4f 1-52
+packages/capabilities/remote-desktop/producer.ts
+  s_234b4ce9c52411::t_63e6fdc8d63712 1-4
+packages/capabilities/remote-desktop/tsconfig.json
+  s_234b4ce9c52411::t_9bf2a79de47d41 1-13
+packages/capabilities/remote-desktop/ui/BrowserLivePanel.test.ts
+  s_234b4ce9c52411::t_9983c0c49a7206 3-4,266-269
+packages/capabilities/remote-desktop/ui/browser-live-header-context.ts
+  s_234b4ce9c52411::t_ad09951104420c 2-3
+packages/capabilities/remote-desktop/ui/browser-live-panel.css
+  s_234b4ce9c52411::t_a7018d20535d08 1-1048
+packages/capabilities/remote-desktop/ui/browser/browser-audio.ts
+  s_a1e26e4b5e9f6f::t_73ea9399bfc6dd 1-67
+packages/capabilities/remote-desktop/ui/browser/browser-live-zoom.test.ts
+  s_a1e26e4b5e9f6f::t_82014bc6d5741b 1-96
+packages/capabilities/remote-desktop/ui/browser/browser-live-zoom.ts
+  s_020578c7dba020::t_13a31e2521820d 1-142
+packages/capabilities/remote-desktop/ui/browser/browser-session.ts
+  s_234b4ce9c52411::t_e8699349689802 1-42
+packages/capabilities/remote-desktop/ui/desktop-live-setup.test.ts
+  s_234b4ce9c52411::t_4e2f08a72535d3 3
+packages/capabilities/remote-desktop/ui/desktop-live-setup.ts
+  s_234b4ce9c52411::t_659827e60dfd6b 1
+packages/capabilities/remote-desktop/ui/desktop/DesktopLiveControlBanner.tsx
+  s_234b4ce9c52411::t_4f62e3e5a54980 2
+packages/capabilities/remote-desktop/ui/input/DesktopTouchDeck.tsx
+  s_a1e26e4b5e9f6f::t_30eb3dd67db427 2-3,28,30-31,40-43,48-51,53,59-75,86,88-90,92-93
+packages/capabilities/remote-desktop/ui/input/RemoteClipboardPasteButton.tsx
+  s_020578c7dba020::t_cc88b2e9670a45 2
+packages/capabilities/remote-desktop/ui/input/clipboard.ts
+  s_020578c7dba020::t_febe33a62d3c1e 1-11
+packages/capabilities/remote-desktop/ui/input/desktop-trackpad.test.ts
+  s_a1e26e4b5e9f6f::t_933460c2a23664 70,80-82,217-291
+packages/capabilities/remote-desktop/ui/input/desktop-trackpad.ts
+  s_a1e26e4b5e9f6f::t_4e953210f79eb1 1-2,13,17,20,41-45,47-50,52,54-65,67-68,70-74,79-81,84,88-89,92-94,97-103,106,109-144,147-148,151-160,162-183,186-205,210-215,217-218,220-221,223,225,227-233,237-242,244-258,263-265,268-274
+packages/capabilities/remote-desktop/ui/input/keyboard.ts
+  s_a1e26e4b5e9f6f::t_dcaef6bd93b691 1-10
+packages/capabilities/remote-desktop/ui/input/remote-cursor.test.ts
+  s_58a41ade2b4076::t_78771b1c464849 32-80
+packages/capabilities/remote-desktop/ui/input/remote-cursor.ts
+  s_020578c7dba020::t_59ccf1b2c79a13 4,18,30,57-68,81,83-95,107
+packages/capabilities/remote-desktop/ui/input/remote-direct-input.ts
+  s_020578c7dba020::t_26e1c01dff490c 1
+packages/capabilities/remote-desktop/ui/input/remote-editing.ts
+  s_234b4ce9c52411::t_d9c97d43798bab 1-57
+packages/capabilities/remote-desktop/ui/input/trackpad-scroll.test.ts
+  s_a1e26e4b5e9f6f::t_3063dcbeef82f7 1-49
+packages/capabilities/remote-desktop/ui/input/trackpad-scroll.ts
+  s_a1e26e4b5e9f6f::t_8487e2f08845f9 1-87
+packages/capabilities/remote-desktop/ui/input/trackpad-touch.test.ts
+  s_a1e26e4b5e9f6f::t_1c03b38f7ccd2b 1-124
+packages/capabilities/remote-desktop/ui/input/trackpad-touch.ts
+  s_a1e26e4b5e9f6f::t_754f5d675b8cb2 1-141
+packages/capabilities/remote-desktop/ui/remote-desktop-client.ts
+  s_234b4ce9c52411::t_7c3a687224a9a1 1
+packages/capabilities/remote-desktop/ui/video/remote-compound-video.test.ts
+  s_234b4ce9c52411::t_fa8ef416bbf2db 3,58,143-162
+packages/capabilities/remote-desktop/ui/video/remote-compound-video.ts
+  s_020578c7dba020::t_b28ab334669212 5,11,74-78,153,180,182,202-203,238,260,268-276,308,310-313,339-352
+packages/capabilities/remote-desktop/ui/video/remote-video-negotiation.test.ts
+  s_578c0f1fc3c2d0::t_76c2844c477f34 37-44
+packages/capabilities/remote-desktop/ui/video/remote-video-negotiation.ts
+  s_578c0f1fc3c2d0::t_b44ef7677eb8c8 7,23,38-39
+packages/capabilities/remote-desktop/ui/video/remote-video-playout.ts
+  s_020578c7dba020::t_7aab637b708b19 4
+packages/capabilities/remote-desktop/ui/video/remote-video-stats.ts
+  s_020578c7dba020::t_ada1ad7c53898b 1
+packages/capabilities/voice/.env.example
+  s_234b4ce9c52411::t_938eb7f2c8aa12 2
+packages/capabilities/voice/README.md
+  s_234b4ce9c52411::t_e605b399d14cfd 30
+packages/capabilities/voice/scripts/install-model.sh
+  s_234b4ce9c52411::t_7029f95bc6e45a 5
+packages/capabilities/voice/scripts/verify-models.mjs
+  s_234b4ce9c52411::t_dd6b2bcc5f786e 6
+packages/capabilities/voice/tsconfig.json
+  s_234b4ce9c52411::t_7dd64bb87c4f42 2
+packages/cli/src/runtime/remote-component.ts
+  s_020578c7dba020::t_38a8b9f9d32b9b 1-9
+packages/cli/src/runtime/todo-mcp-command.ts
+  s_234b4ce9c52411::t_dc35b3da51cf43 10
+packages/cli/src/service/desktop-authorization.ts
+  s_020578c7dba020::t_94a4c3e3e17860 1,44-45
+packages/cli/src/service/upgrade-authorization.ts
+  s_020578c7dba020::t_384d36171e9d04 1,47
+packages/cloud/README.md
+  s_16fbb8b52f6785::t_29ec0e2f2a1fad 1-16
+packages/cloud/src/accounts/interfaces/rooms-stream.mjs
+  s_3512730e70e463::t_7f25446606c7e7 1-56
+packages/cloud/src/accounts/interfaces/rooms-tasks-style.mjs
+  s_b298213d27bfba::t_76821d46d4c85b 1-112
+packages/cloud/src/devices/application/device-router.mjs
+  s_58a41ade2b4076::t_c55aff225a825d 1
+packages/cloud/src/devices/application/node-operations.ts
+  s_843f4bc15d0f3a::t_f6b951287187c0 1-208
+packages/cloud/src/devices/application/relay-policy.ts
+  s_58a41ade2b4076::t_2004e0b2493e5b 1-21
+packages/cloud/src/devices/domain/lan-route.test.ts
+  s_58a41ade2b4076::t_94f9205de20346 1-15
+packages/cloud/src/devices/domain/node-ports.ts
+  s_843f4bc15d0f3a::t_c55efee33c1652 1-42
+packages/cloud/src/devices/infrastructure/sqlite-dispatch-receipts.ts
+  s_843f4bc15d0f3a::t_cfc9fd49cfdb87 1-21
+packages/cloud/src/devices/interfaces/console-page.ts
+  s_9eaa7d5da6c3c2::t_4f913a22f89ead 1-30
+packages/cloud/src/devices/interfaces/node-action-http.ts
+  s_9eaa7d5da6c3c2::t_08a9b12ba18b9c 1-79
+packages/cloud/src/sessions/application/personal-agent-tools.ts
+  s_843f4bc15d0f3a::t_074a014d0dd50a 1-139
+packages/cloud/src/sessions/domain/dispatch-jobs.ts
+  s_843f4bc15d0f3a::t_b3d111d10dabe6 1-8
+packages/cloud/src/sessions/infrastructure/sqlite-dispatch-jobs.ts
+  s_843f4bc15d0f3a::t_1a5887d66d0f30 1-33
+packages/cloud/src/sessions/infrastructure/workspace-device-bridge.mjs
+  s_020578c7dba020::t_4793d5fa72c9ea 2,9,22,33,40-43
+packages/cloud/tsconfig.json
+  s_234b4ce9c52411::t_60311bc2df2ef3 1-16
+packages/core/package.json
+  s_234b4ce9c52411::t_19a8ba4a612d6a 12-13,20-21
+packages/core/src/application/agent-run/RunAgentUseCase.ts
+  s_a1e26e4b5e9f6f::t_1f4de4d5ff81d8 1-2
+packages/core/src/application/index.ts
+  s_a1e26e4b5e9f6f::t_b3b0d81972bf23 4-5
+packages/core/src/application/session/CreateParallelSessions.test.ts
+  s_58a41ade2b4076::t_678c1bb30f40d0 2,4-12,14-28
+packages/core/src/application/session/CreateParallelSessions.ts
+  s_58a41ade2b4076::t_14d8733faa6649 1-4,6-17,19-36
+packages/core/src/application/session/ManageSessionUseCase.ts
+  s_a1e26e4b5e9f6f::t_b7592a85ebac7f 1
+packages/core/src/application/supervision/SupervisionInterventions.test.ts
+  s_234b4ce9c52411::t_372ecaa99b1505 2
+packages/core/src/application/supervision/SupervisionService.test.ts
+  s_234b4ce9c52411::t_1854678f19b937 2-3
+packages/core/src/application/supervision/SupervisionService.ts
+  s_234b4ce9c52411::t_03db2937013cbb 1
+packages/core/src/application/supervision/ports.ts
+  s_234b4ce9c52411::t_0c2afcc7338c5f 1
+packages/core/src/ca-runtime.ts
+  s_234b4ce9c52411::t_49df7dc4af5e19 22-26
+packages/core/src/domain/agent/run-result.test.ts
+  s_234b4ce9c52411::t_c44d8ce96e6652 3
+packages/core/src/domain/browser-live/index.ts
+  s_234b4ce9c52411::t_3563877cf69072 1-12
+packages/core/src/domain/session/ParallelSessions.test.ts
+  s_58a41ade2b4076::t_57910e6819395d 1-2,4
+packages/core/src/domain/supervision/messages.ts
+  s_234b4ce9c52411::t_fa1d21430055f7 1
+packages/core/src/domain/web-console/navigation-layout.test.ts
+  s_95192ca152dd26::t_b5489cc45a2759 6
+packages/core/src/domain/web-console/navigation-layout.ts
+  s_95192ca152dd26::t_c5a0ab9ca38901 9
+packages/core/src/index.ts
+  s_234b4ce9c52411::t_f1934ffef8d757 14-18,27-28,63,68,73
+packages/core/src/infrastructure/index.ts
+  s_234b4ce9c52411::t_50a903cfd50703 3-4
+packages/core/src/infrastructure/persistence/supervision/SQLiteSupervisionRepository.test.ts
+  s_234b4ce9c52411::t_ed124c01523972 5
+packages/core/src/shared-kernel/__tests__/group.ts
+  s_234b4ce9c52411::t_df362fb293cb4c 1
+packages/core/src/shared-kernel/collaboration.ts
+  s_234b4ce9c52411::t_89002fc2af4ee3 1-53
+packages/core/tsconfig.json
+  s_234b4ce9c52411::t_93cfbfc2f3c886 6,8-9,11
+packages/desktop/asr-poc/download-model.sh
+  s_234b4ce9c52411::t_6f78a6d49b8d93 5
+packages/desktop/main/ai-hub/manager-reauth.test.ts
+  s_95192ca152dd26::t_a14732c76f5f2a 80
+packages/desktop/main/ai-hub/manager.ts
+  s_95192ca152dd26::t_cd52ef1818422c 133,144,187,674,693-694,707,709,738,740,745
+packages/desktop/main/live-view/webrtc-live.ts
+  s_234b4ce9c52411::t_93bf63869dd182 3
+packages/desktop/main/voice/voice-service-manager.test.ts
+  s_234b4ce9c52411::t_227225e485a3d4 19,67-68,99
+packages/desktop/main/voice/voice-service-manager.ts
+  s_234b4ce9c52411::t_84d951568d86fc 15
+packages/desktop/native/desktop-input.swift
+  s_a1e26e4b5e9f6f::t_a2270cf046fb0a 606,610-615,685-688,691,693
+packages/desktop/package.json
+  s_020578c7dba020::t_051d37f98f3d68 14,36-37,52
+packages/desktop/scripts/bundled-remote-component.mjs
+  s_020578c7dba020::t_f1c43c84a4fe99 6
+packages/desktop/scripts/bundled-remote-component.test.ts
+  s_020578c7dba020::t_e23e56493d2ff8 7
+packages/desktop/tsconfig.build.json
+  s_234b4ce9c52411::t_7fe67129158287 9-11
+packages/desktop/tsconfig.json
+  s_020578c7dba020::t_e17c8be6e24ae6 5,12-13
+packages/server/app/api/agent-host.test.ts
+  s_234b4ce9c52411::t_65dfa499f14ac7 13,20
+packages/server/app/api/cloud-devices/[id]/open/route.ts
+  s_9eaa7d5da6c3c2::t_3cd462e303f57c 1,4
+packages/server/app/api/cloud-devices/[id]/route.ts
+  s_9eaa7d5da6c3c2::t_a32433f918ec3e 1,4
+packages/server/app/api/cloud-devices/route.ts
+  s_9eaa7d5da6c3c2::t_241d0af485b8b5 1,4
+packages/server/app/api/cloud-node/action/route.ts
+  s_9eaa7d5da6c3c2::t_ec869695ede92c 1,10-16
+packages/server/app/cloud-console/route.ts
+  s_9eaa7d5da6c3c2::t_1d09b0caa2cf37 1,4
+packages/server/lib/browser-live/viewer-video-flow.mjs
+  s_234b4ce9c52411::t_7e29117a1090a7 1
+packages/server/lib/browser-live/viewer-video-flow.test.ts
+  s_234b4ce9c52411::t_821d4490140d3b 2
+packages/server/lib/cloud-device-access.ts
+  s_9eaa7d5da6c3c2::t_7010fc4a971927 1,3-5,7-8,10-16
+packages/server/lib/cloud-device-runtime.ts
+  s_9eaa7d5da6c3c2::t_b9a8dc0d1e181c 1,5-6,8-12
+packages/server/lib/cloud-node-operations.ts
+  s_843f4bc15d0f3a::t_8aeddea802d8d1 1-2,9-20
+packages/server/lib/cloud-personal-agent-tools.ts
+  s_843f4bc15d0f3a::t_5385ea9120ac4c 1-2,6-15
+packages/server/lib/collaboration/channels.test.ts
+  s_234b4ce9c52411::t_398276e893bb6c 1,4-9,11-77
+packages/server/lib/collaboration/collaboration-e2e.test.ts
+  s_b298213d27bfba::t_77fe9dbd5e8547 1-2,6-7,251-312
+packages/server/lib/collaboration/runtime.test.ts
+  s_234b4ce9c52411::t_1e8eae95e93e0a 2-4
+packages/server/lib/collaboration/runtime.ts
+  s_3512730e70e463::t_c55f6369eb50b5 13,25-27,130,134,161
+packages/server/lib/collaboration/schedules.test.ts
+  s_234b4ce9c52411::t_7a050d68583dee 6
+packages/server/lib/collaboration/service.ts
+  s_3512730e70e463::t_79c82cab582949 1-4,9-10,14-15,17-18,22-35,37,50-59
+packages/server/lib/collaboration/share-live.test.ts
+  s_3512730e70e463::t_4693ae7f735bd5 1-26
+packages/server/lib/collaboration/share-live.ts
+  s_3512730e70e463::t_63be155abdb063 1-62
+packages/server/lib/collaboration/share-progress.test.ts
+  s_b298213d27bfba::t_57b400fe2f2e89 1-19
+packages/server/lib/collaboration/share-progress.ts
+  s_b298213d27bfba::t_ae21030e7bc491 1-63
+packages/server/lib/collaboration/storage.ts
+  s_020578c7dba020::t_60670fdc3cc117 1-6,9-16,18-25
+packages/server/lib/collaboration/visibility.ts
+  s_020578c7dba020::t_6d39fdc7445625 1-2,8
+packages/server/lib/computer-use/computer-settings-api.test.ts
+  s_234b4ce9c52411::t_9238a73f49041d 11
+packages/server/lib/computer-use/computer-use.test.ts
+  s_234b4ce9c52411::t_615185a4ee39bb 15,197,200
+packages/server/lib/file-workspace/file-preview-service.test.ts
+  s_58a41ade2b4076::t_0f97e746954a0b 18
+packages/server/lib/file-workspace/gateway-files.mjs
+  s_58a41ade2b4076::t_10d8dbe56458ef 1-171
+packages/server/lib/file-workspace/gateway-files.test.ts
+  s_58a41ade2b4076::t_7459a9f877fa7e 1-32
+packages/server/lib/memory/gateway-memory.mjs
+  s_58a41ade2b4076::t_2c7ce54440dfd7 1-158
+packages/server/lib/memory/hosted-extraction.ts
+  s_234b4ce9c52411::t_850dd95b00fc75 2-3,38
+packages/server/lib/sessions/parallel-sessions.test.ts
+  s_58a41ade2b4076::t_f51ff588750521 42
+packages/server/lib/settings/business-catalog.ts
+  s_234b4ce9c52411::t_1890d06a2d7824 1,10-23,39
+packages/server/lib/supervision/runtime.test.ts
+  s_234b4ce9c52411::t_edbac6e5d07721 3
+packages/server/lib/supervision/service.ts
+  s_020578c7dba020::t_7751f2626de0d1 1-2,9
+packages/server/lib/terminal/command-history-capture.test.ts
+  s_58a41ade2b4076::t_614cc75e3a24df 4
+packages/server/lib/terminal/terminal-readiness-contract.test.ts
+  s_58a41ade2b4076::t_18a3f8d0c99fbd 4
+packages/server/lib/terminal/terminal-sessions.mjs
+  s_58a41ade2b4076::t_a41a146e412ce7 1-276
+packages/server/lib/todo/completed-work.test.ts
+  s_234b4ce9c52411::t_0630fa276097e0 7
+packages/server/next.config.js
+  s_020578c7dba020::t_2f7d9ef47c59f1 19,40
+packages/shared/package.json
+  s_234b4ce9c52411::t_a62ac834620c4f 7,18-19,49
+packages/shared/src/browser/clipboard.ts
+  s_020578c7dba020::t_a0e7557df4e72e 57
+packages/shared/src/console/WelcomePortraitDialog.tsx
+  s_9eaa7d5da6c3c2::t_37df2e4c42f833 29-53,67,78,88,95-96,102-104,107,110,112,135,138
+packages/shared/src/console/neural-boot.css
+  s_843f4bc15d0f3a::t_2f00133196a8cb 30,43,51,57
+packages/shared/src/contracts/agent-api.d.ts
+  s_234b4ce9c52411::t_4d2b91b32ca79c 8,324
+packages/shared/src/contracts/channels.ts
+  s_020578c7dba020::t_dd76cc4d167014 1-19
+packages/shared/src/infrastructure/http/agent-http-gateway.ts
+  s_234b4ce9c52411::t_d7cb32ccea08d6 1,3-4,112,213-218,303,404,437,439,501,514,629,633,639,641,644,659-660,662,792,810,848,872,1295,1347,1548,1554,1561
+packages/shared/src/infrastructure/http/engine-switch.test.ts
+  s_58a41ade2b4076::t_bfea9ce75d6484 2,4,6-8,10-18,21-27,31-33
+packages/shared/src/infrastructure/http/engine-switch.ts
+  s_58a41ade2b4076::t_71ac20aab73bf6 1-34
+packages/shared/src/infrastructure/http/native-stream-state.ts
+  s_58a41ade2b4076::t_625216f0bab522 1-120
+packages/shared/src/web-console/computers/ComputerPageDialog.tsx
+  s_95192ca152dd26::t_c0c67fcecba791 9-10,22,34-36,56,63-65
+packages/shared/src/web-console/shell/DefaultHomeSettings.tsx
+  s_95192ca152dd26::t_71ee5d98cd4f7e 3-4,6,13,17,20-21,25-26,29,31-32,38-53
+packages/shared/src/web-console/shell/PwaInstallButton.tsx
+  s_95192ca152dd26::t_bd0aa80dc1b4ae 13,29-35
+packages/shared/src/web-console/shell/default-home-settings.css
+  s_95192ca152dd26::t_a296f7aec9379a 1-21
+packages/shared/src/web-console/shell/navigation-layout-preference.test.ts
+  s_95192ca152dd26::t_a84c4d93d576c9 25,31-36,39
+packages/shared/src/web-console/shell/navigation-layout-preference.ts
+  s_95192ca152dd26::t_f6dbb9d31bfcec 5-10,15
+packages/shared/src/workspace-ui/NewSessionWindow.tsx
+  s_95192ca152dd26::t_aea91867f1c066 6-7,17,47-48,53,63
+packages/shared/src/workspace-ui/components/agents/BotSettingsFrame.tsx
+  s_a1e26e4b5e9f6f::t_f19789eec17fed 1-2,4-5,8,10-13
+packages/shared/src/workspace-ui/components/calendar/CalendarView.tsx
+  s_234b4ce9c52411::t_8706aa6885fec1 20
+packages/shared/src/workspace-ui/components/chat/ChatComposerStyle.test.ts
+  s_58a41ade2b4076::t_09bc031717ccfa 4-9,20-31,112-113,115,121,125-126,129-130,134-136,187,194-195,198-200,207-210,219,225-226,234-238,247-248,256-257
+packages/shared/src/workspace-ui/components/chat/ChatView.session-desktop-action.test.ts
+  s_58a41ade2b4076::t_0e6cc09b0581df 7-8,11-13
+packages/shared/src/workspace-ui/components/chat/ComposerAttachments.tsx
+  s_58a41ade2b4076::t_19d5a03e6d041f 1-84
+packages/shared/src/workspace-ui/components/chat/ComposerModelPicker.tsx
+  s_a1e26e4b5e9f6f::t_cb54928b928855 4
+packages/shared/src/workspace-ui/components/chat/ContextUsageBar.tsx
+  s_58a41ade2b4076::t_355398a8380208 5
+packages/shared/src/workspace-ui/components/chat/CronTaskPanel.tsx
+  s_58a41ade2b4076::t_a1705c06bdb7b9 1-136
+packages/shared/src/workspace-ui/components/chat/QueuedMessages.tsx
+  s_58a41ade2b4076::t_ce7d0e84d6678d 1-124
+packages/shared/src/workspace-ui/components/chat/message-quote.css
+  s_020578c7dba020::t_c27720ef364643 1-25
+packages/shared/src/workspace-ui/components/collaboration/ChannelPicker.tsx
+  s_020578c7dba020::t_625735605653ad 1-135
+packages/shared/src/workspace-ui/components/collaboration/CollaborationDashboard.test.tsx
+  s_234b4ce9c52411::t_921804226e2c9e 4
+packages/shared/src/workspace-ui/components/collaboration/CollaborationDashboard.tsx
+  s_020578c7dba020::t_a0deb586f25690 203
+packages/shared/src/workspace-ui/components/collaboration/CollaborationPage.test.tsx
+  s_234b4ce9c52411::t_255b71948cfa87 8,35,38
+packages/shared/src/workspace-ui/components/collaboration/CollaborationPage.tsx
+  s_234b4ce9c52411::t_d297aefdb76525 1-3,20-21,24-29,31,33,138,143-162,198,200,268-279,316,319,351,363,484-488,512-521,619,625,627,645-649,653,657-658,661-681,683,690,720,740-749,768,780,794,848,860
+packages/shared/src/workspace-ui/components/collaboration/client.ts
+  s_234b4ce9c52411::t_27adc6e958d230 1
+packages/shared/src/workspace-ui/components/collaboration/discussion/CollaborationMessageText.tsx
+  s_a1e26e4b5e9f6f::t_18e148ead84705 2-3,45
+packages/shared/src/workspace-ui/components/collaboration/discussion/useCollaborationComposer.ts
+  s_234b4ce9c52411::t_1d02e2010958a7 2-4
+packages/shared/src/workspace-ui/components/collaboration/discussion/useCollaborationDiscussion.ts
+  s_234b4ce9c52411::t_467cc002db7338 1,3-5,17,89,123-126,129-134,141,260
+packages/shared/src/workspace-ui/components/collaboration/exchange.css
+  s_020578c7dba020::t_076d3c2cd5a854 1-17
+packages/shared/src/workspace-ui/components/collaboration/supervision/GroupSupervisionSummary.tsx
+  s_95192ca152dd26::t_bfc538693a31c8 4,7
+packages/shared/src/workspace-ui/components/collaboration/supervision/MonitoredSessionPicker.tsx
+  s_a1e26e4b5e9f6f::t_6dc4c3531551ad 4-10
+packages/shared/src/workspace-ui/components/collaboration/supervision/SupervisionMessageItem.test.tsx
+  s_234b4ce9c52411::t_6d2be7f653405a 4-5
+packages/shared/src/workspace-ui/components/collaboration/supervision/SupervisionMessageItem.tsx
+  s_58a41ade2b4076::t_59e1953cf99943 6-8
+packages/shared/src/workspace-ui/components/collaboration/supervision/SupervisionNotifier.tsx
+  s_58a41ade2b4076::t_c7c2e68d78e1c8 1,5-8,58
+packages/shared/src/workspace-ui/components/collaboration/supervision/supervision-timeline.test.ts
+  s_58a41ade2b4076::t_04d1d259df1797 2
+packages/shared/src/workspace-ui/components/collaboration/supervision/supervision-timeline.ts
+  s_234b4ce9c52411::t_c40ab94ca5e236 1-2
+packages/shared/src/workspace-ui/components/collaboration/supervision/useSupervisionMessages.ts
+  s_58a41ade2b4076::t_c6906526688dd1 1,4
+packages/shared/src/workspace-ui/components/live-view/AIHubView.tsx
+  s_58a41ade2b4076::t_5d29104d0d7ef5 221-222,224-225,228,230,233,235,237,239,243
+packages/shared/src/workspace-ui/components/live-view/SessionDesktopProjection.tsx
+  s_234b4ce9c52411::t_cd59427e7d65f1 11
+packages/shared/src/workspace-ui/components/live-view/desktop/DesktopLiveSettings.tsx
+  s_020578c7dba020::t_12a6303aa79f19 1-8
+packages/shared/src/workspace-ui/components/live-view/desktop/DesktopPermissionDialog.tsx
+  s_58a41ade2b4076::t_a2945855c13052 1,15
+packages/shared/src/workspace-ui/components/messages/AssistantText.tsx
+  s_a1e26e4b5e9f6f::t_ac521081fb5f4e 1-181
+packages/shared/src/workspace-ui/components/messages/MessageLink.tsx
+  s_95192ca152dd26::t_c4039aebaa9206 4,16
+packages/shared/src/workspace-ui/components/messages/ToolCallCard.tsx
+  s_58a41ade2b4076::t_79bbc3b197c8c0 668,840-841
+packages/shared/src/workspace-ui/components/notifications/SessionToasts.tsx
+  s_58a41ade2b4076::t_b2cf1332238f12 1-123
+packages/shared/src/workspace-ui/components/session-execution/RunFailureNotice.test.tsx
+  s_58a41ade2b4076::t_990d29e4f4779d 39,41,43
+packages/shared/src/workspace-ui/components/sessions/SidebarRefreshButton.test.tsx
+  s_58a41ade2b4076::t_e0535f09844e1b 37,43-44
+packages/shared/src/workspace-ui/components/settings/NativeItemsSplit.tsx
+  s_58a41ade2b4076::t_58586fc757e3cf 5
+packages/shared/src/workspace-ui/components/settings/account/CloudAccountAuthForm.tsx
+  s_58a41ade2b4076::t_f76840cba08afc 1-126
+packages/shared/src/workspace-ui/components/settings/account/CloudAccountButton.test.tsx
+  s_58a41ade2b4076::t_90306f97db2624 3,45-69
+packages/shared/src/workspace-ui/components/settings/account/CloudAccountButton.tsx
+  s_58a41ade2b4076::t_da40ff6e4619a3 1,3-10,12-27,31-54,58,61,64-76,78-154,158,160-161,163-166,168-177,179-223,227,244,324-328
+packages/shared/src/workspace-ui/components/settings/integrations/channel-settings.css
+  s_020578c7dba020::t_f0fc94436cc5d6 1-14
+packages/shared/src/workspace-ui/components/settings/layout/SettingsFormFrame.tsx
+  s_58a41ade2b4076::t_938bc4ceb2aad3 1-5,7-30,32-50,52-75
+packages/shared/src/workspace-ui/components/settings/layout/useSettingsViewport.ts
+  s_58a41ade2b4076::t_c817f7e4d9fc7f 2-3
+packages/shared/src/workspace-ui/components/settings/memory/MemoryEngineSettings.tsx
+  s_58a41ade2b4076::t_32a27ed24cb078 1-2,5-6,26,31,42,60,75,96,101
+packages/shared/src/workspace-ui/components/settings/models/ModelQuota.tsx
+  s_58a41ade2b4076::t_8128044d99e1b9 1-2
+packages/shared/src/workspace-ui/components/settings/models/NativeModelList.tsx
+  s_58a41ade2b4076::t_c31109171f3caa 1,5-11,35,41
+packages/shared/src/workspace-ui/components/settings/models/SidebarModelQuotas.tsx
+  s_58a41ade2b4076::t_277281d5c3aa1b 2-6,8-9,11-18,21-27,30-81,83-84,86-96,99-113
+packages/shared/src/workspace-ui/components/workspaces/AgentWorkspaceHeader.tsx
+  s_95192ca152dd26::t_53094d62e7af43 1,11,15,26
+packages/shared/src/workspace-ui/components/workspaces/TaskSessionPicker.test.tsx
+  s_95192ca152dd26::t_4844b04fd4a86e 45,48-49
+packages/shared/src/workspace-ui/components/workspaces/WorkspaceConversation.tsx
+  s_95192ca152dd26::t_f09713fdb3c668 1,7,10-11,16,20,50,62,85-86
+packages/shared/src/workspace-ui/components/workspaces/WorkspaceDirectoryList.tsx
+  s_58a41ade2b4076::t_d8441917eccbb6 1-330
+packages/shared/src/workspace-ui/components/workspaces/WorkspaceResponsiveStyle.test.ts
+  s_95192ca152dd26::t_daed832f62a8c4 39-40
+packages/shared/src/workspace-ui/components/workspaces/WorkspaceSearchDialog.tsx
+  s_58a41ade2b4076::t_be8c2a41e47b7f 1-114
+packages/shared/src/workspace-ui/components/workspaces/draft-workspace.test.ts
+  s_95192ca152dd26::t_119ab97c636ed5 3,11-12,17,22
+packages/shared/src/workspace-ui/components/workspaces/workspace-draft.ts
+  s_95192ca152dd26::t_ad1cd80ed1e2ab 1,3,11
+packages/shared/src/workspace-ui/lib/agents/submit-parallel-message.test.ts
+  s_58a41ade2b4076::t_c81ec590ca867e 1-64
+packages/shared/src/workspace-ui/lib/agents/submit-parallel-message.ts
+  s_58a41ade2b4076::t_fa675d13cbc39e 1-69
+packages/shared/src/workspace-ui/lib/chat/codex-question-cards.test.tsx
+  s_234b4ce9c52411::t_b838b98822067d 4-5
+packages/shared/src/workspace-ui/lib/chat/loop-command.test.ts
+  s_58a41ade2b4076::t_1965484381892b 1-41
+packages/shared/src/workspace-ui/lib/chat/loop-command.ts
+  s_58a41ade2b4076::t_c8cff14dce2eb1 1-209
+packages/shared/src/workspace-ui/lib/chat/use-session-queue.ts
+  s_58a41ade2b4076::t_d8e23cf3b2e7fc 1-252
+packages/shared/src/workspace-ui/lib/chat/zcode-question-cards.test.tsx
+  s_234b4ce9c52411::t_3fd43cf97c67e9 5
+packages/shared/src/workspace-ui/lib/composer/session-permissions.ts
+  s_58a41ade2b4076::t_ee37ad6e51e625 1-17
+packages/shared/src/workspace-ui/lib/composer/use-composer-draft.ts
+  s_58a41ade2b4076::t_19f7560276aef2 2-17,19-35,38-60,63-87,90-100,102-106
+packages/shared/src/workspace-ui/lib/connection/shared-service.test.ts
+  s_020578c7dba020::t_b4e9e3ab41dce1 6-25
+packages/shared/src/workspace-ui/lib/session-execution/apply-session-output.test.ts
+  s_58a41ade2b4076::t_4dec0149c70c35 1-35
+packages/shared/src/workspace-ui/lib/session-execution/apply-session-output.ts
+  s_58a41ade2b4076::t_73708045b4cfca 1-147
+packages/shared/src/workspace-ui/lib/session-history/harness-question-position.test.ts
+  s_234b4ce9c52411::t_b57fdd7f13a3f6 3-4
+packages/shared/src/workspace-ui/lib/session-history/history-detail.ts
+  s_58a41ade2b4076::t_a05d7b4723829c 1-107
+packages/shared/src/workspace-ui/lib/session-history/history-merge.ts
+  s_58a41ade2b4076::t_ff7efb8ec847d9 1-601
+packages/shared/src/workspace-ui/lib/session-history/history-restore.ts
+  s_58a41ade2b4076::t_f3135d09dc20ba 1-494
+packages/shared/src/workspace-ui/lib/session-history/session-history.ts
+  s_58a41ade2b4076::t_e2c6e75e6ec7aa 1-2,4,6-28,310-312
+packages/shared/src/workspace-ui/lib/session-history/use-session-history-sync.ts
+  s_58a41ade2b4076::t_d49a5b853eb719 1-564
+packages/shared/src/workspace-ui/lib/sessions/use-session-engine-switch.ts
+  s_58a41ade2b4076::t_66925afac58707 1-59
+packages/shared/src/workspace-ui/lib/voice/speech.ts
+  s_58a41ade2b4076::t_255f3fbe700d09 84-85
+packages/shared/src/workspace-ui/lib/voice/use-wake-listener.ts
+  s_58a41ade2b4076::t_54ffd27b063a7a 2-23,25-43,45-48,50-71,73-98
+packages/shared/src/workspace-ui/lib/workspaces/sidebar-directory-context-menu.test.ts
+  s_58a41ade2b4076::t_7d3f442bb154d4 24,29
+packages/shared/src/workspace-ui/lib/workspaces/use-session-removal.ts
+  s_58a41ade2b4076::t_affabb79955834 1-138
+packages/shared/src/workspace-ui/lib/workspaces/use-workspace-catalog.test.ts
+  s_58a41ade2b4076::t_90d43a11c27252 3-4,6-23,26-40,42-49
+packages/shared/src/workspace-ui/lib/workspaces/use-workspace-catalog.ts
+  s_58a41ade2b4076::t_5bd19aee7323f0 1-586
+packages/shared/src/workspace-ui/lib/workspaces/use-workspace-refresh.ts
+  s_58a41ade2b4076::t_6b5e41999feaaf 1-66
+packages/shared/src/workspace-ui/lib/workspaces/use-workspace-search.ts
+  s_58a41ade2b4076::t_e86e81fc62fb9d 1-97
+packages/shared/src/workspace-ui/lib/workspaces/workspace-requests.test.ts
+  s_58a41ade2b4076::t_ad85c0c287e396 1-36
+packages/shared/src/workspace-ui/lib/workspaces/workspace-requests.ts
+  s_58a41ade2b4076::t_9043a9416e285e 1-19
+packages/shared/src/workspace-ui/lib/workspaces/workspace-session-state.ts
+  s_58a41ade2b4076::t_4dbd4e9b204134 1-62
+packages/shared/src/workspace-ui/styles/new-session-window.css
+  s_95192ca152dd26::t_393c4bc03ff4c1 11,74,83
+packages/shared/src/workspace-ui/web/wideWorkspace.test.ts
+  s_95192ca152dd26::t_a3d69ded43d6b2 2,14,29,31,36,41-44
+packages/shared/src/workspace-ui/web/wideWorkspace.ts
+  s_95192ca152dd26::t_57d30181087ab7 1,9,14-15,24-25
+packages/webapp/package.json
+  s_234b4ce9c52411::t_f817face30f374 20-21
+packages/webapp/src/infrastructure/http/parallel-sessions.test.ts
+  s_58a41ade2b4076::t_85ccc5eab4ae00 6-10,12-13,15-20
+packages/webapp/src/infrastructure/remote-authorization.ts
+  s_234b4ce9c52411::t_430e5dbc3cb6da 2
+packages/webapp/src/main.tsx
+  s_020578c7dba020::t_54452ff4458982 4,16,121
+packages/webapp/src/presentation/RemoteDesktopReminder.tsx
+  s_234b4ce9c52411::t_de1fcb93424f12 1
+packages/webapp/src/presentation/browser-composer.test.ts
+  s_58a41ade2b4076::t_58cb9f1ef59b95 8-9,85-86,92-95
+packages/webapp/tsconfig.json
+  s_58a41ade2b4076::t_c9b9c1829fd122 7
+scripts/agent-navigation-architecture.test.ts
+  s_234b4ce9c52411::t_fe8c8da45b07c2 77,91-113,119-129,137
+scripts/agent-runtime-diff-policy.mjs
+  s_234b4ce9c52411::t_256eb30b60f454 18-25,29-46,77-84,86,94-98,100,119-126,129,131,206,240
+scripts/agent-runtime-live-smoke.test.ts
+  s_234b4ce9c52411::t_eebeb7f0170413 11
+scripts/agent-runtime-live-smoke.ts
+  s_234b4ce9c52411::t_ff178c71bda724 7,364,374,377
+scripts/agent-runtime-upgrade-lib.mjs
+  s_234b4ce9c52411::t_5213c6dca166ef 18-21,27-30,45-51,56,64,199
+scripts/agent-runtime-upgrade.test.mjs
+  s_234b4ce9c52411::t_a13e811972740c 100,179,252,258-264,267-272,274-277,300,306
+scripts/agentroam-release-lib.mjs
+  s_234b4ce9c52411::t_2652b3b7980a0a 16-19
+scripts/audit-runtime-tarball.mjs
+  s_234b4ce9c52411::t_52054573aeeac8 68-76,78-79
+scripts/audit-runtime-tarball.test.mjs
+  s_95192ca152dd26::t_e6a76ecca1458b 3,17-19
+scripts/build-cli-remote-helper.mjs
+  s_020578c7dba020::t_79861d770868fd 7,9-10,16-17
+scripts/build-tailscale-platform-package.mjs
+  s_234b4ce9c52411::t_1f8b07e14c30f9 3,34
+scripts/build-windows-remote-helper.mjs
+  s_020578c7dba020::t_f460c9d4a48432 6,9,11-12
+scripts/bump-release-version.mjs
+  s_234b4ce9c52411::t_0e043455b6c012 27-29
+scripts/check-agent-runtime-diff.test.mjs
+  s_234b4ce9c52411::t_8bf0f5fd8510d5 13-15,24-28,31,37,69-70,105-106,149-160
+scripts/cli-release-artifacts.mjs
+  s_234b4ce9c52411::t_5564a7fda92049 9-12
+scripts/collect-cli-artifacts.mjs
+  s_234b4ce9c52411::t_0573fa1b20e3c2 11-14
+scripts/computer-use-smoke.mjs
+  s_234b4ce9c52411::t_7f795b2f276a28 215,273,552
+scripts/computer-use-smoke.test.ts
+  s_234b4ce9c52411::t_125ac19463586b 3
+scripts/fetch-cloudflared-package.mjs
+  s_234b4ce9c52411::t_7d3804c54b0b18 9
+scripts/generate-node-runtime-policy.mjs
+  s_234b4ce9c52411::t_411f5823295753 23-24
+scripts/harness/README.md
+  s_234b4ce9c52411::t_50a2f48b8aa1c4 79
+scripts/harness/daemon.ts
+  s_234b4ce9c52411::t_9b923ab096cdb7 22
+scripts/harness/proposer.ts
+  s_234b4ce9c52411::t_7d900f90554018 3,26
+scripts/harness/quality-store.ts
+  s_234b4ce9c52411::t_ca6d7a42ce4947 11
+scripts/harness/run.ts
+  s_234b4ce9c52411::t_243c08b6b35db4 9,38
+scripts/harness/supervisor.test.ts
+  s_234b4ce9c52411::t_baafd5f3560aa2 26,29,31,36,38,56
+scripts/harness/supervisor.ts
+  s_234b4ce9c52411::t_8fc72cb3a6b51b 191
+scripts/harness/versions.ts
+  s_234b4ce9c52411::t_18e8d944fdd1c9 11-12,34,54
+scripts/harness/worker.ts
+  s_234b4ce9c52411::t_d3a9045d0ff764 4,13
+scripts/incremental-cli-release.mjs
+  s_234b4ce9c52411::t_6263919d05bbbd 17-18,23-25,35-40,98-105,132-134,136-144
+scripts/incremental-cli-release.test.mjs
+  s_234b4ce9c52411::t_6f95806dbe5be6 50-51,56,65,73-83,87,91-92,113-140,142,174,176,186-195
+scripts/memory-upstreams/smoke-managed-openviking.ts
+  s_234b4ce9c52411::t_33ec0556c73f33 7-8
+scripts/memory-upstreams/smoke-openviking.ts
+  s_234b4ce9c52411::t_b258dc416c9a4d 4-5
+scripts/publish-agentroam-release.test.mjs
+  s_234b4ce9c52411::t_7f064c9cb8b13f 9,452
+scripts/remote-desktop-staging.test.mjs
+  s_234b4ce9c52411::t_0825792c003989 1-39
+scripts/runtime-native-files.mjs
+  s_234b4ce9c52411::t_7d87a081138d22 3,15
+scripts/runtime-server-files.mjs
+  s_234b4ce9c52411::t_c415150b9a6bd3 1,8-10,19-21,57-74
+scripts/source-layout.mjs
+  s_234b4ce9c52411::t_2e28ee6e0af0c3 1-58
+scripts/stage-agent-packages-for-packaging.mjs
+  s_234b4ce9c52411::t_7ce7790c6a53ad 19-22
+scripts/stage-agent-packages-for-packaging.test.mjs
+  s_234b4ce9c52411::t_605636c85ccc3f 8-17,25-26,33,56
+scripts/stage-cli-runtime.mjs
+  s_020578c7dba020::t_d4c1006c04ed0e 8,12,14-16,46,52,57,61,132-140,142-143,149,153-154,163
+scripts/stage-desktop-runtime.mjs
+  s_234b4ce9c52411::t_5f3e97c4eb8f31 10
+scripts/verify-macos-remote-install.mjs
+  s_234b4ce9c52411::t_ee4e0aa247e55d 7-9
+scripts/verify-windows-remote-helper.mjs
+  s_020578c7dba020::t_27eb34fb4f8b90 4,8
+scripts/verify-windows-remote-install.mjs
+  s_020578c7dba020::t_483126653c8e0b 7-8,12,28
+scripts/windows-helper-install.test.mjs
+  s_020578c7dba020::t_5a612d85aebd56 7
+tsconfig.json
+  s_234b4ce9c52411::t_d68b0760edba05 23-26
+vitest.config.ts
+  s_234b4ce9c52411::t_017a1ee3e6078b 5-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e627bdd3e922bd6d6c74ebb990614ae6ba8c0940",
+  "prompts": {},
+  "sessions": {
+    "s_02038c8c987d69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bf52-816a-75c1-9e67-7b86317beaea",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_020578c7dba020": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bc1b-11ac-7be3-a4c2-00cde276ce9f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_0281a4020357e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2baa5-f8a5-76d0-8e71-d073a14e5f9d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_0af4e2cb8ba33e": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d45ead8bbffeWPVJWH4j1UxhGj",
+        "model": "grok/grok-4.7@500k"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_16fbb8b52f6785": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bbcc-5d92-7a41-8de3-70ba1eb288b0",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_1bc290860fc3e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c4fe-2498-7350-9ff9-77c23bc0db46",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_202165e07ee43b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27868-aee9-7e13-8f20-7da7f8ffb2f3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_234b4ce9c52411": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c9bb-4e18-78e2-a1ca-f5e45b7ec42e",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_2bb1377976b8cb": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d522d6222ffe3XNF6xlN6W0l0M",
+        "model": "grok/grok-4.7@500k"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_3512730e70e463": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c63c-e6f9-7d01-b6ea-0e0d56a1d6c4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_38a4703e5bb580": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c18e-b5a7-7f03-8222-396baba1c197",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_4addca105b38b2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c08f-b666-7fe0-ba0c-659da994186f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_578c0f1fc3c2d0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c47f-618a-7321-a9ae-7d682d89f1c3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_58a41ade2b4076": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c95a-a972-7f30-be64-a978c51f9f5d",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_843f4bc15d0f3a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bb6d-a30c-7b31-bcb7-c2154633f7cf",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_95192ca152dd26": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b2be-47e2-75f1-9c76-dd249c3d8f35",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_9eaa7d5da6c3c2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bb22-3b84-7bd0-8491-1fc6dc0ffacf",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_a1e26e4b5e9f6f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c757-6e7b-76e1-80ed-2de0715e0919",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_b298213d27bfba": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cbcb-593c-7e20-8da5-897ba55cf849",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_b6e7cf0a7f6536": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cbf9-dd78-7af1-bc32-921cb2aad228",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c72af2b72868db": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c67b-9b61-7e90-a2e2-2daedbc27dd9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_c73654079e1e78": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ba6e-fd51-7520-aa3d-9308ff0d466c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_cf44d57f92ae0c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bb27-9d3b-7922-8a4e-77c457d3bf96",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e801c3e2cc58de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c60f-b38e-7841-a3e8-7db008e5f68a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_e9ad43cd1fc415": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cabf-0b26-7670-894d-9d87870bf1c1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_f1d5fb0fe9772f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ba80-f282-7761-8d64-6012e0379c3d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    },
+    "s_fce46fb0afba04": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ba6d-d342-7440-9730-71b6a7eb8909",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
