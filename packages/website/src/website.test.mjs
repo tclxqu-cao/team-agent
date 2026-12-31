@@ -93,7 +93,7 @@ test("published fallback provides direct downloads for every supported platform"
     const assets = selectAssets(releaseSnapshot, edition);
     for (const platform of ["mac", "windows", "android"]) {
       const channel = platform === "android" ? "android" : edition === "lite" ? "desktop-lite" : "desktop";
-      const version = platform === "android" ? "0.2.0-preview.55" : "0.2.0-preview.60";
+      const version = platform === "android" ? "0.2.0-preview.56" : "0.2.0-preview.61";
       const tag = `${channel}-v${version}`;
       assert.equal(assets[platform].tag, tag);
       assert.ok(assets[platform].size > 1000000);
@@ -134,7 +134,7 @@ test("download page offers both editions and explains the shared phone capabilit
 
 test("CLI installer follows preview without relabeling desktop installers", async () => {
   const html = await readFile(`${root}/download.html`, "utf8");
-  assert.match(html, /href="https:\/\/www\.npmjs\.com\/package\/agentroam\/v\/(0\.2\.0-preview\.96)"[^>]*>\1<\/a>/);
+  assert.match(html, /href="https:\/\/www\.npmjs\.com\/package\/agentroam\/v\/(0\.2\.0-preview\.97)"[^>]*>\1<\/a>/);
   assert.ok(html.includes("raw/main/packages/cli/install/install-agentroam.ps1"));
   assert.ok(html.includes("npx agentroam@preview"));
   assert.ok(html.includes("桌面安装包独立发布"));
