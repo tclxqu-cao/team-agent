@@ -1,0 +1,23 @@
+packages/website/public/release-snapshot.js
+  s_b298213d27bfba::t_82121340d17947 3-45
+packages/website/src/pages.mjs
+  s_b298213d27bfba::t_20c307079387d7 27
+packages/website/src/website.test.mjs
+  s_b298213d27bfba::t_52e70f35639490 96,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8424dea1c95c3d35d071aa590ac72524134763da",
+  "prompts": {},
+  "sessions": {
+    "s_b298213d27bfba": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cbcb-593c-7e20-8da5-897ba55cf849",
+        "model": "unknown"
+      },
+      "human_author": "无敌就是寂寞 <qu.cao@ly.com>"
+    }
+  }
+}
